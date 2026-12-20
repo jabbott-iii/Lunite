@@ -14,10 +14,10 @@ Lunaferra is for, and [`docs/roadmap.md`](docs/roadmap.md) what comes next.
    `llvm-tools` component that the coverage check needs:
 
    ```bash
-   rustup toolchain install 1.100.0 --component llvm-tools
+   rustup toolchain install 1.100.1 --component llvm-tools
    ```
 
-   rustup prints `1.100.0-x86_64-unknown-linux-gnu installed` on Linux on x86-64, or `unchanged`
+   rustup prints `1.100.1-x86_64-unknown-linux-gnu installed` on Linux on x86-64, or `unchanged`
    if you have it already. Inside the repository, Cargo then uses this version, because
    `rust-toolchain.toml` pins it.
 

@@ -35,7 +35,7 @@ so they can fill them in.
   library, the embedding API, the analysis crates (a semantic model, a type checker, a linter, a
   formatter, and static application security testing (SAST)), JSON, the language server, the debug
   adapter, the command-line tool, and the test tools
-- **Toolchain:** edition 2024, Rust 1.100.0 pinned in `rust-toolchain.toml`, and
+- **Toolchain:** edition 2024, Rust 1.100.1 pinned in `rust-toolchain.toml`, and
   `rust-version = "1.100"` in `[workspace.package]`
 - **Check commands:** `cargo fmt --all --check`,
   `cargo clippy --workspace --all-targets --locked -- -D warnings`,

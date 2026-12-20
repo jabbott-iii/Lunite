@@ -159,7 +159,7 @@ flowchart TB
 ```text
 Cargo.toml            the workspace: members, [workspace.package], [workspace.lints]
 Cargo.lock
-rust-toolchain.toml   Rust 1.100.0 with Clippy, rustfmt, and llvm-tools
+rust-toolchain.toml   Rust 1.100.1 with Clippy, rustfmt, and llvm-tools
 clippy.toml
 .cargo/config.toml    the `cargo xtask` alias
 Makefile              `make release`, which tags a release and pushes the tag
