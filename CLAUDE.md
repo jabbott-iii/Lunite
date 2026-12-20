@@ -237,8 +237,8 @@ trip, and runs each that the verifier accepts (M3.12); and
 natively, on Android through `adb`, in the iOS simulator through `xcrun simctl spawn`, and in a
 headless browser through `lunaferra-webtest`, the web harness's module, which runs the conformance
 and extension scripts but the three that open files, the saved fuzz inputs, and the stored
-collection logs, and reports through repeated calls of its `main` (M3.17; its iOS runner first runs
-on a Mac in M3.18's CI).
+collection logs, and reports through repeated calls of its `main` (M3.17; CI runs its iOS runner
+in a booted iPhone simulator on a Mac, M3.18).
 `tests/conformance/` holds 22 scripts, `hello.lua`, `lexer.lua`, `syntax_errors.lua`,
 `length.lua`, `arithmetic.lua`, `tostring.lua`, `metamethods.lua`, `gc.lua`, `errors.lua`,
 `base.lua`, `string.lua`, `patterns.lua`, `string_format.lua`, `pack.lua`, `table.lua`, `math.lua`,
@@ -249,12 +249,14 @@ and `tests/extensions/` holds `operators.lua`, `truth.lua`, `metamethods.lua`, `
 `object_ids.lua`, `positions.lua`, `format.lua`, `files.lua`, `package.lua`, `debug.lua`,
 `chunks.lua`, `gc/finalizers.lua`,
 `gc/weak.lua`, `gc/order.lua`, and `gc/resurrected.lua` with their written `.out` files.
-`.github/workflows/ci.yml` runs a CI job
-for each automated check and a fuzz job on every pull request, and each job must pass before a
-merge to `main` (M0.6). `.github/workflows/release.yml` publishes the 19 crates that the crate map
-marks for crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>`
-pushes the tag; version 0.1.0 only reserves their names (ADR-0052). The next task is M3.18, CI on
-every target.
+`.github/workflows/ci.yml` runs a CI job for each automated check and a fuzz job on every pull
+request (M0.6), and, for each target of `docs/03-platforms.md` besides x86-64 Linux, a job that runs
+the tests there with `cargo xtask test`, or for `aarch64-linux-android` only builds them (ADR-0077),
+and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass before a merge to
+`main`. `.github/workflows/release.yml` publishes the 19 crates that the crate map marks for
+crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
+version 0.1.0 only reserves their names (ADR-0052). The next task is M14.9, the TOML crate, which
+waits for the owner to accept ADR-0038 (packages and modules).
 
 ## Read before working
 

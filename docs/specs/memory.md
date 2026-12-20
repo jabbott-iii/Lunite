@@ -728,8 +728,9 @@ and the rest don't run; the arenas still free every object.
 - Invariant 13: `crates/vm/tests/heap.rs` checks that a fixed sequence of insertions and frees
   counts exactly the bytes its charges add up to. The conformance runner compares each script's
   collection log with the log stored for it in `tests/conformance/logs/`, on every target in
-  [`../03-platforms.md`](../03-platforms.md) once M3.18 runs the tests there; M2.14 built the
-  comparison, which runs on x86-64 Linux (ADR-0049, ADR-0055).
+  [`../03-platforms.md`](../03-platforms.md): in CI on each target but `aarch64-linux-android`,
+  whose tests the owner runs on a device before each release (M3.18, ADR-0077); M2.14 built the
+  comparison (ADR-0049, ADR-0055).
 - Invariant 14: `Arena::new` checks each object's charge against its slot at compile time, and the
   `compile_fail` example in its docs shows a charge that is too small failing to build. A unit test
   in `lunaferra-vm` compares each buffer element's charge with `size_of` of its type, and one in

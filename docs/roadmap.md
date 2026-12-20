@@ -3557,7 +3557,7 @@ scripts within limits, and gets every standard library it grants.
       within its time limit.
   - Verify: `cargo test -p xtask --locked`; `cargo xtask test --target wasm32-unknown-unknown`
 
-- [ ] **M3.18 — ci: the interpreter on every target**
+- [x] **M3.18 — ci: the interpreter on every target**
   - Note: added on 2026-11-24, when the owner chose all six platforms by the first release
     (ADR-0027).
   - Note (from M3.17): on 2026-12-13, the owner's choice: the first run of the iOS runner in a real
@@ -3721,9 +3721,28 @@ scripts within limits, and gets every standard library it grants.
         characters, which Rust reads as a name too long, `File name too long`.
 
     The owner agreed to each of these test changes on 2026-12-14.
-  - ⏳ needs GitHub Actions: open a pull request with the fixes of 2026-12-13 and 2026-12-14 and
-    observe that every job passes, and that a test changed to fail on purpose fails its target's
-    job; the owner then makes each job required for `main`
+  - Note: the fourth CI run, on the push of `951e616` to `main` on 2026-12-15 (run 49485860446),
+    passed 17 jobs and failed Coverage (Windows), which missed two regions that only a test on
+    Unix ran: the result of a command that ends with status 0, in `crates/stdlib/src/os.rs`, and
+    the read from a command's output pipe, in `crates/stdlib/src/stream.rs`. The test on Unix
+    needs `kill`, `cat`, and `true`, which `cmd.exe` lacks, so `fc395bb` made
+    `reaches_every_file_and_runs_commands` in `crates/cli/tests/run.rs`, which runs on every
+    system, also run `os.execute('exit 0')` and read the output of `echo piped` through
+    `io.popen`.
+  - Note: the fifth and sixth CI runs passed all 18 jobs: run 49639840242, on the push of
+    `fc395bb` to `main` on 2026-12-15, and run 49667431436, on `6e79068`, the merge of pull
+    request #4, which pins Rust 1.100.1. In the sixth, the iOS job ended with
+    `aarch64-apple-ios-sim: 99 passed, 0 failed`. Both runs came from pushes to `main`, which run
+    the same jobs as a pull request, because no job of `ci.yml` depends on the event.
+  - Note: on 2026-12-15, pull request #5 changed `crates/stdlib/tests/os.rs` on purpose, so that
+    iOS alone expected Linux's number for `ENOTEMPTY`, 39. Its CI run, 49719090782 on `24e258c`,
+    passed 17 jobs and failed "Test (aarch64-apple-ios-sim)": in the booted simulator,
+    `remove_removes_an_empty_folder_but_not_a_full_one` got Apple's 66, and `cargo xtask test`
+    ended with `aarch64-apple-ios-sim: 98 passed, 1 failed` and status 1. Deleting its branch
+    closed it without merging on 2026-12-19.
+  - Note: on 2026-12-19, the owner made the 11 jobs that run on the other targets required checks
+    from GitHub Actions in the `BestBranch` ruleset, beside the first seven of M0.6, and GitHub's
+    rules API lists all 18 for `main`.
   - Depends: M3.17, M0.6
   - Do:
     - Add a CI job for each target in [`03-platforms.md`](03-platforms.md#targets) that runs
