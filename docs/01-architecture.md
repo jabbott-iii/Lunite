@@ -5,7 +5,7 @@ turns source into bytecode, runs it, and compiles hot code to machine code. The 
 turns source into a semantic model that the type checker, linter, and SAST tool read. Front ends,
 the `lunaferra` command and the editor servers, sit on top. Scripts are organized into packages, as
 Cargo organizes Rust code: a manifest names each package and its dependencies, and both stacks
-follow the same module graph (ADR-0038, proposed: packages and modules, as Cargo has). The crate map
+follow the same module graph (ADR-0038: packages and modules, as Cargo has). The crate map
 below names the task that builds each crate.
 
 ## Principles

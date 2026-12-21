@@ -3,7 +3,7 @@
 `lunaferra-analysis` builds the semantic model that the type checker, the linter, the SAST tool, and
 the language server share. For each file, it resolves every name, builds each function's control
 flow graph, and computes which definitions reach each use. For a project, it reads the manifest,
-`Lunaferra.toml`, through `lunaferra-package` (ADR-0038, proposed: packages and modules, with TOML
+`Lunaferra.toml`, through `lunaferra-package` (ADR-0038: packages and modules, with TOML
 files as Cargo uses them), and links files through `require` calls. It works on
 the lossless tree, so files with syntax errors still get a model. It lands in M6.1–M6.3.
 

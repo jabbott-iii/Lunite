@@ -10,8 +10,8 @@ Cargo gives `Cargo.toml` and `Cargo.lock`. The crate reads manifests, lock files
 dependency, and builds the module graph that `require` follows, for the embedding API and the
 analysis tools alike. It does no input or output of its own: `lunaferra-cli` fetches dependencies
 with Git, and a host reads files through its own loader. ADR-0038 (packages and modules, as Cargo
-has) and ADR-0039 (dependencies from paths and Git, pinned in a lock file), both proposed, shaped
-it. It lands in M14.
+has), accepted, and ADR-0039 (dependencies from paths and Git, pinned in a lock file), proposed,
+shaped it. It lands in M14.
 
 A package will be called a crater (ADR-0040: a Lunaferra package is named a crater, as Rust users
 call a package a crate). This spec says "package" until the rename, and M14.1 settles which names

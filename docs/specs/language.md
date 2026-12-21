@@ -717,7 +717,7 @@ area(2, 3)     --> 6
 area(2, 3, 4)  -- error: bad argument count to 'area' (expected 1 to 2, got 3)
 ```
 
-## Modules and packages (ADR-0038, proposed)
+## Modules and packages (ADR-0038)
 
 Modules stay Lua's: a module is a file that returns a value, usually a table, and `require` loads
 it once and returns that value. ADR-0038 (packages and modules, as Cargo has) adds packages around

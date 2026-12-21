@@ -5,7 +5,7 @@ defines it. TOML (Tom's Obvious, Minimal Language) is the format Cargo uses for 
 `Cargo.lock`, and `.cargo/config.toml`, and Lunaferra uses it the same way, for the package
 manifest `Lunaferra.toml`, the lock file `Lunaferra.lock`, and the `config.toml` files of the
 package commands ([`package.md`](package.md)). It exists because ADR-0002 (no third-party code)
-rules out TOML crates, and ADR-0038 (packages and modules, as Cargo has, proposed) chose TOML. It
+rules out TOML crates, and ADR-0038 (packages and modules, as Cargo has) chose TOML. It
 lands in M14.9.
 
 ## Why a TOML crate of Lunaferra's own

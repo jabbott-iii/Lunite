@@ -256,7 +256,7 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 `main`. `.github/workflows/release.yml` publishes the 19 crates that the crate map marks for
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052). The next task is M14.9, the TOML crate, which
-waits for the owner to accept ADR-0038 (packages and modules).
+the owner's acceptance of ADR-0038 (packages and modules) unblocked on 2026-12-19.
 
 ## Read before working
 

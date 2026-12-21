@@ -475,8 +475,9 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0016 — Configure the tools with a data-only Lua file
 
-- **Status:** Proposed; ADR-0038, proposed, replaces this file with the `[lints]` and `[tools]`
-  tables of the TOML package manifest, `Lunaferra.toml`, as the owner chose on 2026-11-25
+- **Status:** Superseded by ADR-0038, which replaces this file with the `[lints]` and `[tools]`
+  tables of the TOML package manifest, `Lunaferra.toml`, as the owner chose on 2026-11-25 and
+  accepted on 2026-12-19
 - **Date:** 2026-11-24
 - **Context:** The linter, formatter, type checker, and SAST tool (static application security
   testing, which finds security problems in source code without running it) need per-project
@@ -1683,7 +1684,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0036 — Let a host add modules that `require` finds, without granting `package`
 
-- **Status:** Accepted; ADR-0038, proposed, adds the modules of packages, which `require` finds
+- **Status:** Accepted; ADR-0038 adds the modules of packages, which `require` finds
   after the host's; ADR-0071 settles the host's modules' cache and the error of a module not found
 - **Date:** 2026-11-24
 - **Context:**
@@ -1774,7 +1775,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0038 — Organize scripts into packages and modules, as Cargo organizes Rust code
 
-- **Status:** Proposed; ADR-0040, accepted, names a package a crater
+- **Status:** Accepted; the owner accepted it on 2026-12-19, and ADR-0040 names a package a crater
 - **Date:** 2026-11-25
 - **Context:**
   - Lua finds a module by trying the patterns in `package.path`, such as `./?.lua`. Any file can

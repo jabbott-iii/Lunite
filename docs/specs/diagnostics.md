@@ -3,7 +3,7 @@
 This spec is the contract every Lunaferra tool follows when it reports a problem in Lua code: the
 syntax checker, strict mode, the type checker, the linter, the formatter, the SAST tool, and the
 package manager. It defines the diagnostic type, the codes, the output formats, suppression
-comments, and the tool settings in the package manifest, `Lunaferra.toml` (ADR-0038, proposed:
+comments, and the tool settings in the package manifest, `Lunaferra.toml` (ADR-0038:
 packages and modules, with TOML files as Cargo uses them).
 `lunaferra-syntax`, which every tool depends on, defines the type, and each tool adds its codes as
 it lands.

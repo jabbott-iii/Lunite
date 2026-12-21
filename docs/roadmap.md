@@ -3775,6 +3775,8 @@ based on Cargo. It sits after M3, because a state's packages build on `require` 
 `lunaferra run` (M3.14), and before M6, whose analysis reads the manifest (M6.3).
 
 - [ ] **M14.9 — toml: values, parser, document, and writer**
+  - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules), which answers the
+    `Decide first` line.
   - Note: 2026-12-02, the owner's choice (ADR-0052): `lunaferra-toml` is in the workspace
     already, in the crate map's order, with only its crate docs, published at 0.1.0 to reserve
     its name. This task builds it there.
@@ -3798,6 +3800,8 @@ based on Cargo. It sits after M3, because a state's packages build on `require` 
     `cargo xtask fuzz toml --seed 0 --runs 1000000`
 
 - [ ] **M14.1 — package: the manifest and config files**
+  - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules), which answers the
+    `Decide first` line.
   - Note: 2026-12-02, the owner's choice (ADR-0052): `lunaferra-package` is in the workspace
     already, in the crate map's order, with only its crate docs and no dependencies, published at
     0.1.0 to reserve its name. This task adds its dependencies and builds it there; a new name for
@@ -4364,6 +4368,8 @@ annotations, LuaCATS comments, and declarations for the standard library.
   - Verify: `cargo test -p lunaferra-analysis --locked`
 
 - [ ] **M6.3 — analysis: projects, modules, and the manifest**
+  - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules), which answers the
+    `Decide first` line.
   - Note: 2026-11-25, ADR-0038 (packages and modules, proposed) moves the settings of
     `.lunaferra.lua` into the `[lints]` and `[tools]` tables of the package manifest,
     `Lunaferra.toml`, a TOML file as the owner chose, and links a package's files through its

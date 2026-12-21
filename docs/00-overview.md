@@ -12,7 +12,7 @@ programs lack: optional types, classes, compound assignment, and a strict mode t
 argument counts and undeclared variables. It also ships the tools that keep Lua code consistent,
 fast, and secure, in one command: a type checker, a linter, a formatter, a static application
 security testing (SAST) tool, a language server for editor auto complete, a debugger, and a
-package manager modeled on Cargo, Rust's (ADR-0038 and ADR-0039, both proposed).
+package manager modeled on Cargo, Rust's (ADR-0038, accepted, and ADR-0039, proposed).
 
 One rule shapes the rest: **a script, however hostile, can't break memory safety or the host.**
 Lunaferra uses no third-party code (ADR-0002), frees memory deterministically, by reference counting
@@ -59,7 +59,7 @@ host allows, within limits the VM enforces (ADR-0014).
     `Lunaferra.lock`, pins the version and Git commit of every dependency; and a module can
     `require` only its own package, the packages its manifest lists, and its host's modules
     (ADR-0038: packages and modules; ADR-0039: dependencies from paths and Git, pinned in a lock
-    file; both proposed).
+    file, proposed).
 
 ## Non-goals
 
@@ -75,7 +75,7 @@ host allows, within limits the VM enforces (ADR-0014).
 - A JIT on iOS or the web, where an app can't run machine code it writes (ADR-0027).
 - The Lua C API, and C modules built for PUC-Rio Lua (ADR-0017).
 - Running a package's own code to build or install it, as build scripts and install hooks do
-  (ADR-0038, proposed).
+  (ADR-0038).
 - Installing packages from LuaRocks, whose package files run code and whose packages are written
   for Lua (ADR-0039, proposed).
 
