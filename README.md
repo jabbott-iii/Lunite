@@ -197,18 +197,25 @@ also turns every expression and statement into bytecode, `if`, the loops, `goto`
 on constants worked out at compile time, records the bytes of the source that each instruction
 comes from, and reports a label defined twice or a `goto` with no label it may reach with PUC-Rio
 Lua 5.5.1's message. For the prompt, it can also make the names that a chunk's main function
-assigns globals. The other crates
+assigns globals. The TOML crate reads, edits, and writes TOML 1.0.0, the format of the package
+files to come: it gives each value with the bytes it came from, refuses each document TOML 1.0.0
+forbids with the line and column of the problem, stops at a length and a depth of nesting that its
+caller sets, keeps a document's comments and layout when a value is set, added, or removed, and
+writes a table in one fixed layout. The other crates
 hold only their documentation, except the test tools: the test kit, which has a seeded random
-generator, a property-test runner, and a generator of valid Lunaferra programs; the fuzzer, which
+generator, a property-test runner, and generators of valid Lunaferra programs and TOML documents;
+the fuzzer, which
 runs its targets on mutated and generated inputs and saves each input that makes one fail; and
 `xtask`, whose `cargo xtask coverage` measures which lines and regions of code the tests run, whose
 `cargo xtask fuzz` runs the fuzzer, whose `cargo xtask record` saves what PUC-Rio Lua 5.5.1
 prints for the Lua 5.5 twin of each conformance script, and whose `cargo xtask test` runs the tests
 on a target: natively, on an Android emulator or device, in the iOS simulator, or in a headless
 browser, where a WebAssembly module of Lunaferra's own runs the conformance and extension scripts,
-except the three that open files, and the saved fuzz inputs. Five of the fuzzer's targets check
+except the three that open files, and the saved fuzz inputs. Six of the fuzzer's targets check
 Lunaferra's code: the lexer, the parser, whose target also resolves and compiles each valid input,
-the compiler, the interpreter, and the chunk reader. The compiler's target checks the bytecode of
+the compiler, the interpreter, the chunk reader, and the TOML crate, whose target checks that each
+document it reads prints back byte for byte, writes and reads back as the same table, and takes an
+edit that changes only what it should. The compiler's target checks the bytecode of
 each input that compiles against the rules of the verifier, both itself and through the verifier,
 and that the VM loads exactly the inputs that compile. The chunk reader's target reads mutated
 precompiled chunks, checks that each one it reads writes back the same, and runs each in the
@@ -229,8 +236,9 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M14.9: the TOML crate, which the owner's acceptance of the decision
-to organize scripts into packages and modules (ADR-0038) unblocked on 2026-12-19.
+[roadmap](docs/roadmap.md) is M14.1: the package crate's reader of manifests and config files,
+built on the TOML crate, which first settles with the owner which names change with the term
+crater (ADR-0040: a package will be called a crater).
 
 ## What is planned
 

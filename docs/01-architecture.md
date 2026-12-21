@@ -109,7 +109,7 @@ flowchart TB
   bytecode["lunaferra-bytecode<br/>(M2.1)"]
   syntax["lunaferra-syntax<br/>(M1)"]
   json["lunaferra-json<br/>(M6.9)"]:::planned
-  toml["lunaferra-toml<br/>(M14.9)"]:::planned
+  toml["lunaferra-toml<br/>(M14.9)"]
   pkg["lunaferra-package<br/>(M14.1)"]:::planned
   math["lunaferra-math<br/>(M2.19)"]
 

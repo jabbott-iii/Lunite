@@ -221,8 +221,14 @@ prompt, on a terminal or with `-i`, which writes the value of each expression as
 continues a chunk after `...`, keeps the names each chunk's top level assigns in a table of the
 session, and shows each error with the line of the chunk it points into, and otherwise standard
 input run as a script (M3.19);
+`lunaferra-toml`, which holds TOML 1.0.0's values, each with its span, and `Datetime`; `parse`,
+which refuses each document TOML 1.0.0 forbids with an `ErrorKind` and its line and column, under
+`Limits` of 1 MiB and `MAX_DEPTH`, 128 levels, by default; `Document`, which keeps a document's text
+and sets, adds, and removes keys by splicing it, so every byte an edit doesn't touch stays; and
+`write`, which writes a table in one fixed layout (M14.9);
 `lunaferra-testkit`, which holds the seeded random generator and the property-test runner (M0.2)
-and the generator of valid programs (M1.9); `lunaferra-fuzz`, the fuzzer, with its two fixture
+and the generator of valid programs (M1.9) and of valid TOML documents (M14.9); `lunaferra-fuzz`,
+the fuzzer, with its two fixture
 targets (M0.4), the `lexer` and `parser` targets, which also run generated programs (M1.9), of
 which `parser` also resolves the names of each valid input (M2.5) and compiles it (M2.6), and the
 `compiler` target, which checks the code of each input that compiles by the verifier's rules, and
@@ -231,7 +237,9 @@ runs each input with the base, string, table, `list`, `tuple`, `set`, `math`, `u
 and `debug` libraries, the time functions of `os`, and `io` and `package` with no file access,
 under a memory limit and an instruction limit (M3.25, M3.3, M3.6, M3.15, M3.7, M3.8, M3.9,
 M3.10, M3.11), and the `chunk` target, which reads mutated precompiled chunks, checks their round
-trip, and runs each that the verifier accepts (M3.12); and
+trip, and runs each that the verifier accepts (M3.12), and the `toml` target, which checks that
+`parse` and `Document` agree, that each document prints back, that the writer's form reads back
+as the same table, and that edits change only what they should (M14.9); and
 `xtask`, which holds `cargo xtask coverage` (M0.3), `cargo xtask fuzz` (M0.4),
 `cargo xtask record` (M0.5), and `cargo xtask test --target <triple>`, which runs the tests
 natively, on Android through `adb`, in the iOS simulator through `xcrun simctl spawn`, and in a
@@ -255,8 +263,9 @@ the tests there with `cargo xtask test`, or for `aarch64-linux-android` only bui
 and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass before a merge to
 `main`. `.github/workflows/release.yml` publishes the 19 crates that the crate map marks for
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
-version 0.1.0 only reserves their names (ADR-0052). The next task is M14.9, the TOML crate, which
-the owner's acceptance of ADR-0038 (packages and modules) unblocked on 2026-12-19.
+version 0.1.0 only reserves their names (ADR-0052). The next task is M14.1, the package crate's
+manifest and config files, which first settles with the owner which names change with the term
+crater (ADR-0040).
 
 ## Read before working
 

@@ -54,6 +54,7 @@ mod runner;
 mod shrink;
 mod syntax;
 mod target;
+mod toml;
 
 use std::env;
 use std::ffi::OsString;

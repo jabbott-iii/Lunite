@@ -146,7 +146,11 @@ A dev-dependency of the other crates and a dependency of the fuzzer, never publi
   [`specs/language.md`](specs/language.md), under a depth limit of three that each nested block and
   each nested expression counts against. The property tests of `lunaferra-syntax` and the fuzzer
   share it, and the fuzzer makes each `Source` it needs with `Source::from_seed`, which gives the
-  choices of a property test's case with the same seed.
+  choices of a property test's case with the same seed;
+- a generator of valid TOML documents, `generate_toml` (M14.9), which writes every kind of key,
+  string, number, date and time, array, and table that TOML 1.0.0 has, with comments, blank lines,
+  and line feeds or carriage returns and line feeds between lines, under a depth limit of three.
+  The property tests of `lunaferra-toml` and the `toml` fuzz target share it.
 
 A generator is a function that builds a case from the random choices of a `Source`, which records
 each choice. To shrink a failing case, the runner edits that record: it deletes runs of choices and
@@ -209,13 +213,18 @@ counters while a program runs. It makes up for that in three ways:
   writes the function that `load` gives for the program named `=fuzz`. `fuzz/tests/corpus.rs`
   checks that each chunk is the one its program compiles to, so a change to the chunk format fails
   it; running that test with `LUNAFERRA_RECORD_CORPUS=1` writes the chunks again instead, and the
-  difference needs reading before it is committed.
+  difference needs reading before it is committed. The `toml` target's corpus holds the manifest
+  and the lock file of [`specs/package.md`](specs/package.md), a document of every kind of key,
+  string, number, and date, one of tables, dotted keys, and arrays of tables in each order TOML
+  allows, and one of arrays, inline tables, dotted keys, headers, and arrays of tables nested at
+  the parser's limit of 128 levels.
 - **Generation:** a target with a generator, which every target that checks Lunaferra's code has,
   makes each run's input in one of three ways, each about as likely: a valid input, such a valid
   input changed by one to eight edits, or a mutated corpus input, as above. For the `lexer`,
   `parser`, `compiler`, and `interpreter` targets, a valid input is a program that
   `generate_program` writes; for `chunk`, it is the precompiled chunk of the first of up to 16 such
-  programs that compiles, stripped one time in four. A valid input reaches what only valid input
+  programs that compiles, stripped one time in four; and for `toml`, it is a document that
+  `generate_toml` writes. A valid input reaches what only valid input
   reaches, such as the compact tree that the compiler reads, and an edited one reaches the parser's
   recovery from each error, or each refusal of the chunk reader and the verifier.
 - **Differential checks:** from M5.8, it will run each program interpreted and with the JIT forced
@@ -244,9 +253,10 @@ so a long gap while the parent itself was held up counts as no more than that. O
 limits count wall-clock time, because `std` can't read another process's CPU time or state there.
 
 The targets that check Lunaferra's code today are in `fuzz/src/syntax.rs` (M1.9),
-`fuzz/src/compiler.rs` (M2.16), `fuzz/src/interpreter.rs` (M3.25), and `fuzz/src/chunk.rs`
-(M3.12), and each reads each input under the default limits of a sandbox, except that
-`interpreter` and `chunk` count the memory of reading it against their own memory limit:
+`fuzz/src/compiler.rs` (M2.16), `fuzz/src/interpreter.rs` (M3.25), `fuzz/src/chunk.rs`
+(M3.12), and `fuzz/src/toml.rs` (M14.9). Each target that reads Lua source or a precompiled
+chunk reads each input under the default limits of a sandbox, except that `interpreter` and
+`chunk` count the memory of reading it against their own memory limit:
 
 - `lexer` lexes the input both as a string and as a file, and checks that the spans of its tokens
   and trivia cover it in order, with no gap and no overlap, so that writing them out gives back
@@ -300,6 +310,17 @@ The targets that check Lunaferra's code today are in `fuzz/src/syntax.rs` (M1.9)
   rule about one, such as an `APPEND` to a register that holds a string, and the VM refuses that
   code as it runs (ADR-0073). One million runs from seed 0 took about 30 minutes in a debug build
   on an Intel Core i7-11800H.
+- `toml` reads the input as a TOML document under the default limits of `lunaferra-toml`, 1 MiB
+  and 128 levels of nesting, both with `parse` and as a `Document`, and checks that the two agree.
+  For an input it refuses, it checks that the error's line and column are the ones its offset
+  gives, inside the input, and that only an input past the length limit is refused for its length.
+  For a document it reads, it checks that printing it gives back the input byte for byte, that
+  every item's and key's span lies inside the input, and that the writer's form of its table reads
+  back as the same table and writes the same bytes again. Then it edits copies of the document:
+  it sets a value that is neither a table nor an array to `0` and checks that only that value's
+  bytes change, removes the root's first key and checks that the removal gives back its value, and
+  adds a new key to a table and checks that the table holds it. One million runs from seed 0 took
+  about 12 minutes in a debug build on an Intel Core i7-11800H.
 
 At the first input that fails, the fuzzer stops and shrinks the input. It runs each smaller
 candidate in a child process of its own: it deletes runs of bytes and lowers each byte toward 0,
@@ -498,7 +519,7 @@ Each job installs the Rust version that `rust-toolchain.toml` pins, with its com
 read the repository's contents, and fails if it runs longer than 30 minutes. Every action is pinned
 to a full commit hash. A target that checks Lunaferra's code joins the Fuzz job once it is in
 `TARGETS` in `fuzz/src/target.rs`; today those are the `lexer`, `parser`, `compiler`,
-`interpreter`, and `chunk` targets.
+`interpreter`, `chunk`, and `toml` targets.
 
 A job for each other target in [`03-platforms.md`](03-platforms.md#targets) runs
 `cargo xtask test --target <triple>` there, or for `aarch64-linux-android` only builds the test

@@ -1,6 +1,6 @@
 //! `lunaferra-testkit` holds the test tools that Lunaferra writes for itself: a seeded random
-//! generator, a property-test runner that shrinks a failing case, and a generator of valid
-//! Lunaferra programs. ADR-0002 (Lunaferra uses no third-party code) rules out test libraries, so
+//! generator, a property-test runner that shrinks a failing case, and generators of valid
+//! Lunaferra programs and TOML documents. ADR-0002 (Lunaferra uses no third-party code) rules out test libraries, so
 //! these take their place.
 //!
 //! The other crates use it only as a dev-dependency, and the fuzzer, `lunaferra-fuzz`, as a
@@ -17,6 +17,8 @@
 //! - Programs: [`generate_program`] writes a valid Lunaferra program from a [`Source`]'s choices,
 //!   for the property tests of the syntax crate and for the fuzzer, which makes each source with
 //!   [`Source::from_seed`].
+//! - TOML documents: [`generate_toml`] writes a valid TOML 1.0.0 document from a [`Source`]'s
+//!   choices, for the property tests of the TOML crate and for the fuzzer.
 //!
 //! # Example
 //!
@@ -68,7 +70,9 @@
 mod program;
 mod property;
 mod rng;
+mod toml;
 
 pub use program::generate_program;
 pub use property::{Config, Failure, Outcome, Source};
 pub use rng::{SplitMix64, Xoshiro256StarStar};
+pub use toml::generate_toml;

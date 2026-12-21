@@ -9,3 +9,6 @@ description = "TOML values, parser, and writer for Lunaferra's package files, wi
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+lunaferra-testkit.workspace = true

@@ -1,0 +1,44 @@
+# Tables, dotted keys, and arrays of tables, in every order the spec allows.
+top = 1
+site."google.com" = true
+fruit.apple.color = "red"
+
+[x.y.z.w]  # makes x, x.y, and x.y.z
+[x]        # and defines x afterward
+v = 1
+
+[ dog . "tater.man" ]
+type.name = "pug"
+
+[fruit2]
+apple.taste.sweet = true
+
+[fruit2.apple.texture]
+smooth = true
+
+[[products]]
+name = "Hammer"
+
+[[products]]  # an empty table
+
+[[products]]
+name = "Nail"
+sub.key = 1
+
+[[fruits]]
+name = "apple"
+
+[fruits.physical]
+color = "red"
+
+[[fruits.varieties]]
+name = "red delicious"
+
+[[fruits.varieties]]
+name = "granny smith"
+
+[[fruits]]
+name = "banana"
+
+[[fruits.varieties]]
+name = "plantain"

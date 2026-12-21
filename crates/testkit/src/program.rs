@@ -14,7 +14,7 @@
 use crate::Source;
 
 /// Chooses a number below `bound`, as a `usize`.
-fn below(source: &mut Source, bound: usize) -> usize {
+pub(crate) fn below(source: &mut Source, bound: usize) -> usize {
     let bound = u64::try_from(bound).expect("bounds are small");
     usize::try_from(source.below(bound)).expect("choices are below their bound")
 }

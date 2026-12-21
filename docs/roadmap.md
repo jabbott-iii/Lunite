@@ -3774,7 +3774,24 @@ a lock file). The milestone was added on 2026-11-25, when the owner asked for a 
 based on Cargo. It sits after M3, because a state's packages build on `require` (M3.10, M3.23) and
 `lunaferra run` (M3.14), and before M6, whose analysis reads the manifest (M6.3).
 
-- [ ] **M14.9 — toml: values, parser, document, and writer**
+- [x] **M14.9 — toml: values, parser, document, and writer**
+  - Note: built on 2026-12-20 in `crates/toml/src/`, as [`specs/toml.md`](specs/toml.md)
+    describes, with no dependencies but `lunaferra-testkit` for its tests. `Limits::default()` is
+    1 MiB and `MAX_DEPTH`, 128 levels, which `Limits::depth` can only lower. Each table or array is
+    one level below the one that holds it, whether an inline table, a header, or a dotted key made
+    it, and each table of an array of tables is one level below its array. Lines and columns count
+    from 1, and a column counts bytes.
+  - Note: each table records how it was written (`Origin`: by a header, as a table of an array of
+    tables, by dotted keys, as an inline table, or only by the headers of tables inside it), which
+    gives the spec's rules on defining tables and tells `Document` where each edit goes. A later
+    section's dotted keys can never reach an earlier section's dotted tables, since they would have
+    to go through a table a header defined, so a dotted table needs no section number.
+  - Note: `Document` splices its text and parses the result again, so its table always matches
+    its text and a failed edit changes nothing. A path names keys only, so it can't reach a table
+    inside an array of tables (`EditError::NotATable`).
+  - Note: `generate_toml`, in `lunaferra-testkit`, writes valid documents for the property tests
+    and the `toml` fuzz target, which joins CI's Fuzz job. One million runs from seed 0 took about
+    12 minutes in a debug build on an Intel Core i7-11800H, and none failed.
   - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules), which answers the
     `Decide first` line.
   - Note: 2026-12-02, the owner's choice (ADR-0052): `lunaferra-toml` is in the workspace
@@ -3800,6 +3817,9 @@ based on Cargo. It sits after M3, because a state's packages build on `require` 
     `cargo xtask fuzz toml --seed 0 --runs 1000000`
 
 - [ ] **M14.1 — package: the manifest and config files**
+  - Note (from M14.9): `lunaferra_toml::parse` gives each value's byte range in `Item::span`, and
+    each key's in `Table::key_span`, for an `M` diagnostic's span. A refused document's `Error`
+    gives its `ErrorKind` and its byte offset, line, and column.
   - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules), which answers the
     `Decide first` line.
   - Note: 2026-12-02, the owner's choice (ADR-0052): `lunaferra-package` is in the workspace
@@ -3846,6 +3866,10 @@ based on Cargo. It sits after M3, because a state's packages build on `require` 
   - Verify: `cargo test -p lunaferra-package --locked`
 
 - [ ] **M14.3 — package: the resolver and the lock file**
+  - Note (from M14.9): `lunaferra_toml::write` lays out a table as the lock file of
+    [`specs/package.md`](specs/package.md#the-lock-file-lunaferralock) shows it: `[[package]]`
+    sections, and each `dependencies` array with one item on each line. Sorting the packages and
+    their dependencies is left to this task.
   - Depends: M14.2
   - Decide first: the owner accepts ADR-0039 (dependencies from paths and Git, pinned in a lock
     file).
@@ -3900,6 +3924,9 @@ based on Cargo. It sits after M3, because a state's packages build on `require` 
   - Verify: `cargo test -p lunaferra --test packages --locked`
 
 - [ ] **M14.6 — cli: `new`, `init`, `add`, `remove`, `tree`, and `run` in a package**
+  - Note (from M14.9): `lunaferra_toml::Document` sets, adds, and removes keys and keeps every
+    byte it doesn't change, as [`specs/toml.md`](specs/toml.md#the-document) describes, for `add`
+    and `remove`.
   - Depends: M14.5, M3.14
   - Do:
     - Build `lunaferra new`, `init`, `add --path`, `remove`, `fetch` for path dependencies, `tree`,

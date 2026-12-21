@@ -58,6 +58,7 @@ dependencies = [
  "lunaferra-stdlib",
  "lunaferra-syntax",
  "lunaferra-testkit",
+ "lunaferra-toml",
  "lunaferra-vm",
 ]
 
@@ -115,6 +116,9 @@ version = "0.1.0"
 [[package]]
 name = "lunaferra-toml"
 version = "0.1.0"
+dependencies = [
+ "lunaferra-testkit",
+]
 
 [[package]]
 name = "lunaferra-types"

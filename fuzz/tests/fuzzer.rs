@@ -238,11 +238,11 @@ fn stops_after_its_runs_when_they_end_before_its_seconds() {
 }
 
 #[test]
-fn lists_the_lexer_parser_compiler_interpreter_and_chunk_targets_and_leaves_out_the_fixtures() {
+fn lists_the_lexer_parser_compiler_interpreter_chunk_and_toml_targets_but_not_the_fixtures() {
     let output = run(&mut fuzzer(&["--list"]));
     assert_eq!(
         stdout(&output),
-        "lexer\nparser\ncompiler\ninterpreter\nchunk\n"
+        "lexer\nparser\ncompiler\ninterpreter\nchunk\ntoml\n"
     );
     assert_eq!(stderr(&output), "");
     assert_eq!(output.status.code(), Some(0));
@@ -517,6 +517,7 @@ targets:
   compiler       compiles the input, checks its code by the verifier's rules, and loads it
   interpreter    runs the input with the base, string, table, and collection libraries under memory and instruction limits
   chunk          reads the input as a precompiled chunk, checks its round trip, and loads and runs it
+  toml           reads the input as a TOML document, checks its round trips, and edits it
   fixture-panic  panics on an input that starts with FUZZ, to test the fuzzer
   fixture-hang   loops forever when its input's bytes link back, to test the fuzzer
 "

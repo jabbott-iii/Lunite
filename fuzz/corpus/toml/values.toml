@@ -1,0 +1,26 @@
+# Every kind of value, and keys in each form.
+bare_key-1 = "basic \"quoted\" \\ \b\t\n\f\r é \U0001F600"
+"quoted key" = 'literal \n "kept"'
+'literal key' = """
+multi-line basic \
+    string with "" quotes"""
+"" = '''
+multi-line literal
+with '' apostrophes'''
+"é" = ""
+integers = [+99, 42, 0, -17, 1_000, 0xDEAD_beef, 0o755, 0b1101, 9223372036854775807, -9223372036854775808]
+floats = [+1.0, 3.1415, -0.01, 5e+22, 1e06, -2E-2, 6.626e-34, 224_617.445_991_228, -0.0, inf, -inf, nan, +nan, -nan]
+booleans = [true, false]
+dates = [1979-05-27T07:32:00Z, 1979-05-27T00:32:00.999999-07:00, 1979-05-27 07:32:00, 1979-05-27t07:32:00z, 1979-05-27, 07:32:00, 00:32:00.123456789, 1990-12-31T23:59:60+05:30]
+mixed = [
+  1, # a comment
+  "two",
+  [3, [4]],
+  { five = 5 },
+]
+inline = { a = 1, b.c = 2, b.d = { e = [] } }
+3.14159 = "pi"
+crlf = 1
+lines = """
+a
+b"""

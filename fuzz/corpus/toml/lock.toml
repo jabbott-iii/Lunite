@@ -1,0 +1,25 @@
+# Written by `lunaferra fetch`. Edit the manifests instead of this file.
+version = 1
+
+[[package]]
+name = "check"
+version = "2.0.0"
+source = "git+https://github.com/example/lf-check?tag=v2.0.0#52d7e0c4a19f3b6e8d2c5a7f0b4e9d1c3a6f8b2e"
+
+[[package]]
+name = "game"
+version = "0.3.1"
+dependencies = [
+  "check",
+  "json",
+  "util",
+]
+
+[[package]]
+name = "json"
+version = "1.4.2"
+source = "git+https://github.com/example/lf-json?tag=v1.4.2#9c1f5e0d2a7b4c3e8f6a1d0b5e2c7f4a9b3d6e8c"
+
+[[package]]
+name = "util"
+version = "0.2.0"

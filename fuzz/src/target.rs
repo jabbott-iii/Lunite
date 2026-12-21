@@ -7,15 +7,15 @@
 //!
 //! The targets that check Lunaferra's own code arrive with the code they check: today the lexer and
 //! the parser, in [`syntax`], the compiler, in [`compiler`], the interpreter, in [`interpreter`],
-//! and the reader of precompiled chunks with the verifier, in [`chunk`]. The two fixtures fail on
-//! purpose, so the fuzzer's own tests can check that it finds, shrinks, saves, and replays a
-//! failure.
+//! the reader of precompiled chunks with the verifier, in [`chunk`], and the TOML crate, in
+//! [`toml`]. The two fixtures fail on purpose, so the fuzzer's own tests can check that it finds,
+//! shrinks, saves, and replays a failure.
 
 use std::fmt;
 
 use lunaferra_testkit::{Source, generate_program};
 
-use crate::{chunk, compiler, interpreter, syntax};
+use crate::{chunk, compiler, interpreter, syntax, toml};
 
 /// A function the fuzzer feeds inputs to.
 #[derive(Debug)]
@@ -110,6 +110,13 @@ pub(crate) const TARGETS: &[Target] = &[
         generate: Some(chunk::generate),
     },
     Target {
+        name: "toml",
+        about: "reads the input as a TOML document, checks its round trips, and edits it",
+        replays_as: Kind::Passed,
+        run: toml::toml,
+        generate: Some(toml::generate),
+    },
+    Target {
         name: "fixture-panic",
         about: "panics on an input that starts with FUZZ, to test the fuzzer",
         replays_as: Kind::Panicked,
@@ -167,7 +174,7 @@ fn fixture_hang(input: &[u8]) {
 #[cfg(test)]
 mod tests {
     use lunaferra_bytecode::SIGNATURE;
-    use lunaferra_testkit::{Source, generate_program};
+    use lunaferra_testkit::{Source, generate_program, generate_toml};
 
     use super::{Kind, TARGETS, Target, find, list};
 
@@ -179,15 +186,15 @@ mod tests {
     }
 
     #[test]
-    fn lists_the_lexer_the_parser_the_compiler_the_interpreter_and_the_chunk_reader() {
+    fn lists_the_lexer_the_parser_the_compiler_the_interpreter_the_chunk_reader_and_toml() {
         assert_eq!(
             list(TARGETS),
-            "lexer\nparser\ncompiler\ninterpreter\nchunk\n"
+            "lexer\nparser\ncompiler\ninterpreter\nchunk\ntoml\n"
         );
     }
 
     #[test]
-    fn generates_programs_or_chunks_for_each_target_but_the_fixtures() {
+    fn generates_programs_chunks_or_documents_for_each_target_but_the_fixtures() {
         for name in ["lexer", "parser", "compiler", "interpreter"] {
             let generate = find(name).and_then(|target| target.generate).unwrap();
             assert_eq!(
@@ -197,6 +204,11 @@ mod tests {
         }
         let generate = find("chunk").and_then(|target| target.generate).unwrap();
         assert!(generate(&mut Source::from_seed(3)).starts_with(SIGNATURE));
+        let generate = find("toml").and_then(|target| target.generate).unwrap();
+        assert_eq!(
+            generate(&mut Source::from_seed(3)),
+            generate_toml(&mut Source::from_seed(3)).into_bytes()
+        );
         for name in ["fixture-panic", "fixture-hang"] {
             assert!(find(name).unwrap().generate.is_none());
         }
