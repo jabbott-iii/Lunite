@@ -1,6 +1,5 @@
 # The Lunite workspace: one member for each crate in the crate map of
-# `docs/01-architecture.md`, in the same order. `lunite-package` holds only its crate docs, which
-# reserve its name on crates.io (ADR-0052), until M14.1 builds it.
+# `docs/01-architecture.md`, in the same order.
 [workspace]
 resolver = "3"
 members = [

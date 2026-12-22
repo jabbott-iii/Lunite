@@ -8,7 +8,7 @@ the same values in the same order.
 
 **Status:** design and the first test tools. The design documents in [`docs/`](docs/) are
 written, and the Cargo workspace has a crate for each part, at version 0.1.0, which reserves the
-crates' names on crates.io: a pushed version tag publishes them, but most hold no code yet. The
+crates' names on crates.io: a pushed version tag publishes them, but nine hold no code yet. The
 tag `v0.1.0` published them under the project's earlier name, so the `lunite-*` names wait for the
 next release. The parser's crate has its first seven pieces: byte spans
 that mark places in source text, with line maps that turn a byte offset into a line and column,
@@ -202,7 +202,10 @@ assigns globals. The TOML crate reads, edits, and writes TOML 1.0.0, the format 
 `Cargo.toml` and of the tools' settings file to come: it gives each value with the bytes it came
 from, refuses each document TOML 1.0.0 forbids with the line and column of the problem, stops at a
 length and a depth of nesting that its caller sets, keeps a document's comments and layout when a
-value is set, added, or removed, and writes a table in one fixed layout. The other crates
+value is set, added, or removed, and writes a table in one fixed layout. The package crate holds the
+type with which a Rust crate exposes the Lunite modules it holds, gives the name of the module
+that each file holds, and refuses a crate or a dependency named after a standard library, with a
+hint that says how to rename it; no script can `require` such a module yet. The other crates
 hold only their documentation, except the test tools: the test kit, which has a seeded random
 generator, a property-test runner, and generators of valid Lunite programs and TOML documents;
 the fuzzer, which
@@ -237,8 +240,9 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M14.1: the type with which a Rust crate exposes the Lunite modules it
-holds (ADR-0081: Lunite packages are Rust crates, managed by Cargo and published on crates.io).
+[roadmap](docs/roadmap.md) is M14.4: the module graph that `require` will follow from one script
+crate, a Rust crate that holds Lunite modules, to another (ADR-0081: Lunite packages are Rust
+crates, managed by Cargo and published on crates.io).
 
 ## What is planned
 

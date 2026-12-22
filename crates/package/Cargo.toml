@@ -9,3 +9,6 @@ description = "The type with which a Rust crate exposes the Lunite modules it ho
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+lunite-testkit.workspace = true

@@ -110,7 +110,7 @@ flowchart TB
   syntax["lunite-syntax<br/>(M1)"]
   json["lunite-json<br/>(M6.9)"]:::planned
   toml["lunite-toml<br/>(M14.9)"]
-  pkg["lunite-package<br/>(M14.1)"]:::planned
+  pkg["lunite-package<br/>(M14.1)"]
   math["lunite-math<br/>(M2.19)"]
 
   cli --> api

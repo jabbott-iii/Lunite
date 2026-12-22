@@ -3833,7 +3833,20 @@ milestone:
   - Verify: `cargo test -p lunite-toml --locked`;
     `cargo xtask fuzz toml --seed 0 --runs 1000000`
 
-- [ ] **M14.1 — package: the `Package` type and module names**
+- [x] **M14.1 — package: the `Package` type and module names**
+  - Note: built on 2026-12-22 in `crates/package/src/`, as
+    [`specs/package.md`](specs/package.md#the-api) describes. `Package::check_names` refuses a crate
+    or a dependency with one of the 13 names that `package.loaded` holds in a state with every
+    library, `_G` included, with a `NameError` whose `hint` says how to rename it. `Package::new`
+    checks nothing, so that a `static` can call it.
+  - Note: the spec left three names open, and this task settled them. `a/init.lua` is only ever
+    `a`, so `a.init` names `a/init/init.lua`; a `main.lua` in a folder is a module, since only the
+    one directly in `src/` is the program; and a reserved word such as `end` can be a part of a
+    name.
+  - Note: the tests stand modules in for crates. On 2026-12-22, three crates outside the workspace,
+    with files shaped as `lunite sync` will write them, also compiled with Cargo and gave their
+    modules' bytes, with one of them renamed by its dependent through the `package` key. M14.6 adds
+    the end-to-end test that compiles generated files.
   - Note: 2026-12-21, the owner accepted ADR-0082 (the generated file of modules, the tool settings,
     and how `lunite` runs Cargo), which answers the `Decide first` line.
   - Note: 2026-12-21, the owner chose crates managed by Cargo (ADR-0081), so this task builds the
@@ -3863,6 +3876,12 @@ milestone:
   - Verify: `cargo test -p lunite-package --locked`
 
 - [ ] **M14.4 — package: the module graph**
+  - Note (from M14.1): a `Package` written by hand can hold what a generated file never does: a
+    module name that breaks the rules, a crate name with a `.` or a `-`, two modules or two
+    dependencies with one name, and, within one Rust crate, packages that depend on each other in a
+    loop. `Package::check_names` checks only for reserved names, and only those of one package and
+    its direct dependencies, so `ModuleGraph::of` calls it for each package and must handle the
+    rest.
   - Note: 2026-12-21, the graph's crates come from `Package` values here, and from `cargo metadata`
     in M14.10, since Cargo resolves the dependencies (ADR-0081); it was "package: modules, exports,
     and the module graph", after M14.3's resolver.
@@ -3880,6 +3899,10 @@ milestone:
   - Verify: `cargo test -p lunite-package --locked`
 
 - [ ] **M14.5 — lunite: script crates in a state**
+  - Note (from M14.1): `RESERVED` in `crates/package/src/names.rs` lists the names of the standard
+    libraries, because `lunite-package` can't depend on `lunite-stdlib` to read them. `lunite`
+    depends on both from this task on, so its tests should check that each name in `package.loaded`
+    of a state with `Libraries::ALL` is refused, or a library added later could be missed.
   - Note: 2026-12-21, a host's modules come from the crates compiled into it (ADR-0081), so this
     task builds no loader trait for them; it was "lunite: packages in a state".
   - Note (from M3.10): `require` reads and writes `package.loaded` through its metamethods, as

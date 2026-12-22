@@ -7,7 +7,8 @@ Rust crates, managed by Cargo and published on crates.io). A Rust host compiles 
 its binary, and `lunite run` reads their modules from the folders Cargo gives. The crate holds the
 `Package` type that a script crate exposes, the rules for module names, and the graph, for the
 embedding API and the analysis tools alike. It does no input or output of its own: `lunite-cli` runs
-Cargo and reads the files. It lands in M14.
+Cargo and reads the files. M14 builds it: M14.1 built the `Package` type and the rules for names as
+this spec describes, and the graph lands in M14.4.
 
 ADR-0081 keeps the rules for modules of ADR-0038 (packages and modules, as Cargo has). ADR-0082
 settles the generated file, the tool settings, the commands, and how `lunite` runs Cargo.
@@ -67,14 +68,17 @@ game/
   author writes no Rust. `lunite new` writes it.
 - A module is one file. The module name `a.b` names `src/a/b.lua`, or `src/a/b/init.lua` when
   that file doesn't exist. A crate that holds both is rejected when it's loaded, so a name never
-  means two files.
-- Each part of a module name is a Lua name: a letter or `_`, then letters, digits, or `_`. File
-  names that aren't, such as `my-module.lua`, aren't modules.
+  means two files. An `init.lua` always holds its folder's module, so `src/a/init.lua` is `a` and
+  never `a.init`, which names `src/a/init/init.lua`.
+- Each part of a module name is a Lua name: a letter or `_`, then letters, digits, or `_`, all
+  ASCII. File names that aren't, such as `my-module.lua`, aren't modules. A reserved word, such as
+  `end`, is a part like any other, because `require` takes the name in a string.
 - `src/init.lua` is the root module, which `require("game")` returns. A crate without one has no
   root module, and only its exported modules can be required.
 - `src/main.lua` is the crate's program. `lunite run` with no script runs it. No module can require
   it, and `PACKAGE` doesn't hold it: like a Rust binary crate, it is a program to run, not a library
-  to use.
+  to use. Only the file directly in `src/` is the program: `src/ai/main.lua` is the module
+  `ai.main`.
 - Every module of a crate can require every other module of the same crate. Another crate can
   require the root module and the modules in `exports`, and no other: a module is private to its
   crate unless `Cargo.toml` exports it, as a Rust module is private unless it is `pub`. Exporting
@@ -123,9 +127,12 @@ check = { package = "example-check", version = "2.0" }
 - A crate knows a dependency by its library's name, as its Rust code does. With Cargo's `package`
   key, which names the real package, the dependency's own key is the name instead, so a crate can
   use a short name such as `json` whatever the package is called on crates.io.
-- The names of the standard libraries, such as `string`, `table`, `list`, and `package`, are
-  reserved, because `require("string")` returns the `string` library. A script crate, or a
-  dependency on one, with such a name is refused, with a hint to rename it.
+- The names of the standard libraries are reserved, because `require("string")` returns the `string`
+  library. They are the 13 names that `package.loaded` holds in a state with every library: `_G`,
+  which is the base library's, `coroutine`, `debug`, `io`, `list`, `math`, `os`, `package`, `set`,
+  `string`, `table`, `tuple`, and `utf8`. A script crate, or a dependency on one, with such a name
+  is refused, with a hint to rename it. A crate changes its library's name under `[lib]`, and a
+  dependent changes the dependency's key.
 - A dependency that isn't a script crate, such as a Rust library the crate's own Rust code uses, is
   no namespace.
 - The rest of `Cargo.toml` is Cargo's, and Cargo reports its errors.
@@ -281,7 +288,7 @@ the language server resolve each `require` to the module the VM would load
 
 ## The API
 
-The sketch shows the shape; M14.1, M14.4, and M14.10 settle the names.
+Built in M14.1 as described here, in `crates/package/src/`:
 
 ```rust
 /// The modules of one script crate, as its generated file gives them.
@@ -296,8 +303,43 @@ impl Package {
         modules: &'static [Module],
         dependencies: &'static [Dependency],
     ) -> Package;
+    pub fn check_names(&self) -> Result<(), NameError>;   // refuses the reserved names
+}
+impl Module {
+    pub const fn exported(name: &'static str, source: &'static [u8]) -> Module;
+    pub const fn private(name: &'static str, source: &'static [u8]) -> Module;
+}
+impl Dependency {
+    pub const fn new(name: &'static str, package: &'static Package) -> Dependency;
 }
 
+/// The name of the module that the file at `path`, relative to `src/`, holds, if it is one.
+pub fn module_name(path: &str) -> Option<String>;
+
+#[non_exhaustive]
+pub enum NameError {
+    ReservedCrate { name: String },
+    ReservedDependency { name: String, dependent: String },
+}
+impl NameError {
+    pub fn hint(&self) -> &'static str;   // how to rename the crate or the dependency
+}
+```
+
+- Each part of the three types has a `const` method of its name that returns it, such as
+  `Package::modules`, and `Module::is_exported` says whether other crates can require a module.
+- `Package::new` checks nothing, so that a `static` can call it, and `Package::check_names` checks
+  only for reserved names. A package written by hand can therefore break the other rules, so M14.4
+  decides what the graph refuses.
+- `module_name` takes `/` between the parts of a path on every platform, so the same files give the
+  same names everywhere. It gives an empty name for the root module.
+- `Debug` writes a module's length in place of its source, and only the name and version of the
+  package of each dependency. Crates can share a dependency, so writing every package whole could
+  take time exponential in the depth of the graph.
+
+The sketch of the graph shows its shape; M14.4 and M14.10 settle the names.
+
+```rust
 /// What the graph asks about the files of a crate. The command-line tool implements it with the
 /// file system, and tests with crates held in memory.
 pub trait Files {
@@ -376,5 +418,9 @@ set them. crates.io has a limit of its own: 10 MB for a crate's file.
   after. With `--offline`, the tests use crates in local folders and a missing one (M14.6).
 - Invariant 8: the `metadata` fuzz target, and property tests that build graphs from generated
   packages (M14.4, M14.10).
+- Names: `crates/package/tests/names.rs` checks the name of a file for each rule, and generated
+  paths against the names their parts make, and that each name leads back to its file.
+  `crates/package/tests/package.rs` checks that a `static` package reaches the modules of the ones
+  it depends on, and each reserved name's error and hint (M14.1).
 
 Tests reach no network: their crates are folders, which depend on each other by path.
