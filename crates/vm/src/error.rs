@@ -540,6 +540,9 @@ pub enum Hint {
         /// The number of elements.
         length: usize,
     },
+    /// The words of a native function's own hint, such as the one that says which script crate a
+    /// `require` needs.
+    Text(Box<str>),
 }
 
 impl fmt::Display for Hint {
@@ -549,6 +552,7 @@ impl fmt::Display for Hint {
             Self::Nonlocal(name) => write!(f, "add `nonlocal {name}`"),
             Self::Tostring => f.write_str("convert with `tostring(n)`, or use an f-string"),
             Self::CallWithColon => f.write_str("call it with `:`"),
+            Self::Text(text) => f.write_str(text),
             Self::Length {
                 type_name,
                 length: 0,
@@ -1083,6 +1087,7 @@ mod tests {
                 type_name: "list",
                 length: 3,
             },
+            Hint::Text(Box::from("add the script crate `json`")),
         ]
         .map(|hint| hint.to_string());
         assert_eq!(
@@ -1095,6 +1100,7 @@ mod tests {
                 "the list is empty",
                 "the tuple has 1 element, at indexes -1 to 0",
                 "the list has 3 elements, at indexes -3 to 2",
+                "add the script crate `json`",
             ]
         );
     }

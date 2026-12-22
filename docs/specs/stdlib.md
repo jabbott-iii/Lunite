@@ -544,9 +544,9 @@ The host's modules, which `require` finds before any other, were built in M3.23 
 for `require`; ADR-0071: their cache, and the error of a module not found):
 
 - `open_require` puts the global `require` in a state without `package`. It finds the host's
-  modules and no others, so a name the host didn't add raises `module 'x' not found`, with no
-  colon after it. `open_package` puts in a `require` that looks through `package` after the host's
-  modules.
+  modules, and since M14.5 those of its script crates, and no others, so any other name raises
+  `module 'x' not found`, with no colon after it. `open_package` puts in a `require` that looks
+  through `package` after them.
 - The first module the host adds makes the registry's table `_HOST_MODULES`, so a state without
   host modules holds no more bytes than before. It maps each name to its module once it has loaded,
   or to a userdata that holds a source module's bytes until it does. No script reaches it, and
@@ -568,6 +568,28 @@ for `require`; ADR-0071: their cache, and the error of a module not found):
   caller's chunk and line and the hint that `NativeCall::did_you_mean` gives over the names of the
   host's modules ([`vm.md`](vm.md#errors)). Otherwise it raises the message's string, as PUC-Rio's
   `luaL_error` does, so a script that catches it sees the same message.
+
+The modules of script crates, which `require` finds after the host's and before those of `package`,
+were built in M14.5 in `crates/stdlib/src/resolver.rs`
+([`package.md`](package.md#how-a-state-uses-the-graph); ADR-0081: Lunite packages are Rust crates,
+managed by Cargo):
+
+- `Resolver` is the trait `require` asks, which knows nothing of the module graph. Its one method,
+  `resolve(from, name)`, gets the `Owner` of the calling function, a number the host gives each
+  crate's functions ([`vm.md`](vm.md#the-interpreter)), and the name. It returns a `CrateModule`,
+  with the module's owner, its crate's name, its name inside the crate, and its source, or an
+  `Unresolved` that says why there is none. `set_resolver` gives a state its resolver, which the
+  registry's `_CRATE_RESOLVER` holds as a userdata. The `lunite` crate implements the trait with the
+  module graph.
+- `Unresolved::NoCrate` lets `require` go on to `package`'s modules, for code without an owner in a
+  state with `package`. `Unresolved::NoModule` ends the search with `module 'x' not found`, and
+  `Unresolved::Refused` with a message of the resolver's own, as for a private module. The first two
+  can carry a hint, which the error shows when no module of the host's has a close name.
+- The registry's `_CRATE_MODULES`, which the first crate's module to load makes, keeps each module
+  by its owner's number and its name inside the crate, so two versions of one crate never share a
+  module, and one module that two names mean loads once. No script reaches it.
+- `host_modules` lists the names of the host's modules, in byte order, so that the `lunite` crate
+  can refuse a graph with a crate that one of them would hide.
 
 Built in M3.11 as `lunite_stdlib::open_debug`, which puts the `debug` library in a state, with
 its 16 functions, in PUC-Rio's order, in the table `debug`, which it sets in the table of globals
@@ -625,7 +647,8 @@ the main thread's last level):
   `setmetatable` of a value that isn't a table or a userdata sets its type's metatable, as
   `Heap::metatable` and `Heap::set_metatable` do (M2.10). `getregistry` returns `Vm::registry`,
   with `_LOADED`, the base library's `_NEXT` and `_IPAIRS`, and `_HOST_MODULES` once the host adds
-  a module, so a script with `debug` can replace a host's module.
+  a module, so a script with `debug` can replace a host's module. Since M14.5 it can do the same to
+  a script crate's, in `_CRATE_MODULES`.
 - `debug.debug` reads each line, at most 249 bytes, as `fgets` with PUC-Rio's buffer of 250 reads
   it, from the input source that `io.stdin` reads, and writes its prompt, `lua_debug> `, and each
   failed line's error, from `tostring` with a line feed, to the error sink that `io.stderr`
@@ -1013,7 +1036,11 @@ The `#` keeps an ID from reading as a number or as an address.
   searchers' argument errors, errors in `package`'s metamethods, and modules that require each
   other with no end. Built in M3.23 for the host's modules: the examples of `open_require` and
   `add_source_module`, and `crates/lunite/tests/modules.rs`, as
-  [`lunite.md`](lunite.md#tests) lists. Built in M3.11 for the `debug` library as
+  [`lunite.md`](lunite.md#tests) lists. Built in M14.5 for the modules of script crates:
+  `crates/stdlib/tests/resolver.rs`, which gives `require` a resolver of its own and checks what it
+  is asked, what each of its answers does with `package` and without, the cache, the hints, a
+  resolver that takes another's place, and `host_modules`; and `crates/lunite/tests/packages.rs`, as
+  [`package.md`](package.md#tests) describes. Built in M3.11 for the `debug` library as
   `tests/conformance/debug.lua`, which prints tracebacks of the running thread, of a message
   handler's error, and of coroutines suspended, running, normal, and ended by an error; `getinfo`
   with each option on levels and functions, with the names callers give functions; locals and

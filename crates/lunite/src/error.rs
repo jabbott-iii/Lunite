@@ -7,6 +7,7 @@ use std::convert::identity;
 use std::fmt;
 use std::rc::Rc;
 
+use lunite_package::GraphError;
 use lunite_vm::Heap;
 
 use crate::state::Shared;
@@ -80,6 +81,22 @@ pub enum Error {
     /// Rust function that gets one from a call returns it (ADR-0079: an output sink may stop the
     /// script). `Display` writes `the host stopped the script`.
     Stopped,
+    /// Script crates that make no module graph, or that
+    /// [`Lua::add_packages`](crate::Lua::add_packages) and
+    /// [`Lua::add_module`](crate::Lua::add_module) can't put in a state beside the host's modules,
+    /// because one name means both. `Display` writes the graph's message, and
+    /// [`GraphError::hint`] says how to fix a name.
+    Packages(Box<GraphError>),
+    /// A second module graph for a state, which takes one.
+    PackagesInstalled,
+    /// A [`Chunk::package`](crate::Chunk::package) that names no script crate of the state.
+    UnknownPackage,
+}
+
+impl From<GraphError> for Error {
+    fn from(error: GraphError) -> Self {
+        Self::Packages(Box::new(error))
+    }
 }
 
 impl Error {
@@ -201,6 +218,9 @@ impl fmt::Display for Error {
             Self::Borrowed(name) => write!(f, "the {name} value is already borrowed"),
             Self::Exit { status, .. } => write!(f, "the script exited with status {status}"),
             Self::Stopped => f.write_str("the host stopped the script"),
+            Self::Packages(error) => write!(f, "{error}"),
+            Self::PackagesInstalled => f.write_str("the state has a module graph already"),
+            Self::UnknownPackage => f.write_str("the state has no such script crate"),
         }
     }
 }
@@ -209,6 +229,7 @@ impl std::error::Error for Error {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Internal(kind) => Some(kind),
+            Self::Packages(error) => Some(error.as_ref()),
             _ => None,
         }
     }

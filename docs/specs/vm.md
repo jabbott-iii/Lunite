@@ -396,6 +396,15 @@ settled what the design left open:
   `Vm::set_binary_chunks` decides whether the standard library may: `NativeCall::binary_chunks`
   reads the switch, and `NativeCall::load_binary` and `NativeCall::dump` call the two (ADR-0073).
   A chunk keeps no type hints, which a state doesn't keep either.
+- **The owner of a function.** Since M14.5, `Heap::set_owner` gives a chunk's functions, nested ones
+  included, an `Owner`, a number whose meaning is the host's, and `NativeCall::caller_owner` gives a
+  native function the owner of the closest Lua function that called it. Native functions between the
+  two are skipped, and a coroutine that holds no Lua function gives the owner of the code that
+  resumed it. A chunk that `NativeCall::load_text` or `load_binary` loads gets the owner of the code
+  that asked for it, and one that the host loads has none until the host sets it. `Vm::dump` writes
+  no owner, and `load_binary` reads none, so a precompiled chunk can't claim one. The standard
+  library's `require` tells script crates apart by it
+  ([`package.md`](package.md#how-a-state-uses-the-graph)); the VM gives it no meaning of its own.
 - **The registry and the sinks.** `Vm::registry` makes a table the first time it is asked for and
   holds it until the state is dropped, as PUC-Rio's registry holds the standard library's own
   values. `Vm::set_output_sink` sets where `print` writes, in the pieces it writes, and a state
@@ -823,7 +832,9 @@ raises `Error::ModuleNotFound { name, tried }` inside `Error::Runtime`, with its
 and the hint over the names of the host's modules. Its `Display` is `module 'x' not found`, then a
 colon and `tried`, the messages of `package`'s searchers, in a state with `package`. Otherwise
 `require` raises the message's string, as PUC-Rio's `luaL_error` does, so a script that catches the
-error sees the same message ([`stdlib.md`](stdlib.md#libraries)).
+error sees the same message ([`stdlib.md`](stdlib.md#libraries)). Since M14.5, `Hint::Text` holds a
+hint that a native function words itself, such as the one that names the `Cargo.toml` to change for
+a script crate that isn't listed.
 
 M15.2 will add hints for the names a Python programmer expects (ADR-0083: Python's names get a hint
 of their own, before the closest name). When a message names an undefined global from this table,
@@ -1335,6 +1346,11 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   gives `?:-1:`; that every kind of constant survives and type hints don't; each refusal's message
   for each form of name; a verifier refusal; the source length; the memory limit for loading and
   for dumping; the switch; and that a chunk's prototypes share one name.
+- The owner of a function, since M14.5: `crates/vm/tests/owners.rs` checks that every function in a
+  chunk has the chunk's owner, wherever it is called from; that only a live Lua function takes one;
+  whose owner a native function sees through other native functions, after a call that failed, and
+  in a coroutine that holds no Lua function; and that a chunk of source text and a precompiled one
+  get the owner of the code that loads them, whatever owner the function dumped had.
 - Invariant 12: `crates/vm/tests/tables.rs` and `crates/vm/tests/strings.rs` craft strings whose
   hashes collide under a known seed and check the exact units each store, lookup, and interning
   counts, and those of keys that don't collide; unit tests in `crates/vm/src/table.rs` and

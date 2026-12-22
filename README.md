@@ -146,9 +146,10 @@ names. A state has it when its host grants a loader, which opens those files: a 
 policy, or a type of the host's own, such as one over sources built into its binary. A module
 outside a policy's directory is not found, and `package.loadlib` loads no library.
 Every state has `require`. It finds the modules a host adds, each a value or source text that runs
-once, before any other module, and finds only those when the host doesn't grant `package`. No
-script can replace them, and a name no module answers raises `module 'x' not found`, with a hint
-that names the closest module the host added, such as ``did you mean `game`?``.
+once, before any other module, then those of the script crates it installs, and finds only those two
+kinds when the host doesn't grant `package`. No script can replace them, and a name no module
+answers raises `module 'x' not found`, with a hint that names the closest module the host added,
+such as ``did you mean `game`?``.
 The `debug` library, which a state has when its host grants it, gives tracebacks, `getinfo`, the
 locals and upvalues of functions, hooks, and metatables as PUC-Rio Lua 5.5.1 gives them, with
 locals, upvalues, and user values numbered from 0 and an upvalue's ID an integer. Its hooks run on
@@ -206,8 +207,11 @@ value is set, added, or removed, and writes a table in one fixed layout. The pac
 type with which a Rust crate exposes the Lunite modules it holds, gives the name of the module
 that each file holds, and refuses a crate or a dependency named after a standard library, with a
 hint that says how to rename it. It also builds the graph of such crates, which says which module a
-name in `require` means to each crate: any of its own, and what the crates it depends on export. No
-script can `require` such a module yet. The other crates
+name in `require` means to each crate: any of its own, and what the crates it depends on export. A
+host installs the graph in a state, and `require` then finds the crates' modules after the host's
+own. Each module runs once, a crate's code can `require` only the modules that the graph gives it
+and the host's, and no crate can replace a module that another loaded. `lunite run` can't use such
+crates yet. The other crates
 hold only their documentation, except the test tools: the test kit, which has a seeded random
 generator, a property-test runner, and generators of valid Lunite programs and TOML documents;
 the fuzzer, which
@@ -242,9 +246,9 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M14.5: the states whose `require` follows that graph from one script
-crate, a Rust crate that holds Lunite modules, to another (ADR-0081: Lunite packages are Rust
-crates, managed by Cargo and published on crates.io).
+[roadmap](docs/roadmap.md) is M15.1: hints and fixes for Python's syntax, such as `elif` in place of
+`elseif` (ADR-0083: Python's syntax and names get a hint of their own, beside messages that don't
+change).
 
 ## What is planned
 
@@ -266,10 +270,10 @@ crates, managed by Cargo and published on crates.io).
 - **Six platforms:** Linux, Windows, macOS, Android, iOS, and the web, with the JIT on every one
   that allows it and the same results on each, as [`docs/03-platforms.md`](docs/03-platforms.md)
   plans.
-- **Packages that are Rust crates:** a Lunite library will be a Rust crate that also holds Lunite
-  modules, managed by Cargo and published on crates.io. A Rust program will add one with
-  `cargo add`, `lunite run` will find its modules through Cargo, and a module will reach only its
-  own crate and the crates its `Cargo.toml` lists, as the [package spec](docs/specs/package.md)
+- **Packages that are Rust crates:** a Lunite library is a Rust crate that also holds Lunite
+  modules, managed by Cargo and published on crates.io (ADR-0081). A Rust program can install such
+  crates in a state today. `lunite sync` will write the Rust file that lists a crate's modules, and
+  `lunite run` will find the modules through Cargo, as the [package spec](docs/specs/package.md)
   plans.
 - **Tools in one binary:** `lunite run`, `check` (types), `lint`, `fmt`, and `sast` (security),
   `new` and `init` to start a crate of Lunite modules, plus a language

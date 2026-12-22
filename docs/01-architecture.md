@@ -42,7 +42,7 @@ describes; the `lunite` crate's scope is `lunite`.
 | `lunite-vm` | Heap and loop collector, values, tables, interpreter, metamethods, coroutines, loading source text, limits, debug hooks | bytecode, compiler, syntax, math | Yes | [vm](specs/vm.md) | M2.2 |
 | `lunite-jit` | x86-64 and AArch64 encoders, executable memory, baseline and optimizing tiers | vm, bytecode, math | Yes | [jit](specs/jit.md) | M5 |
 | `lunite-stdlib` | The standard libraries, Lua 5.5's with positions from 0 | vm, math | Yes | [stdlib](specs/stdlib.md) | M2.13 |
-| `lunite` | The embedding API that hosts depend on | vm, stdlib; package from M14.5; jit with its `jit` feature | Yes | [lunite](specs/lunite.md) | M2.14 |
+| `lunite` | The embedding API that hosts depend on | vm, stdlib, package; jit with its `jit` feature | Yes | [lunite](specs/lunite.md) | M2.14 |
 | `lunite-analysis` | Semantic model: scopes, symbols, control flow, data flow, modules | syntax | Yes | [analysis](specs/analysis.md) | M6.1 |
 | `lunite-types` | Gradual type checker | analysis, syntax | Yes | [types](specs/types.md) | M6.4 |
 | `lunite-lint` | Lint rules | analysis, types | Yes | [lint](specs/lint.md) | M7.1 |
@@ -148,7 +148,7 @@ flowchart TB
   analysis -.-> syntax
   fmt -.-> syntax
   pkg -.-> json
-  api -.-> pkg
+  api --> pkg
   analysis -.-> pkg
   analysis -.-> toml
   cli -.-> pkg
@@ -203,7 +203,8 @@ docs/                 these documents
 ## Using script crates
 
 A Rust host and `lunite run` reach the same modules by two paths (ADR-0081: Lunite packages are Rust
-crates, managed by Cargo and published on crates.io). M14 builds both.
+crates, managed by Cargo and published on crates.io). M14.5 built the host's path, and the path of
+`lunite run` lands in M14.6.
 
 In a host:
 

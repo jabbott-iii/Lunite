@@ -9,8 +9,9 @@
 //! and the hash seed a host gives a state, M3.9 the `io` and `os` libraries and the exit of
 //! `os.exit`, M3.10 the `package` library and `require`, which load modules through a [`Loader`],
 //! M3.23 the modules a host adds for the `require` every state has, M3.11 the `debug` library,
-//! M3.13 the [`Libraries`] a host grants, and M3.20 finite limits by default and
-//! [`Options::trusted`]. A later task adds the declaration file an [`Api`] writes (M6.12).
+//! M3.13 the [`Libraries`] a host grants, M3.20 finite limits by default and
+//! [`Options::trusted`], and M14.5 the script crates a host installs. A later task adds the
+//! declaration file an [`Api`] writes (M6.12).
 //!
 //! # The parts
 //!
@@ -36,6 +37,12 @@
 //!   its own, [`Chunk::top_level`] with a [`TopLevel`] makes the names its main function assigns
 //!   globals, as the interactive prompt compiles a line, and [`Chunk::exec`], [`Chunk::eval`], or
 //!   [`Chunk::into_function`] runs or compiles.
+//! - [`Lua::add_packages`] installs the script crates of a [`ModuleGraph`], Rust crates that hold
+//!   Lunite modules, so that `require` finds their modules after the host's own (ADR-0081: Lunite
+//!   packages are Rust crates, managed by Cargo). The code of a crate, whose [`PackageId`] tells it
+//!   from the others, finds only its own modules, those its dependencies export, and the host's,
+//!   and [`Chunk::package`] makes a host's chunk belong to one. A [`GraphError`], or the
+//!   [`NameError`] in it, says why crates make no graph, or can't stand beside the host's modules.
 //! - [`Value`] is a value the host gets or gives: `nil`, a boolean, a number, a copy of a string's
 //!   bytes, or a handle: a [`Table`], a [`Function`], a [`List`], a [`Tuple`], a [`Set`], a
 //!   [`UserDataRef`], or a [`Thread`]. A handle keeps its object alive until dropped.
@@ -167,6 +174,7 @@ mod handle;
 mod libraries;
 mod lua;
 mod multi;
+mod packages;
 mod state;
 mod task;
 mod type_info;
@@ -178,6 +186,7 @@ pub use error::{Error, Limit, Location, RuntimeError};
 pub use handle::{Function, List, Set, Table, Thread, Tuple};
 pub use libraries::Libraries;
 pub use lua::{Chunk, ChunkMode, Gc, Lua, Options};
+pub use lunite_package::{GraphError, ModuleGraph, NameError, PackageId};
 pub use lunite_stdlib::{FileAccess, Loader};
 pub use lunite_vm::Error as ErrorKind;
 #[cfg(not(all(target_family = "wasm", target_os = "unknown")))]

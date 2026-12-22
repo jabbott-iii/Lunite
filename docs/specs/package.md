@@ -8,8 +8,8 @@ its binary, and `lunite run` reads their modules from the folders Cargo gives. T
 `Package` type that a script crate exposes, the rules for module names, and the graph, for the
 embedding API and the analysis tools alike. It does no input or output of its own: `lunite-cli` runs
 Cargo and reads the files. M14 builds it: M14.1 built the `Package` type and the rules for names as
-this spec describes, M14.4 built the graph of the crates in a host, and the graph from
-`cargo metadata` lands in M14.10.
+this spec describes, M14.4 built the graph of the crates in a host, M14.5 built the states whose
+`require` follows it, and the graph from `cargo metadata` lands in M14.10.
 
 ADR-0081 keeps the rules for modules of ADR-0038 (packages and modules, as Cargo has). ADR-0082
 settles the generated file, the tool settings, the commands, and how `lunite` runs Cargo.
@@ -177,7 +177,9 @@ local host = require("host")          -- a module the host added
   the old one renames that dependency.
 - The host's modules come first, as ADR-0036 says. A crate named after one of them, or with a
   dependency named after one, is refused when the host installs the crates, so a host module never
-  hides a crate without anyone noticing.
+  hides a crate without anyone noticing. A host module's name counts by its first part: the host's
+  `json.fast` would hide a module of the crate `json` too. A host can also add a module after the
+  crates, and one that would hide a crate is refused then.
 - A name whose first part isn't a namespace raises `module 'x' not found`, with a hint that says
   which `Cargo.toml` would need to list it (ADR-0029: runtime errors with a hint). A private module
   raises `module 'json.lexer' is private to crate 'json'`, with the crate's own name even when the
@@ -185,12 +187,19 @@ local host = require("host")          -- a module the host added
   with a hint that says so.
 - Each module loads once per state for each version of its crate, in a cache of its own. Scripts
   can't read or replace that cache, even when `package` is granted, so one crate can't swap
-  another's modules. `package.loaded` holds only what `package`'s own searchers load.
+  another's modules. `package.loaded` holds only the libraries and what `package`'s own searchers
+  load.
 - Code outside every crate, such as a chunk the host loads directly, finds the host's modules,
   then the root and exported modules of each installed crate by the crate's name, then, when
-  `package` is granted, `package`'s searchers. The installed crates are those the host gives the
+  `package` is granted, `package`'s modules. The installed crates are those the host gives the
   graph, not the ones they depend on, because two versions of one crate could share a name there.
   Two different crates of one name given to one graph are refused.
+- An installed crate owns every name that starts with its own. When the crate `json` has no
+  exported `json.sream`, the search ends there, even for code outside every crate in a state with
+  `package`, so a file named `json/sream.lua` can't stand in for a crate's module.
+- Code in a crate never reaches `package`'s modules, nor a library through `require`: a library such
+  as `string` is a global, and `require("string")` isn't found. What a crate can require then
+  doesn't depend on which libraries its host grants or which files lie beside the program.
 
 ## The crate's Rust side
 
@@ -290,6 +299,41 @@ lua.load("print(require('game').title)").exec()?;
   `lunite` crate implements that trait with the module graph, so the VM and the standard library
   build without `lunite-package`.
 
+Built in M14.5 as described here. The code settled what the design left open:
+
+- **One graph.** A state takes one graph, which holds every crate its host uses. A second
+  `Lua::add_packages` fails with `Error::PackagesInstalled`, because each graph numbers its crates
+  alone, and two graphs could hold two crates of one name.
+- **The calling function.** It is the closest Lua function on the stack, so a native function
+  between the two acts for the code that called it: `pcall(require, "json")`, a coroutine whose body
+  is `require`, and a Rust function that calls `require` each look in the caller's crate. A
+  coroutine that holds no Lua function acts for the code that resumed it. When a crate's function
+  calls a function it was given and that is `require`, the call is that crate's
+  ([`sandbox.md`](sandbox.md#modules) says what follows from it).
+- **Code made at run time.** What a crate's code gives `load` belongs to that crate, precompiled
+  chunks included, wherever it runs later. A module the host adds with `Lua::add_source_module`
+  belongs to no crate, whoever requires it.
+- **The host's chunks.** `Chunk::package(id)` makes a chunk belong to a crate, with an ID from
+  `ModuleGraph::package`. `lunite run` will load a crate's `src/main.lua` this way (M14.6). A chunk
+  given an ID that the state's graph lacks fails with `Error::UnknownPackage` when it loads.
+- **How a module runs.** Its chunk's name is its whole name, starting with its crate's own, so an
+  error shows `json.stream:3:` whatever name the dependent uses. It gets that name and `:crate:` as
+  `...`. `require` returns its first result, or `true` when that is `nil`, and `:crate:` the first
+  time. `false` counts as a loaded module, as it does for a host's module.
+- **Failures.** A syntax error raises `error loading module 'json.stream' from crate 'json':`, a
+  line feed, a tab, and its message. A module that fails isn't kept, so the next `require` runs it
+  again. Modules that require each other with no end raise `C stack overflow`, as the host's do.
+- **Limits.** A module's source is read as a host's source module is: at most the state's source
+  length, a work unit for each byte, and room made under the memory limit first. `require` counts a
+  work unit for each byte of the name before it asks the graph. A precompiled module loads only in a
+  state whose host grants precompiled chunks.
+- **Hints.** When a module isn't found, the hint names the host's closest module if one is close,
+  and otherwise it is the graph's.
+- **What crates share.** Every crate uses the state's one table of globals, so a crate can replace a
+  global function, `require` included, for all of them, as any script can. A crate that keeps
+  `require` in a local before it runs others' code isn't affected. A script with the `debug` library
+  can change the cache, as it can break every other boundary ([`sandbox.md`](sandbox.md#libraries)).
+
 The analysis tools build the same graph from `cargo metadata`, so the type checker, the linter, and
 the language server resolve each `require` to the module the VM would load
 ([`analysis.md`](analysis.md#modules)).
@@ -328,6 +372,8 @@ pub fn module_name(path: &str) -> Option<String>;
 pub enum NameError {
     ReservedCrate { name: String },
     ReservedDependency { name: String, dependent: String },
+    HostCrate { name: String, module: String },   // M14.5: a host's module has the name
+    HostDependency { name: String, dependent: String, module: String },
 }
 impl NameError {
     pub fn hint(&self) -> &'static str;   // how to rename the crate or the dependency
@@ -360,12 +406,18 @@ impl ModuleGraph {
     /// One of the crates given to the graph, by its own name.
     pub fn package(&self, name: &str) -> Option<PackageId>;
 
+    /// The name of any crate of the graph, or nothing for an ID the graph lacks (M14.5).
+    pub fn package_name(&self, package: PackageId) -> Option<&str>;
+
+    /// Refuses a host's module that would hide a crate or a dependency of the graph (M14.5).
+    pub fn check_host_module(&self, module: &str) -> Result<(), NameError>;
+
     /// What a name means to the scripts of a crate, and to code outside every crate.
     pub fn resolve(&self, from: PackageId, name: &str) -> Result<ModuleRef<'_>, RequireError>;
     pub fn resolve_outside(&self, name: &str) -> Result<ModuleRef<'_>, RequireError>;
 }
 
-pub struct PackageId(/* a place in one graph */);
+pub struct PackageId(/* a place in one graph, which converts to and from a NonZeroU32 */);
 pub struct ModuleRef<'graph> { /* package, name, source */ }   // each with a method of its name
 
 #[non_exhaustive]
@@ -388,7 +440,8 @@ pub enum RequireError {   // Display writes the message, and hint() gives an Opt
 - The walk of the dependencies keeps a list instead of calling itself, and visits each package once.
   A long chain can't overflow the stack, packages that depend on each other in a loop make a graph,
   and a crate that many others share is read once.
-- The host's own modules aren't in the graph. The state looks for them first (M14.5).
+- The host's own modules aren't in the graph. The state looks for them first, and gives the graph
+  each one's name to check (M14.5).
 
 The sketch of the graph from `cargo metadata` shows its shape; M14.10 settles the names.
 
@@ -451,10 +504,14 @@ own: 10 MB for a crate's file.
 - Invariant 2: `crates/package/tests/graph.rs` checks what each kind of name means to a crate and to
   code outside every crate, with each message and hint, and a property test in
   `crates/package/tests/generated_graphs.rs` compares what each name means in generated graphs with
-  a search of the packages themselves (M14.4). Integration tests in
-  `crates/lunite/tests/packages.rs` require a private module of
-  another crate, a crate that `Cargo.toml` doesn't list, and a host module, each in a sandboxed
-  state, and check each result and message (M14.5).
+  a search of the packages themselves (M14.4). `crates/lunite/tests/packages.rs` requires each kind
+  of name from a crate and from outside every crate, in a state with `Libraries::SAFE` and in one
+  with `package`, and checks each result, message, and hint: private modules, crates that
+  `Cargo.toml` doesn't list, the host's modules, and two versions of one crate side by side. It also
+  checks that each module loads once, whatever a script writes in `package.loaded`, which crate the
+  code of `load`, a coroutine, a precompiled chunk, and a Rust function acts for, the limits, and
+  each error of `Lua::add_packages` (M14.5). `crates/lunite/tests/hostile_sandbox.rs` runs a hostile
+  crate ([`sandbox.md`](sandbox.md#tests), invariant 10).
 - Invariant 3: a test builds each fixture crate's graph both ways and compares them (M14.6).
 - Invariant 4: a property test writes the file for generated crates whose files are listed in
   different orders, and compares the bytes; an end-to-end test compiles the file of each fixture

@@ -17,6 +17,7 @@
 
 use std::cell::Cell as Place;
 use std::fmt;
+use std::num::NonZeroU32;
 use std::rc::Rc;
 
 use lunite_bytecode::{Constant, DebugInfo, Prototype, UpvalueDesc};
@@ -55,6 +56,15 @@ const CELL_CHARGE: u64 = 8;
 /// The bytes each upvalue of a native function counts: a [`Value`].
 const NATIVE_UPVALUE_CHARGE: u64 = 16;
 
+/// Whom a chunk's functions belong to: a number the host chooses, such as the number of a script
+/// crate in the graph that `require` follows. [`Heap::set_owner`] gives it to a chunk's functions,
+/// and [`NativeCall::caller_owner`] returns the one of the code that called a native function.
+///
+/// The VM gives the number no meaning. No script reads or changes it, and no precompiled chunk
+/// holds it. It isn't 0, so that a function without an owner needs no more room than one with one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Owner(pub NonZeroU32);
+
 /// A function's compiled code in a state: a [`Prototype`] whose constants are values in the heap
 /// and whose children are prototypes in the heap.
 #[derive(Debug)]
@@ -75,6 +85,8 @@ pub(crate) struct Proto {
     pub(crate) max_registers: u8,
     /// The names, lines, and spans of the code.
     pub(crate) debug: DebugInfo,
+    /// Whom the function belongs to, if the host said.
+    pub(crate) owner: Option<Owner>,
 }
 
 impl Object for Proto {
@@ -356,6 +368,7 @@ impl Heap {
                         is_vararg,
                         max_registers,
                         debug,
+                        owner: None,
                     })
             })
             .and_then(|proto| {
@@ -375,6 +388,56 @@ impl Heap {
             Constant::Float(value) => Ok(Value::Float(value)),
             Constant::String(bytes) => self.create_string(&bytes),
         }
+    }
+
+    /// Makes `function`, a function of a chunk just loaded, and every function defined in it,
+    /// belong to `owner`, or to no one for `None`, as a chunk's functions do until this says
+    /// otherwise. Every closure of the same functions belongs to `owner` with them. A value that
+    /// isn't a Lua function belongs to no one, and nothing changes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::StaleHandle`] when `function` refers to no live object.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use std::num::NonZeroU32;
+    ///
+    /// use lunite_vm::{Error, NativeCall, Owner, Value, Vm};
+    ///
+    /// /// Returns the number of its caller's owner, or `nil` when it has none.
+    /// fn whose(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    ///     let owner = call.caller_owner();
+    ///     call.push(owner.map_or(Value::Nil, |owner| Value::Integer(owner.0.get().into())))
+    /// }
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// let mut vm = Vm::with_seed(1)?;
+    /// let whose = vm.heap_mut().create_native(whose)?;
+    /// let chunk = vm.load_text(b"local whose = ... return whose()", b"=game", None)?;
+    /// assert_eq!(vm.call(chunk, &[whose])?, [Value::Nil]);
+    ///
+    /// vm.heap_mut().set_owner(chunk, NonZeroU32::new(7).map(Owner))?;
+    /// assert_eq!(vm.call(chunk, &[whose])?, [Value::Integer(7)]);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn set_owner(&mut self, function: Value, owner: Option<Owner>) -> Result<(), Error> {
+        let Value::Function(handle) = function else {
+            return Ok(());
+        };
+        let main = self.closures.get(handle).map(|closure| closure.proto)?;
+        // It works from a list of its own instead of recursing, as loading a prototype does.
+        let mut pending = vec![main];
+        let mut owned = Ok(());
+        while let Some(handle) = pending.pop() {
+            owned = owned.and(self.prototypes.get_mut(handle).map(|proto| {
+                proto.owner = owner;
+                pending.extend(&proto.children);
+            }));
+        }
+        owned
     }
 
     /// Returns a new closure of the prototype `proto` with `cells`, taking over the counted
@@ -652,6 +715,7 @@ mod tests {
             is_vararg: false,
             max_registers: 1,
             debug,
+            owner: None,
         };
         // 2 words, 3 constants, 1 upvalue description, then 5 bytes of name, 2 lines, 1 span,
         // a local of 1 byte, and an upvalue name of 4.

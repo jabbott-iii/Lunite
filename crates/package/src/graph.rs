@@ -8,11 +8,12 @@
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::fmt;
+use std::num::NonZeroU32;
 use std::ptr;
 
 use crate::error::{GraphError, RequireError, split};
 use crate::limits::Limits;
-use crate::names::{is_lua_name, is_module_name};
+use crate::names::{NameError, is_lua_name, is_module_name};
 use crate::package::{Module, Package};
 
 /// The script crates of a program, with the crates and the modules each one can require.
@@ -86,8 +87,40 @@ struct Node {
 ///
 /// An ID means something only in the graph that gave it. In another graph, it names whichever
 /// crate has its place there, or none.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct PackageId(usize);
+///
+/// Each ID converts into a number and back, for a program that marks code with the crate it
+/// belongs to, as the `lunite` crate marks each chunk it loads.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PackageId(NonZeroU32);
+
+impl PackageId {
+    /// The place of the crate in its graph's list, counted from 0.
+    fn place(self) -> usize {
+        // A `usize` holds every `u32` on the targets Lunite runs on.
+        usize::try_from(self.0.get() - 1).unwrap_or(usize::MAX)
+    }
+}
+
+impl From<PackageId> for NonZeroU32 {
+    fn from(id: PackageId) -> Self {
+        id.0
+    }
+}
+
+impl From<NonZeroU32> for PackageId {
+    /// Returns the ID that converts into `number`, which names a crate only in the graph whose ID
+    /// the number came from.
+    fn from(number: NonZeroU32) -> Self {
+        Self(number)
+    }
+}
+
+impl fmt::Debug for PackageId {
+    /// Writes the crate's place in its graph, counted from 0.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_tuple("PackageId").field(&self.place()).finish()
+    }
+}
 
 /// The module that a name in `require` means: the crate that holds it, its name there, and its
 /// source. The crate and the name tell each module of a graph from every other.
@@ -135,8 +168,7 @@ impl ModuleGraph {
         // Each node can find more packages. They wait in a list, not on the call stack, and each
         // is found once, so a long chain can't overflow the stack and a loop ends.
         let mut nodes = Vec::new();
-        while let Some(&package) = found.packages.get(nodes.len()) {
-            let id = PackageId(nodes.len());
+        while let Some(&(package, id)) = found.packages.get(nodes.len()) {
             nodes.push(Node::new(package, id, &mut found, limits)?);
         }
         Ok(Self { nodes, given })
@@ -149,6 +181,42 @@ impl ModuleGraph {
         self.given.get(name).copied()
     }
 
+    /// Returns the own name of the crate `id`, or `None` when the graph has no such crate.
+    #[must_use]
+    pub fn package_name(&self, id: PackageId) -> Option<&str> {
+        self.nodes.get(id.place()).map(|node| node.name)
+    }
+
+    /// Checks that `module`, the whole name of a module that a host adds for `require`, hides no
+    /// crate: `require` finds the host's modules first, so a host's `json` or `json.extra` would
+    /// come before the modules of a crate, or of a dependency, named `json`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NameError::HostCrate`] when a crate of the graph has the first part of `module` as
+    /// its own name, or [`NameError::HostDependency`] when a crate gives that name to a dependency,
+    /// for the first such crate the graph found.
+    pub fn check_host_module(&self, module: &str) -> Result<(), NameError> {
+        let (name, _) = split(module);
+        self.nodes
+            .iter()
+            .find(|node| node.namespaces.contains_key(name))
+            .map_or(Ok(()), |node| {
+                Err(if node.name == name {
+                    NameError::HostCrate {
+                        name: name.into(),
+                        module: module.into(),
+                    }
+                } else {
+                    NameError::HostDependency {
+                        name: name.into(),
+                        dependent: node.name.into(),
+                        module: module.into(),
+                    }
+                })
+            })
+    }
+
     /// Returns the module that `name` means to the scripts of the crate `from`: one of its own, or
     /// the root module or an exported one of a crate it depends on.
     ///
@@ -158,7 +226,7 @@ impl ModuleGraph {
     /// own name nor a dependency's, [`RequireError::UnknownModule`] when that crate has no such
     /// module, and [`RequireError::Private`] when the module is another crate's and private.
     pub fn resolve(&self, from: PackageId, name: &str) -> Result<ModuleRef<'_>, RequireError> {
-        match self.nodes.get(from.0) {
+        match self.nodes.get(from.place()) {
             Some(node) => self.find(name, &node.namespaces, Some(from)),
             None => Err(RequireError::UnknownCrate {
                 name: name.into(),
@@ -226,7 +294,7 @@ impl ModuleGraph {
     fn node(&self, id: PackageId) -> &Node {
         // Every ID that the graph holds is the place of a node, since `of_with` makes a node for
         // each package it finds; `resolve` checks the ones that callers give.
-        &self.nodes[id.0]
+        &self.nodes[id.place()]
     }
 }
 
@@ -320,7 +388,7 @@ fn modules(
 /// The packages found so far, each with the ID of its place in the list.
 #[derive(Default)]
 struct Found {
-    packages: Vec<&'static Package>,
+    packages: Vec<(&'static Package, PackageId)>,
     ids: HashMap<*const Package, PackageId>,
 }
 
@@ -329,14 +397,17 @@ impl Found {
     fn id(&mut self, package: &'static Package, limits: &Limits) -> Result<PackageId, GraphError> {
         match self.ids.entry(ptr::from_ref(package)) {
             Entry::Occupied(entry) => Ok(*entry.get()),
-            Entry::Vacant(_) if self.packages.len() >= limits.packages => {
-                Err(GraphError::TooManyPackages {
-                    limit: limits.packages,
-                })
-            }
             Entry::Vacant(entry) => {
-                let id = PackageId(self.packages.len());
-                self.packages.push(package);
+                let place = self.packages.len();
+                let id = u32::try_from(place)
+                    .ok()
+                    .filter(|_| place < limits.packages)
+                    .and_then(|place| NonZeroU32::MIN.checked_add(place))
+                    .map(PackageId)
+                    .ok_or(GraphError::TooManyPackages {
+                        limit: limits.packages,
+                    })?;
+                self.packages.push((package, id));
                 Ok(*entry.insert(id))
             }
         }

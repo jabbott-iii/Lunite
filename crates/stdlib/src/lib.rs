@@ -11,8 +11,8 @@
 //! `join` (M3.15), the table library (M3.6), the `math` and `utf8` libraries (M3.7), the
 //! `coroutine` library (M3.8), the `list`, `tuple`, and `set` libraries (M3.15), the `io` and
 //! `os` libraries, with `dofile` and `loadfile` (M3.9), the `package` library and `require`
-//! (M3.10), the modules a host adds for `require` (M3.23), and the `debug` library (M3.11); the
-//! other libraries come in M3 of the [roadmap].
+//! (M3.10), the modules a host adds for `require` (M3.23), the modules of script crates (M14.5),
+//! and the `debug` library (M3.11), as the [roadmap] lists.
 //!
 //! # The parts
 //!
@@ -79,6 +79,12 @@
 //!   reaches, and a name no module answers raises `module 'x' not found`, as
 //!   [`Error::ModuleNotFound`](lunite_vm::Error::ModuleNotFound) with the hint of the closest
 //!   module the host added when the error leaves the script (ADR-0036, ADR-0071).
+//! - [`set_resolver`] gives a state a [`Resolver`], which `require` asks for the modules of script
+//!   crates, Rust crates that hold Lunite modules, after the host's and before those of `package`
+//!   (ADR-0081). It gets the [`Owner`](lunite_vm::Owner) of the code that calls `require`, so that
+//!   a name can mean one [`CrateModule`] to one crate and another to the next, and answers with an
+//!   [`Unresolved`] for a name that means none. Each module loads once, into a cache that no script
+//!   reaches. [`host_modules`] lists the names that the host's own modules take.
 //! - [`open_debug`] puts the `debug` library in a [`Vm`](lunite_vm::Vm): the table `debug`,
 //!   with every function of §6.10 of the Lua 5.5 manual, on the VM's stack levels and hooks. Its
 //!   locals, upvalues, and user values count from 0, `debug.upvalueid` returns an integer ID, and
@@ -160,6 +166,7 @@ mod os;
 mod pack;
 mod package;
 mod pattern;
+mod resolver;
 mod sequence;
 mod set;
 mod stream;
@@ -176,7 +183,10 @@ pub use io::open_io;
 pub use list::open_list;
 pub use math::open_math;
 pub use os::{Os, open_os};
-pub use package::{Loader, add_module, add_source_module, open_package, open_require};
+pub use package::{
+    Loader, add_module, add_source_module, host_modules, open_package, open_require,
+};
+pub use resolver::{CrateModule, Resolver, Unresolved, set_resolver};
 pub use sequence::open_tuple;
 pub use set::open_set;
 pub use string::open_string;

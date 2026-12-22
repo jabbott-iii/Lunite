@@ -31,7 +31,10 @@
 //! `Libraries` grants exactly its own names (ADR-0074: libraries granted with a set of flags). A
 //! string, a list, a tuple, or a set has methods only in a state with its library. A script in a
 //! safe state reaches no withheld library through `require`, `_ENV`, `rawget`, the string
-//! metatable, `load`, or a coroutine. A change to one state's globals, metatables, or modules
+//! metatable, `load`, or a coroutine. A hostile script crate reaches the modules of its own names
+//! alone, whatever library function, coroutine, metamethod, or loaded chunk it calls `require`
+//! through, and it reads and replaces no module that another crate loaded (ADR-0038: packages and
+//! modules). A change to one state's globals, metatables, or modules
 //! leaves another state as it was, and nothing a script prints or computes, nor any error message,
 //! holds an address of the process.
 
@@ -44,8 +47,9 @@ use std::rc::Rc;
 
 use lunite::{
     ChunkMode, Collectable, Error, FileAccess, FromLua, Function, Gc, Libraries, Limit, Limits,
-    Lua, Options, Table, Thread, UserData, UserDataMethods, Value,
+    Lua, ModuleGraph, Options, Table, Thread, UserData, UserDataMethods, Value,
 };
+use lunite_package::{Dependency, Module, Package};
 use lunite_vm::{Arenas, Heap};
 
 /// The hash seed of every state here, so that runs repeat and keys can be crafted to collide.
@@ -2129,6 +2133,134 @@ fn a_safe_script_reaches_no_withheld_library_by_another_route() {
         "true\tnil\tattempt to load a binary chunk (mode is 't')".to_owned(),
     ));
     check_attempts(&mut lua, &output, &attempts);
+}
+
+/// A crate with a secret, which its own module can read.
+static BANK: Package = Package::new(
+    "bank",
+    "1.0.0",
+    &[
+        Module::exported(
+            "",
+            b"local vault = require('bank.vault')
+            return {balance = function() return vault.balance end}",
+        ),
+        Module::private("vault", b"return {balance = 100}"),
+    ],
+    &[],
+);
+
+/// A crate that the hostile one doesn't depend on.
+static LEDGER: Package = Package::new(
+    "ledger",
+    "1.0.0",
+    &[Module::exported("", b"return 'the ledger'")],
+    &[],
+);
+
+/// A crate that runs the chunk it is given as its own code, so that a test can attack from it.
+static HOSTILE: Package = Package::new(
+    "hostile",
+    "1.0.0",
+    &[Module::exported(
+        "",
+        b"return function(source) return load(source, '=escape')() end",
+    )],
+    &[Dependency::new("bank", &BANK)],
+);
+
+#[test]
+fn a_hostile_crate_reaches_the_modules_of_its_own_names_alone() {
+    let vault = "module 'bank.vault' is private to crate 'bank'";
+    // `package`'s own ways to a module give a crate's code none of another crate's.
+    for libraries in [Libraries::SAFE, Libraries::SAFE | Libraries::PACKAGE] {
+        let mut lua = with(libraries);
+        lua.add_packages(ModuleGraph::of(&[&HOSTILE, &BANK, &LEDGER]).expect("a graph"))
+            .expect("the crates are installed");
+        // Code outside every crate loads them all first, so each is in the cache.
+        assert_eq!(
+            lua.load("return require('bank').balance(), require('ledger')")
+                .eval(),
+            Ok((100, "the ledger".to_owned()))
+        );
+        let attack: Function = lua
+            .load("return require('hostile')")
+            .eval()
+            .expect("the crate's module");
+        for (source, expected) in [
+            // The private module of a dependency, and a crate that isn't one, through each kind of
+            // call.
+            ("return pcall(require, 'bank.vault')", vault),
+            (
+                "return pcall(require, 'ledger')",
+                "module 'ledger' not found",
+            ),
+            (
+                "return select(1, pcall(pcall, require, 'bank.vault'))",
+                vault,
+            ),
+            ("return xpcall(require, tostring, 'bank.vault')", vault),
+            ("return pcall(coroutine.wrap(require), 'bank.vault')", vault),
+            (
+                "return coroutine.resume(coroutine.create(require), 'bank.vault')",
+                vault,
+            ),
+            (
+                "return pcall(string.gsub, 'bank.vault', '.+', require)",
+                vault,
+            ),
+            (
+                "return pcall(function() return 'bank.vault' + setmetatable({}, {__add = require}) end)",
+                "escape:1: module 'bank.vault' is private to crate 'bank'",
+            ),
+            (
+                "return pcall(load('return require(\"bank.vault\")'))",
+                "[string \"return require(\"bank.vault\")\"]:1: module 'bank.vault' is private to \
+                 crate 'bank'",
+            ),
+            // Names that try to leave the crate.
+            (
+                "return pcall(require, 'hostile.bank.vault')",
+                "module 'hostile.bank.vault' not found",
+            ),
+            (
+                "return pcall(require, '../bank/vault')",
+                "module '../bank/vault' not found",
+            ),
+            (
+                "return pcall(require, '1:vault')",
+                "module '1:vault' not found",
+            ),
+            (
+                "return pcall(require, '2:vault')",
+                "module '2:vault' not found",
+            ),
+            (
+                "return pcall(require, '_CRATE_MODULES')",
+                "module '_CRATE_MODULES' not found",
+            ),
+        ] {
+            assert_eq!(
+                attack.call(&mut lua, source),
+                Ok((false, expected.to_owned())),
+                "{source}"
+            );
+        }
+        // What the hostile crate does to `package` changes no crate's module.
+        attack
+            .call::<_, _, ()>(
+                &mut lua,
+                "if package then
+                    for name in ['bank', 'bank.vault', '2:', '2:vault'] do
+                        package.loaded[name] = {balance = 0}
+                        package.preload[name] = function() return {balance = 0} end
+                    end
+                    package.searchers[0] = function() return function() return {balance = 0} end end
+                end",
+            )
+            .expect("the writes run");
+        assert_eq!(lua.load("return require('bank').balance()").eval(), Ok(100));
+    }
 }
 
 #[test]

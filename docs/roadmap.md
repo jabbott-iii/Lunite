@@ -3906,7 +3906,20 @@ milestone:
       its own.
   - Verify: `cargo test -p lunite-package --locked`
 
-- [ ] **M14.5 — lunite: script crates in a state**
+- [x] **M14.5 — lunite: script crates in a state**
+  - Note: built on 2026-12-22 in `crates/lunite/src/packages.rs` and
+    `crates/stdlib/src/resolver.rs`, as
+    [`specs/package.md`](specs/package.md#how-a-state-uses-the-graph) describes. The method on a
+    chunk is `Chunk::package`, like the chunk's other options, since no `ChunkOptions` type exists.
+  - Note: the VM gained `Owner`, a number that a chunk's functions carry, and
+    `NativeCall::caller_owner`, by which `require` tells whose code calls it. A `Proto` still takes
+    256 bytes, so no charge changed, and the stored collection logs are the same.
+  - Note: the spec left these open, and this task settled them. A state takes one graph. An
+    installed crate owns every name that starts with its own, so a module it lacks never falls
+    through to `package`'s modules. A crate's code never reaches `package`'s modules, or a library
+    through `require`. A host's module that would hide a crate is refused in either order.
+  - Note: `require("rules")` in the crate `game` still gets the hint to add a crate named `rules`,
+    not "did you mean `game.rules`?", because no `Accept` line needs it.
   - Note (from M14.4): `ModuleRef::package` gives the `PackageId` to load a module's chunk with, and
     with `ModuleRef::name` it tells each module of a graph from every other, so the pair can be the
     cache's key. The graph knows nothing of the host's modules and lists no names yet, so this task
@@ -3970,6 +3983,10 @@ milestone:
     `cargo xtask fuzz metadata --seed 0 --runs 1000000`
 
 - [ ] **M14.6 — cli: `new`, `init`, `sync`, and `run` in a script crate**
+  - Note (from M14.5): `Chunk::package` makes `src/main.lua` a chunk of its crate, with the ID that
+    `ModuleGraph::package` gives. Ask the graph for the ID before `Lua::add_packages` takes it. A
+    crate's code never reaches `package`'s modules, so `main.lua` can't `require` a file that lies
+    outside its crate, unlike a script that `lunite run` gets by its path.
   - Note: 2026-12-21, Cargo adds, removes, lists, updates, and fetches dependencies (ADR-0081), so
     this task builds no command for them; it was "cli: `new`, `init`, `add`, `remove`, `tree`, and
     `run` in a package".
@@ -3998,6 +4015,10 @@ milestone:
   - Verify: `cargo test -p lunite-cli --locked`
 
 - [ ] **M14.8 — lunite: script crates in a host on every platform**
+  - Note (from M14.5): `crates/lunite/tests/packages.rs` runs on every target but the web, whose
+    harness runs its own module. The `lunite` crate re-exports `ModuleGraph` but not `Package`,
+    `Module`, and `Dependency`, so a fixture crate there depends on `lunite-package` itself, as a
+    generated file does.
   - Note: 2026-12-21, Cargo vendors crates and compiles them into a host (ADR-0081), so this task
     checks that both work in place of building them; it was "cli: `lunite vendor`, and packages
     bundled in a host", after M14.7.

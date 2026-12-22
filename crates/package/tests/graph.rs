@@ -2,6 +2,8 @@
 //! every crate, which names are refused and with what message and hint, and which packages make no
 //! graph. The `static`s here stand for script crates.
 
+use std::num::NonZeroU32;
+
 use lunite_package::{
     Dependency, GraphError, Module, ModuleGraph, ModuleRef, NameError, Package, PackageId,
     RequireError,
@@ -596,6 +598,134 @@ fn refuses_two_given_crates_of_one_name() {
         "two different crates given to the graph are named `json`"
     );
     assert_eq!(error.hint(), None);
+}
+
+#[test]
+fn package_name_is_the_crates_own() {
+    let (graph, game) = game();
+    assert_eq!(graph.package_name(game), Some("game"));
+    // Whatever name a dependent gives the crate, and for both versions.
+    for (dependency, name) in [("json", "json"), ("util.text", "util")] {
+        let id = graph
+            .resolve(game, dependency)
+            .expect("a dependency")
+            .package();
+        assert_eq!(graph.package_name(id), Some(name));
+    }
+    assert_eq!(graph.package_name(NonZeroU32::MAX.into()), None);
+    assert_eq!(
+        ModuleGraph::of(&[]).map(|none| none.package_name(game).is_none()),
+        Ok(true)
+    );
+}
+
+#[test]
+fn id_converts_into_a_number_and_back() {
+    let (graph, game) = game();
+    // The graph numbers its crates from 1: the crate it was given, then those it depends on.
+    let json = graph.resolve(game, "json").expect("a dependency").package();
+    let util = graph
+        .resolve(game, "util.text")
+        .expect("a dependency")
+        .package();
+    let numbers = [game, json, util].map(NonZeroU32::from);
+    assert_eq!(numbers.map(NonZeroU32::get), [1, 2, 3]);
+    assert_eq!(numbers.map(PackageId::from), [game, json, util]);
+    assert_eq!(format!("{util:?}"), "PackageId(2)");
+}
+
+/// Checks that `graph` refuses the host's module `module` with `error`, `message`, and `hint`.
+#[track_caller]
+fn hides(graph: &ModuleGraph, module: &str, error: NameError, message: &str, hint: &str) {
+    assert_eq!(graph.check_host_module(module), Err(error.clone()));
+    assert_eq!(error.to_string(), message);
+    assert_eq!(error.hint(), hint);
+}
+
+#[test]
+fn hosts_module_with_a_crates_name_is_refused() {
+    let (graph, _) = game();
+    let hint = "rename the host's module, or the crate's library, with `name` under `[lib]` in \
+                its `Cargo.toml`";
+    for module in ["game", "game.engine", "game.rules", "game."] {
+        hides(
+            &graph,
+            module,
+            NameError::HostCrate {
+                name: "game".into(),
+                module: module.into(),
+            },
+            &format!("the crate `game` shares its name with the host's module `{module}`"),
+            hint,
+        );
+    }
+}
+
+#[test]
+fn hosts_module_with_a_dependencys_name_is_refused() {
+    let hint = "rename the host's module, or the dependency in `Cargo.toml`: change its key under \
+                `[dependencies]`, and give the package's own name with `package`";
+    // A crate that isn't given to the graph is a dependency first.
+    let (graph, _) = game();
+    for module in ["json", "json.fast"] {
+        hides(
+            &graph,
+            module,
+            NameError::HostDependency {
+                name: "json".into(),
+                dependent: "game".into(),
+                module: module.into(),
+            },
+            &format!(
+                "the dependency `json` of the crate `game` shares its name with the host's \
+                 module `{module}`"
+            ),
+            hint,
+        );
+    }
+    // The new name of a dependency of a dependency, which is no crate's own.
+    static RENAMES: Package =
+        Package::new("renames", "1.0.0", &[], &[Dependency::new("codec", &JSON)]);
+    static USER: Package = Package::new(
+        "user",
+        "1.0.0",
+        &[],
+        &[Dependency::new("renames", &RENAMES)],
+    );
+    let graph = ModuleGraph::of(&[&USER]).expect("a graph");
+    hides(
+        &graph,
+        "codec",
+        NameError::HostDependency {
+            name: "codec".into(),
+            dependent: "renames".into(),
+            module: "codec".into(),
+        },
+        "the dependency `codec` of the crate `renames` shares its name with the host's module \
+         `codec`",
+        hint,
+    );
+}
+
+#[test]
+fn hosts_module_with_any_other_name_is_free() {
+    let (graph, _) = game();
+    for module in [
+        "",
+        ".",
+        ".game",
+        "games",
+        "Game",
+        "engine",
+        "engine.json",
+        "rules",
+    ] {
+        assert_eq!(graph.check_host_module(module), Ok(()), "{module}");
+    }
+    assert_eq!(
+        ModuleGraph::of(&[]).map(|none| none.check_host_module("game")),
+        Ok(Ok(()))
+    );
 }
 
 #[test]

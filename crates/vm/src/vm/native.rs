@@ -16,7 +16,7 @@ use super::{
 use crate::error::{Hint, Position, RuntimeError, Variable};
 use crate::meter;
 use crate::stack::MAX_SLOTS;
-use crate::{Arenas, Clock, Error, Handle, Heap, Value};
+use crate::{Arenas, Clock, Error, Handle, Heap, Owner, Value};
 
 /// What a native function gets when a script or the host calls it: its arguments, the heap, the
 /// place for its results, the positions of the Lua functions that called it, and the state's loop,
@@ -253,7 +253,9 @@ impl NativeCall<'_> {
     }
 
     /// Compiles `source`, a chunk of source text named `chunk`, and returns a Lua function of it,
-    /// with `env` as its `_ENV`, or the table of globals for `None`, as [`Vm::load_text`] does.
+    /// with `env` as its `_ENV`, or the table of globals for `None`, as [`Vm::load_text`] does. The
+    /// chunk's functions belong to [`NativeCall::caller_owner`], as the code that loads them does,
+    /// unless [`Heap::set_owner`] says otherwise.
     ///
     /// # Errors
     ///
@@ -264,12 +266,15 @@ impl NativeCall<'_> {
         chunk: &[u8],
         env: Option<Value>,
     ) -> Result<Value, Error> {
-        self.vm.load_text(source, chunk, env)
+        self.vm
+            .load_text(source, chunk, env)
+            .and_then(|function| self.inherit(function))
     }
 
     /// Reads `chunk`, a precompiled chunk named `name`, and returns a Lua function of it, with `env`
     /// as its `_ENV`, or the table of globals for `None`, as [`Vm::load_binary`] does, whatever
-    /// [`NativeCall::binary_chunks`] says.
+    /// [`NativeCall::binary_chunks`] says. The chunk's functions belong to the owner that
+    /// [`NativeCall::load_text`] gives a chunk's, never to one of the chunk's own choice.
     ///
     /// # Errors
     ///
@@ -280,7 +285,17 @@ impl NativeCall<'_> {
         name: &[u8],
         env: Option<Value>,
     ) -> Result<Value, Error> {
-        self.vm.load_binary(chunk, name, env)
+        self.vm
+            .load_binary(chunk, name, env)
+            .and_then(|function| self.inherit(function))
+    }
+
+    /// Returns `function`, a chunk that this call just loaded, after making it belong to the owner
+    /// of the code that called this native function, if it has one.
+    fn inherit(&mut self, function: Value) -> Result<Value, Error> {
+        self.caller_owner()
+            .map_or(Ok(()), |owner| self.heap().set_owner(function, Some(owner)))
+            .map(|()| function)
     }
 
     /// Returns `function` as a precompiled chunk with the debug information `detail` asks for, or
@@ -881,6 +896,16 @@ impl NativeCall<'_> {
             .map_or(self.vm.frames.len(), |(_, frames)| frames);
         let below = self.vm.frames.get(..frames).unwrap_or(&[]);
         position_at_level(&self.vm.heap, below, &self.caller, level)
+    }
+
+    /// Returns the owner that [`Heap::set_owner`] gave the closest Lua function on the stack: the
+    /// one that called this native function, or, when native functions such as `pcall` called one
+    /// another down to this one, the one that called the first of them. In a coroutine that runs
+    /// only native functions, it is the closest Lua function of the thread that resumed the
+    /// coroutine. Returns `None` when that function has no owner, or the host made the call.
+    #[must_use]
+    pub fn caller_owner(&self) -> Option<Owner> {
+        self.vm.owner_of(&self.caller, self.failed)
     }
 
     /// Reads the levels of the stack of the thread `thread`, or of the running thread for `None`,

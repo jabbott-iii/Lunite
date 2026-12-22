@@ -7,18 +7,21 @@ use std::rc::Rc;
 use std::io::Read;
 
 use lunite_stdlib::{FileAccess, Loader, add_module, add_source_module};
-use lunite_vm::{Arenas, Clock, Collection, CollectorParam, Heap, Limits, SinkFlow, TopLevel, Vm};
+use lunite_vm::{
+    Arenas, Clock, Collection, CollectorParam, Heap, Limits, Owner, SinkFlow, TopLevel, Vm,
+};
 
 use crate::api;
 use crate::error::{Fault, bare};
 use crate::function::create;
 use crate::libraries::{self, Libraries};
 use crate::multi::{counted_all, owned_all, release_all};
+use crate::packages::Packages;
 use crate::state::{Access, Shared, create_table, enter, sealed};
 use crate::userdata::{self, UserData};
 use crate::{
-    Api, Context, Error, FromLuaMulti, Function, IntoLua, IntoLuaMulti, Table, Task, Thread,
-    UserDataRef, Value, Values,
+    Api, Context, Error, FromLuaMulti, Function, IntoLua, IntoLuaMulti, PackageId, Table, Task,
+    Thread, UserDataRef, Value, Values,
 };
 
 /// The most bytes of a chunk's name that a message shows: PUC-Rio Lua 5.5.1's `LUA_IDSIZE`, which
@@ -276,6 +279,8 @@ pub struct Lua {
     vm: Vm,
     /// The link that handles keep to the state.
     shared: Rc<Shared>,
+    /// The script crates that the host installed, which `require` finds too.
+    pub(crate) packages: Option<Rc<Packages>>,
 }
 
 impl Lua {
@@ -340,6 +345,7 @@ impl Lua {
                 Self {
                     vm,
                     shared: Shared::new(),
+                    packages: None,
                 }
             })
             .map_err(bare)
@@ -497,6 +503,7 @@ impl Lua {
             mode: ChunkMode::Text,
             env: None,
             top_level: TopLevel::Locals,
+            package: None,
         }
     }
 
@@ -655,8 +662,10 @@ impl Lua {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::StateDropped`] or [`Error::WrongState`] when `module` is a handle of
-    /// another state, [`Error::Memory`] when the system refuses an allocation, and
+    /// Returns [`Error::Packages`] when the first part of `name` is the name of a script crate that
+    /// [`Lua::add_packages`] installed, or one that such a crate gives a dependency, which the
+    /// module would hide; [`Error::StateDropped`] or [`Error::WrongState`] when `module` is a
+    /// handle of another state; [`Error::Memory`] when the system refuses an allocation; and
     /// [`Error::Limit`] when one would pass the memory limit.
     ///
     /// ```
@@ -685,6 +694,7 @@ impl Lua {
         name: impl AsRef<[u8]>,
         module: impl IntoLua,
     ) -> Result<(), Error> {
+        self.check_host_module(name.as_ref())?;
         module.into_lua(self).and_then(|module| {
             self.enter(|shared, vm| {
                 module
@@ -715,8 +725,9 @@ impl Lua {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Memory`] when the system refuses an allocation, and [`Error::Limit`] when one
-    /// would pass the memory limit.
+    /// Returns [`Error::Packages`] for a name that [`Lua::add_module`] refuses beside the state's
+    /// script crates, [`Error::Memory`] when the system refuses an allocation, and [`Error::Limit`]
+    /// when one would pass the memory limit.
     ///
     /// ```
     /// use lunite::{Error, Lua, Options};
@@ -739,7 +750,15 @@ impl Lua {
         name: impl AsRef<[u8]>,
         source: impl AsRef<[u8]>,
     ) -> Result<(), Error> {
+        self.check_host_module(name.as_ref())?;
         self.enter(|_, vm| add_source_module(vm, name.as_ref(), source.as_ref()).map_err(Fault::Vm))
+    }
+
+    /// Checks that a module of the host's named `name` would hide no script crate of the state.
+    fn check_host_module(&self, name: &[u8]) -> Result<(), Error> {
+        self.packages
+            .as_ref()
+            .map_or(Ok(()), |packages| packages.check_host_module(name))
     }
 
     /// Returns a new thread, a coroutine whose body is `function`, which a script resumes with
@@ -901,6 +920,7 @@ pub struct Chunk<'lua> {
     mode: ChunkMode,
     env: Option<Table>,
     top_level: TopLevel,
+    package: Option<PackageId>,
 }
 
 impl<'lua> Chunk<'lua> {
@@ -1023,6 +1043,43 @@ impl<'lua> Chunk<'lua> {
         Self { top_level, ..self }
     }
 
+    /// Returns the chunk with `package` as the script crate it belongs to, as if its source were a
+    /// module of that crate: `require` finds the crate's private modules and its dependencies for
+    /// it, and none of `package`'s. A chunk belongs to no crate without it. The ID comes from the
+    /// graph that [`Lua::add_packages`] installed, since an ID of another graph names whichever
+    /// crate has its place in this one.
+    ///
+    /// ```
+    /// use lunite::{Error, Lua, ModuleGraph, Options};
+    /// use lunite_package::{Module, Package};
+    ///
+    /// static PACKAGE: Package = Package::new(
+    ///     "game",
+    ///     "0.3.1",
+    ///     &[Module::private("names", b"return {title = 'Tiles'}")],
+    ///     &[],
+    /// );
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// let graph = ModuleGraph::of(&[&PACKAGE])?;
+    /// let game = graph.package("game").ok_or(Error::UnknownPackage)?;
+    /// let mut lua = Lua::new(Options::default())?;
+    /// lua.add_packages(graph)?;
+    /// let title: String = lua
+    ///     .load("return require('game.names').title")
+    ///     .package(game)
+    ///     .eval()?;
+    /// assert_eq!(title, "Tiles");
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn package(self, package: PackageId) -> Self {
+        Self {
+            package: Some(package),
+            ..self
+        }
+    }
+
     /// Compiles the chunk and runs it, dropping its results at once.
     ///
     /// # Errors
@@ -1032,7 +1089,8 @@ impl<'lua> Chunk<'lua> {
     /// argument or the [`Chunk::env`] isn't of the chunk's state, [`Error::Memory`] when the
     /// system refuses an allocation, and [`Error::Limit`] when a limit of the state's stops the
     /// chunk, or reading it would pass the memory limit. A source longer than the state's source
-    /// length is an [`Error::Syntax`].
+    /// length is an [`Error::Syntax`]. Returns [`Error::UnknownPackage`] when the state has no
+    /// script crate with the ID that [`Chunk::package`] gave.
     pub fn exec(self) -> Result<(), Error> {
         self.run(|_, heap, results| release_all(heap, results).map_err(Fault::Vm))
             .1
@@ -1058,8 +1116,9 @@ impl<'lua> Chunk<'lua> {
     ///
     /// Returns [`Error::Syntax`] when the chunk doesn't compile, [`Error::StateDropped`] or
     /// [`Error::WrongState`] when the [`Chunk::env`] isn't of the chunk's state, [`Error::Memory`]
-    /// when the system refuses an allocation, and [`Error::Limit`] when reading the chunk, or the
-    /// function made of it, would pass the memory limit.
+    /// when the system refuses an allocation, [`Error::Limit`] when reading the chunk, or the
+    /// function made of it, would pass the memory limit, and [`Error::UnknownPackage`] when the
+    /// state has no script crate with the ID that [`Chunk::package`] gave.
     ///
     /// ```
     /// use lunite::{Error, Function, Lua, Options};
@@ -1073,12 +1132,14 @@ impl<'lua> Chunk<'lua> {
     /// ```
     pub fn into_function(self) -> Result<Function, Error> {
         let name = self.chunk_name();
+        let owner = self.owner()?;
         let how = How {
             mode: self.mode,
             env: self.env.as_ref(),
             top_level: self.top_level,
+            owner,
         };
-        let Lua { vm, shared } = self.lua;
+        let Lua { vm, shared, .. } = self.lua;
         enter(shared, vm, |shared, vm| {
             load(shared, vm, self.source, &name, &how)
                 .and_then(|function| {
@@ -1104,6 +1165,20 @@ impl<'lua> Chunk<'lua> {
         })
     }
 
+    /// Returns the owner of the chunk's functions: the script crate that [`Chunk::package`] named,
+    /// or none.
+    fn owner(&self) -> Result<Option<Owner>, Error> {
+        self.package
+            .map(|package| {
+                self.lua
+                    .packages
+                    .as_ref()
+                    .ok_or(Error::UnknownPackage)
+                    .and_then(|packages| packages.owner(package))
+            })
+            .transpose()
+    }
+
     /// Compiles the chunk and calls it with its arguments, and returns the state with what `keep`
     /// makes of the chunk's results, which are counted references that `keep` owns, or the error
     /// that stopped it.
@@ -1112,13 +1187,18 @@ impl<'lua> Chunk<'lua> {
         keep: impl FnOnce(&Rc<Shared>, &mut Heap, Vec<lunite_vm::Value>) -> Result<T, Fault>,
     ) -> (&'lua mut Lua, Result<T, Error>) {
         let name = self.chunk_name();
+        let owner = match self.owner() {
+            Ok(owner) => owner,
+            Err(error) => return (self.lua, Err(error)),
+        };
         let (source, args) = (self.source, self.args);
         let how = How {
             mode: self.mode,
             env: self.env.as_ref(),
             top_level: self.top_level,
+            owner,
         };
-        let Lua { vm, shared } = &mut *self.lua;
+        let Lua { vm, shared, .. } = &mut *self.lua;
         let kept = enter(shared, vm, |shared, vm| {
             load(shared, vm, source, &name, &how)
                 .and_then(|function| {
@@ -1140,17 +1220,19 @@ impl<'lua> Chunk<'lua> {
 }
 
 /// How a [`Chunk`] loads: the kinds of chunk it reads, its `_ENV` if not the table of globals,
-/// and what the names its main function assigns become.
+/// what the names its main function assigns become, and the script crate it belongs to.
 struct How<'a> {
     mode: ChunkMode,
     env: Option<&'a Table>,
     top_level: TopLevel,
+    owner: Option<Owner>,
 }
 
 /// Reads `source`, a chunk named `name`, in `vm`, the VM of the state that `shared` links to, as
 /// text or as a precompiled chunk, by its first byte, when `how.mode` allows that kind, and returns
-/// a function of it, as a counted reference that the caller owns, with `how.env` as its `_ENV`; or
-/// the error PUC-Rio's `checkmode` gives when the mode doesn't allow it.
+/// a function of it, as a counted reference that the caller owns, with `how.env` as its `_ENV` and
+/// `how.owner` as the owner of its functions; or the error PUC-Rio's `checkmode` gives when the mode
+/// doesn't allow it.
 fn load(
     shared: &Rc<Shared>,
     vm: &mut Vm,
@@ -1170,5 +1252,10 @@ fn load(
     } else {
         vm.load_text_with(source, name, env, how.top_level)
     }
+    .and_then(|function| {
+        vm.heap_mut()
+            .set_owner(function, how.owner)
+            .map(|()| function)
+    })
     .map_err(Fault::Vm)
 }

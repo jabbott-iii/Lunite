@@ -6,6 +6,7 @@ version = 4
 name = "lunite"
 version = "0.1.0"
 dependencies = [
+ "lunite-package",
  "lunite-stdlib",
  "lunite-testkit",
  "lunite-vm",

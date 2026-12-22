@@ -108,7 +108,10 @@ from the object IDs' counter, `Heap::join_upvalues`, and hooks on calls, returns
 counts, which belong to a thread and run as plain calls within the call's limits (M3.11), and
 `Vm::load_binary` and `Vm::dump`, which read and write precompiled chunks, and
 `Vm::set_binary_chunks`, which lets the standard library use them, with a missing line shown as
-`-1` (M3.12), and `Vm::load_text_with`, which compiles source text with a `TopLevel` (M3.19);
+`-1` (M3.12), and `Vm::load_text_with`, which compiles source text with a `TopLevel` (M3.19), and
+`Owner`, a number of the host's that `Heap::set_owner` gives a chunk's functions, and
+`NativeCall::caller_owner`, which gives a native function that of the code that called it, and
+`Hint::Text`, a hint that a native function words itself (M14.5);
 `lunite-stdlib`, which holds the base library: every base function of Lua 5.5 but `dofile` and
 `loadfile`, which M3.9 built with `io`, with PUC-Rio's results and argument errors, `select` and
 `ipairs` counting from 0, and no argument converted between strings and numbers (M2.13), and `set`,
@@ -150,7 +153,10 @@ finds first, in a cache no script reaches, and `open_require`, which gives a sta
 `debug.debug`'s commands read from the input source, PUC-Rio's `getinfo` tables, and PUC-Rio's
 tracebacks, which count a work unit for each level they read and each byte they write (M3.11),
 and `string.dump`, and the precompiled chunks that `load`, `loadfile`, `dofile`, and `require`
-read, only when the host grants them (M3.12);
+read, only when the host grants them (M3.12), and `Resolver`, the trait that `require` asks for the
+modules of script crates, after the host's modules and before `package`'s, by the owner of the
+code that calls it, `set_resolver`, a cache of those modules that no script reaches, and
+`host_modules`, the names of the modules a host added (M14.5);
 `lunite`, which holds the embedding API: the minimal API, `Lua`, whose states have the base,
 string, table, `list`, `tuple`, `set`, `math`, `utf8`, and `coroutine` libraries and the time
 functions of `os`, its options,
@@ -190,7 +196,11 @@ every library and every file and sets no limits, and `Limits::none()`, with the 
 default state that stops an endless loop and a growing table and of a trusted state that runs past
 each default limit (M3.20), and `Chunk::env`, which gives a chunk a table of the host's as its
 `_ENV`, and `Chunk::top_level`, which makes the names a chunk's main function assigns globals
-(M3.19);
+(M3.19), and `Lua::add_packages`, which installs a `ModuleGraph` in a state, so that `require` gives
+each script crate the modules of its own names, each loaded once per state for each version of its
+crate, `Chunk::package`, which makes a host's chunk belong to a crate, and `Error::Packages`,
+`Error::PackagesInstalled`, and `Error::UnknownPackage`, with the hostile tests of a crate that
+tries to reach another's modules (M14.5);
 `lunite-compiler`, which holds name resolution: each name as a local, an upvalue, a global, a
 constant, or the running function, function-wide locals with the reads that must check them,
 `global` and `nonlocal` declarations, upvalues in PUC-Rio's order, and self-recursion without an
@@ -234,7 +244,8 @@ libraries, with a `NameError` whose hint says how to rename the crate or the dep
 `ModuleGraph`, the graph of the packages a host uses and all they depend on, under `Limits`, whose
 `resolve` gives the module that a name in `require` means to one crate's scripts, and whose
 `resolve_outside` gives the one it means to other code, or a `RequireError` with the message and a
-hint (M14.4);
+hint (M14.4), and `ModuleGraph::package_name` and `ModuleGraph::check_host_module`, which refuses a
+host's module that would hide a crate (M14.5);
 `lunite-testkit`, which holds the seeded random generator and the property-test runner (M0.2)
 and the generator of valid programs (M1.9) and of valid TOML documents (M14.9); `lunite-fuzz`,
 the fuzzer, with its two fixture
@@ -274,9 +285,9 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M14.5, the states whose
-`require` follows the module graph from one script crate to another (ADR-0081: Lunite packages are
-Rust crates, managed by Cargo and published on crates.io).
+(ADR-0080). The next task is M15.1, the hints and fixes for Python's syntax
+(ADR-0083: Python's syntax and names get a hint of their own, beside messages that don't change),
+because the next tasks of M14 wait for M6.9, the JSON crate.
 
 ## Read before working
 

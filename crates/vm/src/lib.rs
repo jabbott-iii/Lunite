@@ -70,6 +70,9 @@
 //!   ([`NativeCall::resume_wrapped`]), the positions of the Lua functions that called it, and what
 //!   the standard library needs: a value's text, its text by a format spec, an index and a test of
 //!   truth through metamethods, the name its call gives it, and loading text.
+//! - [`Owner`] is a number of the host's that [`Heap::set_owner`] gives the functions of a chunk,
+//!   and [`NativeCall::caller_owner`] gives a native function that of the code that called it, so
+//!   that `require` can tell one script crate's code from another's (ADR-0081).
 //! - [`NativeCall::stack_levels`] reads a thread's [`StackLevels`], the frames of its Lua functions
 //!   and the native functions whose calls are in progress, as `debug.getinfo` numbers them, with
 //!   the host's level at the bottom of the main thread, and [`NativeCall::level_info`] gives a
@@ -229,7 +232,7 @@ pub use collection::SetOp;
 pub use collector::{Collectable, Collection, CollectorMode, CollectorParam};
 pub use error::{Error, Hint, Position, RuntimeError, Variable, VariableKind};
 pub use float::{Notation, format_float};
-pub use function::{NativeClosure, NativeFunction};
+pub use function::{NativeClosure, NativeFunction, Owner};
 pub use heap::Heap;
 pub use limits::Limits;
 pub use lunite_bytecode::{ByteRange, Detail};

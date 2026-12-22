@@ -139,6 +139,23 @@ pub enum NameError {
         /// The name of the crate that depends on it.
         dependent: String,
     },
+    /// A crate has the first name of a module that the host added, which `require` finds before any
+    /// of the crate's modules.
+    HostCrate {
+        /// The crate's name.
+        name: String,
+        /// The whole name of the host's module.
+        module: String,
+    },
+    /// A crate gives a script crate it depends on the first name of a module that the host added.
+    HostDependency {
+        /// The dependency's name.
+        name: String,
+        /// The name of the crate that depends on it.
+        dependent: String,
+        /// The whole name of the host's module.
+        module: String,
+    },
 }
 
 impl NameError {
@@ -152,6 +169,14 @@ impl NameError {
             Self::ReservedDependency { .. } => {
                 "rename the dependency in `Cargo.toml`: change its key under `[dependencies]`, \
                  and give the package's own name with `package`"
+            }
+            Self::HostCrate { .. } => {
+                "rename the host's module, or the crate's library, with `name` under `[lib]` in \
+                 its `Cargo.toml`"
+            }
+            Self::HostDependency { .. } => {
+                "rename the host's module, or the dependency in `Cargo.toml`: change its key under \
+                 `[dependencies]`, and give the package's own name with `package`"
             }
         }
     }
@@ -167,6 +192,19 @@ impl fmt::Display for NameError {
                 f,
                 "the dependency `{name}` of the crate `{dependent}` has the name of a standard \
                  library"
+            ),
+            Self::HostCrate { name, module } => write!(
+                f,
+                "the crate `{name}` shares its name with the host's module `{module}`"
+            ),
+            Self::HostDependency {
+                name,
+                dependent,
+                module,
+            } => write!(
+                f,
+                "the dependency `{name}` of the crate `{dependent}` shares its name with the \
+                 host's module `{module}`"
             ),
         }
     }

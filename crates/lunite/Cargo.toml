@@ -8,6 +8,7 @@ repository.workspace = true
 description = "The embedding API of Lunite, a VM with a JIT compiler for a scripting language derived from Lua 5.5, with no third-party code."
 
 [dependencies]
+lunite-package.workspace = true
 lunite-stdlib.workspace = true
 lunite-vm.workspace = true
 

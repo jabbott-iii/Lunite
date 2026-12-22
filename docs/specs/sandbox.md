@@ -122,9 +122,9 @@ Every state has `require`, which finds the modules the host added first. Built i
 `Lua::add_module` and `Lua::add_source_module` (ADR-0036: modules a host adds for `require`;
 ADR-0071: their cache, and the error of a module not found):
 
-- Without `package`, `require` finds the host's modules and no others: a library such as `string`
-  is a global, not a module, so `require("string")` isn't found. With `package`, it looks through
-  `package.loaded` and `package.searchers` after the host's modules.
+- Without `package`, `require` finds the host's modules and no others but those of the script crates
+  below: a library such as `string` is a global, not a module, so `require("string")` isn't found.
+  With `package`, it looks through `package.loaded` and `package.searchers` after them.
 - The host's modules load into a table in the registry that no script reaches, so a script can't
   replace or unload one, even through `package.loaded`. A script can still test which names its
   host added, by calling `require`.
@@ -135,6 +135,27 @@ ADR-0071: their cache, and the error of a module not found):
   after it when the state has `package`. When the error leaves the script, its kind is
   `ModuleNotFound`, and its hint names the module the host added whose name is closest, such as
   ``did you mean `game`?``; a script that catches it gets the string of its message.
+
+A host can also install script crates, Rust crates that hold Lunite modules, as M14.5 built them
+(ADR-0038: packages and modules; ADR-0081: Lunite packages are Rust crates, managed by Cargo;
+[`package.md`](package.md#how-a-state-uses-the-graph)):
+
+- `require` finds their modules after the host's, in every state. The host's program holds their
+  source, so they need no file access.
+- Code in a crate finds its own crate's modules, the ones that its dependencies export, and the
+  host's modules, and no others, even with `package`. The crate is that of the closest Lua function
+  that called `require`, so no library function, coroutine, or chunk from `load` lets a crate act as
+  another.
+- A crate whose own function calls a function it is given, with arguments it is given, can be handed
+  `require` and a name. The call is then that crate's, so it returns a module of that crate's names,
+  a private one included. `private` therefore keeps a crate's internals out of its API, and doesn't
+  hide them from hostile code in the same state.
+- The modules load into a table in the registry that no script reaches, so a crate can't replace a
+  module of another, even through `package.loaded`.
+- The crates of a state aren't isolated from each other in any other way. They share the globals,
+  the libraries' tables, and the state's limits, and a module that returns a table lets every crate
+  that requires it change the table. A host that runs crates it doesn't trust side by side gives
+  each a state of its own.
 
 ### Exiting
 
@@ -357,9 +378,13 @@ memory is.
   0.7 s, a unit for each byte it makes, and the loop runs the rest (ADR-0075). The same file runs a
   script past each default limit, memory, instructions, and source size, in a state made with
   `Options::trusted()` to its end, after the same script stops at that limit in a default state.
-- Invariant 10: in a `SAFE` state, a module requires a private module of a dependency, a crate its
-  `Cargo.toml` doesn't list, and a module after changing `package.loaded`, and each fails or
-  changes nothing (M14.5).
+- Invariant 10, for the names that a module's own code requires: a module requires a private module
+  of a dependency, a crate its `Cargo.toml` doesn't list, and a module after changing
+  `package.loaded`, and each fails or changes nothing. Built in M14.5, in a `SAFE` state and in one
+  with `package`: a hostile crate calls `require` through `pcall`, `xpcall`, `coroutine.wrap`,
+  `coroutine.resume`, `string.gsub`'s replacement function, a metamethod, and a chunk from `load`;
+  tries names shaped like paths and like the cache's keys; and writes to `package.loaded`,
+  `package.preload`, and `package.searchers`.
 
 Built in M3.2 for invariants 2, 3, and 8, apart from the patterns, which M3.3 built, and a
 coroutine that a script resumes, which M3.8 built with the `coroutine` library. M3.3 stops a pattern

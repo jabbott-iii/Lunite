@@ -28,7 +28,7 @@ use super::{
 };
 use crate::meter::{self, charge};
 use crate::stack::{MAX_SLOTS, Stack};
-use crate::{Arenas, Error, Handle, Heap, Object, Value};
+use crate::{Arenas, Error, Handle, Heap, Object, Owner, Value};
 
 /// The parts of a thread that run: what the state's own fields hold for the running thread, and
 /// what a thread's object holds while it waits.
@@ -1210,6 +1210,39 @@ impl Vm {
                     .and(self.heap.release(Value::Thread(thread)))
             });
         }
+    }
+
+    /// Returns the owner of the closest Lua function on the stack of a native function that the
+    /// frame `caller` called, as [`NativeCall::caller_owner`](super::NativeCall::caller_owner)
+    /// describes. `failed` gives the frames that a plain call which failed left above the native
+    /// function's own.
+    pub(super) fn owner_of(&self, caller: &Frame, failed: Option<(usize, usize)>) -> Option<Owner> {
+        let below = failed.map_or(self.frames.len(), |(_, frames)| frames);
+        let mut closest = Some(caller)
+            .filter(|caller| caller.kind != Kind::Base)
+            .or_else(|| self.frames.get(..below).and_then(<[Frame]>::last));
+        let mut thread = self.running;
+        // A coroutine whose functions are all native goes on in the thread that resumed it, where
+        // the function that called the resume waits last.
+        while closest.is_none()
+            && let Some(coroutine) = thread
+        {
+            thread = self
+                .heap
+                .threads
+                .get(coroutine)
+                .ok()
+                .and_then(|object| object.resumer)
+                .and_then(|resumer| resumer.thread);
+            closest = thread
+                .map_or(Some(&self.main), |thread| {
+                    self.heap.threads.get(thread).ok().map(Thread::state)
+                })
+                .and_then(|state| state.frames.last());
+        }
+        closest
+            .and_then(|frame| self.heap.prototypes.get(frame.proto).ok())
+            .and_then(|proto| proto.owner)
     }
 
     /// Returns the task's coroutine that a pause would stop now, when the call's instruction budget

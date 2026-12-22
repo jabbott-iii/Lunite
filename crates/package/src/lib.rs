@@ -5,10 +5,10 @@
 //! It depends on nothing but the standard library, because Lunite uses no third-party code
 //! (ADR-0002), and it is the one crate that every script crate depends on. It holds the type a
 //! script crate exposes, the rules for names, and the graph that says which module each name in
-//! `require` means. The states whose `require` follows the graph land in M14.5, the graph of the
-//! crates that `cargo metadata` lists in M14.10, and `lunite sync`, which writes a script crate's
-//! package, in M14.6, so no script can use a script crate yet. Lunite's [design document] for the
-//! crate says why it is built this way.
+//! `require` means. The `lunite` crate, with which a Rust program embeds Lunite, installs the graph
+//! in a state, whose `require` then follows it. The graph of the crates that `cargo metadata` lists
+//! lands in M14.10, and `lunite sync`, which writes a script crate's package, in M14.6. Lunite's
+//! [design document] for the crate says why it is built this way.
 //!
 //! # The parts
 //!
@@ -22,7 +22,8 @@
 //!   they depend on, under [`Limits`], or returns a [`GraphError`]. [`ModuleGraph::resolve`] gives
 //!   the [`ModuleRef`] that a name means to the scripts of one crate, a [`PackageId`], and
 //!   [`ModuleGraph::resolve_outside`] the one it means to any other code, or a [`RequireError`]
-//!   with the message a script sees and a hint.
+//!   with the message a script sees and a hint. [`ModuleGraph::check_host_module`] refuses a
+//!   module of the host's that would hide a crate, since `require` finds the host's modules first.
 //!
 //! # Example
 //!

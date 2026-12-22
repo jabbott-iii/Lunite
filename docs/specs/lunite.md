@@ -494,12 +494,18 @@ assert_eq!(result, "hello, world");
   `ErrorKind::ModuleNotFound`, and `RuntimeError::hint` names the closest module the host added
   (ADR-0071: the host's modules' cache, and the error of a module not found), as
   [`sandbox.md`](sandbox.md#modules) describes.
-- `ModuleGraph` holds the script crates a host uses, which Cargo compiles into its binary (ADR-0081:
-  Lunite packages are Rust crates, managed by Cargo). `ModuleGraph::of` builds it from each crate's
-  `PACKAGE`, `Lua::add_packages(graph)` installs it, and `ChunkOptions::package` names the crate a
-  chunk the host loads belongs to. `require` resolves each name in the namespaces of the crate that
-  holds the calling function, after the host's modules (M14.5), as
-  [`package.md`](package.md#how-a-state-uses-the-graph) describes.
+- Built in M14.5: `ModuleGraph` holds the script crates a host uses, which Cargo compiles into its
+  binary (ADR-0081: Lunite packages are Rust crates, managed by Cargo). `ModuleGraph::of` builds it
+  from each crate's `PACKAGE`, `Lua::add_packages(graph)` installs it, once per state, and
+  `Chunk::package(id)` makes a chunk the host loads belong to a crate of it, whose ID
+  `ModuleGraph::package(name)` gives. `require` resolves each name in the namespaces of the crate
+  that holds the calling function, after the host's modules, as
+  [`package.md`](package.md#how-a-state-uses-the-graph) describes. The crate re-exports
+  `ModuleGraph`, `PackageId`, `GraphError`, and `NameError` from `lunite-package`. `Error::Packages`
+  holds the `GraphError` of a graph that `?` converts, or of a host's module that would hide a
+  crate, which `add_packages`, `add_module`, and `add_source_module` each refuse;
+  `Error::PackagesInstalled` refuses a second graph; and `Error::UnknownPackage` refuses a chunk of
+  a crate the state doesn't have.
 - Built in M3.22: a Rust function returns `Yield(values)` to suspend the coroutine that called
   it, and `Lua::spawn(&function, args)` starts a `Task` that the host runs with
   `Task::resume(&mut lua, args)`, which gives `Poll::Yielded`, `Poll::Done`, `Poll::Failed`, or,
@@ -731,6 +737,8 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   state; and a source module under the memory limit, the instruction limit, and the source
   length. `crates/vm/src/error.rs` checks `Error::ModuleNotFound`'s message with and without what
   the searchers said, and with a name that isn't valid UTF-8.
+- The script crates of a state, built in M14.5: `crates/lunite/tests/packages.rs`, as
+  [`package.md`](package.md#tests) describes for its invariant 2.
 - Invariant 1: `using_a_handle_after_its_state_is_dropped_returns_state_dropped` in
   `crates/lunite/tests/handles.rs` keeps a value, a table, a function, a list, and a set, drops
   their state, and checks that each use returns `Error::StateDropped` and each drop does nothing.
