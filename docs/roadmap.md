@@ -3875,7 +3875,15 @@ milestone:
     - A crate or a dependency named `string` is refused, with the hint to rename it.
   - Verify: `cargo test -p lunite-package --locked`
 
-- [ ] **M14.4 — package: the module graph**
+- [x] **M14.4 — package: the module graph**
+  - Note: built on 2026-12-22 in `crates/package/src/`, as
+    [`specs/package.md`](specs/package.md#the-api) describes. `ModuleGraph::of_with` takes `Limits`,
+    whose defaults are the spec's proposed ones: 10,000 crates, 10,000 modules in each, and 256
+    bytes for a module's name, without its crate's name.
+  - Note: the spec left these open, and this task settled them. Code outside every crate sees only
+    the crates given to the graph, not the ones they depend on; `ModuleGraph::resolve_outside`
+    looks names up for it. A crate can't give a dependency its own name, and two different crates of
+    one name can't both be given to one graph. The root module is never private.
   - Note (from M14.1): a `Package` written by hand can hold what a generated file never does: a
     module name that breaks the rules, a crate name with a `.` or a `-`, two modules or two
     dependencies with one name, and, within one Rust crate, packages that depend on each other in a
@@ -3899,6 +3907,14 @@ milestone:
   - Verify: `cargo test -p lunite-package --locked`
 
 - [ ] **M14.5 — lunite: script crates in a state**
+  - Note (from M14.4): `ModuleRef::package` gives the `PackageId` to load a module's chunk with, and
+    with `ModuleRef::name` it tells each module of a graph from every other, so the pair can be the
+    cache's key. The graph knows nothing of the host's modules and lists no names yet, so this task
+    adds what it needs to refuse a crate or a dependency named after one. `resolve_outside` returns
+    `RequireError::UnknownCrate` where `package`'s searchers should be tried next.
+  - Note (from M14.4): `require("rules")` in the crate `game`, which holds `game.rules`, gets the
+    hint to add a crate named `rules` to `Cargo.toml`. "Did you mean `game.rules`?" would serve that
+    slip better, if this task's hints cover it.
   - Note (from M14.1): `RESERVED` in `crates/package/src/names.rs` lists the names of the standard
     libraries, because `lunite-package` can't depend on `lunite-stdlib` to read them. `lunite`
     depends on both from this task on, so its tests should check that each name in `package.loaded`
@@ -3928,6 +3944,10 @@ milestone:
   - Verify: `cargo test -p lunite --test packages --locked`
 
 - [ ] **M14.10 — package: the graph from `cargo metadata`**
+  - Note (from M14.4): `ModuleGraph` borrows its names and sources for `'static`, from `Package`
+    values, so the graph from JSON needs nodes that own them. `ModuleRef` already borrows from the
+    graph, so its users won't change. The dependencies that only `tests/` and `examples/` see need a
+    lookup of their own, beside `resolve` and `resolve_outside`.
   - Note: added on 2026-12-21 with ADR-0081. It is listed where it is to be done, after M14.5 and
     before M14.6, which runs Cargo and hands this task's code the JSON. It needs the JSON crate, so
     M6.9 is done before it.

@@ -205,7 +205,9 @@ length and a depth of nesting that its caller sets, keeps a document's comments 
 value is set, added, or removed, and writes a table in one fixed layout. The package crate holds the
 type with which a Rust crate exposes the Lunite modules it holds, gives the name of the module
 that each file holds, and refuses a crate or a dependency named after a standard library, with a
-hint that says how to rename it; no script can `require` such a module yet. The other crates
+hint that says how to rename it. It also builds the graph of such crates, which says which module a
+name in `require` means to each crate: any of its own, and what the crates it depends on export. No
+script can `require` such a module yet. The other crates
 hold only their documentation, except the test tools: the test kit, which has a seeded random
 generator, a property-test runner, and generators of valid Lunite programs and TOML documents;
 the fuzzer, which
@@ -240,7 +242,7 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M14.4: the module graph that `require` will follow from one script
+[roadmap](docs/roadmap.md) is M14.5: the states whose `require` follows that graph from one script
 crate, a Rust crate that holds Lunite modules, to another (ADR-0081: Lunite packages are Rust
 crates, managed by Cargo and published on crates.io).
 

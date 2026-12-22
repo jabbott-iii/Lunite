@@ -1,0 +1,300 @@
+//! Property tests on generated packages: a graph is made exactly when every rule for names holds,
+//! and then each name means to each crate what a search of the packages themselves says, so no
+//! crate reaches a module it shouldn't. Nothing panics.
+
+use std::collections::{HashMap, HashSet};
+
+use lunite_package::{
+    Dependency, Module, ModuleGraph, ModuleRef, Package, PackageId, RequireError,
+};
+use lunite_testkit::{Config, Source};
+
+/// The names of crates and dependencies, few enough that two crates often share one.
+const CRATES: [&str; 4] = ["a", "b", "c", "d"];
+/// Names that no crate can have.
+const BAD_CRATES: [&str; 4] = ["string", "x-y", "a.b", ""];
+/// The names of modules.
+const MODULES: [&str; 6] = ["", "a", "b", "a.b", "b.a", "end"];
+/// Names that no module can have.
+const BAD_MODULES: [&str; 4] = ["x-y", "a.", ".a", "a..b"];
+
+/// A package to make, whose dependencies are earlier ones in its list.
+#[derive(Clone, Debug)]
+struct Plan {
+    name: &'static str,
+    modules: Vec<(&'static str, bool)>,
+    dependencies: Vec<(&'static str, usize)>,
+}
+
+/// The packages of a graph, and which of them to give it.
+#[derive(Clone, Debug)]
+struct Case {
+    plans: Vec<Plan>,
+    given: Vec<usize>,
+}
+
+/// Chooses an index below `len`, which must not be 0.
+fn index(source: &mut Source, len: usize) -> usize {
+    usize::try_from(source.below(len as u64)).expect("an index into a short list fits")
+}
+
+/// Chooses a name of `good`, or about once in 40 times one of `bad`.
+fn name(source: &mut Source, good: &[&'static str], bad: &[&'static str]) -> &'static str {
+    let from = if source.below(40) == 39 { bad } else { good };
+    from[index(source, from.len())]
+}
+
+/// Builds from one to eight packages with up to four modules and four dependencies each. A name
+/// that a list already holds is dropped nine times in ten, so that most cases make a graph.
+fn case(source: &mut Source) -> Case {
+    let mut plans: Vec<Plan> = Vec::new();
+    while plans.is_empty() || (plans.len() < 8 && source.below(4) > 0) {
+        let own = name(source, &CRATES, &BAD_CRATES);
+        let mut modules: Vec<(&'static str, bool)> = Vec::new();
+        for _ in 0..source.below(5) {
+            let module = (name(source, &MODULES, &BAD_MODULES), source.below(2) == 1);
+            let held = modules.iter().any(|&(held, _)| held == module.0);
+            if !held || source.below(10) == 9 {
+                modules.push(module);
+            }
+        }
+        let mut dependencies: Vec<(&'static str, usize)> = Vec::new();
+        for _ in 0..source.below(5) {
+            if plans.is_empty() {
+                break;
+            }
+            let dependency = (
+                name(source, &CRATES, &BAD_CRATES),
+                index(source, plans.len()),
+            );
+            let held = dependency.0 == own || dependencies.iter().any(|d| d.0 == dependency.0);
+            if !held || source.below(10) == 9 {
+                dependencies.push(dependency);
+            }
+        }
+        plans.push(Plan {
+            name: own,
+            modules,
+            dependencies,
+        });
+    }
+    // The last package reaches the most others.
+    let mut given = vec![plans.len() - 1];
+    while source.below(3) == 2 {
+        given.push(index(source, plans.len()));
+    }
+    Case { plans, given }
+}
+
+/// Makes the packages of `case`. Each lives as long as the test program, as a `static` does. The
+/// source of a module is its package's place in the list, a space, and its name.
+fn packages(case: &Case) -> Vec<&'static Package> {
+    let mut made: Vec<&'static Package> = Vec::new();
+    for (place, plan) in case.plans.iter().enumerate() {
+        let modules: Vec<Module> = plan
+            .modules
+            .iter()
+            .map(|&(name, exported)| {
+                let source = format!("{place} {name}").into_bytes().leak();
+                if exported {
+                    Module::exported(name, source)
+                } else {
+                    Module::private(name, source)
+                }
+            })
+            .collect();
+        let dependencies: Vec<Dependency> = plan
+            .dependencies
+            .iter()
+            .map(|&(name, place)| Dependency::new(name, made[place]))
+            .collect();
+        made.push(Box::leak(Box::new(Package::new(
+            plan.name,
+            "0.1.0",
+            modules.leak(),
+            dependencies.leak(),
+        ))));
+    }
+    made
+}
+
+/// The places of the packages that `case` gives the graph, and of all they depend on.
+fn reached(case: &Case) -> HashSet<usize> {
+    let mut reached = HashSet::new();
+    let mut waiting = case.given.clone();
+    while let Some(place) = waiting.pop() {
+        if reached.insert(place) {
+            waiting.extend(case.plans[place].dependencies.iter().map(|&(_, to)| to));
+        }
+    }
+    reached
+}
+
+/// Whether every rule for names holds in `case`.
+fn is_valid(case: &Case) -> bool {
+    let unique = |names: &[&str]| names.iter().collect::<HashSet<_>>().len() == names.len();
+    let given: HashSet<usize> = case.given.iter().copied().collect();
+    let given: Vec<&str> = given.iter().map(|&place| case.plans[place].name).collect();
+    unique(&given)
+        && reached(case).iter().all(|&place| {
+            let plan = &case.plans[place];
+            let mut crates = vec![plan.name];
+            crates.extend(plan.dependencies.iter().map(|&(name, _)| name));
+            let modules: Vec<&str> = plan.modules.iter().map(|&(name, _)| name).collect();
+            crates.iter().all(|name| CRATES.contains(name))
+                && modules.iter().all(|name| MODULES.contains(name))
+                && unique(&crates)
+                && unique(&modules)
+        })
+}
+
+/// What a name should mean: the module at a place, by its source, or the kind of error.
+#[derive(Debug, PartialEq)]
+enum Meaning {
+    Module(Vec<u8>),
+    UnknownCrate,
+    UnknownModule,
+    Private,
+}
+
+/// Works out what `name` means to a caller that sees `crates`, by a search of the plans, where
+/// `from` is the caller's own place.
+fn meaning(case: &Case, crates: &[(&str, usize)], from: Option<usize>, name: &str) -> Meaning {
+    let mut parts = name.splitn(2, '.');
+    let namespace = parts.next().unwrap_or_default();
+    let module = parts.next();
+    let Some(&(_, place)) = crates.iter().find(|(known, _)| *known == namespace) else {
+        return Meaning::UnknownCrate;
+    };
+    let found = case.plans[place]
+        .modules
+        .iter()
+        .find(|(held, _)| *held == module.unwrap_or_default() && module != Some(""));
+    match found {
+        None => Meaning::UnknownModule,
+        Some(&(held, exported)) if held.is_empty() || exported || from == Some(place) => {
+            Meaning::Module(format!("{place} {held}").into_bytes())
+        }
+        Some(_) => Meaning::Private,
+    }
+}
+
+/// What the graph said a name means.
+fn said(found: Result<ModuleRef<'_>, RequireError>) -> Meaning {
+    match found {
+        Ok(module) => Meaning::Module(module.source().to_vec()),
+        Err(RequireError::UnknownCrate { .. }) => Meaning::UnknownCrate,
+        Err(RequireError::UnknownModule { .. }) => Meaning::UnknownModule,
+        Err(RequireError::Private { .. }) => Meaning::Private,
+        Err(error) => panic!("an error the model doesn't know: {error:?}"),
+    }
+}
+
+/// Every name worth asking for: each crate and module name that a case uses, and broken ones.
+fn questions() -> Vec<String> {
+    let mut names = vec![String::new(), ".".to_owned(), "zz".to_owned()];
+    for namespace in CRATES.iter().chain(&BAD_CRATES) {
+        names.push((*namespace).to_owned());
+        for module in MODULES.iter().chain(&BAD_MODULES) {
+            names.push(format!("{namespace}.{module}"));
+        }
+    }
+    names
+}
+
+/// The ID of each reached package, by its place. A walk from the given ones finds them, through a
+/// module of each that its dependent can require, so a package with none is left out.
+fn ids(case: &Case, graph: &ModuleGraph) -> HashMap<usize, PackageId> {
+    let mut ids = HashMap::new();
+    let mut waiting: Vec<(usize, PackageId)> = case
+        .given
+        .iter()
+        .filter_map(|&place| Some((place, graph.package(case.plans[place].name)?)))
+        .collect();
+    while let Some((place, id)) = waiting.pop() {
+        if ids.insert(place, id).is_none() {
+            for &(name, to) in &case.plans[place].dependencies {
+                let found = MODULES.iter().find_map(|module| {
+                    let name = if module.is_empty() {
+                        name.to_owned()
+                    } else {
+                        format!("{name}.{module}")
+                    };
+                    graph.resolve(id, &name).ok()
+                });
+                waiting.extend(found.map(|module| (to, module.package())));
+            }
+        }
+    }
+    ids
+}
+
+#[test]
+fn packages_make_a_graph_when_every_rule_for_names_holds() {
+    let config = Config::default().with_cases(2_000);
+    config.assert(case, |case: &Case| {
+        let packages = packages(case);
+        let given: Vec<&'static Package> = case.given.iter().map(|&at| packages[at]).collect();
+        ModuleGraph::of(&given).is_ok() == is_valid(case)
+    });
+}
+
+#[test]
+fn every_name_means_what_a_search_of_the_packages_says() {
+    let config = Config::default().with_cases(1_000);
+    let questions = questions();
+    config.assert(case, |case: &Case| {
+        let packages = packages(case);
+        let given: Vec<&'static Package> = case.given.iter().map(|&at| packages[at]).collect();
+        let Ok(graph) = ModuleGraph::of(&given) else {
+            return Ok(());
+        };
+        let outside: Vec<(&str, usize)> = case
+            .given
+            .iter()
+            .map(|&place| (case.plans[place].name, place))
+            .collect();
+        let mut callers = vec![(None, outside)];
+        let ids = ids(case, &graph);
+        for &place in ids.keys() {
+            let plan = &case.plans[place];
+            let mut crates = plan.dependencies.clone();
+            crates.push((plan.name, place));
+            callers.push((Some(place), crates));
+        }
+        for (from, crates) in &callers {
+            for name in &questions {
+                let found = match from {
+                    Some(place) => graph.resolve(ids[place], name),
+                    None => graph.resolve_outside(name),
+                };
+                let (said, expected) = (said(found), meaning(case, crates, *from, name));
+                if said != expected {
+                    return Err(format!(
+                        "from {from:?}, `{name}` means {said:?}, not {expected:?}"
+                    ));
+                }
+            }
+        }
+        Ok(())
+    });
+}
+
+#[test]
+fn generated_packages_make_graphs_and_errors_of_each_kind() {
+    let cases: Vec<Case> = (0..1_000)
+        .map(|seed| case(&mut Source::from_seed(seed)))
+        .collect();
+    let valid = cases.iter().filter(|case| is_valid(case)).count();
+    let shared = cases
+        .iter()
+        .filter(|case| is_valid(case))
+        .filter(|case| {
+            let reached = reached(case);
+            let names: HashSet<&str> = reached.iter().map(|&at| case.plans[at].name).collect();
+            names.len() < reached.len()
+        })
+        .count();
+    assert!((400..=900).contains(&valid), "{valid} of 1,000 are valid");
+    assert!(shared >= 50, "{shared} graphs hold two crates of one name");
+}

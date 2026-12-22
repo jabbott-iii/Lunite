@@ -65,13 +65,24 @@ pub fn module_name(path: &str) -> Option<String> {
         .then(|| parts.join("."))
 }
 
+/// Returns whether a module can have the name `name` inside its crate: the root module's empty
+/// name, or Lua names joined by dots.
+pub(crate) fn is_module_name(name: &str) -> bool {
+    name.is_empty() || name.split('.').all(is_lua_name)
+}
+
 /// Returns whether `part` is a Lua name, reserved words included: an ASCII letter or `_`, then
 /// ASCII letters, digits, or `_`.
-fn is_lua_name(part: &str) -> bool {
+pub(crate) fn is_lua_name(part: &str) -> bool {
     part.starts_with(|first: char| first.is_ascii_alphabetic() || first == '_')
         && part
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+/// Returns whether a crate can have the name `name`: a Lua name that no standard library has.
+pub(crate) fn can_name_crate(name: &str) -> bool {
+    is_lua_name(name) && !RESERVED.contains(&name)
 }
 
 /// Checks the name of a crate's library, which is its own name in `require`.

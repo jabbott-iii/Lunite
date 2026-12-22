@@ -230,7 +230,11 @@ and sets, adds, and removes keys by splicing it, so every byte an edit doesn't t
 Lunite modules, exposes them: `Package`, with each `Module` and each `Dependency`, whose
 constructors are `const`, so that a crate exposes one as a `static`; `module_name`, which gives the
 name of the module a file holds; and `Package::check_names`, which refuses the names of the standard
-libraries, with a `NameError` whose hint says how to rename the crate or the dependency (M14.1);
+libraries, with a `NameError` whose hint says how to rename the crate or the dependency (M14.1), and
+`ModuleGraph`, the graph of the packages a host uses and all they depend on, under `Limits`, whose
+`resolve` gives the module that a name in `require` means to one crate's scripts, and whose
+`resolve_outside` gives the one it means to other code, or a `RequireError` with the message and a
+hint (M14.4);
 `lunite-testkit`, which holds the seeded random generator and the property-test runner (M0.2)
 and the generator of valid programs (M1.9) and of valid TOML documents (M14.9); `lunite-fuzz`,
 the fuzzer, with its two fixture
@@ -270,9 +274,9 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M14.4, the module graph
-that `require` will follow from one script crate to another (ADR-0081: Lunite packages are Rust
-crates, managed by Cargo and published on crates.io).
+(ADR-0080). The next task is M14.5, the states whose
+`require` follows the module graph from one script crate to another (ADR-0081: Lunite packages are
+Rust crates, managed by Cargo and published on crates.io).
 
 ## Read before working
 

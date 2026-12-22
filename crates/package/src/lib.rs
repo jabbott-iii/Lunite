@@ -4,10 +4,11 @@
 //!
 //! It depends on nothing but the standard library, because Lunite uses no third-party code
 //! (ADR-0002), and it is the one crate that every script crate depends on. It holds the type a
-//! script crate exposes and the rules for names. The module graph that `require` follows lands in
-//! M14.4, the states that use it in M14.5, and `lunite sync`, which writes a script crate's
-//! package, in M14.6, so nothing loads a package yet. Lunite's [design document] for the crate says
-//! why it is built this way.
+//! script crate exposes, the rules for names, and the graph that says which module each name in
+//! `require` means. The states whose `require` follows the graph land in M14.5, the graph of the
+//! crates that `cargo metadata` lists in M14.10, and `lunite sync`, which writes a script crate's
+//! package, in M14.6, so no script can use a script crate yet. Lunite's [design document] for the
+//! crate says why it is built this way.
 //!
 //! # The parts
 //!
@@ -17,11 +18,16 @@
 //! - Names: [`module_name`] gives the name of the module that a file holds, and
 //!   [`Package::check_names`] refuses the names of the standard libraries, with a [`NameError`]
 //!   whose hint says how to rename the crate or the dependency.
+//! - The graph: [`ModuleGraph::of`] makes a [`ModuleGraph`] of the packages a host uses and all
+//!   they depend on, under [`Limits`], or returns a [`GraphError`]. [`ModuleGraph::resolve`] gives
+//!   the [`ModuleRef`] that a name means to the scripts of one crate, a [`PackageId`], and
+//!   [`ModuleGraph::resolve_outside`] the one it means to any other code, or a [`RequireError`]
+//!   with the message a script sees and a hint.
 //!
 //! # Example
 //!
 //! ```
-//! use lunite_package::{Module, Package, module_name};
+//! use lunite_package::{Module, ModuleGraph, Package, module_name};
 //!
 //! /// The Lunite modules of this crate.
 //! pub static PACKAGE: Package = Package::new(
@@ -34,23 +40,37 @@
 //!     &[],
 //! );
 //!
-//! PACKAGE.check_names()?;
-//! let planner = PACKAGE.modules()[1];
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let graph = ModuleGraph::of(&[&PACKAGE])?;
+//! let root = graph.resolve_outside("game")?;
+//! assert_eq!(root.source(), b"return { title = 'Tiles' }");
+//!
+//! // Only the crate's own modules can require its private ones.
+//! assert!(graph.resolve_outside("game.ai.planner").is_err());
+//! let planner = graph.resolve(root.package(), "game.ai.planner")?;
 //! assert_eq!(module_name("ai/planner.lua").as_deref(), Some(planner.name()));
-//! assert!(!planner.is_exported());
-//! # Ok::<(), lunite_package::NameError>(())
+//! # Ok(())
+//! # }
 //! ```
 //!
 //! # What a caller must know
 //!
 //! [`Package::new`] checks nothing, because a `static` calls it while the crate compiles. A package
-//! written by hand can therefore hold any names, and [`Package::check_names`] checks only for those
-//! of the standard libraries. No function of the crate panics.
+//! written by hand can therefore break any rule for names, and [`ModuleGraph::of`] refuses it. A
+//! package is told from others by its address, so it is a `static`, never a `const`. Making a graph
+//! takes time and memory in proportion to its modules and dependencies, and no set of packages
+//! makes a function of the crate panic.
 //!
 //! [design document]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/package.md
 
+mod error;
+mod graph;
+mod limits;
 mod names;
 mod package;
 
+pub use error::{GraphError, RequireError};
+pub use graph::{ModuleGraph, ModuleRef, PackageId};
+pub use limits::Limits;
 pub use names::{NameError, module_name};
 pub use package::{Dependency, Module, Package};

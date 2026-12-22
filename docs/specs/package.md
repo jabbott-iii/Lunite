@@ -8,7 +8,8 @@ its binary, and `lunite run` reads their modules from the folders Cargo gives. T
 `Package` type that a script crate exposes, the rules for module names, and the graph, for the
 embedding API and the analysis tools alike. It does no input or output of its own: `lunite-cli` runs
 Cargo and reads the files. M14 builds it: M14.1 built the `Package` type and the rules for names as
-this spec describes, and the graph lands in M14.4.
+this spec describes, M14.4 built the graph of the crates in a host, and the graph from
+`cargo metadata` lands in M14.10.
 
 ADR-0081 keeps the rules for modules of ADR-0038 (packages and modules, as Cargo has). ADR-0082
 settles the generated file, the tool settings, the commands, and how `lunite` runs Cargo.
@@ -171,18 +172,25 @@ local host = require("host")          -- a module the host added
 - Each crate has namespaces of its own. Two crates can depend on incompatible versions of
   `example-json`, and each one's `require("json")` returns the version it asked for, because Cargo
   links both versions into one program.
+- A name means one crate to each crate that uses it. A crate that gives one name to two
+  dependencies, or a dependency its own name, is refused. A new version of a crate that builds on
+  the old one renames that dependency.
 - The host's modules come first, as ADR-0036 says. A crate named after one of them, or with a
   dependency named after one, is refused when the host installs the crates, so a host module never
   hides a crate without anyone noticing.
 - A name whose first part isn't a namespace raises `module 'x' not found`, with a hint that says
   which `Cargo.toml` would need to list it (ADR-0029: runtime errors with a hint). A private module
-  raises `module 'json.lexer' is private to crate 'json'`.
+  raises `module 'json.lexer' is private to crate 'json'`, with the crate's own name even when the
+  dependent renamed it. A module that a known crate lacks raises `module 'json.sream' not found`,
+  with a hint that says so.
 - Each module loads once per state for each version of its crate, in a cache of its own. Scripts
   can't read or replace that cache, even when `package` is granted, so one crate can't swap
   another's modules. `package.loaded` holds only what `package`'s own searchers load.
 - Code outside every crate, such as a chunk the host loads directly, finds the host's modules,
   then the root and exported modules of each installed crate by the crate's name, then, when
-  `package` is granted, `package`'s searchers.
+  `package` is granted, `package`'s searchers. The installed crates are those the host gives the
+  graph, not the ones they depend on, because two versions of one crate could share a name there.
+  Two different crates of one name given to one graph are refused.
 
 ## The crate's Rust side
 
@@ -329,15 +337,60 @@ impl NameError {
 - Each part of the three types has a `const` method of its name that returns it, such as
   `Package::modules`, and `Module::is_exported` says whether other crates can require a module.
 - `Package::new` checks nothing, so that a `static` can call it, and `Package::check_names` checks
-  only for reserved names. A package written by hand can therefore break the other rules, so M14.4
-  decides what the graph refuses.
+  only for reserved names. A package written by hand can therefore break the other rules, and the
+  graph refuses it, as below.
 - `module_name` takes `/` between the parts of a path on every platform, so the same files give the
   same names everywhere. It gives an empty name for the root module.
 - `Debug` writes a module's length in place of its source, and only the name and version of the
   package of each dependency. Crates can share a dependency, so writing every package whole could
   take time exponential in the depth of the graph.
 
-The sketch of the graph shows its shape; M14.4 and M14.10 settle the names.
+The graph, built in M14.4 as described here:
+
+```rust
+/// Script crates, with each one's namespaces and modules.
+pub struct ModuleGraph { /* ... */ }
+
+impl ModuleGraph {
+    /// The graph of the crates compiled into a host, under the default limits or others.
+    pub fn of(packages: &[&'static Package]) -> Result<ModuleGraph, GraphError>;
+    pub fn of_with(packages: &[&'static Package], limits: &Limits)
+        -> Result<ModuleGraph, GraphError>;
+
+    /// One of the crates given to the graph, by its own name.
+    pub fn package(&self, name: &str) -> Option<PackageId>;
+
+    /// What a name means to the scripts of a crate, and to code outside every crate.
+    pub fn resolve(&self, from: PackageId, name: &str) -> Result<ModuleRef<'_>, RequireError>;
+    pub fn resolve_outside(&self, name: &str) -> Result<ModuleRef<'_>, RequireError>;
+}
+
+pub struct PackageId(/* a place in one graph */);
+pub struct ModuleRef<'graph> { /* package, name, source */ }   // each with a method of its name
+
+#[non_exhaustive]
+pub enum RequireError {   // Display writes the message, and hint() gives an Option<String>
+    UnknownCrate { name: String, from: Option<String> },
+    UnknownModule { name: String, package: String },
+    Private { name: String, package: String },
+}
+```
+
+- A crate is told from others by the address of its `Package`, because two crates can share a name
+  and even a version. `PACKAGE` is therefore a `static`, never a `const`, which Rust may copy.
+- `GraphError` has a variant for each thing the graph refuses: a reserved name (`Name`, with
+  `NameError`'s message and hint); a crate's, a dependency's, or a module's name that breaks the
+  rules; two modules, two dependencies, or two given crates of one name; and each limit.
+- The root module is never private, whatever a package written by hand says.
+- `json.` isn't `json`: nothing follows its dot, so it names no module.
+- A name that no crate or module can have, such as `my-module` or `string`, gets no hint, because
+  no change to a `Cargo.toml` would make it work.
+- The walk of the dependencies keeps a list instead of calling itself, and visits each package once.
+  A long chain can't overflow the stack, packages that depend on each other in a loop make a graph,
+  and a crate that many others share is read once.
+- The host's own modules aren't in the graph. The state looks for them first (M14.5).
+
+The sketch of the graph from `cargo metadata` shows its shape; M14.10 settles the names.
 
 ```rust
 /// What the graph asks about the files of a crate. The command-line tool implements it with the
@@ -347,36 +400,30 @@ pub trait Files {
     fn read(&mut self, folder: &Path, module: &str) -> Result<Vec<u8>, Error>;
 }
 
-/// Script crates, with each one's namespaces and modules.
-pub struct ModuleGraph { /* ... */ }
-
 impl ModuleGraph {
-    /// The graph of the crates compiled into a host.
-    pub fn of(packages: &[&'static Package]) -> Result<ModuleGraph, GraphError>;
-
     /// The graph of the crates that `cargo metadata` lists.
     pub fn from_metadata(
         json: &[u8],
         files: &mut impl Files,
         limits: &Limits,
     ) -> Result<ModuleGraph, GraphError>;
-
-    pub fn resolve(&self, from: PackageId, name: &str) -> Result<ModuleRef, RequireError>;
 }
 ```
 
 ## Limits
 
 The crates a project depends on come from other people, so every count has a limit with a named
-default, and each limit has a test one past its value. These defaults are proposed; M14.4 and M14.10
-set them. crates.io has a limit of its own: 10 MB for a crate's file.
+default, and each limit has a test one past its value. M14.4 set the limits on crates, modules, and
+names, as the fields `packages`, `modules`, and `name_len` of `Limits`, which `Limits::default()`
+gives these values. The limit on the JSON is proposed; M14.10 sets it. crates.io has a limit of its
+own: 10 MB for a crate's file.
 
 | Limit | Default |
 | :- | :- |
 | Size of the JSON of `cargo metadata` | 64 MB, the default of [`lunite-json`](json.md#parser-and-writer) |
 | Script crates in one graph | 10,000 |
 | Modules of one crate | 10,000 |
-| Length of a module name | 256 bytes |
+| Length of a module name, without its crate's name | 256 bytes |
 | Bytes of one module | The state's limit on a source's length, 16 MB by default |
 
 ## Invariants
@@ -401,7 +448,11 @@ set them. crates.io has a limit of its own: 10 MB for a crate's file.
 - Invariant 1: hostile-input tests in `crates/package/tests/hostile_metadata.rs` give tables with
   unknown keys, `export` for `exports`, values of the wrong type, exports that name no module, and
   each limit one past its value, and expect each exact diagnostic (M14.10).
-- Invariant 2: integration tests in `crates/lunite/tests/packages.rs` require a private module of
+- Invariant 2: `crates/package/tests/graph.rs` checks what each kind of name means to a crate and to
+  code outside every crate, with each message and hint, and a property test in
+  `crates/package/tests/generated_graphs.rs` compares what each name means in generated graphs with
+  a search of the packages themselves (M14.4). Integration tests in
+  `crates/lunite/tests/packages.rs` require a private module of
   another crate, a crate that `Cargo.toml` doesn't list, and a host module, each in a sandboxed
   state, and check each result and message (M14.5).
 - Invariant 3: a test builds each fixture crate's graph both ways and compares them (M14.6).
@@ -416,8 +467,11 @@ set them. crates.io has a limit of its own: 10 MB for a crate's file.
   a folder outside it (M14.6).
 - Invariant 7: end-to-end tests run every command with `--locked` and compare both files before and
   after. With `--offline`, the tests use crates in local folders and a missing one (M14.6).
-- Invariant 8: the `metadata` fuzz target, and property tests that build graphs from generated
-  packages (M14.4, M14.10).
+- Invariant 8: a property test in `crates/package/tests/generated_graphs.rs` builds graphs from
+  generated packages, some of which break a rule, and `crates/package/tests/hostile_graph.rs` checks
+  each limit at its value and one past it, a chain of 100,000 crates, and 64 layers of crates that
+  each share the layer below (M14.4). The `metadata` fuzz target does the same for the JSON
+  (M14.10).
 - Names: `crates/package/tests/names.rs` checks the name of a file for each rule, and generated
   paths against the names their parts make, and that each name leads back to its file.
   `crates/package/tests/package.rs` checks that a `static` package reaches the modules of the ones
