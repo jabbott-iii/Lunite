@@ -41,8 +41,9 @@ Classes are nominal: only instances of a class or its subclasses have its type.
   type of later assignments in the same scope.
 - **Narrowing:** inside `if type(x) == "string" then`, `x` is a string; after `if x then`, `x` isn't
   `nil` or `false`; `assert(x)` narrows the same way.
-- **Calls:** argument counts and types are checked against the function's type; in strict files,
-  the arity rule of [`language.md`](language.md#arity-enforcement) applies statically too.
+- **Calls:** argument counts and types are checked against the function's type, and the arity
+  rule of [`language.md`](language.md#arity-enforcement) applies statically in every checked file
+  (ADR-0086: Lunite is strict only).
 - **Tables:** a table constructor assigned to a record type must have its required fields.
 - **Collections:** `list<T>`, `tuple<A, B>`, and `set<T>` type lists, tuples, and sets
   ([`language.md`](language.md#type-annotations-adr-0006)), and the checker infers them from
@@ -60,10 +61,10 @@ registers its bindings, so the two never drift (ADR-0035: the host's API describ
 
 ## Which files are checked
 
-A file is checked when it has at least one annotation, inline or LuaCATS, or starts with
-`--!strict`, or when `Lunite.toml` sets `check-all = true` in `[tools.types]`. Other files
-get no `T` diagnostics, so adding the checker to an untyped project reports nothing until the
-project opts in.
+A file is checked when it has at least one annotation, inline or LuaCATS, or when `Lunite.toml` sets
+`check-all = true` in `[tools.types]`. Other files get no `T` diagnostics, so adding the
+checker to an untyped project reports nothing until the project opts in. Types stay optional though
+the language is strict only (ADR-0086).
 
 ## LuaCATS annotations
 

@@ -7,7 +7,7 @@ spans, line maps, and the `Diagnostic` type every tool reports ([`diagnostics.md
 It accepts the language of [`language.md`](language.md), Lua 5.5's syntax with Python's operators
 (ADR-0023: a language of its own, with Python's operators and 0-based indexes), never panics on any
 input, and enforces the size and nesting limits in [`sandbox.md`](sandbox.md). It lands in M1; the
-syntax of compound assignment, types, classes, and strict mode lands in M4.
+syntax of compound assignment, types, and classes lands in M4.
 
 ## Why one parser with two outputs
 
@@ -215,9 +215,10 @@ around it: `break outside loop`, `cannot use '...' outside a vararg function`, a
 attribute, a second `<close>` variable in one `local` statement, and a `<close>` attribute in a
 `global` declaration. The checks that need names resolved are the compiler's (M2.5, M2.7): a
 label defined twice, a `goto` with no visible label, and an assignment to a `<const>` variable.
-PUC-Rio's `variable 'x' not declared`, which Lua 5.5's implicit `global *` gives after a `global`
-declaration, has no place in Lunite, which drops that rule (ADR-0026). Lunite reserves
-`global`, so its messages for a broken `global` statement are those of PUC-Rio built with
+The check for PUC-Rio's `variable 'x' not declared` will be the compiler's too, in every chunk, from
+M4.6 on (ADR-0086: Lunite is strict only). Lua 5.5 gives that error only after a `global`
+declaration ends its implicit `global *`, a rule Lunite drops (ADR-0026). Lunite reserves `global`,
+so its messages for a broken `global` statement are those of PUC-Rio built with
 `LUA_COMPAT_GLOBAL` set to 0, such as `<name> expected near <eof>` for `global` alone.
 
 `nonlocal` is a name everywhere but at the start of a statement before a name, so the parser looks

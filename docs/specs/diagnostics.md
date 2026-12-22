@@ -1,7 +1,7 @@
 # Subsystem: `diagnostics`
 
 This spec is the contract every Lunite tool follows when it reports a problem in Lua code: the
-syntax checker, strict mode, the type checker, the linter, the formatter, the SAST tool, and the
+syntax checker, the compiler, the type checker, the linter, the formatter, the SAST tool, and the
 checks of script crates. It defines the diagnostic type, the codes, the output formats, suppression
 comments, and the tool settings in `Lunite.toml` (ADR-0038: the tools' settings in TOML; ADR-0082: a
 file for those settings alone).
@@ -62,7 +62,7 @@ added:
 | Prefix | Tool | Severity |
 | :- | :- | :- |
 | `P` | Syntax errors from the parser | Always an error |
-| `C` | Compile-time checks: strict mode and `<const>` rules | Always an error |
+| `C` | Compile-time checks: undeclared variables and `<const>` rules | Always an error |
 | `T` | Type checker | Error by default; configurable |
 | `L` | Linter | Warning by default; configurable |
 | `F` | Formatter: a file that isn't formatted | Configurable |
@@ -276,10 +276,9 @@ exclude = ["src/vendor/**"]
 # Where loose scripts find modules; a script crate's modules follow its module graph instead.
 package-path = "./?.lua;./?/init.lua"
 
-# Names the host defines, for strict mode and the type checker.
+# Names the host defines, which the tools can't read from its globals: they run no state (ADR-0088).
 globals = ["game", "log"]
 declarations = ["types/game.d.lua"]
-strict = true
 
 [tools.format]
 indent-width = 2

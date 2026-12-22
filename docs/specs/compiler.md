@@ -2,12 +2,12 @@
 
 `lunite-compiler` turns the compact tree from `lunite-syntax` into a `Prototype` in
 `lunite-bytecode`'s format. It resolves every name as a local, an upvalue, or a global under Lua
-5.5's `global` rules; applies strict mode where it is on (ADR-0008, proposed: `--!strict` or a host
-option); compiles self-recursion without an upvalue, so it makes no loop for the collector to find
+5.5's `global` rules; applies the strict checks to every chunk (ADR-0086: Lunite is strict only);
+compiles self-recursion without an upvalue, so it makes no loop for the collector to find
 (ADR-0018: reference counting plus a deterministic loop collector); folds constants; and allocates
 registers. It reports compile errors in PUC-Rio's wording. It lands in M2.5–M2.7: name resolution
 in M2.5, and the code generator, with registers, expressions, constant folding, and statements, in
-M2.6–M2.7. Compound assignment, classes, and strict mode land in M4.
+M2.6–M2.7. Compound assignment, classes, and the strict checks land in M4.
 
 ## Why a separate compiler pass
 
@@ -173,8 +173,8 @@ the line of the token after the name. The wording of Lunite's own two errors fol
 such as `label 'x' already defined on line N` (the owner's choice, 2026-11-30, over Python's
 `no binding for nonlocal 'x' found`). The compiler reports the error that comes first in the
 source, as PUC-Rio does, with one exception: it resolves every name before it generates any code,
-so a resolution error later in the source comes before a limit the code passes earlier. Strict
-mode's undeclared-variable errors come in M4.6.
+so a resolution error later in the source comes before a limit the code passes earlier. The
+undeclared-variable errors that every chunk gets (ADR-0086) come in M4.6.
 
 A limit's error is near the token PUC-Rio's parser would read next where it meets the limit: for
 the 256th argument of a call, the token after the comma that ends it; for a `return` or a

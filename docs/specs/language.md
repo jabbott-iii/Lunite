@@ -5,13 +5,13 @@ closures, coroutines, and standard library, and takes these from Python instead:
 indexes that start at 0, and its ranges that stop before their end (ADR-0023: a language of its
 own, with Python's operators and 0-based indexes); and f-strings, locals by default, lists, tuples,
 and sets, and Python's rule for which values are false (ADR-0025: four more of Python's features).
-It also adds compound assignment, optional type annotations, classes, and a strict mode with arity
-enforcement and undeclared-variable errors. This spec defines what differs from Lua 5.5; the
-[Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/) defines everything else. The parser
-lands in M1, and compound assignment, types, classes, and strict mode in M4. ADR-0006 (types),
-ADR-0007 (classes, proposed), ADR-0008 (strict mode, proposed), ADR-0024 (the details Python's
-operators and 0-based indexes leave open), and ADR-0026 (the details of ADR-0025's features)
-shaped it.
+It also adds compound assignment, optional type annotations, and classes, and it is strict only:
+every chunk gets arity enforcement and undeclared-variable errors (ADR-0086). This spec defines what
+differs from Lua 5.5; the [Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/) defines
+everything else. The parser lands in M1, and compound assignment, types, classes, and the strict
+checks in M4. ADR-0006 (types), ADR-0007 (classes, proposed), ADR-0024 (the details Python's
+operators and 0-based indexes leave open), ADR-0026 (the details of ADR-0025's features), and
+ADR-0086 (strict only) shaped it.
 
 ## Why a language of its own
 
@@ -419,9 +419,10 @@ the innermost scope out, to:
 - `local` keeps Lua's meaning: a local that lasts to the end of its block, with `<const>` or
   `<close>` if wanted. Each pass of a loop gets a new `local`, while a function-wide local is one
   variable for the whole call, so closures made in a loop share it, as in Python.
-- Reading a name that no scope declares reads a global, as in Lua and Python. Lua 5.5's implicit
-  `global *` at the start of every chunk is gone (ADR-0026), and strict mode's
-  [undeclared-variable errors](#undeclared-variable-errors) are the way to forbid such reads.
+- A name that no scope declares is a global. Reading one that the state doesn't define either is an
+  [undeclared-variable error](#undeclared-variable-errors) from M4.6 on (ADR-0086: Lunite is strict
+  only); until then, it reads the global, as in Lua and Python. Lua 5.5's implicit `global *` at the
+  start of every chunk is gone (ADR-0026).
 - At the interactive prompt of [`cli.md`](cli.md#the-interactive-prompt-adr-0033), each chunk's
   main function makes the names it assigns, and nothing declares, globals of the session, so a name
   one line assigns is there on the next (ADR-0033). The functions in a chunk keep the rules above.
@@ -668,24 +669,23 @@ print(p:length())  --> 5.0, because length is Point's method and reads only x an
   do with an instance; whether classes have static functions; and how code checks that a value is
   an instance of a class.
 
-## Strict mode (ADR-0008, proposed)
+## Strict checks (ADR-0086)
 
-Strict mode is two checks, each off unless turned on:
-
-- A chunk turns both on with `--!strict` as its first line, or its second line when the first
-  starts with `#!`.
-- A host turns either one on, or both, in `ChunkOptions` ([`lunite.md`](lunite.md)).
+Lunite is strict only: two checks apply to every chunk, whether it is a script, a module, the text
+`load` compiles, a line at the interactive prompt, or a chunk the host loads. No directive, host
+option, or setting turns either one off, and `--!strict` is an ordinary comment. M4.6 builds the
+first check and M4.7 the second. Until then, an undeclared name reads as `nil`, a missing argument
+is `nil`, and an extra one is dropped, as in Lua.
 
 ### Undeclared-variable errors
 
-A strict chunk compiles as if it started with a `global` declaration that lists the names the
-state's libraries and its host define. An assignment always declares its name, as a local or
+A chunk compiles as if it started with a `global` declaration that lists the names the state's
+libraries and its host define. An assignment always declares its name, as a local or
 through `global` ([Scoping](#scoping-adr-0025)), so the check is on reads: reading a name that is
 neither a local, declared with `global`, nor one of those names is a compile-time error. PUC-Rio Lua
 5.5.1's message for an undeclared name is recorded in M4.6, and Lunite uses the same wording.
 
 ```lua
---!strict
 print("hello")      -- print is defined by the base library
 count = 1           -- fine: a local of the chunk
 print(cuont)        -- compile error: cuont is not declared
@@ -695,31 +695,74 @@ total += 1          -- fine
 
 M4.6 will also give this error the hints that a runtime error gets for Python's names (ADR-0083:
 Python's names get a hint of their own). For `True`, `False`, and `None`, it comes with a fix that
-writes `true`, `false`, or `nil`. Outside strict mode, each of them reads as `nil` with no error, so
-`while True do` never runs its block.
+writes `true`, `false`, or `nil`.
+
+The names a state defines are the ones that the chunk's environment holds when the chunk is
+compiled, with any value but `nil` (ADR-0088: a name counts as declared when the environment holds
+it):
+
+- The environment is the state's globals, or the table that a script gives `load` or a host gives
+  `Chunk::env`. A table that its `__index` leads to counts as part of it, as at the interactive
+  prompt, where a line reads the names that earlier lines assigned.
+- So a global counts whoever set it: a library, an installed `Api`, `lua.globals().set`, or an
+  earlier chunk.
+- An `__index` that is a function declares no name, because the compiler can't ask it without
+  running a script's code (ADR-0090: an `__index` function declares no names). The chunk declares
+  each name it reads through one.
+- A chunk is compiled before it runs, so a global that a module sets doesn't count yet in the script
+  that requires the module. The script declares it.
+- A script that tests for a library the host may not grant declares its name, or reads it from `_G`:
+
+```lua
+global io           -- without this line, a state without io refuses the chunk
+if io then
+  print("files are available")
+end
+```
+
+`global *` declares the names that its function and the functions nested in it assign, and no
+others, so it doesn't turn the check off, as it would in Lua 5.5 (ADR-0089: `global *` declares only
+the names that its function assigns). `global <const> *` declares none, because it makes every
+assignment it covers an error.
+
+```lua
+global *
+function start() score = 0 end    -- assigns the global score
+function show() print(score) end  -- fine: a function under global * assigns it
+print(scroe)                      -- compile error: nothing assigns or declares scroe
+```
 
 ### Arity enforcement
 
-A function compiled in strict mode checks, when it is called, that it got as many arguments as it
-has parameters. The check runs in the called function, so it holds for every caller: strict code,
-non-strict code, metamethods, and the host.
+A function checks, when it is called, that it got as many arguments as it has parameters. What it
+does with an extra one depends on who makes the call (ADR-0087: the extra arguments of a call that
+no script wrote are dropped):
+
+| Who makes the call | A missing argument | An extra argument |
+| :- | :- | :- |
+| A script, as in `f(a, b)`, a tail call and a call through `__call` included | Raises the error | Raises the error |
+| The VM, for a metamethod, a finalizer, `__close`, a hook, a message handler, or a generic `for`'s iterator | Raises the error | Dropped |
+| A library function, such as `pcall`, `table.sort`, or `string.gsub`, or the host | Raises the error | Dropped |
 
 - Parameters marked `?` are optional and must come after the required ones.
 - A function with `...` accepts any number of extra arguments.
 - A method defined with `:` counts its implicit `self`.
-- Iterators called by a generic `for` get two arguments, the state and the control value, so a
-  strict iterator declares two parameters, marking unused ones with `?`.
+- A generic `for` calls its iterator with two arguments, the state and the control value. An
+  iterator that needs neither, such as a closure, declares no parameters.
+- `__close` gets the value, and the error only when one ends the block, so a function that takes the
+  error marks it with `?`.
 - A wrong count raises `bad argument count to 'f' (expected 2, got 3)`, or
   `(expected 2 to 3, got 1)` when some parameters are optional.
 
 ```lua
---!strict
 local function area(w: number, h: number?)
   return w * (h or w)
 end
 area(2)        --> 4
 area(2, 3)     --> 6
 area(2, 3, 4)  -- error: bad argument count to 'area' (expected 1 to 2, got 3)
+
+print(setmetatable({}, {__tostring = function() return "custom" end}))  --> custom
 ```
 
 ## Modules and script crates (ADR-0038, ADR-0081)
@@ -756,8 +799,9 @@ return { load = function(text) return rules.check(json.decode(text)) end }
 4. **Half-open ranges:** for every string `s` and integers `i` and `j`, `string.sub(s, i, j)`
    returns the bytes Python's `s[i:j]` returns, and for integers `a`, `b`, and a nonzero `c`,
    `for v = a, b, c do` runs once for each value of Python's `range(a, b, c)`, in the same order.
-5. **Strict mode only adds errors:** a program that runs to the end in strict mode prints the same
-   output with strict mode off.
+5. **Strict only:** no chunk that reads an undeclared name compiles, and a call that
+   [Arity enforcement](#arity-enforcement) refuses raises its error before any of the function's
+   code runs, whatever comments the chunk has and however it was loaded.
 6. **Classes make no loops:** creating and dropping any number of instances returns the heap to its
    size before, with no collection.
 7. **f-strings:** an f-string gives the string that joining its text with `format(v, spec)` of each
@@ -786,8 +830,9 @@ return { load = function(text) return rules.check(json.decode(text)) end }
   ends of the 64-bit integers, and one in `lunite` runs generated numeric
   `for` loops and compares their iterations with a `range` function written the same way, built in
   M2.14 as `crates/lunite/tests/numeric_for.rs`.
-- Invariant 5: the strict-mode tests run every script in `tests/extensions/strict/` in both modes
-  and compare the output of those that finish (M4.6, M4.7).
+- Invariant 5: the scripts in `tests/extensions/strict/` will read undeclared names and pass wrong
+  counts in chunks loaded each way a script can load one, and tests in `crates/lunite/tests/` will
+  do the same for a host's chunks (M4.6, M4.7).
 - Invariant 6: a test in `lunite-vm` records the heap's size, creates and drops 100,000 instances
   of a class with a parent, and checks the size again (M4.5).
 - Invariant 7: a property test in `lunite` generates f-strings and compares each with the same

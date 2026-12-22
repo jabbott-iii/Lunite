@@ -8,11 +8,11 @@ and plugin systems. Its language keeps Lua's statements, values, and libraries (
 branches from Lua 5.5), with Python's operators, indexes that start at 0, and ranges that stop
 before their end (ADR-0023: a language of its own), and with Python's f-strings, locals by default,
 lists, tuples, and sets, and rule for which values are false (ADR-0025). It adds what large Lua
-programs lack: optional types, classes, compound assignment, and a strict mode that catches wrong
-argument counts and undeclared variables. It also ships the tools that keep Lua code consistent,
-fast, and secure, in one command: a type checker, a linter, a formatter, a static application
-security testing (SAST) tool, a language server for editor auto complete, and a debugger. Lunite
-libraries are Rust crates, which Cargo manages and crates.io publishes (ADR-0081).
+programs lack: optional types, classes, compound assignment, and strict checks, in every script,
+that catch wrong argument counts and undeclared variables (ADR-0086). It also ships the tools that
+keep Lua code consistent, fast, and secure, in one command: a type checker, a linter, a formatter, a
+static application security testing (SAST) tool, a language server for editor auto complete, and a
+debugger. Lunite libraries are Rust crates, which Cargo manages and crates.io publishes (ADR-0081).
 
 One rule shapes the rest: **a script, however hostile, can't break memory safety or the host.**
 Lunite uses no third-party code (ADR-0002), frees memory deterministically, by reference counting
@@ -26,9 +26,9 @@ host allows, within limits the VM enforces (ADR-0014).
    language keeps Lua 5.5's behavior, a script prints what its Lua 5.5 twin prints on PUC-Rio
    Lua 5.5.1, apart from the intended differences the decision log records: ADR-0018 (memory is
    freed by reference counting and a loop collector), ADR-0010 (precompiled chunks use Lunite's
-   own format), and ADR-0019 (objects print as IDs, never addresses). The conformance scripts in
-   `tests/conformance/`, each paired with a reference twin, check this, interpreted and with the
-   JIT forced on.
+   own format), ADR-0019 (objects print as IDs, never addresses), and ADR-0086 (every script gets
+   the strict checks). The conformance scripts in `tests/conformance/`, each paired with a reference
+   twin, check this, interpreted and with the JIT forced on.
 2. No script, precompiled chunk, or call from the host can read freed memory, panic, or crash the
    host process. Hostile-input tests and fuzz targets check every parser and loader of outside
    data, and no crate outside `lunite-jit` contains `unsafe`.
@@ -41,9 +41,10 @@ host allows, within limits the VM enforces (ADR-0014).
 5. A host picks each state's libraries and limits, and a script can't exceed a memory, instruction,
    or call-depth limit (ADR-0014).
 6. Scripts use Python's operators, 0-based indexes, half-open ranges, f-strings, locals by
-   default, lists, tuples, sets, and truth, and can use optional types, classes, compound
-   assignment, and strict mode, as [`specs/language.md`](specs/language.md) defines (ADR-0006
-   through ADR-0008, and ADR-0023 through ADR-0026).
+   default, lists, tuples, sets, and truth, and can use optional types, classes, and compound
+   assignment. Every script gets the strict checks, for undeclared variables and wrong argument
+   counts. [`specs/language.md`](specs/language.md) defines them all (ADR-0006, ADR-0007, ADR-0023
+   through ADR-0026, and ADR-0086).
 7. One binary, `lunite`, runs scripts and checks them: `run`, `test`, `check` (types), `lint`,
    `fmt`, and `sast`, with stable diagnostic codes and SARIF output for code scanning. It explains
    each code with `explain`, and how Lunite differs from Lua and Python with `primer`, with no

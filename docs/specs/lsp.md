@@ -19,7 +19,7 @@ nodes ([`syntax.md`](syntax.md#lossless-tree)), and treats the token at the curs
 
 | Feature | LSP request | What it uses |
 | :- | :- | :- |
-| Diagnostics as you type | `textDocument/publishDiagnostics` | Syntax, strict mode, types, lint, SAST, and the `M` diagnostics of a script crate |
+| Diagnostics as you type | `textDocument/publishDiagnostics` | Syntax, the strict checks, types, lint, SAST, and the `M` diagnostics of a script crate |
 | Completion | `textDocument/completion` | Scopes, types, class members, module exports, the module names a script crate can require (ADR-0038: packages and modules), standard library declarations, keywords, and snippets for `function`, `for`, and `class` |
 | Hover | `textDocument/hover` | Types and the doc comment of the name |
 | Signature help | `textDocument/signatureHelp` | Parameter names, types, and which are optional |

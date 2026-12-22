@@ -236,7 +236,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0008 — Turn strict mode on with `--!strict` or a host option
 
-- **Status:** Proposed
+- **Status:** Superseded by ADR-0086, which keeps the two checks and applies them to every chunk
 - **Date:** 2026-11-24
 - **Context:** ADR-0004, and ADR-0023 after it, make arity enforcement and undeclared-variable
   errors opt-in per chunk, by the host or by a directive in the file. Lua 5.5's `global`
@@ -844,7 +844,7 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0023 — Make Lunite a language of its own, with Python's operators and 0-based indexes
 
 - **Status:** Accepted; ADR-0025 adds f-strings, locals by default, lists, tuples, sets, and
-  Python's truth
+  Python's truth, and ADR-0086 applies the strict checks to every chunk
 - **Date:** 2026-11-24
 - **Context:**
   - ADR-0004 made Lunite's language a superset of Lua 5.5, so every valid Lua 5.5 script runs
@@ -1007,7 +1007,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0025 — Add f-strings, function-wide locals, lists, tuples, and sets, and Python's truth
 
-- **Status:** Accepted; the owner also accepted ADR-0026, which settles its details, on 2026-11-24
+- **Status:** Accepted; the owner also accepted ADR-0026, which settles its details, on 2026-11-24,
+  and ADR-0086 makes reading a name that nothing declares a compile error
 - **Date:** 2026-11-24
 - **Context:**
   - ADR-0023 made Lunite a language of its own, with Python's operators and 0-based indexes, and
@@ -1087,7 +1088,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0026 — Settle what f-strings, function-wide locals, collections, and truth leave open
 
 - **Status:** Accepted; ADR-0044 settles what its declarations and self-recursion leave open, and
-  ADR-0063 what the collection libraries leave open
+  ADR-0063 what the collection libraries leave open, and ADR-0086 makes reading a name that nothing
+  declares a compile error
 - **Date:** 2026-11-24
 - **Context:** ADR-0025 records the owner's choices. Writing them into the language spec raised
   questions they don't answer. Python's f-strings use `:` for a format spec, where Lunite also
@@ -1639,7 +1641,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0035 — Describe the host's API once, for its bindings, its declarations, and strict mode
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0088 takes the declared names from a chunk's environment, where an
+  installed `Api` puts its names, not from the `Api`
 - **Date:** 2026-11-24
 - **Context:**
   - A host registers each function with `lua.globals().set(name, lua.create_function(...))`
@@ -5399,7 +5402,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0083 — Keep PUC-Rio's messages for Python's syntax and names, and put a hint and a fix beside them
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0086 leaves the report of an undeclared `True`, `False`, or `None` to
+  the compiler, in every chunk, and drops the lint rule for it
 - **Date:** 2026-12-21
 - **Context:**
   - Lunite has Python's operators, indexes, and truth in Lua's statements (ADR-0023, ADR-0025), so
@@ -5546,3 +5550,190 @@ it is `Proposed`, and no code may depend on it.
     published crate wouldn't hold them.
 - **Revisit when:** a user asks for results within one file, or the pages grow the binary by more
   than 1 MB.
+
+## ADR-0086 — Make Lunite strict only, with both strict checks in every chunk
+
+- **Status:** Accepted; ADR-0087 drops the extra arguments of a call that no script wrote,
+  ADR-0088 says which names a state defines, and ADR-0089 which names `global *` declares
+- **Date:** 2026-12-22
+- **Context:**
+  - Strict mode is two checks: reading a name that nothing declares is a compile error, and calling
+    a function with more or fewer arguments than it takes raises an error. ADR-0004, and ADR-0023
+    after it, kept both off unless a chunk or its host turned them on. ADR-0008 proposed the
+    switches: a first line of `--!strict`, and a host option.
+  - ADR-0004 made the checks a choice so that every Lua 5.5 script ran unchanged. ADR-0023 gave up
+    that promise, so the reason for the choice is gone.
+  - Neither check is built yet: M4.6 builds the first and M4.7 the second. No script, host, or
+    settings file uses the switches.
+  - On 2026-12-22 the owner asked for the language to be strict only.
+  - The same day, the agent counted what the checks would refuse, by running the 37 conformance and
+    extension scripts on a copy of the code that recorded each case. Four scripts read a name that
+    nothing declares. In 18 scripts, the functions on 68 lines get a wrong number of arguments. On
+    65 of those lines, no call in a script does it: the VM, a library, or a hook passes what it has,
+    nearly always more than the function takes. `__tostring = function() return "custom" end` gets
+    the value it doesn't name.
+- **Decision** (the owner's choice on 2026-12-22):
+  - **Both checks apply to every chunk**: a script, a module, the text `load` compiles, a line at
+    the interactive prompt, and a chunk the host loads.
+  - **Nothing turns them off.** There is no directive, no host option, and no key in `Lunite.toml`.
+    `--!strict` is an ordinary comment.
+  - **The checks do what ADR-0008 proposed.** An undeclared-variable error works as if the chunk
+    started with a `global` declaration of the names the state defines. The argument count includes
+    `self`, and leaves out a vararg `...` and the parameters marked optional with `?`.
+  - **Types stay optional** (ADR-0006). This record is about the two checks only.
+  - [`specs/language.md`](specs/language.md#strict-checks-adr-0086) gives the details.
+- **Consequences:**
+  - Good: the language has one set of rules, so a module behaves the same whoever loads it, and a
+    typo in a name can't read as `nil` anywhere.
+  - Good: `while True do` is an error in every chunk, where it would have skipped its block silently
+    outside strict mode.
+  - Good: the compiler, the host's API, and the tools have no mode to pass along or to test twice.
+  - Bad: more Lua code needs porting. Lua lets a call leave out an argument that the function
+    tests for `nil`; in Lunite, the function marks that parameter with `?`.
+  - Bad: a script can't move to the checks one file at a time.
+  - Bad: every call of a Lunite function pays for a comparison, where only calls of strict functions
+    would have. M5.1's benchmarks measure the cost.
+  - Bad: a conformance script can't show PUC-Rio's behavior where the checks refuse the code, so
+    those lines move or change, and the difference from PUC-Rio Lua 5.5.1 is an intended one.
+  - Follow-up: M4.6 builds the undeclared-variable errors, and brings the scripts, the tests' own
+    chunks, and the program generator into line. M4.7 builds the argument count, after M4.3 parses
+    `?`. M6.8 checks counts statically in every file. M7.8 loses its rule for an undeclared `True`,
+    `False`, or `None`, and the linter its rule for an undeclared global, since the compiler reports
+    both.
+- **Alternatives considered:**
+  - The switches of ADR-0008: a project could move one file at a time, but every tool and every
+    reader would have to know which mode a file is in.
+  - Strict by default, with a way to opt out: it helps a port, but it keeps two sets of rules, and
+    code that opts out can still hand its mistakes to code that doesn't.
+- **Revisit when:** a host reports a script that it can't port because of one of the checks, or
+  M5.1's benchmarks show that the argument count keeps the interpreter from a budget in
+  [`00-overview.md`](00-overview.md#budgets).
+
+## ADR-0087 — Drop the extra arguments of a call that no script wrote
+
+- **Status:** Accepted
+- **Date:** 2026-12-22
+- **Context:**
+  - ADR-0086 checks the argument count of every call. The VM, the libraries, and a host call a
+    script's functions too, and they pass everything they have, whether the function names it or
+    not: a metamethod gets its operands, and a function given to `string.gsub` gets the captures.
+  - ADR-0086's count found the functions on 68 lines of the scripts in `tests/` with a wrong number
+    of arguments. On 65 of those lines, no call in a script does it.
+  - On 2026-12-22 the agent asked whether extra arguments should be an error in such a call.
+- **Decision** (the owner chose the first of two options on 2026-12-22):
+  - **A call that a script writes raises the error for both**, a missing argument and an extra one.
+    A tail call is one, and so is a call that reaches the function through `__call`.
+  - **A call that the VM, a library, or the host makes drops the extra arguments**, and raises the
+    error only for a missing one. That covers metamethods, finalizers, `__close`, hooks, message
+    handlers, the iterator of a generic `for`, the functions a script gives `pcall`, `coroutine`,
+    `table.sort`, or `string.gsub`, and a host's `Function` calls.
+- **Consequences:**
+  - Good: `__tostring = function() return "custom" end` and
+    `for v in coroutine.wrap(function() ... end) do` work as they are, and only 5 of the 68 lines
+    need a change.
+  - Good: the VM or a library can pass one more argument in a later version without breaking a
+    script.
+  - Bad: `pcall(f, a, b)` drops an extra `b` in silence, where `f(a, b)` raises the error, because
+    `pcall` makes the call.
+  - Bad: a function that names more than it always gets must mark the rest optional. `__close` gets
+    no error value when its block ends without one, so a function that takes it writes `e?`.
+  - Follow-up: M4.7 builds the rule, and M6.8 follows it in the type checker.
+- **Alternatives considered:**
+  - The error for every call: one rule, but every metamethod and callback would list parameters it
+    doesn't use, each marked with `?`.
+- **Revisit when:** a user reports a bug that an argument dropped by `pcall` or another library
+  function hid.
+
+## ADR-0088 — Count a name as declared when the chunk's environment holds it
+
+- **Status:** Accepted; ADR-0090 says what an `__index` function declares
+- **Date:** 2026-12-22
+- **Context:**
+  - ADR-0086 makes a read of an undeclared name a compile error in every chunk, except for the names
+    the state defines. ADR-0035 took the host's names from its installed `Api`.
+  - An `Api` isn't the only source of a global. A host also sets one with `lua.globals().set`, and a
+    chunk with a `global` declaration. `load` and `Chunk::env` give a chunk an environment of its
+    own, and each line at the interactive prompt reads the names that earlier lines assigned.
+  - On 2026-12-22 the agent proposed one rule for all of these.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-22):
+  - **A name counts as declared when the chunk's environment holds it as the chunk is compiled**,
+    with any value but `nil`. The environment is the state's globals, or the table that `load` or
+    `Chunk::env` gives.
+  - **A table that `__index` leads to counts as part of the environment.** The prompt needs this:
+    its session table reaches the state's globals through `__index` (ADR-0033).
+  - **Any other name needs a declaration**, `global x` for a global that doesn't exist yet.
+- **Consequences:**
+  - Good: one rule covers every way to define a global, and a host does nothing more to have its
+    names known.
+  - Good: the state keeps no list of the `Api`s it installed.
+  - Bad: whether a chunk compiles depends on what ran before it. A script that reads a global that a
+    module sets must declare it, because the script is compiled before its `require` runs.
+  - Bad: `if io then` doesn't compile in a state without `io`. A script that tests for a library
+    declares `global io`, or reads `_G.io`.
+  - Bad: the linter, the type checker, and the language server run no state, so they know only the
+    standard library's names and those that `globals` and `declarations` in `Lunite.toml` list. They
+    can disagree with the compiler where a project leaves one out.
+  - Follow-up: M4.6 builds the rule.
+- **Alternatives considered:**
+  - Only the names of the standard library and of an installed `Api`: whether a chunk compiles
+    wouldn't depend on what ran before it, but every script would have to declare a global that its
+    host set another way, and the prompt and `load` would each need a rule of their own.
+- **Revisit when:** a user reports a script that compiles in one run and not in another because the
+  order of its chunks changed.
+
+## ADR-0089 — Let `global *` declare only the names that its function assigns
+
+- **Status:** Accepted
+- **Date:** 2026-12-22
+- **Context:**
+  - In Lua 5.5, `global *` lets the code after it read and assign any name as a global. With
+    ADR-0086's check for undeclared variables, that meaning would turn the check off for a function,
+    or for a whole chunk with one line at its top.
+  - ADR-0026 made `global *` a rule about assignments: the names that a function and the functions
+    nested in it assign are globals. It says nothing about a name that is only read.
+  - On 2026-12-22 the agent asked whether `global *` should cover only the names a function assigns.
+- **Decision** (the owner chose the first of two options on 2026-12-22):
+  - **`global *` declares the names that its function assigns**, and those that the functions nested
+    in it assign, as ADR-0026 and ADR-0044 have it. Reading one of them is allowed anywhere in that
+    function and the functions nested in it.
+  - **Reading any other name still needs a declaration**, or a name that the chunk's environment
+    holds (ADR-0088).
+  - **`global <const> *` declares no name for the check**, because it makes every assignment that it
+    covers an error.
+- **Consequences:**
+  - Good: nothing turns the check off, as ADR-0086 says, and a typo in a read is an error under
+    `global *` too.
+  - Good: a ported chunk with `global *` at its top reads the globals it assigns, in whichever of
+    its functions, with no other declaration.
+  - Bad: `global *` means less than in Lua 5.5, so a ported chunk that reads a global another chunk
+    sets later must declare it by name.
+  - Follow-up: M4.6 builds the rule.
+- **Alternatives considered:**
+  - Lua 5.5's meaning, where `global *` allows any name: a port needs one line, but that line turns
+    the check off, and the language would no longer be strict only.
+- **Revisit when:** a user who ports a Lua 5.5 program reports that most of its chunks need long
+  lists of `global` declarations for names they only read.
+
+## ADR-0090 — Let an `__index` function in a chunk's environment declare no names
+
+- **Status:** Accepted
+- **Date:** 2026-12-22
+- **Context:**
+  - ADR-0088 counts a name as declared when the chunk's environment holds it, or a table that its
+    `__index` leads to. `__index` may also be a function, which can answer any name.
+  - The compiler can't find out which names it answers. Calling it would run a script's code while
+    another chunk is compiled, and its answer could change before the chunk runs.
+  - On 2026-12-22 the agent asked whether such a function should declare no names.
+- **Decision** (the owner chose the first of two options on 2026-12-22): an `__index` function
+  declares no name, and the compiler never calls it. A chunk declares each name that it reads
+  through the function, as in `global x`, and the read then calls the function as it does today.
+- **Consequences:**
+  - Good: compiling a chunk runs no script code, and no environment turns the check off.
+  - Bad: a host or a script that makes names on demand, such as one that loads a module when its
+    name is first read, needs a `global` declaration in each chunk that uses them.
+  - Follow-up: M4.6 builds the rule.
+- **Alternatives considered:**
+  - Every name declared under such an environment: those chunks would need no declarations, but one
+    `setmetatable` call would turn the check off.
+- **Revisit when:** a host that makes its names on demand reports that it can't list them for its
+  scripts.

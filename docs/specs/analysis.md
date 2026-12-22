@@ -19,7 +19,8 @@ changed and the files that `require` them.
 
 Names resolve under the same rules as the compiler ([`compiler.md`](compiler.md#name-resolution)):
 block-scoped and function-wide locals, upvalues, and globals, with `global` and `nonlocal`
-declarations and strict mode (ADR-0025: locals by default, for the whole function). Each name has
+declarations (ADR-0025: locals by default, for the whole function) and undeclared-variable errors
+in every file (ADR-0086: Lunite is strict only). Each name has
 a symbol with its definition, its uses, and its assignments, which the linter's unused-variable
 rules and the language server's rename use.
 

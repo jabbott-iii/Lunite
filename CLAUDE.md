@@ -4,8 +4,8 @@ Lunite is a virtual machine with a just-in-time (JIT) compiler for a language de
 5.5, with Python's operators and indexes that start at 0, written in Rust with no third-party code,
 for Rust programs that embed a scripting language. It frees memory deterministically, by reference
 counting and a loop collector that runs at points the program fixes, and adds optional types,
-classes, compound assignment, and a strict mode. It also ships a type checker, a linter, a
-formatter, a security scanner, a language server, and a debugger.
+classes, compound assignment, and strict checks in every script. It also ships a type checker, a
+linter, a formatter, a security scanner, a language server, and a debugger.
 [`docs/00-overview.md`](docs/00-overview.md) gives the goals, and
 [`docs/roadmap.md`](docs/roadmap.md) the plan.
 

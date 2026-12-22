@@ -311,10 +311,11 @@ never addresses). [`memory.md`](memory.md) gives its charge and its place in the
 Built in M3.21, as ADR-0035 (the host's API described once) decided and as the crate's
 documentation on docs.rs describes item by item. A host describes what it gives scripts once, in
 an `Api`, and the same description makes the bindings now and is meant to write the declaration
-file (M6.12) and give strict mode the host's globals (M4.6). On 2026-12-04 the owner chose three
-points the design left open, which the roadmap's note on M3.21 records: `TypeInfo` is a supertrait
-of the conversion traits, installing a userdata type sets no global, and the doc comments of a
-userdata type's methods and fields wait for M6.12.
+file (M6.12). The names it installs are globals, so the undeclared-variable check of M4.6 counts
+them as declared (ADR-0088: a name counts as declared when the chunk's environment holds it). On
+2026-12-04 the owner chose three points the design left open, which the roadmap's note on M3.21
+records: `TypeInfo` is a supertrait of the conversion traits, installing a userdata type sets no
+global, and the doc comments of a userdata type's methods and fields wait for M6.12.
 
 ### Types from Rust signatures
 
@@ -463,8 +464,9 @@ assert_eq!(result, "hello, world");
 ```
 
 - `Lua::load` returns a chunk builder with `name`, `args`, and `mode`, then `exec`, `eval`, or
-  `into_function`, as built; `mode` came with M3.12's precompiled chunks. `strict` comes with
-  M4.6's strict mode; no task builds `env` yet.
+  `into_function`, as built; `mode` came with M3.12's precompiled chunks, and `env` and
+  `top_level` with M3.19. It will have no `strict`: every chunk gets the strict checks (ADR-0086:
+  Lunite is strict only).
 - `Value` and typed handles such as `Table`, `Function`, `List`, and `Thread` count their
   references, and release them at the state's next operation once dropped; dropping one after its
   state is gone does nothing. Built in M3.1.
@@ -483,8 +485,7 @@ assert_eq!(result, "hello, world");
   `list<T>`, and `Option<T>` is `T?`. `lua.install(&api)` registers the bindings, as
   [The host's API as M3.21 built it](#the-hosts-api-as-m321-built-it) describes. Planned:
   `api.declarations()` writes the declaration file that the type checker and the language server
-  read (M6.12), and strict mode and the type checker take the host's globals from the names an
-  installed `Api` defines (M4.6). `create_function` stays, for functions a host makes on the fly.
+  read (M6.12). `create_function` stays, for functions a host makes on the fly.
 - Built in M3.23: `Lua::add_module(name, value)` and `Lua::add_source_module(name, source)` add
   modules that `require` finds in every state, even without `package`, before any module of
   `package`, and that load once per state (ADR-0036: modules a host adds for `require`). They load

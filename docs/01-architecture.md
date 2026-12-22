@@ -38,7 +38,7 @@ describes; the `lunite` crate's scope is `lunite`.
 | `lunite-syntax` | Lexer, parser, syntax trees, spans, and the shared diagnostic type | — | Yes | [syntax](specs/syntax.md) | M1 |
 | `lunite-bytecode` | Instruction set, function prototypes, chunk format, and verifier | — | Yes | [bytecode](specs/bytecode.md) | M2.1 |
 | `lunite-math` | Floating-point functions with the same bits on every target (ADR-0027) | — | Yes | [math](specs/math.md) | M2.19 |
-| `lunite-compiler` | Compact tree to bytecode: scopes, registers, strict mode | syntax, bytecode, math | Yes | [compiler](specs/compiler.md) | M2.5 |
+| `lunite-compiler` | Compact tree to bytecode: scopes, registers, strict checks | syntax, bytecode, math | Yes | [compiler](specs/compiler.md) | M2.5 |
 | `lunite-vm` | Heap and loop collector, values, tables, interpreter, metamethods, coroutines, loading source text, limits, debug hooks | bytecode, compiler, syntax, math | Yes | [vm](specs/vm.md) | M2.2 |
 | `lunite-jit` | x86-64 and AArch64 encoders, executable memory, baseline and optimizing tiers | vm, bytecode, math | Yes | [jit](specs/jit.md) | M5 |
 | `lunite-stdlib` | The standard libraries, Lua 5.5's with positions from 0 | vm, math | Yes | [stdlib](specs/stdlib.md) | M2.13 |
@@ -184,8 +184,9 @@ docs/                 these documents
    compact tree. A syntax error returns a message in PUC-Rio's format, such as
    `input:3: unexpected symbol near 'end'`.
 3. `lunite-compiler` resolves names under the scoping rules of
-   [`specs/language.md`](specs/language.md#scoping-adr-0025), applies strict mode where it is on
-   (ADR-0008), allocates registers, and emits a function prototype in `lunite-bytecode`'s format.
+   [`specs/language.md`](specs/language.md#scoping-adr-0025), allocates registers, and emits a
+   function prototype in `lunite-bytecode`'s format. From M4.6 on, it also applies the strict checks
+   that every chunk gets (ADR-0086).
 4. `lunite-vm` runs the prototype in its interpreter. Each value is reference counted
    ([`specs/memory.md`](specs/memory.md)); when a count reaches zero, the value is freed, and a
    `__gc` finalizer, if it has one, runs at the next safe point. Values that only reference
@@ -254,10 +255,8 @@ messages inside the VM's debug hook instead of on a thread of its own.
 
 | What | Where | Who sets it |
 | :- | :- | :- |
-| Libraries, limits, JIT mode, and strict-mode defaults for a state | `lunite::Options` | The host |
+| Libraries, limits, and JIT mode for a state | `lunite::Options` | The host |
 | Chunk name, and text or binary mode, for one chunk | `Chunk::name` and `Chunk::mode` on the `lunite::Chunk` that `Lua::load` gives | The host |
-| Strict mode for one chunk | `lunite::ChunkOptions` | The host |
-| Strict mode for one file | A first line of `--!strict` (ADR-0008) | The script's author |
 | A script crate's name, version, dependencies, and exports | `Cargo.toml`, with the exports in `[package.metadata.lunite]` (ADR-0081) | The crate's author |
 | The exact version of every dependency | `Cargo.lock` (ADR-0081) | Cargo |
 | Rule severities, and tool settings: paths, format style, taint sources and sinks | `[lints]` and `[tools]` in `Lunite.toml` (ADR-0038) | The project |

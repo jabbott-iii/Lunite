@@ -2,7 +2,8 @@
 //! userdata types a host gives scripts, each with its name and doc comment, and each function with
 //! its parameters' names and the Lunite types of its parameters and results (ADR-0035). It is a
 //! module of its own because the one description serves several readers: [`Lua::install`] makes
-//! its bindings in a state, and the declaration file (M6.12) and strict mode (M4.6) will read it.
+//! its bindings in a state, and the declaration file that the type checker and the language server
+//! read (M6.12) will be written from it.
 
 use std::any::TypeId;
 use std::fmt;
@@ -24,8 +25,8 @@ type Make = dyn Fn(&mut Lua) -> Result<Value, Error>;
 /// [`Lua::install`] makes the bindings in a state: each function, constant, and module as a
 /// global, and each userdata type's metatable. One `Api` installs in any number of states. The
 /// same description is meant to write the declaration file that the type checker and the language
-/// server read (M6.12), and to give strict mode the names of the host's globals (M4.6);
-/// [`Api::items`] reads it.
+/// server read (M6.12), and [`Api::items`] reads it. The names it installs are globals, which the
+/// check for undeclared variables will count as declared (M4.6).
 ///
 /// Each builder method adds an item at the end and returns the `Api`, and [`Api::doc`] and
 /// [`Api::params`] describe the item added last. An item with the name of an earlier function,

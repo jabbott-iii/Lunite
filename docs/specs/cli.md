@@ -317,9 +317,11 @@ Built in M3.19 as described here, in `crates/cli/src/prompt.rs`:
   table whose `__index` is the state's globals, made before `LUNITE_INIT` runs. So `x = 1` on
   one line stores `x` in the session's table, and `x` on the next reads it there, while a name
   the session hasn't assigned, such as `print`, comes from the state's globals. A `local` stays
-  local to its chunk, and `global` and `nonlocal` declarations work as in a file. The user chose
-  this compiler option on 2026-12-11, over `global *` in each chunk, which would also make the
-  names that the chunk's functions assign global.
+  local to its chunk, and `global` and `nonlocal` declarations work as in a file. From M4.6 on,
+  reading a name that neither table holds is a compile error, and a name that an earlier line
+  assigned counts as declared (ADR-0088: a name counts as declared when the environment holds it).
+  The user chose this compiler option on 2026-12-11, over `global *` in each chunk, which would also
+  make the names that the chunk's functions assign global.
 - The values of a chunk that returns some are written on one line, separated by tabs, each as an
   f-string's `!r` writes it: a string quoted, as `string.format("%q")` writes it, and any other
   value as `tostring` writes it, `__tostring` included. A chunk that returns nothing writes no

@@ -837,9 +837,10 @@ its hint comes from the table, and the VM doesn't look for the closest name:
 | `range` | use `for i = 0, n do` |
 
 They are ordinary names, so a script that defines its own `len` calls it and gets no hint. The table
-will be in `lunite-syntax`, because strict mode (M4.6) and the linter (M7.8) read it too, and
-neither `lunite-compiler` nor `lunite-lint` depends on `lunite-vm`. A read of `True` that raises no
-error, such as `while True do`, gets no hint, because the VM gathers one only for an error.
+will be in `lunite-syntax`, because the compiler's undeclared-variable errors (M4.6) read it
+too, and `lunite-compiler` doesn't depend on `lunite-vm`. A read of `True` that raises no error,
+such as `while True do`, gets no hint until M4.6 makes it a compile error in every chunk (ADR-0086:
+Lunite is strict only), because the VM gathers a hint only for an error.
 
 M15.4 will gather a traceback (ADR-0084: `RuntimeError` holds the frames an error left):
 

@@ -4014,8 +4014,8 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
     - In `crates/vm/src/vm/hints.rs`, look up an undefined global named `True`, `False`, `None`,
       `len`, `str`, or `range` in a fixed table before searching for the closest name, as
       [`specs/vm.md`](specs/vm.md#errors) describes.
-    - Keep the table in `lunite-syntax`, because the compiler (M4.6) and the linter (M7.8) read it
-      too, and neither depends on `lunite-vm`.
+    - Keep the table in `lunite-syntax`, because the compiler (M4.6) reads it too, and doesn't
+      depend on `lunite-vm`.
   - Accept:
     - `len(xs)` hints `#x`, and no longer `set`; `1 + True` hints `true`; `None.x` hints `nil`.
     - A script that defines its own `len` runs it.
@@ -4123,10 +4123,10 @@ seed.
 
 ---
 
-## M4 — Write Lunite: compound assignment, types, classes, and strict mode
+## M4 — Write Lunite: compound assignment, types, classes, and the strict checks
 
-**Goal:** Scripts can use compound assignment, type annotations, classes, and strict mode, as
-[`specs/language.md`](specs/language.md) defines.
+**Goal:** Scripts can use compound assignment, type annotations, and classes, and every script gets
+the strict checks, as [`specs/language.md`](specs/language.md) defines.
 
 - [ ] **M4.1 — syntax: compound assignment**
   - Note: 2026-11-24, the owner's choice (ADR-0023): compound assignment follows Python's, with
@@ -4209,41 +4209,91 @@ seed.
     - Creating and dropping 100,000 instances of a subclass returns the heap to its size before.
   - Verify: `cargo test -p lunite -p lunite-vm --locked`
 
-- [ ] **M4.6 — compiler: strict mode and undeclared-variable errors**
+- [ ] **M4.6 — compiler: undeclared-variable errors in every chunk**
+  - Note: 2026-12-22, the owner's choice (ADR-0086): Lunite is strict only, so this task builds no
+    `--!strict` directive and no host option, and its title no longer names strict mode.
+  - Note: 2026-12-22, of the 37 scripts in `tests/`, four read an undeclared name: `base.lua` (`x`),
+    `debug.lua` (`gfun`), `errors.lua` (`undefined` and `undefinedfunction`), and `io.lua` (`x`),
+    all in `tests/conformance/`. The chunks inside the Rust tests weren't counted.
+  - Note: `generate_program` in `crates/testkit/src/program.rs` reads the names `a`, `b`, and `c`
+    without declaring them, so the compiler will refuse most of its programs, and the fuzz targets
+    that compile and run them would test little until it declares them.
   - Note: 2026-11-24, the owner accepted ADR-0035 (the host's API described once): the host's
     globals are the names its installed `Api` defines, which settles how a host lists them.
   - Note (from M3.21): The names an `Api` defines are its items' names, as `Api::items` gives
     them, except a userdata type's, which sets no global. `Lua::install` keeps no record of the `Api`s
     a state installed, so this task needs the state to keep their names.
+  - Note: 2026-12-22, the owner's choice (ADR-0088): a name counts as declared when the chunk's
+    environment holds it as the chunk is compiled. `Lua::install` sets its names as globals, so the
+    state no longer needs to keep them for this task. `crates/vm/src/vm/hints.rs` already follows
+    `__index` from table to table, with a bound for a cycle.
+  - Note: 2026-12-22, the owner's choice (ADR-0089): `global *` declares only the names that its
+    function and the functions nested in it assign, and `global <const> *` declares none.
+  - Note: 2026-12-22, the owner's choice (ADR-0090): an `__index` function in a chunk's environment
+    declares no name, and the compiler never calls it.
+  - Note: a case in `crates/compiler/tests/errors.rs` compiles `global _ENV` and then `print(1)`,
+    and expects the error about `_ENV`. PUC-Rio reports `print` as undeclared there, so this task
+    may change what that test expects, which the owner agrees to first.
   - Note: 2026-12-21, the owner's choice (ADR-0083): the error for one of Python's names also gives
     the hint of M15.2, so this task depends on it.
   - Depends: M4.1, M15.2
-  - Decide first: the owner accepts ADR-0008 (strict mode with `--!strict` or a host option).
   - Do:
-    - Build the directive, the host option, and undeclared-variable errors, as
+    - Build undeclared-variable errors for every chunk, as
       [`specs/language.md`](specs/language.md#undeclared-variable-errors) describes, recording
-      PUC-Rio's message there.
+      PUC-Rio's message there, and add the first scripts of `tests/extensions/strict/`.
+    - Declare the names that the scripts in `tests/`, the chunks in the Rust tests, and the programs
+      of `generate_program` read.
     - Give the error for a name in M15.2's table its hint, with a fix for `True`, `False`, and
       `None`.
   - Accept:
-    - The example in the spec gives its error, and without its `--!strict` line the same file runs
-      to its end.
-    - In a strict chunk, `while True do` gives the error with a hint and a fix that writes `true`,
-      and `len(xs)` gives it with the hint `#x`.
+    - The example in the spec gives its error, with or without a first line of `--!strict`, from
+      `lunite run`, `load`, `require`, and `Lua::load`.
+    - A chunk reads, with no declaration, a global set by an installed `Api`, by
+      `lua.globals().set`, and by an earlier chunk, a name in the environment of `load` and of
+      `Chunk::env`, and, at the interactive prompt, a name that an earlier line assigned.
+    - A script that reads a global that its own `require` sets gives the error, and runs once it
+      declares the name.
+    - Under `global *`, a function reads a global that another function assigns, a name that nothing
+      assigns gives the error, and so does every undeclared name under `global <const> *`.
+    - In an environment whose `__index` is a function, reading a name gives the error and doesn't
+      call the function, and once the chunk declares the name, the read calls it.
+    - `while True do` gives the error with a hint and a fix that writes `true`, and `len(xs)` gives
+      it with the hint `#x`.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
 - [ ] **M4.7 — vm: arity enforcement**
+  - Note: 2026-12-22, the owner's choice (ADR-0086): every function is checked, so the prototype
+    needs no `strict_arity` field. This task now depends on M4.3 too, which parses the `?` that
+    marks an optional parameter: without it, a function could take an optional argument only through
+    `...`.
+  - Note: 2026-12-22, in 18 of the 37 scripts in `tests/`, the functions on 68 lines get a wrong
+    count. A script's own call does it on three: line 98 of `debug.lua`, through `__call`, line 14
+    of `table.lua`, and line 19 of `utf8.lua`, in `tests/conformance/`. The VM, a library, or a hook
+    does it on the rest, and on two it passes too few: `__close` gets no error value when its block
+    ends without one, on line 94 of `metamethods.lua`, and `string.gsub` passes two captures to a
+    function of three, on line 84 of `patterns.lua`.
+  - Note: 2026-12-22, the owner's choice (ADR-0087): a call that the VM, a library, or the host
+    makes drops its extra arguments, so only those five lines need a change.
+  - Note: `Kind` in `crates/vm/src/vm.rs` says who made a call, except in two cases. `TFORCALL`
+    calls its iterator with `Kind::Lua`, as a script's call does, and a tail call keeps the kind of
+    the frame it replaces, though the script wrote it.
   - Note (from M2.1): 2026-11-30, the owner's choice: this task adds the `ARITY` opcode, from byte
-    93 on, and the prototype's `optional_params`, which M2.1 left out while ADR-0008 is proposed.
+    93 on, and the prototype's `optional_params`, which M2.1 left out while ADR-0008 was proposed.
     The spec's sketch also had a `strict_arity` field, which would say the same thing as an `ARITY`
     instruction at the start of the code, so this task keeps one of the two.
-  - Depends: M4.6
+  - Depends: M4.3, M4.6
   - Do:
-    - Emit and run `ARITY` checks for strict functions, with optional parameters, as
-      [`specs/language.md`](specs/language.md#arity-enforcement) describes, and add
+    - Emit and run `ARITY` checks for every function, with optional parameters, as
+      [`specs/language.md`](specs/language.md#arity-enforcement) describes, and add their scripts to
       `tests/extensions/strict/`.
+    - Drop the extra arguments of the calls that no script wrote (ADR-0087).
+    - Change the lines in `tests/` that the check refuses.
   - Accept:
-    - Strict scripts that finish print the same output with strict mode off.
+    - The example in the spec gives its error, and so does a missing argument in a call from a
+      script, a metamethod, a library function, and the host.
+    - An extra argument raises the error in a script's call, tail calls included, and is dropped in
+      a call by a metamethod, a generic `for`, `pcall`, `string.gsub`, and the host.
+    - Every conformance and extension script passes.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
 - [ ] **M4.8 — fuzz: the extensions in the generator**
@@ -4632,11 +4682,14 @@ annotations, LuaCATS comments, and declarations for the standard library.
 
 - [ ] **M6.8 — types: classes and strict arity**
   - Depends: M4.5, M4.7, M6.5
+  - Note: 2026-12-22, the owner's choice (ADR-0086): Lunite is strict only, so argument counts are
+    checked in every checked file. A function that takes fewer arguments than a library passes it is
+    right, because the extra ones are dropped (ADR-0087).
   - Do:
-    - Check class fields, methods, and inheritance, and argument counts in strict files.
+    - Check class fields, methods, and inheritance, and argument counts.
   - Accept:
-    - Reading an undeclared field of an instance and a wrong argument count in a strict file each
-      give their `T` diagnostic.
+    - Reading an undeclared field of an instance and a wrong argument count each give their `T`
+      diagnostic.
   - Verify: `cargo test -p lunite-types --locked`
 
 - [ ] **M6.9 — json: values, parser, and writer**
@@ -4708,7 +4761,10 @@ formats files without changing what they do.
   - Note: 2026-12-21, the owner asked for it, to catch Lua habits that run without an error and mean
     something else, and chose a task of its own over more rules in M7.2. It is listed after M7.2,
     whose porting rules it extends.
-  - Depends: M7.2, M15.2
+  - Note: 2026-12-22, the rule for a read of an undeclared `True`, `False`, or `None` is gone: the
+    compiler refuses that read in every chunk (M4.6, ADR-0086), and with it this task no longer
+    depends on M15.2.
+  - Depends: M7.2
   - Do:
     - Build the rules below, as [`specs/lint.md`](specs/lint.md#library-positions) describes, each
       with its own code, a warning by default. Offer no fix, since either reading may be meant; a
@@ -4721,7 +4777,6 @@ formats files without changing what they do.
       - `#t` as the last position: a read of `t[#t]`, `table.remove(t, #t)`, and
         `for i = #t, 1, -1 do`
       - a position tested for truth: `if s:find(p) then`
-      - a read of an undeclared `True`, `False`, or `None`, with M15.2's hint
     - `[lints]` turns each one off.
   - Verify: `cargo test -p lunite-lint --locked`
 

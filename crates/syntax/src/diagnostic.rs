@@ -84,7 +84,7 @@ impl fmt::Display for Severity {
 pub enum Tool {
     /// `P`: the lexer's and the parser's syntax errors.
     Parser,
-    /// `C`: the compiler's checks, strict mode and the rules of `<const>`.
+    /// `C`: the compiler's checks, for undeclared variables and the rules of `<const>`.
     Compiler,
     /// `T`: the type checker.
     TypeChecker,

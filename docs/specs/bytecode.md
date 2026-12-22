@@ -320,12 +320,12 @@ register, which the next batch starts from ([`compiler.md`](compiler.md#register
 
 ### Opcodes still to come
 
-Two of the language's extensions rest on decision records that are still proposed, so on
-2026-11-30 the owner chose to leave their opcodes to the tasks that build them, which take bytes
+Two of the language's extensions rested on decision records that were still proposed on
+2026-11-30, so the owner chose to leave their opcodes to the tasks that build them, which take bytes
 from 93 on:
 
-- `ARITY`, strict mode's check of a call's argument count (ADR-0008: strict mode with `--!strict`
-  or a host option), in M4.7, with the prototype's count of optional parameters.
+- `ARITY`, the check of a call's argument count, in M4.7, with the prototype's count of optional
+  parameters. It will check every function (ADR-0086: Lunite is strict only).
 - Class construction and field access by slot (ADR-0007: classes with a fixed field layout), in
   M4.5.
 
@@ -406,8 +406,9 @@ pub struct Prototype {
 
 The code settled what the sketch left open:
 
-- `optional_params` and `strict_arity`, which strict mode's arity checks need, come with `ARITY` in
-  M4.7, as the owner chose on 2026-11-30.
+- `optional_params`, which the arity checks need, comes with `ARITY` in M4.7, as the owner chose on
+  2026-11-30. `strict_arity`, which marked the functions to check, isn't needed: every function is
+  checked (ADR-0086).
 - `Prototype` and `DebugInfo` may gain fields, so another crate builds each from its `default` and
   sets the fields.
 - A `Constant` is `Nil`, `Boolean`, `Integer`, `Float`, or `String`, which holds any bytes. Two

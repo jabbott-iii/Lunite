@@ -254,8 +254,9 @@ holds (ADR-0081: Lunite packages are Rust crates, managed by Cargo and published
 - **A sandbox:** hosts will choose which libraries each script gets, and the VM will enforce
   memory, instruction, and call-depth limits that a script can't catch. Objects will print as IDs
   such as `table: #42`, never as memory addresses.
-- **Language extensions:** optional type annotations, classes, compound assignment such as `+=`, and
-  a strict mode that reports wrong argument counts and undeclared variables.
+- **Language extensions:** optional type annotations, classes, and compound assignment such as `+=`.
+- **Strict only:** every script will get an error for an undeclared variable or a wrong argument
+  count, with no setting that turns the checks off.
 - **Six platforms:** Linux, Windows, macOS, Android, iOS, and the web, with the JIT on every one
   that allows it and the same results on each, as [`docs/03-platforms.md`](docs/03-platforms.md)
   plans.
