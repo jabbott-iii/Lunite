@@ -1,9 +1,8 @@
-//! `lunite-package` will organize Lunite code into packages, the way Cargo organizes Rust
-//! code: it will read package manifests, lock files, and config files, resolve versions, and build
-//! the module graph, as the [package spec] describes.
+//! `lunite-package` will let a Rust crate hold Lunite modules, so that Cargo manages Lunite
+//! libraries and crates.io publishes them: it will hold the type with which such a crate exposes its
+//! modules, and build the module graph that `require` follows, as the [package spec] describes.
 //!
-//! The crate holds no code yet. Its version 0.1.0 only reserves its name on crates.io. Task M14.1
-//! of the [roadmap], which builds the manifest and config files, starts it.
+//! The crate holds no code yet. Task M14.1 of the [roadmap], which builds the type, starts it.
 //!
 //! [package spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/package.md
 //! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md

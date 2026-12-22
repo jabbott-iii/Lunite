@@ -3,10 +3,10 @@
 Lunite is a Cargo workspace of small crates in two stacks that share a parser. The runtime stack
 turns source into bytecode, runs it, and compiles hot code to machine code. The analysis stack
 turns source into a semantic model that the type checker, linter, and SAST tool read. Front ends,
-the `lunite` command and the editor servers, sit on top. Scripts are organized into packages, as
-Cargo organizes Rust code: a manifest names each package and its dependencies, and both stacks
-follow the same module graph (ADR-0038: packages and modules, as Cargo has). The crate map
-below names the task that builds each crate.
+the `lunite` command and the editor servers, sit on top. Lunite libraries are script crates, Rust
+crates that also hold Lunite modules and that Cargo manages, and both stacks follow the same graph
+of their modules (ADR-0081: Lunite packages are Rust crates). The crate map below names the task
+that builds each crate of Lunite's own.
 
 ## Principles
 
@@ -42,18 +42,18 @@ describes; the `lunite` crate's scope is `lunite`.
 | `lunite-vm` | Heap and loop collector, values, tables, interpreter, metamethods, coroutines, loading source text, limits, debug hooks | bytecode, compiler, syntax, math | Yes | [vm](specs/vm.md) | M2.2 |
 | `lunite-jit` | x86-64 and AArch64 encoders, executable memory, baseline and optimizing tiers | vm, bytecode, math | Yes | [jit](specs/jit.md) | M5 |
 | `lunite-stdlib` | The standard libraries, Lua 5.5's with positions from 0 | vm, math | Yes | [stdlib](specs/stdlib.md) | M2.13 |
-| `lunite` | The embedding API that hosts depend on | vm, stdlib; jit with its `jit` feature | Yes | [lunite](specs/lunite.md) | M2.14 |
+| `lunite` | The embedding API that hosts depend on | vm, stdlib; package from M14.5; jit with its `jit` feature | Yes | [lunite](specs/lunite.md) | M2.14 |
 | `lunite-analysis` | Semantic model: scopes, symbols, control flow, data flow, modules | syntax | Yes | [analysis](specs/analysis.md) | M6.1 |
 | `lunite-types` | Gradual type checker | analysis, syntax | Yes | [types](specs/types.md) | M6.4 |
 | `lunite-lint` | Lint rules | analysis, types | Yes | [lint](specs/lint.md) | M7.1 |
 | `lunite-fmt` | Formatter | syntax | Yes | [fmt](specs/fmt.md) | M7.4 |
 | `lunite-sast` | Taint analysis and security rules, with SARIF output | analysis, types, json | Yes | [sast](specs/sast.md) | M8.1 |
 | `lunite-json` | JSON values, parser, writer, and protocol message framing | — | Yes | [json](specs/json.md) | M6.9 |
-| `lunite-toml` | TOML values, parser, writer, and a document that keeps comments for editing (ADR-0038) | — | Yes | [toml](specs/toml.md) | M14.9 |
-| `lunite-package` | Package manifests, lock files, config files, versions, the dependency resolver, and the module graph (ADR-0038, ADR-0039) | syntax, toml | Yes | [package](specs/package.md) | M14.1 |
+| `lunite-toml` | TOML values, parser, writer, and a document that keeps comments for editing, for `Lunite.toml` and `Cargo.toml` (ADR-0038, ADR-0082) | — | Yes | [toml](specs/toml.md) | M14.9 |
+| `lunite-package` | The type that a script crate exposes, module names, and the module graph (ADR-0081, ADR-0082) | json | Yes | [package](specs/package.md) | M14.1 |
 | `lunite-lsp` | Language server | json, analysis, types, lint, fmt, sast | Yes | [lsp](specs/lsp.md) | M9 |
 | `lunite-dap` | Debug adapter | json, lunite | Yes | [dap](specs/dap.md) | M10 |
-| `lunite-cli` | The `lunite` command, including fetching packages with Git | all of the above | Yes | [cli](specs/cli.md) | M1.10 |
+| `lunite-cli` | The `lunite` command, including asking Cargo for a project's crates | all of the above | Yes | [cli](specs/cli.md) | M1.10 |
 | `lunite-testkit` | Seeded random generator, property tests, Lua source generator | — | No: a dev-dependency only | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.2 |
 | `lunite-fuzz` | The fuzzer and its targets, in `fuzz/` | testkit, the crates it targets | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.4 |
 | `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.17 |
@@ -147,11 +147,12 @@ flowchart TB
   types -.-> analysis
   analysis -.-> syntax
   fmt -.-> syntax
-  pkg -.-> syntax
-  pkg -.-> toml
+  pkg -.-> json
   api -.-> pkg
   analysis -.-> pkg
+  analysis -.-> toml
   cli -.-> pkg
+  cli -.-> toml
 ```
 
 ## Source layout
@@ -198,30 +199,40 @@ docs/                 these documents
    A limit error passes through `pcall` to the host ([`specs/sandbox.md`](specs/sandbox.md)).
 7. Dropping the state runs the pending finalizers, then frees every value left.
 
-## Building a project from packages
+## Using script crates
 
-1. `lunite fetch`, or any command that runs or checks a package, reads the manifest,
-   `Lunite.toml`, of the package or workspace it runs in, and the `config.toml` files above it,
-   with `lunite-package` and its TOML parser, `lunite-toml`. TOML holds only data, so reading
-   them runs no code.
-2. The resolver picks a version of each dependency that meets every requirement, trying the
-   versions in `Lunite.lock` first, and writes the lock file again only if a choice changed
-   (ADR-0039, proposed: dependencies from paths and Git, pinned in a lock file).
-3. `lunite-cli` fetches each Git dependency's locked commit into the per-user cache by running
-   `git`, and writes only the commit's regular files
-   ([`specs/package.md`](specs/package.md#fetching-with-git)).
-4. `lunite run` creates a state, installs the packages with `Lua::add_packages`, and runs the
-   package's `src/main.lua`. Each `require` resolves in the namespaces of the package that holds
-   the calling function, and each module loads once per state.
+A Rust host and `lunite run` reach the same modules by two paths (ADR-0081: Lunite packages are Rust
+crates, managed by Cargo and published on crates.io). M14 builds both.
+
+In a host:
+
+1. The host's author adds a script crate with `cargo add`, and Cargo resolves, fetches, and locks
+   it.
+2. Cargo compiles the crate's Rust library into the host. The library's `PACKAGE` holds the crate's
+   modules and names the script crates it depends on.
+3. The host builds a `ModuleGraph` from each `PACKAGE` it uses, and installs it in a state with
+   `Lua::add_packages`.
+
+With `lunite run`:
+
+1. `lunite-cli` runs `cargo metadata`, which resolves and fetches the same way and prints each
+   crate's folder and dependencies as JSON. It compiles nothing and runs none of the crates' code.
+2. `lunite-package` reads the JSON with `lunite-json` and builds the same graph, reading each module
+   from its crate's folder ([`specs/package.md`](specs/package.md#how-lunite-finds-the-crates)).
+3. `lunite run` creates a state, installs the graph, and runs the crate's `src/main.lua`.
+
+Either way, each `require` resolves in the namespaces of the crate that holds the calling function,
+and each module loads once per state.
 
 ## Checking a script
 
 1. `lunite check`, `lint`, or `sast`, or the language server, reads `[lints]` and `[tools]` from
-   the nearest manifest, `Lunite.toml` (ADR-0038), and the files `[tools]` names.
+   the nearest `Lunite.toml` (ADR-0038), and the files `[tools]` names. In a script crate, it asks
+   Cargo for the crate's dependencies, from outside the project's folder (ADR-0082).
 2. `lunite-syntax` builds a lossless tree for each file, with errors marked in place, so a file
    that doesn't parse still gets checked.
 3. `lunite-analysis` resolves names, builds each function's control flow graph, and links the
-   files through `require` calls with literal names, following the module graph in a package.
+   files through `require` calls with literal names, following the module graph in a script crate.
 4. `lunite-types` infers and checks types; `lunite-lint` and `lunite-sast` run their rules
    on the typed model.
 5. Every tool reports the same diagnostic type, which the command line prints as text, JSON, or
@@ -247,13 +258,12 @@ messages inside the VM's debug hook instead of on a thread of its own.
 | Chunk name, and text or binary mode, for one chunk | `Chunk::name` and `Chunk::mode` on the `lunite::Chunk` that `Lua::load` gives | The host |
 | Strict mode for one chunk | `lunite::ChunkOptions` | The host |
 | Strict mode for one file | A first line of `--!strict` (ADR-0008) | The script's author |
-| A package's name, version, exports, and dependencies | `Lunite.toml` (ADR-0038) | The package's author |
-| The exact version and commit of every dependency | `Lunite.lock` (ADR-0039), committed with the project | `lunite fetch` and `lunite update` |
+| A script crate's name, version, dependencies, and exports | `Cargo.toml`, with the exports in `[package.metadata.lunite]` (ADR-0081) | The crate's author |
+| The exact version of every dependency | `Cargo.lock` (ADR-0081) | Cargo |
 | Rule severities, and tool settings: paths, format style, taint sources and sinks | `[lints]` and `[tools]` in `Lunite.toml` (ADR-0038) | The project |
-| Working offline, and reading vendored packages | `.lunite/config.toml`, and `config.toml` in the cache folder (ADR-0039) | The project and the user |
-| Where fetched packages are kept | `LUNITE_HOME`, or `.lunite` in the home folder | The user |
-| One run of a tool | Command-line flags, which override the manifest | The user |
+| Registries, vendored crates, and where fetched crates are kept | Cargo's own settings, such as `.cargo/config.toml` and `CARGO_HOME` | The project and the user |
+| One run of a tool | Command-line flags, which override `Lunite.toml` | The user |
 
 Library crates read no environment variables and no files of their own accord. Only `lunite-cli`
-reads them, as [`specs/cli.md`](specs/cli.md) lists, and only it starts another program: `git`,
-to fetch packages.
+reads them, as [`specs/cli.md`](specs/cli.md) lists, and only it starts another program: `cargo`,
+to list a project's crates.

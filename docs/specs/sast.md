@@ -20,7 +20,7 @@ understand, which a suppression comment documents.
 
 | Kind | Built in | From the host |
 | :- | :- | :- |
-| Sources | `io.read`, `io.lines`, file `read`, `os.getenv`, `arg`, and the parameters of functions the host marks as entry points | `sources` in the manifest's `[tools.sast]` |
+| Sources | `io.read`, `io.lines`, file `read`, `os.getenv`, `arg`, and the parameters of functions the host marks as entry points | `sources` in `[tools.sast]` in `Lunite.toml` |
 | Sinks | `load`, which runs text as code; `os.execute` and `io.popen`; `io.open`, `dofile`, `loadfile`, `os.remove`, and `os.rename` paths; `require` with a computed name; pattern arguments to `string.find`, `match`, `gmatch`, and `gsub`; counts given to `string.rep` | `sinks` in `[tools.sast]` |
 | Sanitizers | `tonumber`, `math.tointeger`, and comparisons against literal strings | `sast.sanitizers` |
 

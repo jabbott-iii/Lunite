@@ -29,8 +29,8 @@ so they can fill them in.
 
 - **Crates:** the members of the Cargo workspace, one for each crate in the crate map in
   `docs/01-architecture.md`, which gives the job of each and the task that builds it. Each holds
-  only its crate docs until that task. They are the parser, the TOML parser, the package manifests
-  and dependency resolver, the bytecode format, the compiler, the VM with its reference-counted heap
+  only its crate docs until that task. They are the parser, the TOML parser, the module graph of
+  script crates, the bytecode format, the compiler, the VM with its reference-counted heap
   and deterministic loop collector, the just-in-time (JIT) compiler for x86-64, the standard
   library, the embedding API, the analysis crates (a semantic model, a type checker, a linter, a
   formatter, and static application security testing (SAST)), JSON, the language server, the debug
@@ -55,8 +55,8 @@ so they can fill them in.
   comment, and every `unsafe fn` a `# Safety` doc section. Memory that holds generated code is never
   writable and executable at the same time
 - **Untrusted input:** every Lua script Lunite loads, as source text or as a precompiled chunk,
-  every value a script passes to the host, the files the analysis tools read, and the manifests,
-  lock files, and Git repositories of the packages a project depends on. Limits on source
+  every value a script passes to the host, the files the analysis tools read, and the script crates
+  a project depends on, with the output of `cargo metadata` that lists them. Limits on source
   size, nesting depth, string length, memory, and instruction count go in each part's spec in
   `docs/specs/`
 - **Errors:** one error enum per library crate, implementing `Display` and `std::error::Error`. A

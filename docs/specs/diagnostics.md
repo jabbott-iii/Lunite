@@ -2,9 +2,9 @@
 
 This spec is the contract every Lunite tool follows when it reports a problem in Lua code: the
 syntax checker, strict mode, the type checker, the linter, the formatter, the SAST tool, and the
-package manager. It defines the diagnostic type, the codes, the output formats, suppression
-comments, and the tool settings in the package manifest, `Lunite.toml` (ADR-0038:
-packages and modules, with TOML files as Cargo uses them).
+checks of script crates. It defines the diagnostic type, the codes, the output formats, suppression
+comments, and the tool settings in `Lunite.toml` (ADR-0038: the tools' settings in TOML; ADR-0082: a
+file for those settings alone).
 `lunite-syntax`, which every tool depends on, defines the type, and each tool adds its codes as
 it lands.
 
@@ -67,7 +67,7 @@ added:
 | `L` | Linter | Warning by default; configurable |
 | `F` | Formatter: a file that isn't formatted | Configurable |
 | `S` | SAST | Warning or error by rule; configurable |
-| `M` | Package manifests and lock files ([`package.md`](package.md)) | Error, except a skipped version tag, which is a warning |
+| `M` | Script crates ([`package.md`](package.md)) and the settings in `Lunite.toml` | Always an error |
 
 A code is never renamed, and a removed code's number is never reused. Each task that adds a
 diagnostic adds its row to the registry below, in the same change.
@@ -195,32 +195,28 @@ risky_call()
   nothing is itself reported by the linter.
 - `P` and `C` codes can't be suppressed, because the file doesn't compile.
 
-## Configuration: `[lints]` and `[tools]` in the manifest
+## Configuration: `[lints]` and `[tools]` in `Lunite.toml`
 
-The tools read their settings from the manifest, `Lunite.toml`, in the directory they run in or
-the nearest parent that has one (ADR-0038). `[lints]` sets each diagnostic code's severity, as
-Cargo's `[lints]` table does, and `[tools]` holds every other setting. A manifest with no
-`[package]` table holds settings for loose scripts. The manifest is TOML
-([`package.md`](package.md#the-manifest-lunitetoml)), which holds only data, so reading it runs
-no code. In a workspace, a member takes the root's `[workspace.lints]` or `[workspace.tools]` when
-its own `[lints]` or `[tools]` says `workspace = true` ([`package.md`](package.md#workspaces)).
+The tools read their settings from `Lunite.toml`, in the directory they run in or the nearest parent
+that has one. `[lints]` sets each diagnostic code's severity, as Cargo's `[lints]` table does, and
+`[tools]` holds every other setting. The file is TOML, which holds only data, so reading it runs no
+code (ADR-0038). It holds no other table, and names no package: a script crate's manifest is its
+`Cargo.toml` ([`package.md`](package.md#the-manifest-cargotoml)), and `Lunite.toml` sits beside it
+as `clippy.toml` does (ADR-0082). One file at the root of a Cargo workspace covers every
+member that has none of its own, and loose scripts need no `Cargo.toml`.
 
 ```toml
-[package]
-name = "game"
-version = "0.3.1"
-
 # Each code's severity: "off", "note", "warning", or "error".
 [lints]
 L0001 = "off"
 S0002 = "error"
 
 [tools]
-# Files for the tools to check; by default, a package's src/, tests/, and examples/.
+# Files for the tools to check; by default, a script crate's src/, tests/, and examples/.
 include = ["src/**/*.lua", "scripts/*.lua"]
 exclude = ["src/vendor/**"]
 
-# Where loose scripts find modules; a package's modules follow its module graph instead.
+# Where loose scripts find modules; a script crate's modules follow its module graph instead.
 package-path = "./?.lua;./?/init.lua"
 
 # Names the host defines, for strict mode and the type checker.
@@ -239,8 +235,8 @@ sinks = ["game.run_command"]
 ```
 
 - `P`, `C`, and `M` codes are always errors, so a `[lints]` entry for one is itself an error.
-- `lunite-package` reads the manifest in M14.1, and `lunite-analysis` takes the settings from
-  it in M6.3; each tool's spec lists the settings it adds. Command-line flags override the manifest.
+- `lunite-analysis` reads the file with `lunite-toml` in M6.3, and each tool's spec lists the
+  settings it adds. Command-line flags override the file.
 
 ## Invariants
 
@@ -249,7 +245,7 @@ sinks = ["game.run_command"]
 3. JSON Lines output parses with `lunite-json`, one object per line, and SARIF output is a valid
    SARIF 2.1.0 log.
 4. A suppression comment removes exactly the codes it names, on exactly the lines it covers.
-5. A manifest with a key or a value the format doesn't define, or a `[lints]` entry for a `P`,
+5. A `Lunite.toml` with a key or a value the format doesn't define, or a `[lints]` entry for a `P`,
    `C`, or `M` code, is rejected with an `M` diagnostic at its span.
 
 ## Tests
@@ -264,6 +260,6 @@ sinks = ["game.run_command"]
   fields that SARIF 2.1.0 requires.
 - Invariant 4: tests cover each comment form, a suppression of an absent code, and a suppression
   of a `P` code.
-- Invariant 5: hostile-input tests in `lunite-package` give manifests with unknown keys, values
-  of the wrong type, and `[lints]` entries for `P`, `C`, and `M` codes, and expect each exact
-  diagnostic ([`package.md`](package.md#tests)).
+- Invariant 5: hostile-input tests in `lunite-analysis` give files with unknown keys, values of the
+  wrong type, a `[package]` table, and `[lints]` entries for `P`, `C`, and `M` codes, and expect
+  each exact diagnostic (M6.3).

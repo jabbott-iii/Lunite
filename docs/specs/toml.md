@@ -1,19 +1,20 @@
 # Subsystem: `lunite-toml`
 
 `lunite-toml` reads, edits, and writes TOML, as [TOML v1.0.0](https://toml.io/en/v1.0.0)
-defines it. TOML (Tom's Obvious, Minimal Language) is the format Cargo uses for `Cargo.toml`,
-`Cargo.lock`, and `.cargo/config.toml`, and Lunite uses it the same way, for the package
-manifest `Lunite.toml`, the lock file `Lunite.lock`, and the `config.toml` files of the
-package commands ([`package.md`](package.md)). It exists because ADR-0002 (no third-party code)
-rules out TOML crates, and ADR-0038 (packages and modules, as Cargo has) chose TOML. M14.9 built
+defines it. TOML (Tom's Obvious, Minimal Language) is the format Cargo uses for `Cargo.toml`.
+Lunite uses it for the tools' settings, in `Lunite.toml`
+([`diagnostics.md`](diagnostics.md#configuration-lints-and-tools-in-lunitetoml)), and to read and
+edit the `Cargo.toml` of a script crate ([`package.md`](package.md#the-manifest-cargotoml)). It
+exists because ADR-0002 (no third-party code) rules out TOML crates, and ADR-0038 (packages and
+modules, as Cargo has) chose TOML. M14.9 built
 it as this spec describes, and the crate's API reference gives each item's details.
 
 ## Why a TOML crate of Lunite's own
 
-The package crate needs three things from TOML: values with the place each one came from, so a
-diagnostic can point at the line a mistake is on; a parser that rejects bad input, since
-manifests come from other people; and a document that keeps comments and layout, so
-`lunite add` can change one line of a manifest the way `cargo add` does. TOML 1.0.0 has a
+The tools need three things from TOML: values with the place each one came from, so a diagnostic can
+point at the line a mistake is on; a parser that rejects bad input, since the files come from other
+people; and a document that keeps comments and layout, so `lunite init` can add a table to a
+`Cargo.toml` and change nothing else. TOML 1.0.0 has a
 complete specification with examples for each rule, so the parser has a clear test. It is larger
 than the JSON crate ([`json.md`](json.md)), because TOML has four kinds of string, dotted keys,
 table headers, arrays of tables, and four kinds of date and time.
@@ -35,8 +36,8 @@ pub struct Item { pub value: Toml, pub span: Range<usize> }   // the bytes it ca
 pub struct Table { /* keys in the order they appear, each with its item and the key's span */ }
 ```
 
-Tables keep their keys in order, and every value keeps the byte range it was parsed from, so the
-package crate can report an `M` diagnostic at the value that is wrong
+Tables keep their keys in order, and every value keeps the byte range it was parsed from, so a
+tool can report an `M` diagnostic at the value that is wrong
 ([`diagnostics.md`](diagnostics.md#codes)). M14.9 settled these details:
 
 - A value written after `=` or in an array spans its text, quotes and brackets included. A table
@@ -106,7 +107,7 @@ impl Document {
 `Document` keeps the text of a file with its table: comments, blank lines, whitespace, the order
 of keys, and the form each value was written in, such as `0x1F` or a literal string. A tool can
 change one value, add a key, or remove one, and every other byte of the file stays as it was.
-`lunite add` and `lunite remove` will edit manifests through it, from M14.6.
+`lunite init` will edit a `Cargo.toml` through it, from M14.6.
 
 Each edit works out the bytes to change from the spans and from how each table was written,
 splices the text, and parses the result again under the document's limits, so the table always
@@ -132,9 +133,10 @@ edit goes:
 
 The writer turns a `Table` into a file in one fixed layout: plain keys before subtables, each
 table under its header, arrays of tables as `[[name]]` sections, strings in double quotes with
-the escapes TOML requires, and floats in the shortest form that reads back the same. The lock
-file is written this way, so the same value gives the same bytes on every platform. M14.9 settled
-these details:
+the escapes TOML requires, and floats in the shortest form that reads back the same, so the same
+value gives the same bytes on every platform. M14.9 built it for a lock file of Lunite's own, which
+ADR-0081 (packages are Rust crates, managed by Cargo) dropped, and nothing planned uses it now.
+M14.9 settled these details:
 
 - A table gets a header only when it holds a plain value or nothing, so a table that holds only
   tables is left to the headers inside it, and a blank line comes before each header.

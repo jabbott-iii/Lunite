@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Lunite's package manifests, lock files, config files, versions, dependency resolver, and module graph."
+description = "The type with which a Rust crate exposes the Lunite modules it holds, and the module graph that Lunite's require follows."
 
 [lints]
 workspace = true

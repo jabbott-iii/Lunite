@@ -2,10 +2,10 @@
 //! [`Severity`], [`Label`]s, and [`Fix`]es.
 //!
 //! The type lives here, in the crate every tool depends on, so that the parser, the compiler,
-//! the type checker, the linter, the formatter, the security scanner, and the package manager
-//! report alike, and the command line and the language server print any of them the same way.
-//! The [diagnostics spec] is the contract: the codes, their registry, the output formats, and the
-//! suppression comments.
+//! the type checker, the linter, the formatter, the security scanner, and the checks of
+//! script crates report alike, and the command line and the language server print any of them the
+//! same way. The [diagnostics spec] is the contract: the codes, their registry, the output formats,
+//! and the suppression comments.
 //!
 //! [diagnostics spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/diagnostics.md
 
@@ -94,7 +94,8 @@ pub enum Tool {
     Formatter,
     /// `S`: static application security testing (SAST), the security scanner.
     Sast,
-    /// `M`: the package manager, for manifests and lock files.
+    /// `M`: the checks of script crates, the Rust crates that hold Lunite modules, and of the
+    /// settings in `Lunite.toml`.
     Manifest,
 }
 

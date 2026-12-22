@@ -30,7 +30,7 @@ optional line break in it when it doesn't.
 
 ## Options
 
-| Key in the manifest's `[tools.format]` | Values | Default |
+| Key in `[tools.format]` in `Lunite.toml` | Values | Default |
 | :- | :- | :- |
 | `indent-style` | `"spaces"`, `"tabs"` | `"spaces"` |
 | `indent-width` | 1 to 16 | 2 |

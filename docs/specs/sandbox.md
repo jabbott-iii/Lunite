@@ -29,7 +29,7 @@ a state unless the host registers it.
 | `os` time functions | On | `os.time`, `os.clock`, `os.date`, and `os.difftime` |
 | Rest of `os` | Off | `os.execute`, `os.remove`, `os.rename`, `os.tmpname`, `os.getenv`, `os.setlocale`, and `os.exit` |
 | `io` | Off | Granted with a file access policy, below |
-| `require` | On | Finds only the modules the host added with `add_module` and `add_source_module` (ADR-0036: modules a host adds for `require`), and the packages it installed with `add_packages`, each within the namespaces its manifest gives (ADR-0038: packages and modules) |
+| `require` | On | Finds only the modules the host added with `add_module` and `add_source_module` (ADR-0036: modules a host adds for `require`), and the script crates it installed with `add_packages`, each within the namespaces its `Cargo.toml` gives (ADR-0038: packages and modules; ADR-0081: packages are Rust crates) |
 | `package` | Off | Granted with a module loader the host supplies, whose searchers `require` tries after the host's modules; never loads C modules (ADR-0017) |
 | `debug` | Off | Can read and change any local and upvalue, so it breaks every other boundary |
 | Precompiled chunks | Off | `load` with mode `"b"` and `string.dump` (ADR-0010) |
@@ -296,8 +296,8 @@ memory is.
    the call it runs in.
 9. A state made with `Options::default()` stops an endless loop at the instruction limit and an
    endlessly growing table at the memory limit.
-10. A module in a package reaches only the modules its package's namespaces hold, and no script
-    can read or replace a module another package loaded (ADR-0038).
+10. A module in a script crate reaches only the modules its crate's namespaces hold, and no script
+    can read or replace a module another crate loaded (ADR-0038).
 
 ## Tests
 
@@ -357,8 +357,8 @@ memory is.
   0.7 s, a unit for each byte it makes, and the loop runs the rest (ADR-0075). The same file runs a
   script past each default limit, memory, instructions, and source size, in a state made with
   `Options::trusted()` to its end, after the same script stops at that limit in a default state.
-- Invariant 10: in a `SAFE` state, a module requires a private module of a dependency, a package
-  its manifest doesn't list, and a module after changing `package.loaded`, and each fails or
+- Invariant 10: in a `SAFE` state, a module requires a private module of a dependency, a crate its
+  `Cargo.toml` doesn't list, and a module after changing `package.loaded`, and each fails or
   changes nothing (M14.5).
 
 Built in M3.2 for invariants 2, 3, and 8, apart from the patterns, which M3.3 built, and a

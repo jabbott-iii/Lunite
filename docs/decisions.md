@@ -43,8 +43,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0002 — Use no third-party code
 
-- **Status:** Accepted; ADR-0039, proposed, covers the packages a project's scripts depend
-  on, which this rule doesn't
+- **Status:** Accepted; ADR-0081 covers the crates a project's scripts depend on, which this rule
+  doesn't
 - **Date:** 2026-11-24
 - **Context:** Lunite runs scripts its hosts didn't write, so every line of code in it is part
   of its attack surface. A dependency brings in code that its owners can change in any release,
@@ -477,7 +477,7 @@ it is `Proposed`, and no code may depend on it.
 
 - **Status:** Superseded by ADR-0038, which replaces this file with the `[lints]` and `[tools]`
   tables of the TOML package manifest, `Lunite.toml`, as the owner chose on 2026-11-25 and
-  accepted on 2026-12-19
+  accepted on 2026-12-19; under ADR-0082, `Lunite.toml` holds those two tables alone
 - **Date:** 2026-11-24
 - **Context:** The linter, formatter, type checker, and SAST tool (static application security
   testing, which finds security problems in source code without running it) need per-project
@@ -1684,8 +1684,9 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0036 — Let a host add modules that `require` finds, without granting `package`
 
-- **Status:** Accepted; ADR-0038 adds the modules of packages, which `require` finds
-  after the host's; ADR-0071 settles the host's modules' cache and the error of a module not found
+- **Status:** Accepted; ADR-0038 and ADR-0081 add the modules of script crates, which `require`
+  finds after the host's; ADR-0071 settles the host's modules' cache and the error of a module not
+  found
 - **Date:** 2026-11-24
 - **Context:**
   - `package` and `require` are off by default, and a host grants them with a module loader of its
@@ -1775,7 +1776,10 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0038 — Organize scripts into packages and modules, as Cargo organizes Rust code
 
-- **Status:** Accepted; the owner accepted it on 2026-12-19, and ADR-0040 names a package a crater
+- **Status:** Superseded in part by ADR-0081, which makes a package a Rust crate with Cargo's own
+  manifest, lock file, and workspaces, in place of `Lunite.toml`'s. Its rules for modules, exports,
+  namespaces, and the cache stay, as the owner chose on 2026-12-21. The owner had accepted it on
+  2026-12-19
 - **Date:** 2026-11-25
 - **Context:**
   - Lua finds a module by trying the patterns in `package.path`, such as `./?.lua`. Any file can
@@ -1867,7 +1871,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0039 — Get dependencies from paths and Git, and pin them in a lock file, as Cargo does
 
-- **Status:** Proposed
+- **Status:** Superseded by ADR-0081, before it was accepted: Cargo gets the dependencies and pins
+  them
 - **Date:** 2026-11-25
 - **Context:**
   - Packages (ADR-0038) depend on other packages. Cargo gets them from a registry (crates.io), from
@@ -1958,7 +1963,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0040 — Call a Lunite package a crater
 
-- **Status:** Accepted
+- **Status:** Superseded by ADR-0081, under which a Lunite package is a Rust crate and is called one
 - **Date:** 2026-11-25
 - **Context:**
   - ADR-0038 (packages and modules, as Cargo has, proposed) calls Lunite's unit of code a
@@ -5231,3 +5236,163 @@ it is `Proposed`, and no code may depend on it.
     chunk.
   - Keeping the old sample text in the tests: fewer changed lines, but it is a mention too.
 - **Revisit when:** a release publishes the `lunite-*` crates on crates.io.
+
+## ADR-0081 — Make Lunite packages Rust crates, managed by Cargo and published on crates.io
+
+- **Status:** Accepted; ADR-0082, accepted later the same day, settles what this record leaves open
+- **Date:** 2026-12-21
+- **Context:**
+  - ADR-0038 (packages and modules, as Cargo has) and ADR-0039 (dependencies from paths and Git,
+    pinned in a lock file, proposed) copied Cargo's design into a package manager of Lunite's own: a
+    manifest, `Lunite.toml`, a lock file, `Lunite.lock`, a resolver, a Git fetcher, and a cache.
+    ADR-0040 named its unit a crater. Of that plan, only the TOML crate is built (M14.9).
+  - That design had no registry and no checksums, because the standard library has no Transport
+    Layer Security (TLS) and no cryptographic hash, and Lunite adds no third-party code (ADR-0002).
+    Cargo has both, and crates.io is a public registry that Rust programmers, who write every host,
+    already use.
+  - On 2026-12-21, the owner decided that the package manager and the module system will be crates
+    instead, managed with Rust's Cargo and uploaded to crates.io. Asked who can use such a crate,
+    the owner chose Rust hosts and `lunite run` over hosts alone and over a `lunite run` that
+    compiles each crate. Asked about ADR-0038's rules for modules, the owner chose to keep them over
+    one module for each crate and over making every module public.
+  - The agent checked these facts on 2026-12-21, with Cargo 1.100.1:
+    - Cargo refuses a package with no Rust target, so a crate of Lunite modules needs a
+      `src/lib.rs`. `cargo package` includes the `.lua` files under `src/`.
+    - `cargo metadata` prints, as JSON, each crate's folder, its `[package.metadata]` table, which
+      Cargo itself ignores, and its dependencies under the names the crate gives them. It ran no
+      build script of a dependency that has one.
+    - `cargo metadata` does run programs that the project names. In a project's folder, it ran the
+      program that `build.rustc` in `.cargo/config.toml` named, and rustup ran the `cargo` of the
+      toolchain that `path` in `rust-toolchain.toml` named. Started in another folder with
+      `--manifest-path`, it ran neither.
+    - crates.io limits a crate's file to 10 MB, never lets a published version be overwritten, and
+      gives each name to whoever publishes it first. Its policy forbids a package that isn't
+      functionally compatible with Cargo, and one that only reserves a name. It says nothing about
+      scripts in another language, and its team decides each case.
+- **Decision** (the owner's, on 2026-12-21):
+  - **A package is a crate.** Lunite's unit of shared code is a script crate: a Rust library crate
+    that also holds Lunite modules. `Cargo.toml` is its manifest and `Cargo.lock` its lock file, and
+    Cargo resolves, fetches, vendors, and publishes it. Lunite has no manifest, lock file, resolver,
+    fetcher, or package cache of its own.
+  - **crates.io is the registry.** Paths, Git repositories, and other registries work too, because
+    Cargo reads them.
+  - **Hosts and `lunite run` both use script crates.** A Rust host adds one with `cargo add`, and
+    its modules are compiled into the host's binary. `lunite run` asks `cargo metadata` where each
+    crate's files are and reads its modules from there, and it compiles no Rust. A script crate can
+    also hold Rust functions for scripts to call, and those work only in a host.
+  - **ADR-0038's rules for modules stay.** A crate holds many modules, in the files under `src/`. A
+    module other than the root one is private unless `exports`, in `[package.metadata.lunite]` in
+    `Cargo.toml`, lists it. The first part of a name in `require` is the crate's own name, a
+    dependency that its `Cargo.toml` lists, or a module the host added. Each module loads once per
+    state for each version of its crate, in a cache that scripts can't reach.
+  - **`lunite` runs no crate's Rust code**: no build script, no procedural macro, and no install
+    hook. A host is a Rust program, so building one runs the build scripts of its crates, as
+    building any Rust program does.
+  - **The name crater goes away** (ADR-0040), since the unit is a crate.
+  - ADR-0002 still holds for Lunite's own crates, which use no third-party code. The crates that a
+    project's scripts depend on are that project's choice.
+- **Consequences:**
+  - Good: Lunite doesn't write, test, fuzz, or secure a resolver, a lock file, a fetcher, or a
+    cache, and three tasks of M14 go away (M14.2, M14.3, and M14.7).
+  - Good: script crates get a public registry, documentation pages, checksums in `Cargo.lock`,
+    yanked versions, and HTTPS downloads, none of which ADR-0039 could give.
+  - Good: a host's scripts and its Rust code share one manifest, one lock file, and one set of
+    commands, and its modules reach Android, iOS, and the web inside its binary.
+  - Good: one crate can ship Lunite modules with the Rust functions they call.
+  - Bad: `lunite run` needs Cargo installed to run a script crate. Scripts outside one still run
+    without it.
+  - Bad: every script crate carries a `Cargo.toml` and a `src/lib.rs`, even when its author writes
+    no Rust.
+  - Bad: names on crates.io are shared with every Rust crate, so many short names, such as `json`,
+    are taken. A crate renames a dependency with Cargo's `package` key.
+  - Bad: a module that needs a Rust function fails under `lunite run`, which has no such function.
+  - Bad: a project's own files can make Cargo run a program, so a tool that only reads a project
+    must take care where it starts Cargo. ADR-0082, proposed, says how.
+  - Bad: crates.io's team could decide that script crates don't belong there. Paths, Git, and
+    another registry would still work.
+  - Follow-up: ADR-0082, proposed, settles what this record leaves open, and M14 builds it. Before
+    the first script crate is published, the owner asks crates.io's team whether crates made mostly
+    of scripts are welcome.
+- **Alternatives considered:**
+  - A package manager of Lunite's own (ADR-0038 and ADR-0039): it needs no Rust toolchain, but it
+    is a large part to write and secure, with no registry.
+  - Script crates for Rust hosts only: the smallest design, but a script run with `lunite run`
+    could use no library but the files `package.path` finds.
+  - A `lunite run` that compiles a host with the project's crates: Rust functions would work
+    everywhere, but each run would need a Rust build and would run every crate's build script.
+  - One module for each crate: no `exports` to write, but a library couldn't offer a part of itself,
+    such as `json.stream`.
+  - Every module public: nothing to declare, but every file would become part of a crate's
+    interface.
+- **Revisit when:** crates.io refuses or removes a script crate, users who can't install Cargo ask
+  for packages, or `cargo metadata` drops format version 1.
+
+## ADR-0082 — Settle what script crates leave open: a generated file of modules, tool settings in `Lunite.toml`, and how `lunite` runs Cargo
+
+- **Status:** Accepted
+- **Date:** 2026-12-21
+- **Context:**
+  - ADR-0081 (packages are Rust crates, managed by Cargo) leaves open how a crate's Rust library
+    holds its modules, where the tools' settings go now that `Lunite.toml` names no package, which
+    commands `lunite` keeps, and how it runs Cargo on a project it doesn't trust.
+  - A host reaches a crate only through its Rust library, so the library must list the modules, the
+    exports, and the dependencies that `Cargo.toml` and the files under `src/` already give. A list
+    kept by hand goes stale: a module that is missing from it would work with `lunite run` and fail
+    in a host.
+  - `lunite check`, `lint`, `sast`, and the language server are run on code their user doesn't
+    trust, so they must not run a program that the project names.
+  - The agent proposed these answers on 2026-12-21, and the owner accepted them the same day.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-21):
+  - **`lunite-package`** is the one crate a script crate must depend on. It holds the `Package`
+    type, the rules for module names, and the module graph, which it builds from `Package` values in
+    a host or from the JSON of `cargo metadata` in the tools. It depends only on `lunite-json`. The
+    version of `lunite-package` that Cargo resolves is the version of Lunite the crate needs, and
+    `lunite` refuses a crate whose version isn't compatible with its own.
+  - **A generated file.** `lunite sync` writes `src/scripts.rs`, which defines
+    `pub static PACKAGE: Package` with each module's file, read by `include_bytes!`, each export,
+    and each dependency. The crate's `src/lib.rs` exposes it. `lunite run` updates the file before
+    it runs the crate, `--locked` fails instead of changing it, and `lunite check` reports a stale
+    one.
+  - **Tool settings.** `Lunite.toml` stays, with only the `[lints]` and `[tools]` tables, as
+    `clippy.toml` and `rustfmt.toml` sit beside `Cargo.toml`. The nearest one applies, so one file
+    at a workspace's root covers every member, and loose scripts need no `Cargo.toml`. The flag that
+    names another file is `--settings`, planned before as `--manifest`.
+  - **Commands.** `lunite` keeps `new`, `init`, and `run` with no script, and gains `sync`.
+    Everything else is Cargo's: `cargo add`, `remove`, `update`, `tree`, `vendor`, and `publish`.
+  - **How `lunite` runs Cargo.** It runs `cargo metadata --format-version 1` and no other Cargo
+    command. `run` and `sync` start it in the crate's folder, so that the project's Cargo settings
+    apply. The commands that only read a project, and the language server, start it in Cargo's home
+    folder with `--manifest-path`, where neither the project's `.cargo/config.toml` nor its
+    `rust-toolchain.toml` applies.
+  - **Modules stay in the crate's folder.** `lunite` reads only regular files under a crate's
+    `src/`, and refuses a file that a symbolic link takes outside it.
+  - **Plain dependencies only.** A script crate can't make its dependency on another script crate
+    optional or limit it to some platforms, because the generated file lists every one.
+- **Consequences:**
+  - Good: the author writes each fact once, in `Cargo.toml` or as a file, and a stale list is an
+    error with a command that fixes it.
+  - Good: checking an untrusted project runs none of its programs.
+  - Good: loose scripts keep their settings file, and `lunite-toml` (M14.9) reads it.
+  - Bad: a generated file is committed to each script crate, and changes with its modules.
+  - Bad: every script crate in one program must use compatible versions of `lunite-package`, or the
+    program doesn't compile. A breaking release of Lunite needs a new release of each script crate.
+  - Bad: a project that vendors its crates with `cargo vendor` names the folder in its
+    `.cargo/config.toml`, which the tools that only read don't apply. They report the crates they
+    can't find, unless Cargo has them in its cache.
+  - Bad: nothing planned uses `lunite-toml`'s writer, which M14.9 built for the lock file. Its
+    `Document` still has a use, in `lunite init`.
+  - Follow-up: M14.1, M14.4, M14.5, M14.10, M14.6, and M14.8 build it. M14.10 needs the JSON crate,
+    so M6.9 is done before it.
+- **Alternatives considered:**
+  - A macro that lists the modules by hand, such as `package! { modules: ["rules"] }`: no generated
+    file, but nothing tells the author that the list is stale.
+  - A build script that writes the list: always up to date, but it adds code that runs on every
+    machine that builds the crate.
+  - Tool settings in `[package.metadata.lunite]`: one file fewer, but loose scripts have no
+    `Cargo.toml`, and Cargo gives a member none of its workspace's metadata.
+  - Reading `Cargo.lock` and Cargo's download folder without running Cargo: nothing would run, but
+    the folder's layout isn't a public interface, and a crate must have been fetched already.
+  - Running Cargo in the project's folder for every command: simpler, and vendored crates would
+    work, but `lunite sast` on a hostile project would run its programs.
+- **Revisit when:** authors report the generated file as a burden, a script crate needs an optional
+  dependency, or a user of a vendored project can't check it.

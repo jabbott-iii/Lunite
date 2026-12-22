@@ -1,9 +1,9 @@
 //! `lunite-toml` reads, edits, and writes [TOML 1.0.0](https://toml.io/en/v1.0.0), the format
-//! of Lunite's package manifest `Lunite.toml`, its lock file `Lunite.lock`, and the
-//! `config.toml` files of its package commands, as Cargo uses TOML for `Cargo.toml`.
+//! of `Lunite.toml`, which will hold the settings of Lunite's tools, and of the `Cargo.toml` of
+//! each Rust crate that holds Lunite modules.
 //!
 //! It depends on nothing but the standard library, because Lunite uses no third-party code
-//! (ADR-0002). `lunite-package` will read and write the package files with it, from M14.1, and
+//! (ADR-0002). `lunite-cli` will read and edit a `Cargo.toml` with it, from M14.6, and
 //! the fuzzer's `toml` target feeds it hostile input. Lunite's [design document] for the crate
 //! says why it is built this way.
 //!
@@ -46,7 +46,7 @@
 //!
 //! # Limits
 //!
-//! Package files come from other people, so the parser bounds what it reads: a document longer
+//! The files it reads come from other people, so the parser bounds what it reads: a document longer
 //! than [`Limits::len`], 1 MiB by default, is refused before it is read, and arrays and tables
 //! nested deeper than [`Limits::depth`], at most [`MAX_DEPTH`], are an error rather than a stack
 //! overflow. Reading a document takes time and memory in proportion to its length, and no input

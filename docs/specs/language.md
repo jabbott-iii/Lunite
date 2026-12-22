@@ -717,29 +717,27 @@ area(2, 3)     --> 6
 area(2, 3, 4)  -- error: bad argument count to 'area' (expected 1 to 2, got 3)
 ```
 
-## Modules and packages (ADR-0038)
+## Modules and script crates (ADR-0038, ADR-0081)
 
 Modules stay Lua's: a module is a file that returns a value, usually a table, and `require` loads
-it once and returns that value. ADR-0038 (packages and modules, as Cargo has) adds packages around
-them, with no new syntax:
+it once and returns that value. ADR-0038 (packages and modules, as Cargo has) and ADR-0081 (packages
+are Rust crates, managed by Cargo) add script crates around them, with no new syntax:
 
-- A package is a folder with a manifest, `Lunite.toml`, and its modules are the files under its
-  `src/` folder. `src/init.lua` is the root module, and the name `a.b` names `src/a/b.lua`.
-- Inside a package, the first part of a name in `require` is the package's own name, a dependency
-  its manifest lists, or a module the host added. `require("json.stream")` loads the `stream`
-  module of the `json` dependency, and only when `json`'s manifest exports it.
-- A script outside every package uses `require` as Lua 5.5 does, with the host's modules first
+- A script crate is a Rust crate that also holds Lunite modules, the files under its `src/` folder.
+  `src/init.lua` is the root module, and the name `a.b` names `src/a/b.lua`.
+- Inside a script crate, the first part of a name in `require` is the crate's own name, a dependency
+  its `Cargo.toml` lists, or a module the host added. `require("json.stream")` loads the `stream`
+  module of the `json` dependency, and only when `json`'s `Cargo.toml` exports it.
+- A script outside every script crate uses `require` as Lua 5.5 does, with the host's modules first
   (ADR-0036).
-- A package will be called a crater (ADR-0040: a Lunite package is named a crater). M14.1
-  settles which names in [`package.md`](package.md) change with it.
 
 ```lua
 local json = require("json")          -- a dependency's root module
-local rules = require("game.rules")   -- a module of this package
+local rules = require("game.rules")   -- a module of this crate
 return { load = function(text) return rules.check(json.decode(text)) end }
 ```
 
-[`package.md`](package.md) gives the manifest, the layout, versions, and how names resolve.
+[`package.md`](package.md) gives the manifest, the layout, and how names resolve.
 
 ## Invariants
 

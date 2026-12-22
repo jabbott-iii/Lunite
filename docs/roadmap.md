@@ -3763,18 +3763,33 @@ on every target.
 
 ---
 
-## M14 — Build projects from packages, with every dependency pinned
+## M14 — Share Lunite code as Rust crates, through Cargo and crates.io
 
-**Goal:** A user creates a package with `lunite new`, adds dependencies from a folder or a Git
-repository with `lunite add`, and runs it with `lunite run`. `Lunite.lock` pins the version
-and commit of every dependency, and a module can `require` only its own package, the packages its
-manifest lists, and its host's modules, as [`specs/package.md`](specs/package.md) describes
-(ADR-0038: packages and modules, as Cargo has; ADR-0039: dependencies from paths and Git, pinned in
-a lock file). The milestone was added on 2026-11-25, when the owner asked for a module system
-based on Cargo. It sits after M3, because a state's packages build on `require` (M3.10, M3.23) and
-`lunite run` (M3.14), and before M6, whose analysis reads the manifest (M6.3).
+**Goal:** A user creates a script crate, a Rust crate that also holds Lunite modules, with
+`lunite new`, adds dependencies with `cargo add`, runs it with `lunite run`, and publishes it with
+`cargo publish`. A Rust host adds the same crate to its own `Cargo.toml` and runs the same modules
+from its binary. A module can `require` only its own crate, the script crates its `Cargo.toml`
+lists, and its host's modules, as [`specs/package.md`](specs/package.md) describes (ADR-0081: Lunite
+packages are Rust crates, managed by Cargo and published on crates.io; ADR-0082: the generated file
+of modules, the tool settings, and how `lunite` runs Cargo).
+
+The milestone was added on 2026-11-25, when the owner asked for a module system based on Cargo. It
+sits after M3, because a state's packages build on `require` (M3.10, M3.23) and `lunite run`
+(M3.14), and before M6, whose analysis reads the module graph (M6.3). On 2026-12-21 the owner chose
+crates managed by Cargo in place of a package manager of Lunite's own (ADR-0081), which rescoped the
+milestone:
+
+- M14.2 (versions and requirements), M14.3 (the resolver and the lock file), and M14.7 (Git
+  dependencies and the package cache) were dropped before any of them was started, because Cargo
+  does that work. Their IDs aren't used again.
+- M14.1, M14.4, M14.5, M14.6, and M14.8 have new contents, which a note on each gives, and M14.10 is
+  new.
 
 - [x] **M14.9 — toml: values, parser, document, and writer**
+  - Note: 2026-12-21, the owner chose crates managed by Cargo (ADR-0081), so Lunite has no package
+    manifest and no lock file for this crate to read and write. Under ADR-0082, the crate reads the
+    tools' settings in `Lunite.toml` (M6.3) and finds the spans of errors in a `Cargo.toml` (M14.6),
+    and `Document` serves `lunite init` (M14.6). Nothing planned uses `write`.
   - Note: built on 2026-12-20 in `crates/toml/src/`, as [`specs/toml.md`](specs/toml.md)
     describes, with no dependencies but `lunite-testkit` for its tests. `Limits::default()` is
     1 MiB and `MAX_DEPTH`, 128 levels, which `Limits::depth` can only lower. Each table or array is
@@ -3816,164 +3831,147 @@ based on Cargo. It sits after M3, because a state's packages build on `require` 
   - Verify: `cargo test -p lunite-toml --locked`;
     `cargo xtask fuzz toml --seed 0 --runs 1000000`
 
-- [ ] **M14.1 — package: the manifest and config files**
-  - Note (from M14.9): `lunite_toml::parse` gives each value's byte range in `Item::span`, and
-    each key's in `Table::key_span`, for an `M` diagnostic's span. A refused document's `Error`
-    gives its `ErrorKind` and its byte offset, line, and column.
-  - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules), which answers the
-    `Decide first` line.
-  - Note: 2026-12-02, the owner's choice (ADR-0052): `lunite-package` is in the workspace
-    already, in the crate map's order, with only its crate docs and no dependencies, published at
-    0.1.0 to reserve its name. This task adds its dependencies and builds it there; a new name for
-    it, if the term crater changes it, needs a crate of that name on crates.io.
-  - Note: 2026-11-25, the owner chose TOML files used the way Cargo uses them, so this task reads
-    `Lunite.toml` and `config.toml` with `lunite-toml` (M14.9) instead of building a reader
-    for data-only Lua files; it was "package: data-only files and the manifest".
-  - Note: 2026-11-25, the owner's choice (ADR-0040): a package will be called a crater. Before
-    building the manifest, this task settles with the owner which names change with the term: the
-    `[package]` table and its keys, the commands, the messages, and the name of
-    `lunite-package`.
-  - Depends: M14.9, M1.6
-  - Decide first: the owner accepts ADR-0038 (packages and modules).
+- [ ] **M14.1 — package: the `Package` type and module names**
+  - Note: 2026-12-21, the owner accepted ADR-0082 (the generated file of modules, the tool settings,
+    and how `lunite` runs Cargo), which answers the `Decide first` line.
+  - Note: 2026-12-21, the owner chose crates managed by Cargo (ADR-0081), so this task builds the
+    type a script crate exposes in place of a manifest and config files of Lunite's own; it was
+    "package: the manifest and config files". The name crater went away with that choice, so no name
+    waits on it.
+  - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules), whose rules for modules
+    ADR-0081 keeps.
+  - Note: 2026-12-02, the owner's choice (ADR-0052): `lunite-package` is in the workspace already,
+    in the crate map's order, with only its crate docs and no dependencies, at 0.1.0. This task
+    builds it there. A script crate on crates.io can depend on it only once a release publishes it
+    (ADR-0080: the `lunite-*` names wait for the next release).
+  - Depends: M14.9
+  - Decide first: the owner accepts ADR-0082 (the generated file of modules, the tool settings, and
+    how `lunite` runs Cargo).
   - Do:
-    - Add `lunite-package` to the workspace, in the crate map's order, with `lunite-syntax`,
-      for the diagnostic type, and `lunite-toml` as its dependencies.
-    - Build `Manifest`, with workspace inheritance, and `Config`, with every key, rule, and limit
-      of [`specs/package.md`](specs/package.md#the-manifest-lunitetoml) and
-      [`specs/package.md`](specs/package.md#configuration-configtoml), errors as `M` diagnostics
-      ([`specs/diagnostics.md`](specs/diagnostics.md#codes)), the `manifest` fuzz target, and
-      hostile-input tests in `crates/package/tests/hostile_manifest.rs`.
+    - Build `Package`, `Module`, and `Dependency`, whose constructors are `const`, and the rules for
+      module names and reserved names, as
+      [`specs/package.md`](specs/package.md#script-crates-and-modules) and
+      [`specs/package.md`](specs/package.md#the-crates-rust-side) describe.
   - Accept:
-    - An unknown key, such as `[dev_dependencies]`, gives its `M` diagnostic with a hint naming
-      `[dev-dependencies]`, and a bare version string gives the hint to add `git` or `path`.
-    - A member's `version.workspace = true` takes the root's version, and `workspace = true` on a
-      key the root doesn't define is an error.
-    - A manifest one past each limit is rejected with its exact message, and one million mutated
-      manifests from seed 0 crash nothing.
-  - Verify: `cargo test -p lunite-package --locked`;
-    `cargo xtask fuzz manifest --seed 0 --runs 1000000`
+    - A `static` `Package` that names a second crate's `static` `Package` compiles, and gives its
+      modules' bytes.
+    - `my-module.lua` is no module, `a/b.lua` is `a.b`, `a/init.lua` is `a`, and `init.lua` is the
+      root module.
+    - A crate or a dependency named `string` is refused, with the hint to rename it.
+  - Verify: `cargo test -p lunite-package --locked`
 
-- [ ] **M14.2 — package: versions and requirements**
+- [ ] **M14.4 — package: the module graph**
+  - Note: 2026-12-21, the graph's crates come from `Package` values here, and from `cargo metadata`
+    in M14.10, since Cargo resolves the dependencies (ADR-0081); it was "package: modules, exports,
+    and the module graph", after M14.3's resolver.
   - Depends: M14.1
   - Do:
-    - Build `Version` and `VersionReq` under SemVer 2.0.0, with the requirement forms and series of
-      [`specs/package.md`](specs/package.md#versions-and-requirements), and the `version` fuzz
-      target.
+    - Build `ModuleGraph::of` and `ModuleGraph::resolve`: each crate's namespaces and exports, as
+      [`specs/package.md`](specs/package.md#names-in-require) describes, with the limits of
+      [`specs/package.md`](specs/package.md#limits).
   - Accept:
-    - The precedence examples of SemVer 2.0.0's section 11 sort in its order.
-    - `"0.4"` matches 0.4.9 and not 0.5.0, and `"1.4"` matches no pre-release of 1.5.0 or 2.0.0.
-    - On generated versions, parsing a version's text gives the same version.
-  - Verify: `cargo test -p lunite-package --locked`
-
-- [ ] **M14.3 — package: the resolver and the lock file**
-  - Note (from M14.9): `lunite_toml::write` lays out a table as the lock file of
-    [`specs/package.md`](specs/package.md#the-lock-file-lunitelock) shows it: `[[package]]`
-    sections, and each `dependencies` array with one item on each line. Sorting the packages and
-    their dependencies is left to this task.
-  - Depends: M14.2
-  - Decide first: the owner accepts ADR-0039 (dependencies from paths and Git, pinned in a lock
-    file).
-  - Do:
-    - Build `resolve` over the `Registry` trait, as
-      [`specs/package.md`](specs/package.md#resolution) describes, with its step limit, and read
-      and write `Lunite.lock` in the shape of
-      [`specs/package.md`](specs/package.md#the-lock-file-lunitelock), plus the `lock` fuzz
-      target.
-  - Accept:
-    - On generated graphs, every chosen version meets every requirement on its series, and
-      resolving twice writes the same bytes.
-    - A conflict names each requirement on the package and the manifest that made it.
-    - A crafted graph stops at the step limit with its error.
-    - With a lock file, an unchanged manifest gives an unchanged lock file.
-  - Verify: `cargo test -p lunite-package --locked`
-
-- [ ] **M14.4 — package: modules, exports, and the module graph**
-  - Depends: M14.3
-  - Do:
-    - Build `ModuleGraph`: module names to files, each package's namespaces, exports, and
-      workspaces, as [`specs/package.md`](specs/package.md#packages-and-modules) describes.
-  - Accept:
-    - From another package, `json.lexer` is refused as private, and an exported `json.stream`
+    - From another crate, `json.lexer` is refused as private, and an exported `json.stream`
       resolves.
-    - A name that isn't a namespace gives a hint naming the manifest to change.
-    - A package that holds both `src/a.lua` and `src/a/init.lua` is rejected.
+    - A name that isn't a namespace gives a hint naming the `Cargo.toml` to change.
+    - Two incompatible versions of one crate are two crates in the graph, and each dependent gets
+      its own.
   - Verify: `cargo test -p lunite-package --locked`
 
-- [ ] **M14.5 — lunite: packages in a state**
-  - Note (from M3.10): the Lua searcher opens files through `lunite_stdlib::Loader`, whose one
-    method, `open`, takes the path a template of `package.path` names and gives a reader
-    (ADR-0070); a package's loader trait can open its modules the same way. `require` reads and
-    writes `package.loaded` through its metamethods, as PUC-Rio does, so the packages' modules need
-    a table of their own for writing `package.loaded` to change none of them.
+- [ ] **M14.5 — lunite: script crates in a state**
+  - Note: 2026-12-21, a host's modules come from the crates compiled into it (ADR-0081), so this
+    task builds no loader trait for them; it was "lunite: packages in a state".
+  - Note (from M3.10): `require` reads and writes `package.loaded` through its metamethods, as
+    PUC-Rio does, so the crates' modules need a table of their own for writing `package.loaded` to
+    change none of them.
   - Note (from M3.23): `require_from` in `crates/stdlib/src/package.rs` looks in the registry's
     `_HOST_MODULES` first, then, with `package`, in `package.loaded` and the searchers; the
-    packages' modules go between the two. `not_found` raises `module 'x' not found`, and takes the
-    host's modules for its hint, which may take the package's names too. A host can add a module
+    crates' modules go between the two. `not_found` raises `module 'x' not found`, and takes the
+    host's modules for its hint, which may take the crate's names too. A host can add a module
     at any time, so a check at install time sees only the modules added before it (ADR-0071).
   - Depends: M14.4, M3.23
   - Do:
-    - Build `Packages`, its loader trait, `Lua::add_packages`, and `ChunkOptions::package`, and
-      the resolver trait of `lunite-stdlib` that `require` asks, as
+    - Build `Lua::add_packages` and `ChunkOptions::package`, and the resolver trait of
+      `lunite-stdlib` that `require` asks, as
       [`specs/package.md`](specs/package.md#how-a-state-uses-the-graph) describes, with tests in
       `crates/lunite/tests/packages.rs`.
   - Accept:
-    - Two series of one package load side by side, and each module loads once per state.
-    - In a state with `Libraries::SAFE`, a module requires only its own package, its dependencies,
-      and the host's modules, and writing `package.loaded` changes no package's module.
-    - A dependency named after a host module is refused when the packages are installed.
+    - Two incompatible versions of one crate load side by side, and each module loads once per
+      state.
+    - In a state with `Libraries::SAFE`, a module requires only its own crate, its dependencies,
+      and the host's modules, and writing `package.loaded` changes no crate's module.
+    - A dependency named after a host module is refused when the graph is installed.
   - Verify: `cargo test -p lunite --test packages --locked`
 
-- [ ] **M14.6 — cli: `new`, `init`, `add`, `remove`, `tree`, and `run` in a package**
+- [ ] **M14.10 — package: the graph from `cargo metadata`**
+  - Note: added on 2026-12-21 with ADR-0081. It is listed where it is to be done, after M14.5 and
+    before M14.6, which runs Cargo and hands this task's code the JSON. It needs the JSON crate, so
+    M6.9 is done before it.
+  - Depends: M14.4, M6.9
+  - Do:
+    - Add `lunite-json` to `lunite-package`'s dependencies, and build `ModuleGraph::from_metadata`
+      over the `Files` trait, as [`specs/package.md`](specs/package.md#how-lunite-finds-the-crates)
+      describes, with the errors as `M` diagnostics, the `metadata` fuzz target, and hostile-input
+      tests in `crates/package/tests/hostile_metadata.rs`.
+  - Accept:
+    - The recorded JSON of a workspace of three script crates, one of them renamed by its dependent
+      and one a dev-dependency, gives the graph that their `Package` values give.
+    - `export` for `exports` gives its `M` diagnostic with a hint naming `exports`, and a crate that
+      holds both `src/a.lua` and `src/a/init.lua` is rejected.
+    - A crate whose `lunite-package` isn't compatible with the tool's version is refused, with both
+      versions in the message, and so is an optional dependency on a script crate.
+    - JSON one past each limit is rejected with its exact message, and one million mutated documents
+      from seed 0 crash nothing.
+  - Verify: `cargo test -p lunite-package --locked`;
+    `cargo xtask fuzz metadata --seed 0 --runs 1000000`
+
+- [ ] **M14.6 — cli: `new`, `init`, `sync`, and `run` in a script crate**
+  - Note: 2026-12-21, Cargo adds, removes, lists, updates, and fetches dependencies (ADR-0081), so
+    this task builds no command for them; it was "cli: `new`, `init`, `add`, `remove`, `tree`, and
+    `run` in a package".
   - Note (from M14.9): `lunite_toml::Document` sets, adds, and removes keys and keeps every
-    byte it doesn't change, as [`specs/toml.md`](specs/toml.md#the-document) describes, for `add`
-    and `remove`.
-  - Depends: M14.5, M3.14
+    byte it doesn't change, as [`specs/toml.md`](specs/toml.md#the-document) describes, for `init`.
+    `lunite_toml::parse` gives each value's byte range in `Item::span`, and each key's in
+    `Table::key_span`, for an `M` diagnostic's span. It refuses the syntax that Cargo accepts beyond
+    TOML 1.0.0.
+  - Depends: M14.5, M14.10, M3.14
   - Do:
-    - Build `lunite new`, `init`, `add --path`, `remove`, `fetch` for path dependencies, `tree`,
-      `run` with no script inside a package, and `--locked`, as
-      [`specs/cli.md`](specs/cli.md#commands) lists. `add` and `remove` edit the manifest through
-      the document of `lunite-toml`, which keeps its comments and layout.
+    - Build `lunite new`, `init`, and `sync`, `run` with no script inside a script crate,
+      `--locked`, and `--offline`, as [`specs/cli.md`](specs/cli.md#commands) lists, and run
+      `cargo metadata` and read the crates' modules as
+      [`specs/package.md`](specs/package.md#how-lunite-finds-the-crates) describes, with
+      hostile-input tests in `crates/cli/tests/hostile_crate.rs`.
   - Accept:
-    - `lunite new game`, then `lunite run` in `game/`, prints the template's greeting.
-    - `lunite add --path ../util` keeps the manifest's comments and layout.
-    - With `--locked`, a command that would change the lock file fails and names the package.
+    - `lunite new game`, then `lunite run` in `game/`, prints the template's greeting, and
+      `cargo build` there compiles the crate.
+    - A new module reaches `src/scripts.rs` at the next `lunite run`, and with `--locked` the same
+      command fails and names the file.
+    - `lunite init` in a folder with a `Cargo.toml` keeps the file's comments and layout.
+    - `lunite run` runs no build script of a dependency, and refuses a module that a symbolic link
+      takes outside its crate.
+    - The function that asks Cargo for a project the tools only read starts no program that the
+      project's `.cargo/config.toml` or `rust-toolchain.toml` names.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M14.7 — cli: Git dependencies and the package cache**
-  - Depends: M14.6
+- [ ] **M14.8 — lunite: script crates in a host on every platform**
+  - Note: 2026-12-21, Cargo vendors crates and compiles them into a host (ADR-0081), so this task
+    checks that both work in place of building them; it was "cli: `lunite vendor`, and packages
+    bundled in a host", after M14.7.
+  - Depends: M14.6, M3.17
   - Do:
-    - Fetch through `git` and keep the cache, as
-      [`specs/package.md`](specs/package.md#fetching-with-git) describes, and build `update` and
-      `--offline`, with hostile-input tests in `crates/cli/tests/hostile_git.rs` on local
-      repositories.
+    - Add a fixture script crate to the web harness's module and run it there, and test a project
+      whose crates `cargo vendor` copied into it, as
+      [`specs/package.md`](specs/package.md#how-a-state-uses-the-graph) describes.
   - Accept:
-    - A `version` requirement resolves to the newest matching tag, and the lock file records its
-      full commit hash.
-    - An `ext::` URL, a URL that starts with `-`, and a path dependency that leaves its repository
-      are each refused before Git runs.
-    - A commit with a symbolic link, a submodule, a `..` path, or two paths that differ only in
-      case is refused, and nothing of it reaches the cache.
-    - With `--offline` and an empty cache, `lunite fetch` fails with a message naming the
-      package.
-  - Verify: `cargo test -p lunite-cli --locked`
-
-- [ ] **M14.8 — cli: `lunite vendor`, and packages bundled in a host**
-  - Depends: M14.7, M3.17
-  - Do:
-    - Build `lunite vendor`, which prints the `[source]` lines for `.lunite/config.toml`,
-      the `source.vendor` setting, and a `Packages` loader over sources a host compiles into its
-      binary, as [`specs/package.md`](specs/package.md#fetching-with-git) describes.
-  - Accept:
-    - A project vendored on Linux, with `source.vendor` set, runs with an empty cache and no
-      network.
-    - The web harness runs a vendored package bundled in its test module, with no file system.
+    - The web harness runs a script crate compiled into its test module, with no file system.
+    - A project whose crates were vendored runs with `lunite run --offline` and an empty
+      `CARGO_HOME`.
   - Verify: `cargo test -p lunite-cli --locked`;
     `cargo xtask test --target wasm32-unknown-unknown`
 
-**Exit criteria (M14):** A person builds a package that depends on a second package of their own
-by path and a third from a Git repository, runs it, and commits the lock file; a fresh clone runs
-the same versions with `--locked`; a module that requires a package its manifest doesn't list fails
-with a message that names the manifest.
+**Exit criteria (M14):** A person builds a script crate that depends on a second of their own by
+path and on a third from crates.io, runs it, and commits `Cargo.lock`; a fresh clone runs the same
+versions with `--locked`; a Rust program that adds the crate with `cargo add` prints the same; and a
+module that requires a crate its `Cargo.toml` doesn't list fails with a message that names the file.
 
 ---
 
@@ -4394,25 +4392,32 @@ annotations, LuaCATS comments, and declarations for the standard library.
     - Unit tests give the expected graph for each statement kind, including `goto` and `break`.
   - Verify: `cargo test -p lunite-analysis --locked`
 
-- [ ] **M6.3 — analysis: projects, modules, and the manifest**
-  - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules), which answers the
-    `Decide first` line.
+- [ ] **M6.3 — analysis: projects, modules, and the settings file**
+  - Note: 2026-12-21, the owner accepted ADR-0082 (the generated file of modules, the tool settings,
+    and how `lunite` runs Cargo), which answers the `Decide first` line.
+  - Note: 2026-12-21, the owner chose crates managed by Cargo (ADR-0081), so `Lunite.toml` names no
+    package. Under ADR-0082, it keeps the `[lints]` and `[tools]` tables alone, this task reads it
+    with `lunite-toml`, and the module graph comes from `cargo metadata` (M14.10), which M14.6 runs;
+    it was "analysis: projects, modules, and the manifest".
+  - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules).
   - Note: 2026-11-25, ADR-0038 (packages and modules, proposed) moves the settings of
     `.lunite.lua` into the `[lints]` and `[tools]` tables of the package manifest,
     `Lunite.toml`, a TOML file as the owner chose, and links a package's files through its
     module graph. This task now reads the manifest through `lunite-package` and depends on
     M14.4; it was "analysis: projects, modules, and `.lunite.lua`".
-  - Depends: M6.2, M14.4
-  - Decide first: the owner accepts ADR-0038.
+  - Depends: M6.2, M14.6
+  - Decide first: the owner accepts ADR-0082 (the generated file of modules, the tool settings, and
+    how `lunite` runs Cargo).
   - Do:
-    - Read the manifest's `[lints]` and `[tools]` as
-      [`specs/diagnostics.md`](specs/diagnostics.md#configuration-lints-and-tools-in-the-manifest)
+    - Read the `[lints]` and `[tools]` tables of `Lunite.toml` as
+      [`specs/diagnostics.md`](specs/diagnostics.md#configuration-lints-and-tools-in-lunitetoml)
       describes, and link files through `require` as
       [`specs/analysis.md`](specs/analysis.md#modules) describes.
   - Accept:
-    - A manifest with an unknown key in `[tools]` gives its `M` diagnostic with its span.
-    - In a workspace of two packages, `require` resolves each module's value across the packages,
-      and a private module of the other package gives its diagnostic.
+    - A `Lunite.toml` with an unknown key in `[tools]`, or with a `[package]` table, gives its `M`
+      diagnostic with its span.
+    - In a workspace of two script crates, `require` resolves each module's value across the crates,
+      and a private module of the other crate gives its diagnostic.
   - Verify: `cargo test -p lunite-analysis --locked`
 
 - [ ] **M6.4 — types: representation and subtyping**
@@ -4481,6 +4486,8 @@ annotations, LuaCATS comments, and declarations for the standard library.
   - Verify: `cargo test -p lunite-types --locked`
 
 - [ ] **M6.9 — json: values, parser, and writer**
+  - Note: 2026-12-21, M14.10 reads the JSON of `cargo metadata` with this crate (ADR-0081), so this
+    task is done before M14.10. It keeps its ID and its place in M6.
   - Depends: M0.2
   - Do:
     - Build [`specs/json.md`](specs/json.md) without message framing, plus the `json` fuzz target.
@@ -4878,6 +4885,9 @@ embed Lunite and use its language and tools.
   - Verify: `cargo publish --dry-run -p <crate>` for each crate in order
 
 - [ ] **M12.3 — docs: user guide**
+  - Note: 2026-12-21, the packages the guide covers are script crates (ADR-0081): making one,
+    publishing it on crates.io, adding it to a host with `cargo add`, and running it with
+    `lunite run`.
   - Note: 2026-11-25, the guide also covers packages: making one, adding dependencies, and running
     a package in a host (ADR-0038, ADR-0039, both proposed; M14).
   - Depends: M12.2
@@ -4929,11 +4939,9 @@ following the guide, on any of the six platforms.
 | A Visual Studio Code extension (ADR-0015) | The owner decides to publish one, with its client either written here or approved as an exception |
 | Sharing compiled prototypes between states | A host measures the cost of loading the same scripts into many states |
 | Re-recording conformance output for a new Lua 5.5 release | lua.org releases Lua 5.5.2 |
-| A registry that finds packages by name, kept as a Git repository that records each version's Git URL and commit (ADR-0039); today a dependency is named by its URL | Ten public Lunite packages exist, or a user asks to find packages by name |
-| Optional dependencies that a package turns on by name, as Cargo's features do (ADR-0038) | A package author asks to make a dependency optional |
-| Module names relative to the requiring module, such as `require(".lexer")`, as Rust's `crate::` and `super::` give (ADR-0038) | A user reports that renaming a package meant editing every `require` inside it |
-| A test runner, `lunite test`, that runs each script in a package's `tests/` | A package author asks for one |
-| A checksum over each package's files, to check path and vendored sources too (ADR-0039) | The standard library gains a cryptographic hash, or the owner approves one in a decision record |
+| A dependency on a script crate that is optional, as Cargo's features allow, or limited to some platforms; the generated file of modules lists every one today (ADR-0082) | An author asks to make a dependency on a script crate optional |
+| Rust functions of a script crate under `lunite run`, which would compile a host for the crate and run its dependencies' build scripts (ADR-0081) | A user reports a script crate with Rust functions that they want to run without writing a host |
+| Module names relative to the requiring module, such as `require(".lexer")`, as Rust's `crate::` and `super::` give (ADR-0038) | A user reports that renaming a script crate meant editing every `require` inside it |
+| A test runner, `lunite test`, that runs each script in a script crate's `tests/` | The author of a script crate asks for one |
 | `select`, `assert`, `coroutine.resume`, `coroutine.yield`, and the functions `coroutine.wrap` makes, passing on their arguments where they lie; each pushes a copy of each argument, so each takes about half the arguments PUC-Rio's takes (ADR-0069) | A script or a host needs one of them to take more than about 500,000 arguments |
-| Downloads over HTTPS without Git (ADR-0039) | The standard library gains TLS, or a user can't install Git |
 | A file system in memory that a web host can give `io` and `os`, so `io.lua`, `os.lua`, and `files.lua` run in the browser harness too (ADR-0076) | A web host asks for `io` on files |

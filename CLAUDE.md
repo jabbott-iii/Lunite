@@ -265,8 +265,9 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M14.1, the package crate's manifest and config files, which first
-settles with the owner which names change with the term crater (ADR-0040).
+(ADR-0080). The next task is M14.1, the type with which
+a Rust crate exposes the Lunite modules it holds (ADR-0081: Lunite packages are Rust crates, managed
+by Cargo and published on crates.io).
 
 ## Read before working
 
@@ -282,7 +283,7 @@ settles with the owner which names change with the term crater (ADR-0040).
 | Memory, reference counting, the loop collector, `__gc`, weak tables | [`docs/specs/memory.md`](docs/specs/memory.md) |
 | Libraries a host grants, limits, untrusted input | [`docs/specs/sandbox.md`](docs/specs/sandbox.md) |
 | Diagnostics, codes, and `[lints]` and `[tools]` in `Lunite.toml` | [`docs/specs/diagnostics.md`](docs/specs/diagnostics.md) |
-| Packages, which will be called craters (ADR-0040), modules, `require` across packages, `Lunite.toml`, `Lunite.lock`, `config.toml`, versions, and fetching with Git | [`docs/specs/package.md`](docs/specs/package.md) |
+| Packages, which are Rust crates that hold Lunite modules (ADR-0081), modules, `require` across crates, `[package.metadata.lunite]` in `Cargo.toml`, and how `lunite` runs Cargo | [`docs/specs/package.md`](docs/specs/package.md) |
 | `crates/syntax` | [`docs/specs/syntax.md`](docs/specs/syntax.md) |
 | `crates/bytecode` | [`docs/specs/bytecode.md`](docs/specs/bytecode.md) |
 | `crates/math` | [`docs/specs/math.md`](docs/specs/math.md) and [`docs/03-platforms.md`](docs/03-platforms.md) |

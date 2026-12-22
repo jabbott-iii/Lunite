@@ -1,530 +1,378 @@
 # Subsystem: `lunite-package`
 
-`lunite-package` organizes Lunite code into packages, the way Cargo organizes Rust code. A
-package is a folder with a manifest, `Lunite.toml`, that names it, gives its version, lists the
-modules other packages may use, and lists the packages it depends on; its modules are the files
-under its `src/` folder. A lock file, `Lunite.lock`, records the exact version and Git commit of
-every dependency, so every run of a project uses the same code. Both are TOML files in the shapes
-Cargo gives `Cargo.toml` and `Cargo.lock`. The crate reads manifests, lock files, and the
-`config.toml` files of the package commands, compares versions, chooses the version of each
-dependency, and builds the module graph that `require` follows, for the embedding API and the
-analysis tools alike. It does no input or output of its own: `lunite-cli` fetches dependencies
-with Git, and a host reads files through its own loader. ADR-0038 (packages and modules, as Cargo
-has), accepted, and ADR-0039 (dependencies from paths and Git, pinned in a lock file), proposed,
-shaped it. It lands in M14.
+`lunite-package` turns Rust crates that hold Lunite modules into the module graph that `require`
+follows. Such a crate is called a script crate: `Cargo.toml` is its manifest, Cargo resolves,
+fetches, locks, and publishes it, and crates.io is its registry (ADR-0081: Lunite packages are
+Rust crates, managed by Cargo and published on crates.io). A Rust host compiles script crates into
+its binary, and `lunite run` reads their modules from the folders Cargo gives. The crate holds the
+`Package` type that a script crate exposes, the rules for module names, and the graph, for the
+embedding API and the analysis tools alike. It does no input or output of its own: `lunite-cli` runs
+Cargo and reads the files. It lands in M14.
 
-A package will be called a crater (ADR-0040: a Lunite package is named a crater, as Rust users
-call a package a crate). This spec says "package" until the rename, and M14.1 settles which names
-in the manifest, the commands, and the messages change with it.
+ADR-0081 keeps the rules for modules of ADR-0038 (packages and modules, as Cargo has). ADR-0082
+settles the generated file, the tool settings, the commands, and how `lunite` runs Cargo.
 
-## Why packages modeled on Cargo
+## Why script crates
 
 Lua finds a module by trying the patterns in `package.path`, such as `./?.lua`, so any file can
 `require` any other file it can reach, every module name shares one global namespace, and nothing
 records which version of a library a program was tested with. That works for one program in one
 folder, but not for a program built from libraries that other people write and change.
 
-Cargo solves the same problem for Rust, and Rust programmers, who write every Lunite host,
-already know its shape. Each package says in one file what it is and what it uses; a crate reaches
-only the crates its manifest names; a module is private unless it is marked public; and a lock
-file pins every version. Lunite copies that shape, its file formats included, and leaves out
-what doesn't fit a scripting language or its security rules:
+Cargo already solves this problem for Rust. Every Lunite host is a Rust program, so its author
+already has Cargo, a `Cargo.toml`, and a lock file. Making a Lunite library a crate gives it all of
+that, and a public registry, with nothing for Lunite to write, secure, or run:
 
-| Cargo | Lunite |
+| Need | What serves it |
 | :- | :- |
-| `Cargo.toml` | `Lunite.toml`, with Cargo's section names and kebab-case keys |
-| `Cargo.lock` | `Lunite.lock`, in `Cargo.lock`'s shape |
-| `.cargo/config.toml`, and `config.toml` in `~/.cargo` | `.lunite/config.toml`, and `config.toml` in `~/.lunite` |
-| A library crate, rooted at `src/lib.rs` | A package's root module, `src/init.lua` |
-| A binary crate, `src/main.rs` | The package's program, `src/main.lua` |
-| `mod a;`, in `src/a.rs` or `src/a/mod.rs` | Module `a`, in `src/a.lua` or `src/a/init.lua` |
-| `pub mod a;` | `exports = ["a"]` in `[package]` |
-| `use serde::de;` | `local de = require("serde.de")` |
-| `[dependencies]` and `[dev-dependencies]` | The same tables |
-| `[workspace]`, with `[workspace.package]`, `[workspace.dependencies]`, and `[workspace.lints]` | The same tables, plus `[workspace.tools]`, inherited with `workspace = true` |
-| `[lints]` | `[lints]`, by diagnostic code, such as `L0001 = "off"` |
-| Sources: crates.io, Git, and paths | Sources: Git and paths; a registry kept in Git is in the backlog |
-| `CARGO_HOME`, by default `~/.cargo` | `LUNITE_HOME`, by default `~/.lunite` |
-| `cargo new`, `add`, `remove`, `fetch`, `update`, `tree`, and `vendor` | `lunite new`, `add`, `remove`, `fetch`, `update`, `tree`, and `vendor` |
-| Build scripts, `build.rs` | None: building or installing a package runs none of its code |
-| Features | None yet; the backlog holds optional dependencies |
+| The manifest, with a name, a version, and dependencies | `Cargo.toml` |
+| The lock file, with a checksum for each crate from a registry | `Cargo.lock` |
+| A registry | crates.io, or another registry Cargo is set up to use |
+| Dependencies from a folder or from Git | Cargo's `path` and `git` keys |
+| Adding, removing, updating, listing, and vendoring dependencies | `cargo add`, `remove`, `update`, `tree`, and `vendor` |
+| Publishing | `cargo publish` |
+| Packages developed together | A Cargo workspace |
+| Which modules other crates may use | `exports` in `[package.metadata.lunite]`, which Cargo ignores and Lunite reads |
+| Which module a `require` loads | `lunite-package`'s module graph |
 
-The cost is a second layout to learn for Lua programmers used to `package.path`, a TOML parser of
-Lunite's own ([`toml.md`](toml.md)), and file formats that become a public interface: a key,
-once released, keeps its meaning. Scripts outside any package still run as they do today.
+The cost is that `lunite run` needs Cargo installed to run a script crate, that every script crate
+carries a `Cargo.toml` and a small Rust library, and that its name must be free on crates.io before
+it can be published there. Scripts outside any crate need none of this, and still run as they do
+today.
 
-## Packages and modules
+## Script crates and modules
 
-A package is a folder that holds a manifest with a `[package]` table. Its layout:
+A script crate is a Cargo package with a library and a `[package.metadata.lunite]` table in its
+`Cargo.toml`. Its layout:
 
 ```text
 game/
-  Lunite.toml         the manifest
-  Lunite.lock         the lock file, at the root of a package or a workspace
+  Cargo.toml          the manifest
+  Cargo.lock          the lock file, at the root of a package or a workspace
+  Lunite.toml         settings for the tools, if the project has any
   src/
+    lib.rs            the Rust library, which exposes PACKAGE
+    scripts.rs        the list of modules, written by lunite sync
     init.lua          the root module: require("game")
     rules.lua         module game.rules
     ai/
       init.lua        module game.ai
       planner.lua     module game.ai.planner
     main.lua          the program that lunite run runs, never a module
-  tests/              scripts that use the package as a dependent would
+  tests/              scripts that use the crate as a dependent would
   examples/           the same, for examples
 ```
 
+- Cargo refuses a package with no Rust target, so `src/lib.rs` is required even in a crate whose
+  author writes no Rust. `lunite new` writes it.
 - A module is one file. The module name `a.b` names `src/a/b.lua`, or `src/a/b/init.lua` when
-  that file doesn't exist. A package that holds both is rejected when it's loaded, so a name never
+  that file doesn't exist. A crate that holds both is rejected when it's loaded, so a name never
   means two files.
 - Each part of a module name is a Lua name: a letter or `_`, then letters, digits, or `_`. File
   names that aren't, such as `my-module.lua`, aren't modules.
-- `src/init.lua` is the root module, which `require("game")` returns. A package without one has no
+- `src/init.lua` is the root module, which `require("game")` returns. A crate without one has no
   root module, and only its exported modules can be required.
-- `src/main.lua` is the package's program. `lunite run` with no script runs it. No module can
-  require it: like a Rust binary crate, it is a program to run, not a library to use.
-- Every module of a package can require every other module of the same package. Another package
-  can require the root module and the modules in `exports`, and no other: a module is private to
-  its package unless the manifest exports it, as a Rust module is private unless it is `pub`.
-  Exporting `ai` exports `game.ai` alone, not `game.ai.planner`.
-- Files under `tests/` and `examples/` see the package the way a dependent does, through its root
-  module and its exports, plus the package's dependencies and dev-dependencies. That checks the
-  package's public interface, as Cargo's integration tests do.
+- `src/main.lua` is the crate's program. `lunite run` with no script runs it. No module can require
+  it, and `PACKAGE` doesn't hold it: like a Rust binary crate, it is a program to run, not a library
+  to use.
+- Every module of a crate can require every other module of the same crate. Another crate can
+  require the root module and the modules in `exports`, and no other: a module is private to its
+  crate unless `Cargo.toml` exports it, as a Rust module is private unless it is `pub`. Exporting
+  `ai` exports `game.ai` alone, not `game.ai.planner`.
+- Scripts under `tests/` and `examples/` see the crate the way a dependent does, through its root
+  module and its exports, plus the crate's dependencies and dev-dependencies. That checks the
+  crate's public interface, as Cargo's integration tests do. Cargo itself ignores the `.lua` files
+  there.
+- A script in none of the folders above, and a script outside every script crate, is a loose
+  script, which finds modules through `package.path`.
+
+## The manifest: `Cargo.toml`
+
+```toml
+[package]
+name = "example-game"
+version = "0.3.1"
+edition = "2024"
+description = "The rules and AI of a tile-based strategy game"
+license = "MIT"
+
+# The name that scripts and Rust code use, when it isn't the package's name.
+[lib]
+name = "game"
+
+# Makes this package a script crate.
+[package.metadata.lunite]
+exports = ["ai", "rules"]   # modules other crates may require, besides the root module
+
+[dependencies]
+lunite-package = "0.2"
+json = { package = "example-json", version = "1.4" }
+util = { package = "example-util", version = "0.2", path = "../util" }
+
+[dev-dependencies]
+check = { package = "example-check", version = "2.0" }
+```
+
+- `[package.metadata.lunite]` is the only part Lunite defines, and `exports`, an array of module
+  names, is its only key. A crate without the table isn't a script crate, and `require` can't reach
+  it. A key the table doesn't define is an error, with a hint naming the closest key that exists.
+- The library's name is the crate's own name in `require`. Cargo makes it from the package's name,
+  with `_` for each `-`, unless `[lib]` gives another.
+- A crate knows a dependency by its library's name, as its Rust code does. With Cargo's `package`
+  key, which names the real package, the dependency's own key is the name instead, so a crate can
+  use a short name such as `json` whatever the package is called on crates.io.
+- The names of the standard libraries, such as `string`, `table`, `list`, and `package`, are
+  reserved, because `require("string")` returns the `string` library. A script crate, or a
+  dependency on one, with such a name is refused, with a hint to rename it.
+- A dependency that isn't a script crate, such as a Rust library the crate's own Rust code uses, is
+  no namespace.
+- The rest of `Cargo.toml` is Cargo's, and Cargo reports its errors.
+
+ADR-0082 adds two rules:
+
+- Each script crate depends on `lunite-package`, and the version of it that Cargo resolves is the
+  version of Lunite the crate needs. `lunite` refuses a crate whose version isn't compatible with
+  its own, under Cargo's rule for compatible versions: 1.2.0 and 1.9.3 are compatible, and 0.4.1 and
+  0.5.0 aren't.
+- A dependency on another script crate can't be optional or limited to some platforms, because the
+  generated file lists every one. Such a dependency is an error at its key.
+
+An error in `[package.metadata.lunite]` or in a script crate's layout is a diagnostic with an `M`
+code ([`diagnostics.md`](diagnostics.md#codes)). The values come from the JSON of `cargo metadata`,
+which carries no positions, so `lunite` finds the span by reading `Cargo.toml` with `lunite-toml`.
+Cargo accepts some syntax that TOML 1.0.0 doesn't, such as an inline table on several lines. In a
+file `lunite-toml` can't read, the diagnostic names the key and points to the start of the file.
 
 ## Names in `require`
 
-Inside a package, the first part of a name in `require` is a namespace: a top-level name that the
-requiring package can see. A package's namespaces are its own name, the names of its
-dependencies (and, for `tests/` and `examples/`, its dev-dependencies), and the modules its host
-added (ADR-0036: modules a host adds for `require`). The rest of the name picks a module inside
+Inside a script crate, the first part of a name in `require` is a namespace: a top-level name that
+the requiring crate can see. A crate's namespaces are its own name, the names of the script crates
+it depends on (and, for `tests/` and `examples/`, of those it dev-depends on), and the modules its
+host added (ADR-0036: modules a host adds for `require`). The rest of the name picks a module inside
 that namespace.
 
 ```lua
-local game = require("game")          -- this package's root module
+local game = require("game")          -- this crate's root module
 local planner = require("game.ai.planner")  -- one of its private modules
 local json = require("json")          -- a dependency's root module
 local stream = require("json.stream") -- a module that `json` exports
 local host = require("host")          -- a module the host added
 ```
 
-- Each package has namespaces of its own. Two packages can depend on different versions of
-  `json`, and each one's `require("json")` returns the version it asked for. That is how Cargo
-  links two incompatible versions of one crate into one program.
-- A dependency's key in `[dependencies]` is the name the depending package uses. A `package` key
-  names the real package when the two differ, so one package can use two series of `json` as
-  `json` and `json1`.
-- The host's modules come first, as ADR-0036 says. A package named after one of them, or with a
-  dependency named after one, is refused when the host installs the packages, so a host module
-  never hides a package without anyone noticing.
+- Each crate has namespaces of its own. Two crates can depend on incompatible versions of
+  `example-json`, and each one's `require("json")` returns the version it asked for, because Cargo
+  links both versions into one program.
+- The host's modules come first, as ADR-0036 says. A crate named after one of them, or with a
+  dependency named after one, is refused when the host installs the crates, so a host module never
+  hides a crate without anyone noticing.
 - A name whose first part isn't a namespace raises `module 'x' not found`, with a hint that says
-  which manifest would need to list it (ADR-0029: runtime errors with a hint). A private module
-  raises `module 'json.lexer' is private to package 'json'`.
-- Each module loads once per state for each package version, in a cache of its own. Scripts can't
-  read or replace that cache, even when `package` is granted, so one package can't swap another's
-  modules. `package.loaded` holds only what `package`'s own searchers load.
-- Code outside every package, such as a chunk the host loads directly, finds the host's modules,
-  then the root and exported modules of each installed package by package name, then, when
+  which `Cargo.toml` would need to list it (ADR-0029: runtime errors with a hint). A private module
+  raises `module 'json.lexer' is private to crate 'json'`.
+- Each module loads once per state for each version of its crate, in a cache of its own. Scripts
+  can't read or replace that cache, even when `package` is granted, so one crate can't swap
+  another's modules. `package.loaded` holds only what `package`'s own searchers load.
+- Code outside every crate, such as a chunk the host loads directly, finds the host's modules,
+  then the root and exported modules of each installed crate by the crate's name, then, when
   `package` is granted, `package`'s searchers.
 
-## The manifest: `Lunite.toml`
+## The crate's Rust side
 
-The manifest is a TOML 1.0.0 file with Cargo's section names and Cargo's style of keys: lowercase
-words joined by `-`. `lunite-toml` reads it ([`toml.md`](toml.md)). TOML holds only data, with
-no expressions and no calls, so reading a manifest can't run code, read the environment, or depend
-on the machine it is read on.
+A host reaches a crate only through its Rust library, so the library holds the modules, in a file
+that `lunite sync` writes from `Cargo.toml` and the files under `src/` (ADR-0082):
 
-```toml
-[package]
-name = "game"
-version = "0.3.1"
-description = "The rules and AI of a tile-based strategy game"
-license = "MIT"
-lunite-version = "0.1"   # the Lunite releases it runs on
-exports = ["rules", "ai"]   # modules other packages may require, besides the root module
+```rust
+// Written by `lunite sync` from Cargo.toml and the files under src/. Don't edit it by hand.
 
-[dependencies]
-json = { git = "https://github.com/example/lf-json", version = "1.4" }
-util = { path = "../util" }
+use lunite_package::{Dependency, Module, Package};
 
-[dev-dependencies]
-check = { git = "https://github.com/example/lf-check", tag = "v2.0.0" }
-
-# Severities for `lunite check`, `lint`, and `sast`, by diagnostic code.
-[lints]
-L0001 = "off"
-
-# Settings for the tools.
-[tools]
-strict = true
-
-[tools.format]
-line-width = 100
+/// The Lunite modules of this crate.
+pub static PACKAGE: Package = Package::new(
+    "game",
+    env!("CARGO_PKG_VERSION"),
+    &[
+        Module::exported("", include_bytes!("init.lua")),
+        Module::exported("ai", include_bytes!("ai/init.lua")),
+        Module::private("ai.planner", include_bytes!("ai/planner.lua")),
+        Module::exported("rules", include_bytes!("rules.lua")),
+    ],
+    &[
+        Dependency::new("json", &json::PACKAGE),
+        Dependency::new("util", &util::PACKAGE),
+    ],
+);
 ```
 
-| Key | Value | Meaning |
-| :- | :- | :- |
-| `package.name` | String | The package's name; required in a package |
-| `package.version` | String | Its version under Semantic Versioning; required in a package |
-| `package.description` | String | One sentence for people choosing a package |
-| `package.license` | String | A Software Package Data Exchange (SPDX) license expression, such as `MIT OR Apache-2.0` |
-| `package.lunite-version` | String | A version requirement on Lunite itself, as Cargo's `rust-version` is on Rust; a release that doesn't meet it refuses the package, with a message that names this key |
-| `package.exports` | Array of module names | The modules other packages may require, besides the root module |
-| `[dependencies]` | Table of dependencies | The packages the package's modules use, by the name they use |
-| `[dev-dependencies]` | Table of dependencies | Packages only `tests/` and `examples/` use; dependents never fetch them |
-| `[workspace]` | Table | Makes this manifest a workspace root, as [Workspaces](#workspaces) describes |
-| `[lints]` | Table of codes | Each diagnostic code's severity: `"off"`, `"note"`, `"warning"`, or `"error"` ([`diagnostics.md`](diagnostics.md#configuration-lints-and-tools-in-the-manifest)) |
-| `[tools]` | Table | The tool settings that [`diagnostics.md`](diagnostics.md#configuration-lints-and-tools-in-the-manifest) lists |
+The crate's `src/lib.rs` exposes it, and can hold any other Rust code:
 
-A dependency is an inline table, as in Cargo, with one source and, for a Git source, at most one
-way to pick a commit:
+```rust
+//! The rules and AI of a tile-based strategy game.
 
-| Key | Meaning |
-| :- | :- |
-| `path` | A folder, relative to the manifest, that holds the package's manifest |
-| `git` | A repository URL: `https://`, `ssh://`, or `file://` |
-| `version` | A version requirement. With `git`, it picks among the repository's version tags; with `path`, the package's version must meet it |
-| `tag`, `branch`, `rev` | With `git` and no `version`: a tag, a branch, or a full commit hash |
-| `package` | The real package's name, when the key is another name |
-| `workspace` | `true` takes the dependency from `[workspace.dependencies]` |
+mod scripts;
 
-- In Cargo, a bare string such as `json = "1.4"` means a version from crates.io. Lunite has no
-  registry yet, so a bare string is an error whose hint says to add `git` or `path`.
-- A package name is 1 to 64 bytes of lowercase letters, digits, and `_`, starting with a letter,
-  so it can be the first part of a module name. The names of the standard libraries, such as
-  `string`, `table`, `list`, and `package`, are reserved, because `require("string")` returns the
-  `string` library.
-- A key the format doesn't define is an error, with a hint naming the closest key that exists, so
-  a typo such as `[dev_dependencies]` or `dependancies` can't drop a dependency without anyone
-  noticing.
-- A manifest with no `[package]` table is a virtual manifest. It can hold `[workspace]`, `[lints]`,
-  or `[tools]`, so a folder of loose scripts still has one place for its tool settings.
-- Errors in a manifest, a lock file, or a config file are diagnostics with `M` codes, at the span
-  of the key or value that is wrong ([`diagnostics.md`](diagnostics.md#codes)).
-
-## Workspaces
-
-A workspace is a set of packages developed together, as in Cargo. Its root manifest lists the
-member folders, and can declare what its members share:
-
-```toml
-[workspace]
-members = ["game", "packages/*"]
-
-[workspace.package]
-version = "0.3.1"
-license = "MIT"
-
-[workspace.dependencies]
-json = { git = "https://github.com/example/lf-json", version = "1.4" }
-
-[workspace.lints]
-L0001 = "off"
+pub use scripts::PACKAGE;
 ```
 
-A member takes what it shares with `workspace = true`, as a Cargo member does:
+- The modules are sorted by name, and so are the dependencies, so the same crate gives the same
+  file, byte for byte, on every platform.
+- `lunite run` updates the file before it runs a crate. With `--locked`, a stale file is an error
+  instead, and `lunite check` reports one as an `M` diagnostic, so CI catches it.
+- `include_bytes!` names each file, so a module that was deleted without `lunite sync` fails to
+  compile, and `cargo publish` refuses the crate, because it compiles it first.
+- A script crate can also hold Rust functions for its modules, described with `lunite`'s `Api`
+  (ADR-0035: the host's API, described once) and installed by the host. They work only in a host.
+  Under `lunite run`, the `require` of a module that only a host adds raises
+  `module 'x' not found`.
 
-```toml
-[package]
-name = "game"
-version.workspace = true
-license.workspace = true
+## How `lunite` finds the crates
 
-[dependencies]
-json.workspace = true
-util = { path = "../util" }
+`lunite` runs `cargo metadata --format-version 1`, which resolves the dependencies, fetches the
+crates it lacks, updates `Cargo.lock` if a choice changed, and prints JSON. For each crate, the
+JSON gives its folder, its `[package.metadata]` table, and the name it gives each dependency.
+`lunite-package` builds the graph from it, and `lunite` reads each module from its crate's folder.
 
-[lints]
-workspace = true
-```
+- **No crate's Rust code runs.** `cargo metadata` compiles nothing and runs no build script, and
+  `lunite` compiles no Rust (ADR-0081).
+- **Flags.** `--locked` and `--offline` go to Cargo as they are: `--locked` fails instead of
+  changing `Cargo.lock`, and `--offline` starts no network operation.
+- **Errors.** When Cargo fails, `lunite` prints Cargo's own message and exits with 1. When there is
+  no `cargo` on the `PATH`, the message says that a script crate needs Cargo and links to rustup.
 
-- A pattern in `members` may end in `*`, which matches each folder at that level that holds a
-  manifest.
-- Members share one `Lunite.lock`, at the workspace root, so they agree on every version.
-- Members depend on each other by `path`.
-- `[workspace.package]` can hold `version`, `license`, and `lunite-version`. A member that sets
-  `workspace = true` on a key the root doesn't define is an error.
-- `[workspace.lints]` and `[workspace.tools]` reach only the members whose `[lints]` or `[tools]`
-  says `workspace = true`, so a member never inherits a setting without saying so.
+ADR-0082 adds the rules that keep a hostile project from running a program or reaching other files:
 
-## Versions and requirements
-
-Versions follow [Semantic Versioning 2.0.0](https://semver.org/spec/v2.0.0.html) (SemVer): three
-numbers, `major.minor.patch`, where a new major number means a change that breaks dependents, and
-an optional pre-release part after `-`, such as `1.0.0-beta.2`. Build metadata after `+` is kept
-and ignored in comparisons, as SemVer says.
-
-A version requirement says which versions a dependency may have. It is written as Cargo writes
-them:
-
-| Requirement | Matches |
-| :- | :- |
-| `"1.4"` or `"^1.4"` | At least 1.4.0 and below 2.0.0 |
-| `"0.4"` | At least 0.4.0 and below 0.5.0, because before 1.0.0 the minor number marks breaking changes |
-| `"~1.4.2"` | At least 1.4.2 and below 1.5.0 |
-| `"=1.4.2"` | Only 1.4.2 |
-| `">=1.2, <1.7"` | Every version that meets each part |
-
-- Two versions are compatible when they agree on every number of `major.minor.patch` up to and
-  including the leftmost one that isn't zero; each set of compatible versions is a series. `1.2.0`
-  and `1.9.3` are one series, `0.4.1` and `0.4.9` are one, and `0.4.1` and `0.5.0` are two.
-- A requirement matches a pre-release only when it names a pre-release of the same
-  `major.minor.patch`, so `"1.4"` never picks `2.0.0-beta.1` or `1.5.0-rc.1`.
-
-## Sources
-
-- **Path.** The package in a folder. A path dependency always uses the folder's current files, and
-  the lock file records its version but no source, as `Cargo.lock` does.
-- **Git.** A package at the root of a Git repository, at one commit. `rev` names a full commit
-  hash, 40 hexadecimal digits for a SHA-1 repository or 64 for a SHA-256 one; a short hash is
-  refused, because it can match more than one commit. `tag` and `branch` name the commit that the
-  tag or branch points to when the resolver runs. `version` picks the newest tag named
-  `v<version>` or `<version>` that meets the requirement, and the commit it names must hold a
-  manifest with that version, or the tag is skipped with a warning that names it.
-
-A registry, a service that finds packages by name instead of by URL as crates.io does, is in the
-backlog. ADR-0039 plans it as a Git repository that records each package version's Git URL and
-commit, so it needs no transport beyond the one Git dependencies use.
-
-## Resolution
-
-The resolver chooses one version for each dependency series in the graph, from the requirements
-in the manifests and the versions each source has:
-
-1. It starts from the requirements of the workspace's members, and visits dependencies in sorted
-   order of name, so the result never depends on hash order.
-2. For each requirement, it picks the newest version that meets every requirement seen so far on
-   that series. Versions in different series of one package are chosen apart and can both be in
-   the graph.
-3. When a later requirement rules out a version already chosen, it goes back to the most recent
-   choice that has another candidate, tries that candidate, and continues.
-4. It stops with a conflict error when no candidate is left, naming each requirement on the
-   package and the manifest that made it, or with a step-limit error after the number of steps
-   in [Limits](#limits).
-5. When a lock file exists, its versions are tried first, so an unchanged manifest gives an
-   unchanged lock file. `lunite update` drops them, for every package or for the ones it names.
-
-Backtracking can take a number of steps that grows exponentially with the graph on a crafted
-input, so the step limit makes a hostile set of manifests fail fast instead of hang.
-
-## The lock file: `Lunite.lock`
-
-`lunite fetch` writes the lock file at the root of a package or workspace, and the project
-commits it. It is TOML in the shape of `Cargo.lock`: a `version` key for the file's format, then
-one `[[package]]` table for each package the workspace's members need, dev-dependencies included.
-
-```toml
-# Written by `lunite fetch`. Edit the manifests instead of this file.
-version = 1
-
-[[package]]
-name = "check"
-version = "2.0.0"
-source = "git+https://github.com/example/lf-check?tag=v2.0.0#52d7e0c4a19f3b6e8d2c5a7f0b4e9d1c3a6f8b2e"
-
-[[package]]
-name = "game"
-version = "0.3.1"
-dependencies = [
-  "check",
-  "json",
-  "util",
-]
-
-[[package]]
-name = "json"
-version = "1.4.2"
-source = "git+https://github.com/example/lf-json?tag=v1.4.2#9c1f5e0d2a7b4c3e8f6a1d0b5e2c7f4a9b3d6e8c"
-
-[[package]]
-name = "util"
-version = "0.2.0"
-```
-
-- A Git package's `source` is written as Cargo writes it: `git+`, the URL, the tag, branch, or
-  rev it was picked by, and `#` with the full commit hash. A path package has no `source`.
-- Each `dependencies` entry is a package's name, or its name and version, such as `"json 1.4.2"`,
-  when the lock file holds more than one version of that name, as in `Cargo.lock`.
-- Packages are sorted by name and then version, each `dependencies` array is sorted, and the
-  writer of [`toml.md`](toml.md#the-writer) lays out every file the same way, so the file changes
-  only where the resolution does, and the same resolution gives the same bytes on every platform.
-- `version` is the lock file's format. A release that can't read a format refuses the file with a
-  message naming the release that can.
-- With `--locked`, a command that would change the lock file fails instead, naming the first
-  package that would change. CI runs with `--locked`, so a stale lock file fails the build.
-
-## Configuration: `config.toml`
-
-The package commands read settings from `config.toml` files, as Cargo reads `.cargo/config.toml`:
-
-1. `.lunite/config.toml` in the current folder and in each folder above it, nearest first;
-2. `config.toml` in the cache folder, `LUNITE_HOME` or `.lunite` in the home folder.
-
-A key in a nearer file wins over the same key in a farther one, a file read twice counts once, and
-a command-line flag wins over every file.
-
-```toml
-[net]
-offline = true        # as if every command had --offline
-
-[source]
-vendor = "vendor"     # read packages from this folder, which lunite vendor wrote
-```
-
-- These are the only keys. No key names a program, so a config file in a project someone else
-  wrote can't make `lunite` run anything but `git`.
-- `source.vendor` is relative to the folder that holds `.lunite/`. With it, every command reads
-  locked packages from that folder and never fetches; a package missing from it is an error that
-  names the package.
-
-## Fetching with Git
-
-`lunite-cli` fetches Git dependencies by running the `git` command, which is part of the
-platform ([`02-dependency-policy.md`](../02-dependency-policy.md)). Git speaks HTTPS and SSH, and
-names every object by a hash of its contents, so a commit hash pins every file under it. Lunite
-holds no network code and no cryptography of its own (ADR-0039). This code lives in the
-command-line tool, not in `lunite-package`, so no host's build contains code that starts other
-programs.
-
-- **The cache.** Each repository is fetched once, as a bare repository (one with no working files),
-  into `git/` under the cache folder: `LUNITE_HOME`, or `.lunite` in the user's home folder.
-  Each locked commit's files are written to `checkouts/<name>-<commit>/`, which every project on
-  the machine shares.
-- **Only data reaches the disk.** Lunite never asks Git to check out files. It lists the
-  commit's files with `git ls-tree` and reads them with `git cat-file --batch`, then writes each
-  one itself. It writes only regular files: never a symbolic link or a submodule, and never a path
-  that is absolute, holds `..`, holds a `.git` part, or differs only in case from another path in
-  the commit, which would overwrite it on Windows and macOS.
-- **Checked objects.** Lunite turns on Git's `transfer.fsckObjects`, so Git checks each object
-  it receives for damage or malformed contents before storing it.
-- **No command from a URL.** Lunite starts `git` directly, never through a shell. It passes the
-  configuration that allows only the `https`, `ssh`, and `file` protocols, so a URL such as
-  `ext::sh -c ...`, which Git would run as a command, is refused. It writes `--` before every URL
-  and ref, so a URL that starts with `-` can't become one of Git's options. It refuses a URL or a
-  ref with a control character before Git runs.
-- **No hooks or prompts.** Git runs no hooks on a fetch, fetches no submodules, and is told not to
-  ask for a password at the terminal, so a fetch never waits on a prompt.
-- **Paths stay inside.** A `path` dependency in a package fetched from Git must name a folder
-  inside the same repository. A path that leaves it is refused before anything is read.
-- With `--offline`, no command starts Git's network operations: a commit missing from the cache is
-  an error that names the package.
-
-`lunite vendor` copies every locked package's manifest and `src/` into
-`vendor/<name>-<version>/`, then prints the `[source]` lines to add to `.lunite/config.toml`, as
-`cargo vendor` does. A project can then build with no network, and a host can bundle its packages.
-A host on iOS or the web, where there is no `git` to run, ships the vendored files inside its
-binary.
+- **Where Cargo starts.** Cargo reads `.cargo/config.toml` from the folder it starts in and the
+  folders above it, and that file can name a program for Cargo to run as `rustc`. rustup reads
+  `rust-toolchain.toml` the same way, and that file can name a folder with a `cargo` of its own. The
+  commands that only read a project, `check`, `lint`, and `sast`, and the language server, start
+  Cargo in its home folder with `--manifest-path`, so neither file of the project applies.
+  `run` and `sync` start it in the crate's folder, because their user already trusts the project
+  enough to run it, and its Cargo settings, such as a vendored source, should apply.
+- **Modules stay in the crate's folder.** `lunite` reads only regular files under a crate's `src/`.
+  A file or a folder that a symbolic link takes outside the crate is refused, with an error that
+  names it, because a Git dependency can hold such a link.
 
 ## How a state uses the graph
 
-The embedding API turns a lock file and the packages' files into a `Packages` value that a host
-installs in a state ([`lunite.md`](lunite.md#the-api)):
+A host builds a `ModuleGraph` and installs it in a state
+([`lunite.md`](lunite.md#the-api)). `lunite run` does the same with the graph it built from
+`cargo metadata`:
 
-- A host reads each package's files through a loader it supplies, from a folder or from sources
-  compiled into its binary with `include_str!`, so the same packages run on every platform.
-- Each chunk records the package it belongs to when it is loaded, and `require` resolves names in
-  the namespaces of the package that holds the calling function. The package is set by the loader,
-  never stored in the bytecode, so a precompiled chunk can't claim another package's namespace.
+```rust
+use lunite::{Lua, ModuleGraph, Options};
+
+let mut lua = Lua::new(Options::default())?;
+lua.add_packages(ModuleGraph::of(&[&game::PACKAGE])?)?;
+lua.load("print(require('game').title)").exec()?;
+```
+
+- The modules are in the host's binary, so the same crates run on every platform, iOS and the web
+  included, with no file system and no loader.
+- Each chunk records the crate it belongs to when it is loaded, and `require` resolves names in
+  the namespaces of the crate that holds the calling function. The graph sets the crate, and the
+  bytecode never stores it, so a precompiled chunk can't claim another crate's namespace.
 - `lunite-stdlib`'s `require` asks a resolver trait that the standard library defines, and the
   `lunite` crate implements that trait with the module graph, so the VM and the standard library
   build without `lunite-package`.
 
-The analysis tools build the same graph from the same files, so the type checker, the linter, and
+The analysis tools build the same graph from `cargo metadata`, so the type checker, the linter, and
 the language server resolve each `require` to the module the VM would load
 ([`analysis.md`](analysis.md#modules)).
 
 ## The API
 
-The sketch shows the shape; M14.1 to M14.4 settle the names.
+The sketch shows the shape; M14.1, M14.4, and M14.10 settle the names.
 
 ```rust
-pub struct Manifest { /* package, dependencies, dev_dependencies, workspace, lints, tools */ }
-pub struct Lock { /* sorted packages: name, version, source, dependencies */ }
-pub struct Config { /* net.offline, source.vendor */ }
-pub struct Version { /* major, minor, patch, pre-release, build metadata */ }
-pub struct VersionReq { /* the comparators of one requirement */ }
+/// The modules of one script crate, as its generated file gives them.
+pub struct Package { /* name, version, modules, dependencies */ }
+pub struct Module { /* name, source, whether it is exported */ }
+pub struct Dependency { /* the name the crate uses, and the package */ }
 
-impl Manifest {
-    pub fn parse(source: &str, limits: &Limits) -> Result<Manifest, Vec<Diagnostic>>;
+impl Package {
+    pub const fn new(
+        name: &'static str,
+        version: &'static str,
+        modules: &'static [Module],
+        dependencies: &'static [Dependency],
+    ) -> Package;
 }
 
-/// What the resolver asks about the versions a source has. The command-line tool implements it
-/// with Git, and tests with packages held in memory.
-pub trait Registry {
-    fn versions(&mut self, source: &Source) -> Result<Vec<Version>, Error>;
-    fn manifest(&mut self, source: &Source, version: &Version) -> Result<Manifest, Error>;
+/// What the graph asks about the files of a crate. The command-line tool implements it with the
+/// file system, and tests with crates held in memory.
+pub trait Files {
+    fn modules(&mut self, folder: &Path) -> Result<Vec<String>, Error>;
+    fn read(&mut self, folder: &Path, module: &str) -> Result<Vec<u8>, Error>;
 }
 
-pub fn resolve(
-    root: &Workspace,
-    registry: &mut impl Registry,
-    lock: Option<&Lock>,
-    limits: &Limits,
-) -> Result<Lock, ResolveError>;
-
-/// The packages of one lock file, with each package's namespaces and modules.
+/// Script crates, with each one's namespaces and modules.
 pub struct ModuleGraph { /* ... */ }
 
 impl ModuleGraph {
+    /// The graph of the crates compiled into a host.
+    pub fn of(packages: &[&'static Package]) -> Result<ModuleGraph, GraphError>;
+
+    /// The graph of the crates that `cargo metadata` lists.
+    pub fn from_metadata(
+        json: &[u8],
+        files: &mut impl Files,
+        limits: &Limits,
+    ) -> Result<ModuleGraph, GraphError>;
+
     pub fn resolve(&self, from: PackageId, name: &str) -> Result<ModuleRef, RequireError>;
 }
 ```
 
 ## Limits
 
-Manifests and lock files of dependencies come from other people, so every count has a limit with
-a named default, and each limit has a test one past its value. These defaults are proposed;
-M14.1 and M14.3 set them.
+The crates a project depends on come from other people, so every count has a limit with a named
+default, and each limit has a test one past its value. These defaults are proposed; M14.4 and M14.10
+set them. crates.io has a limit of its own: 10 MB for a crate's file.
 
 | Limit | Default |
 | :- | :- |
-| Size of a manifest, a lock file, or a config file | 1 MB |
-| Nesting depth of the arrays and tables in a manifest | 16 |
-| Dependencies of one package | 1,000 |
-| Packages in one resolved graph | 10,000 |
-| Resolver steps | 1,000,000 |
-| Length of a version or a version requirement | 256 bytes |
-| Files in one fetched package | 100,000 |
-| Bytes in one fetched package | 256 MB |
+| Size of the JSON of `cargo metadata` | 64 MB, the default of [`lunite-json`](json.md#parser-and-writer) |
+| Script crates in one graph | 10,000 |
+| Modules of one crate | 10,000 |
+| Length of a module name | 256 bytes |
+| Bytes of one module | The state's limit on a source's length, 16 MB by default |
 
 ## Invariants
 
-1. A manifest, a lock file, or a config file that isn't TOML 1.0.0, holds a key this spec doesn't
-   define, or gives a value of the wrong type is rejected with an `M` diagnostic at its span.
-2. A module can require only its own package's modules, the root and exported modules of the
-   packages its manifest lists, and the host's modules.
-3. Every version the resolver chooses meets every requirement on its series in the graph.
-4. The same manifests, the same available versions, and the same lock file give the same lock
-   file, byte for byte, on every platform.
-5. Resolution stops within its step limit on every input.
-6. Fetching, vendoring, or resolving a package runs none of its code.
-7. Nothing a fetched package holds reaches the disk outside its own folder in the cache, and
-   nothing reaches it but regular files.
-8. With `--locked`, no command changes `Lunite.lock`; with `--offline`, no command starts a
-   network operation.
-9. No file this spec defines names a program, so `git` is the only program a package command
-   starts.
+1. A `[package.metadata.lunite]` table that holds a key this spec doesn't define, gives a value of
+   the wrong type, or exports a module that doesn't exist is rejected with an `M` diagnostic.
+2. A module can require only its own crate's modules, the root and exported modules of the script
+   crates its `Cargo.toml` lists, and the host's modules.
+3. A crate gives the same graph from its `PACKAGE` in a host as from `cargo metadata` in the tools.
+4. The same `Cargo.toml` and the same files give the same `src/scripts.rs`, byte for byte, on every
+   platform.
+5. `lunite` runs no Rust code of a crate, and the commands that only read a project start no program
+   that the project names.
+6. `lunite` reads no module from outside its crate's folder.
+7. With `--locked`, no command changes `Cargo.lock` or `src/scripts.rs`; with `--offline`, no
+   command starts a network operation.
+8. No JSON and no set of packages makes the graph panic, and it is built in time proportional to
+   the number of modules and dependencies.
 
 ## Tests
 
-- Invariant 1: hostile-input tests in `crates/package/tests/hostile_manifest.rs` give manifests,
-  lock files, and config files with unknown keys, `[dev_dependencies]` for `[dev-dependencies]`,
-  a bare version string, values of the wrong type, `workspace = true` on a key the root lacks, and
-  each limit one past its value, and expect each exact diagnostic; the `manifest` and `lock` fuzz
-  targets. [`toml.md`](toml.md#tests) tests TOML itself.
-- Invariant 2: integration tests in `crates/lunite/tests/packages.rs` require a private module
-  of another package, a package the manifest doesn't list, and a host module, each in a sandboxed
-  state, and check each result and message.
-- Invariants 3 to 5: property tests generate dependency graphs and available versions, resolve
-  them, and check every requirement, resolve again and compare the bytes, and give crafted graphs
-  that must stop at the step limit with its error.
-- Invariant 6: an end-to-end test fetches and vendors a package whose `src/init.lua` writes a file
-  if it runs, and checks that no file appears.
-- Invariant 7: hostile-input tests in `crates/cli/tests/hostile_git.rs` build local repositories
-  with a symbolic link, a submodule, a path with `..`, two paths that differ only in case, and
-  more files than the limit, and check that each is refused; others give URLs that start with `-`
-  or use `ext::`, and check that Git never runs.
-- Invariant 8: end-to-end tests run every package command with `--locked` and compare the lock
-  file before and after. With `--offline`, the tests first move the remote repositories away, and
-  each command either succeeds from the cache or fails naming the missing package.
-- Invariant 9: a test compares the keys the config reader accepts with the table in
-  [Configuration](#configuration-configtoml), so a new key needs a change to this spec.
-- The `version` fuzz target, and a property test that parsing a version's text gives the same
-  version back.
+- Invariant 1: hostile-input tests in `crates/package/tests/hostile_metadata.rs` give tables with
+  unknown keys, `export` for `exports`, values of the wrong type, exports that name no module, and
+  each limit one past its value, and expect each exact diagnostic (M14.10).
+- Invariant 2: integration tests in `crates/lunite/tests/packages.rs` require a private module of
+  another crate, a crate that `Cargo.toml` doesn't list, and a host module, each in a sandboxed
+  state, and check each result and message (M14.5).
+- Invariant 3: a test builds each fixture crate's graph both ways and compares them (M14.6).
+- Invariant 4: a property test writes the file for generated crates whose files are listed in
+  different orders, and compares the bytes; an end-to-end test compiles the file of each fixture
+  crate (M14.6).
+- Invariant 5: end-to-end tests in `crates/cli/tests/hostile_crate.rs` run each command on a project
+  with a build script, a `.cargo/config.toml`, and a `rust-toolchain.toml` that would each write a
+  file if they took effect, and check that no file appears where the invariant forbids it (M14.6,
+  and M6.10 onward for the tools).
+- Invariant 6: hostile-input tests give a crate whose `src/` holds a symbolic link to a file and to
+  a folder outside it (M14.6).
+- Invariant 7: end-to-end tests run every command with `--locked` and compare both files before and
+  after. With `--offline`, the tests use crates in local folders and a missing one (M14.6).
+- Invariant 8: the `metadata` fuzz target, and property tests that build graphs from generated
+  packages (M14.4, M14.10).
+
+Tests reach no network: their crates are folders, which depend on each other by path.

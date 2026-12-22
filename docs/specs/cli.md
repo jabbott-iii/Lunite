@@ -1,11 +1,11 @@
 # Subsystem: `lunite-cli`
 
-`lunite-cli` builds the `lunite` command: one binary that runs scripts, checks them, manages
-packages, and starts the editor servers, for Linux, Windows, and macOS on x86-64 and AArch64
+`lunite-cli` builds the `lunite` command: one binary that runs scripts, checks them, creates script
+crates, and starts the editor servers, for Linux, Windows, and macOS on x86-64 and AArch64
 (ADR-0027: six platforms, where the library alone serves Android, iOS, and the web). It parses its
 own arguments, with no third-party parser (ADR-0002). It is the only crate that reads environment
-variables, writes to standard output and standard error, or starts another program: `git`, to fetch
-packages (ADR-0039, proposed: dependencies from paths and Git, pinned in a lock file). The first
+variables, writes to standard output and standard error, or starts another program: `cargo`, to list
+the crates of a project (ADR-0081: Lunite packages are Rust crates, managed by Cargo). The first
 command, `parse`, came in M1.10, `run` in M2.15, and the interactive prompt, which `lunite`
 starts without a command, in M3.19; each later command lands with its milestone.
 
@@ -21,32 +21,29 @@ the logic lives.
 | Command | Does | Lands in |
 | :- | :- | :- |
 | `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree | M1.10 |
-| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, and `--jit`. With no script, inside a package, runs its `src/main.lua` | M2.15, M3.14, M14.6 |
+| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, and `--jit`. With no script, inside a script crate, runs its `src/main.lua` | M2.15, M3.14, M14.6 |
 | `lunite check [paths...]` | Type checks files and reports `P`, `C`, and `T` diagnostics | M6.10 |
 | `lunite lint [paths...]` | Runs the lint rules; `--fix` applies certain fixes | M7.6 |
 | `lunite fmt [paths...]` | Formats files in place; `--check` reports instead | M7.6 |
 | `lunite sast [paths...]` | Runs the security rules | M8.6 |
 | `lunite lsp` | Starts the language server on standard input and output | M9.7 |
 | `lunite dap` | Starts the debug adapter on standard input and output | M10.5 |
-| `lunite new <path>` | Creates a package in a new folder: a manifest, `src/init.lua`, and `src/main.lua` | M14.6 |
-| `lunite init` | Makes the current folder a package, leaving its files as they are | M14.6 |
-| `lunite add <name> --path <folder>` | Adds a dependency to the manifest, keeping its comments and layout; `--git <url>` with `--version`, `--tag`, `--branch`, or `--rev`, and `--dev` for a dev-dependency | M14.6, M14.7 |
-| `lunite remove <name>` | Removes a dependency from the manifest | M14.6 |
-| `lunite fetch` | Resolves the dependencies, writes `Lunite.lock` if a choice changed, and fetches every locked commit | M14.6, M14.7 |
-| `lunite update [names...]` | Resolves again, ignoring the lock file's choices for the named packages, or for all | M14.7 |
-| `lunite tree` | Prints the dependency graph, with each package's version and source | M14.6 |
-| `lunite vendor` | Copies every locked package into `vendor/`, for builds with no network and for hosts that bundle their packages | M14.8 |
+| `lunite new <path>` | Creates a script crate in a new folder: `Cargo.toml`, `src/lib.rs`, `src/scripts.rs`, `src/init.lua`, and `src/main.lua` | M14.6 |
+| `lunite init` | Makes the current folder a script crate, leaving its files as they are; in a folder with a `Cargo.toml`, adds the `[package.metadata.lunite]` table and the dependency on `lunite-package`, keeping its comments and layout | M14.6 |
+| `lunite sync` | Writes the crate's `src/scripts.rs` from its `Cargo.toml` and its modules | M14.6 |
 | `lunite [-i] [--sandbox]` | Without a command, starts an interactive prompt when standard input is a terminal or `-i` asks for it, and otherwise runs standard input as a script (ADR-0033) | M3.19 |
 
-The checking commands share `--format text|json|sarif` and `--manifest <file>`. With no paths, they
-check the files that `include` in the manifest's `[tools]` names; in a package without it, its
-`src/`, `tests/`, and `examples/`; and otherwise every `.lua` file under the current directory.
+The checking commands share `--format text|json|sarif` and `--settings <file>`, which names a
+`Lunite.toml`. With no paths, they check the files that `include` in its `[tools]` names; in a
+script crate without it, its `src/`, `tests/`, and `examples/`; and otherwise every `.lua` file
+under the current directory.
 
-The commands that read packages share `--locked`, which fails instead of changing
-`Lunite.lock` ([`package.md`](package.md#the-lock-file-lunitelock)), and `--offline`, which
-starts no network operation and uses only the cache. They also read the `config.toml` files that
-[`package.md`](package.md#configuration-configtoml) describes, as Cargo reads
-`.cargo/config.toml`, and a flag wins over every file.
+`lunite` has no commands for dependencies: `cargo add`, `remove`, `update`, `tree`, `vendor`, and
+`publish` do that work (ADR-0081). ADR-0082 settles `new`, `init`, `sync`, the settings in
+`Lunite.toml`, and how `lunite` runs Cargo. The commands that ask Cargo for a project's crates share
+`--locked`, which fails instead of changing `Cargo.lock` or `src/scripts.rs`, and `--offline`, which
+starts no network operation. Both go to Cargo as they are, as
+[`package.md`](package.md#how-lunite-finds-the-crates) describes.
 
 ## Help and usage errors
 
@@ -151,9 +148,9 @@ limits, as the next points say.
   after it goes to the script, whatever it looks like, so `lunite run main.lua --help` gives
   `--help` to `main.lua`. After `--`, the next argument is the script. Without a script, `run` runs
   the code of its `-e` options and ends, as `lua -e` does; without an `-e` either, it is the usage
-  error `no script to run`, until M14.6 makes it run a package's `src/main.lua`. A lone `-` names a
-  file, as the rule above says, where `lua` reads standard input. `lua`'s `-i`, `-v`, and `-E` are
-  not options of `run`, so each is the usage error `unknown option`.
+  error `no script to run`, until M14.6 makes it run a script crate's `src/main.lua`. A lone `-`
+  names a file, as the rule above says, where `lua` reads standard input. `lua`'s `-i`, `-v`, and
+  `-E` are not options of `run`, so each is the usage error `unknown option`.
 - It reads the script as `parse` reads a file, so a file over 16 MB is one it can't read, with
   status 2. As `lua` does, it skips a UTF-8 byte order mark and a first line that starts with `#`,
   such as a `#!` line, and keeps that line's line feed, so line numbers stay the file's. The chunk's
@@ -363,7 +360,7 @@ Built in M3.19 as described here, in `crates/cli/src/prompt.rs`:
 | Status | Meaning |
 | :- | :- |
 | 0 | Success, and no diagnostic at error severity |
-| 1 | A diagnostic at error severity, a script that raised an error, or a package command that failed: a version conflict, a lock file that `--locked` kept from changing, or a fetch that Git couldn't finish |
+| 1 | A diagnostic at error severity, a script that raised an error, or a command on a script crate that failed: Cargo missing or failing, or a file that `--locked` kept from changing |
 | 2 | A usage error, a file or standard input that couldn't be read, or output that couldn't be written, such as to a pipe whose reader has closed |
 | n | `lunite run`, and `lunite` without a command, pass on the low 8 bits of the status from `os.exit(n)` |
 
@@ -373,9 +370,11 @@ Built in M3.19 as described here, in `crates/cli/src/prompt.rs`:
 for `lunite run`, and since M3.19 for `lunite` without a command, which works as `LUA_INIT` does for PUC-Rio's `lua`: a chunk of Lunite code,
 or `@` followed by a file name, run before the options and the script. It doesn't read
 `LUA_INIT_5_5` or `LUA_INIT`, which hold Lua 5.5 code (ADR-0024: the details Python's operators and
-0-based indexes leave open). The package commands read `LUNITE_HOME`, the folder of the package
-cache, and when it isn't set, `HOME`, or `USERPROFILE` on Windows, to find `.lunite` in the home
-folder. They start `git` from the `PATH`. `lunite` reads no other environment variable.
+0-based indexes leave open). In a script crate, from M14.6, `lunite` starts `cargo` from the
+`PATH`, which reads its own variables, such as `CARGO_HOME`. The commands that only read a project
+also read `CARGO_HOME`, and when it isn't set, `HOME`, or `USERPROFILE` on Windows, to find the
+folder they start Cargo in ([`package.md`](package.md#how-lunite-finds-the-crates)). `lunite` reads
+no other environment variable.
 
 ## Invariants
 
@@ -384,10 +383,10 @@ folder. They start `git` from the `PATH`. `lunite` reads no other environment va
 3. `lunite run` prints what PUC-Rio's `lua` prints for the script's Lua 5.5 twin and the same
    arguments.
 4. At the interactive prompt, a name one line assigns has its value on every later line.
-5. No package command runs code from a package: fetching, vendoring, and resolving read files
-   only.
-6. With `--locked`, no command changes `Lunite.lock`, and with `--offline`, no command starts a
-   network operation.
+5. No command runs a crate's Rust code or build script, and the commands that only read a project
+   start no program that the project names.
+6. With `--locked`, no command changes `Cargo.lock` or `src/scripts.rs`, and with `--offline`, no
+   command starts a network operation.
 
 ## Tests
 
@@ -456,5 +455,5 @@ folder. They start `git` from the `PATH`. `lunite` reads no other environment va
   pipes `x = 1` and `x + 1` into `lunite -i` and checks that it prints `2`, and
   `crates/compiler/tests/resolve.rs` checks that `TopLevel::Globals` makes what the main function
   assigns global and leaves locals, nested functions, and declarations as they are.
-- Invariants 5 and 6: end-to-end tests run the package commands on local Git repositories that the
-  tests create, as [`package.md`](package.md#tests) describes (M14.6, M14.7).
+- Invariants 5 and 6: end-to-end tests run the commands on script crates in local folders that the
+  tests create, as [`package.md`](package.md#tests) describes (M14.6).

@@ -213,11 +213,11 @@ counters while a program runs. It makes up for that in three ways:
   writes the function that `load` gives for the program named `=fuzz`. `fuzz/tests/corpus.rs`
   checks that each chunk is the one its program compiles to, so a change to the chunk format fails
   it; running that test with `LUNITE_RECORD_CORPUS=1` writes the chunks again instead, and the
-  difference needs reading before it is committed. The `toml` target's corpus holds the manifest
-  and the lock file of [`specs/package.md`](specs/package.md), a document of every kind of key,
-  string, number, and date, one of tables, dotted keys, and arrays of tables in each order TOML
-  allows, and one of arrays, inline tables, dotted keys, headers, and arrays of tables nested at
-  the parser's limit of 128 levels.
+  difference needs reading before it is committed. The `toml` target's corpus holds a package's
+  manifest and its lock file, in the shapes of `Cargo.toml` and `Cargo.lock`, a document of every
+  kind of key, string, number, and date, one of tables, dotted keys, and arrays of tables in each
+  order TOML allows, and one of arrays, inline tables, dotted keys, headers, and arrays of tables
+  nested at the parser's limit of 128 levels.
 - **Generation:** a target with a generator, which every target that checks Lunite's code has,
   makes each run's input in one of three ways, each about as likely: a valid input, such a valid
   input changed by one to eight edits, or a mutated corpus input, as above. For the `lexer`,

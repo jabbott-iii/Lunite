@@ -198,11 +198,11 @@ also turns every expression and statement into bytecode, `if`, the loops, `goto`
 on constants worked out at compile time, records the bytes of the source that each instruction
 comes from, and reports a label defined twice or a `goto` with no label it may reach with PUC-Rio
 Lua 5.5.1's message. For the prompt, it can also make the names that a chunk's main function
-assigns globals. The TOML crate reads, edits, and writes TOML 1.0.0, the format of the package
-files to come: it gives each value with the bytes it came from, refuses each document TOML 1.0.0
-forbids with the line and column of the problem, stops at a length and a depth of nesting that its
-caller sets, keeps a document's comments and layout when a value is set, added, or removed, and
-writes a table in one fixed layout. The other crates
+assigns globals. The TOML crate reads, edits, and writes TOML 1.0.0, the format of
+`Cargo.toml` and of the tools' settings file to come: it gives each value with the bytes it came
+from, refuses each document TOML 1.0.0 forbids with the line and column of the problem, stops at a
+length and a depth of nesting that its caller sets, keeps a document's comments and layout when a
+value is set, added, or removed, and writes a table in one fixed layout. The other crates
 hold only their documentation, except the test tools: the test kit, which has a seeded random
 generator, a property-test runner, and generators of valid Lunite programs and TOML documents;
 the fuzzer, which
@@ -237,9 +237,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M14.1: the package crate's reader of manifests and config files,
-built on the TOML crate, which first settles with the owner which names change with the term
-crater (ADR-0040: a package will be called a crater).
+[roadmap](docs/roadmap.md) is M14.1: the type with which a Rust crate exposes the Lunite modules it
+holds (ADR-0081: Lunite packages are Rust crates, managed by Cargo and published on crates.io).
 
 ## What is planned
 
@@ -260,13 +259,13 @@ crater (ADR-0040: a package will be called a crater).
 - **Six platforms:** Linux, Windows, macOS, Android, iOS, and the web, with the JIT on every one
   that allows it and the same results on each, as [`docs/03-platforms.md`](docs/03-platforms.md)
   plans.
-- **Packages, as Cargo has them:** a TOML manifest, `Lunite.toml`, will name each package, its
-  version, the modules it exports, and its dependencies, from a folder or a Git repository; a lock
-  file, `Lunite.lock`, will pin the version and commit of each; and a module will reach only
-  its own package and the packages its manifest lists, as the [package spec](docs/specs/package.md)
+- **Packages that are Rust crates:** a Lunite library will be a Rust crate that also holds Lunite
+  modules, managed by Cargo and published on crates.io. A Rust program will add one with
+  `cargo add`, `lunite run` will find its modules through Cargo, and a module will reach only its
+  own crate and the crates its `Cargo.toml` lists, as the [package spec](docs/specs/package.md)
   plans.
 - **Tools in one binary:** `lunite run`, `check` (types), `lint`, `fmt`, and `sast` (security),
-  the package commands `new`, `add`, `fetch`, `update`, `tree`, and `vendor`, plus a language
+  `new` and `init` to start a crate of Lunite modules, plus a language
   server for editor auto complete and a debug adapter for editor debugging.
 
 [`docs/00-overview.md`](docs/00-overview.md) lists the goals, budgets, and risks, and

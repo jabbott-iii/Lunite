@@ -488,11 +488,11 @@ assert_eq!(result, "hello, world");
   `ErrorKind::ModuleNotFound`, and `RuntimeError::hint` names the closest module the host added
   (ADR-0071: the host's modules' cache, and the error of a module not found), as
   [`sandbox.md`](sandbox.md#modules) describes.
-- `Packages` holds the packages of one lock file, read through a loader trait the host implements:
-  from a folder, or from sources compiled into the host's binary. `Lua::add_packages(packages)`
-  installs them, and `ChunkOptions::package` names the package a chunk the host loads belongs to.
-  `require` resolves each name in the namespaces of the package that holds the calling function,
-  after the host's modules (ADR-0038: packages and modules, as Cargo has; M14.5), as
+- `ModuleGraph` holds the script crates a host uses, which Cargo compiles into its binary (ADR-0081:
+  Lunite packages are Rust crates, managed by Cargo). `ModuleGraph::of` builds it from each crate's
+  `PACKAGE`, `Lua::add_packages(graph)` installs it, and `ChunkOptions::package` names the crate a
+  chunk the host loads belongs to. `require` resolves each name in the namespaces of the crate that
+  holds the calling function, after the host's modules (M14.5), as
   [`package.md`](package.md#how-a-state-uses-the-graph) describes.
 - Built in M3.22: a Rust function returns `Yield(values)` to suspend the coroutine that called
   it, and `Lua::spawn(&function, args)` starts a `Task` that the host runs with

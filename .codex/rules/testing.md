@@ -42,7 +42,7 @@ branches".
   and in `benches/lua/`, where PUC-Rio runs each script's Lua 5.5 twin, and M5.9 makes each agreed
   budget a check that fails the build
 - **Security checks:** hostile-input tests for the lexer, parser, compiler, bytecode loader,
-  sandbox limits, TOML files, package manifests and lock files, and Git sources in each crate's
+  sandbox limits, TOML files, and the script crates a project depends on in each crate's
   `tests/`; and fuzz targets for every parser of outside data, in `fuzz/`, run by Lunite's own
   std-only fuzzer from a fixed seed. Every input that ever crashed a target is saved in
   `fuzz/regressions/` and replayed by `cargo test`. CI fuzzes each target that

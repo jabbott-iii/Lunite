@@ -14,9 +14,9 @@ package. These count as dependencies: a crate from crates.io or a Git URL, every
 brings in, dev-dependencies, build tools, test, lint, and format tools, copied or vendored code, a
 CI action, and any file or service fetched while building or running.
 
-This rule covers Lunite's own code. The packages that a project's scripts depend on are that
-project's choice, and `lunite`'s package commands fetch them with Git, which is part of the
-platform (ADR-0039, proposed: dependencies from paths and Git, pinned in a lock file).
+This rule covers Lunite's own code. The crates that a project's scripts depend on are that project's
+choice, and Cargo, which is part of the platform, fetches them (ADR-0081: Lunite packages are Rust
+crates, managed by Cargo and published on crates.io).
 
 These don't count, because they are the platform Lunite is built on:
 
@@ -100,8 +100,8 @@ Each row is something Lunite needs, and how it gets it without a third-party pac
 | Tests on Android, iOS, and the web | The platforms' own `adb`, `xcrun simctl`, and browsers, driven by `xtask`, with a browser harness of Lunite's own | `cargo xtask test` (M3.17, ADR-0027) |
 | JSON, JSON-RPC, and SARIF | A JSON crate of Lunite's own | `lunite-json` (M6.9) |
 | Command-line arguments | A parser of Lunite's own, on `std::env::args_os` | `lunite-cli` (M1.10) |
-| Package manifests, lock files, config files, and tool settings | TOML files, as Cargo uses them, read and written by a TOML crate of Lunite's own | `Lunite.toml`, `Lunite.lock`, and `config.toml`; `lunite-toml` (M14.9, ADR-0038) |
-| Semantic Versioning, version resolution, and lock files | Code of Lunite's own | `lunite-package` (M14.2, M14.3) |
-| Fetching packages, and checking that they are the code that was locked | The `git` command, which fetches over HTTPS and SSH and names every object by a hash of its contents | `lunite fetch` (M14.7, ADR-0039) |
+| Packages of Lunite code: manifests, versions, resolution, lock files, fetching, checksums, and a registry | Cargo and crates.io, which are part of the platform | Script crates (M14, ADR-0081) |
+| Finding the crates a project uses | The JSON of `cargo metadata`, read by Lunite's own JSON crate | `lunite-package` (M14.10, ADR-0081) |
+| Tool settings | A TOML file, read by a TOML crate of Lunite's own | `Lunite.toml`; `lunite-toml` (M14.9, ADR-0038) |
 | Editor integration | Lunite's own LSP and DAP servers; no editor extension yet | `lunite-lsp` and `lunite-dap` (ADR-0015) |
 | Lua's official test suite | Not used: it isn't part of the platform as defined above | Backlog |

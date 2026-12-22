@@ -35,9 +35,9 @@ so they can fill them in. Until **Git access** is filled in, treat it as "read-o
 - **Breaking changes:** a break in a published crate's public API (see **Public API** in `rust.md`);
   a change to how a valid Lunite script runs; a new intended difference from how PUC-Rio
   Lua 5.5.1 runs the part of the language Lunite keeps from Lua 5.5; a renamed or removed
-  diagnostic code that users' lint settings refer to; and a key of the manifest, the lock file, or
-  a config file renamed, removed, or given a new meaning, so an existing `Lunite.toml`,
-  `Lunite.lock`, or `config.toml` reads differently. Each adds `BREAKING CHANGE:` and names the
+  diagnostic code that users' lint settings refer to; and a key of `Lunite.toml`, or of
+  `[package.metadata.lunite]` in a script crate's `Cargo.toml`, renamed, removed, or given a new
+  meaning, so an existing file reads differently. Each adds `BREAKING CHANGE:` and names the
   architecture decision record (ADR) in `docs/decisions.md` that records it
 
 ## Handing off commit messages
