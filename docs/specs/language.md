@@ -279,8 +279,8 @@ print(#primes)                 --> 4
 for i = 0, #primes do
   print(i, primes[i])          --> 0 2, then 1 3, 2 5, and 3 7
 end
-print(("Lunite"):sub(0, 5))  --> Lunaf
-print(("Lunite"):sub(-3))    --> rra
+print(("Lunite"):sub(0, 5))    --> Lunit
+print(("Lunite"):sub(-3))      --> ite
 ```
 
 ## Formatted string literals (ADR-0025)
