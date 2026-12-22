@@ -11,7 +11,8 @@ works on SSA form (ADR-0012, proposed: a method JIT with tiers). It is the only 
 by default (ADR-0022: the JIT is an optional feature of `lunite`, off by default). Generated code
 always produces what the interpreter produces, and exits to the interpreter whenever a guard fails.
 The baseline tier lands in M5 for x86-64 on Linux and in M13 for every other target, and the
-optimizing tier in M11.
+optimizing tier in M11. All three come last in the roadmap, after the first release and the tools
+(ADR-0091).
 
 ## Why a method JIT with exits to the interpreter
 

@@ -1,13 +1,15 @@
 # Roadmap
 
-This file is the plan for building Lunite, from an empty workspace to the first release on
-crates.io. Each milestone ends with something a user can see or use, and each task says what to
-build, how to tell it worked, and the commands that check it. Why each choice was made is in
-[`decisions.md`](decisions.md); how each part works is in [`specs/`](specs/).
+This file is the plan for building Lunite, from an empty workspace through the first release on
+crates.io to the analysis tools and the just-in-time (JIT) compiler. Each milestone ends with
+something a user can see or use, and each task says what to build, how to tell it worked, and the
+commands that check it. Why each choice was made is in [`decisions.md`](decisions.md); how each part
+works is in [`specs/`](specs/).
 
 ## How to use this file
 
 - Work from the top down. A task is unblocked when every task in its `Depends` line is ticked.
+- A milestone or a task keeps its number when it moves, so the numbers here aren't in order.
 - Tick a task only after its `Accept` results hold and its `Verify` commands ran and passed, along
   with every check in "Definition of done" in [`../CLAUDE.md`](../CLAUDE.md). Those checks apply to
   every task, so `Verify` lists only the commands that belong to the task itself.
@@ -4312,12 +4314,119 @@ its output against the spec.
 
 ---
 
-## M5 — Run hot code as x86-64 machine code
+## M12 — First release on crates.io
 
-**Goal:** Hot functions run as machine code from the baseline JIT, every script prints the same
-output with the JIT on or forced, and the agreed budgets are checked.
+**Goal:** Lunite's crates are on crates.io with documentation, and a user can follow a guide to
+embed Lunite, write its whole language, and run scripts and script crates with the `lunite` command.
+
+On 2026-12-22 the owner asked for a first release once the interpreter works, before all of the
+tools are built, and moved this milestone here from the end of the roadmap, after M4 completes the
+language (ADR-0091). The release runs scripts interpreted on all six platforms. The type checker,
+the linter, the formatter, the security scanner, the language server, the debugger, and the JIT come
+after it, and reach users in later releases, which follow the same steps
+([`05-release.md`](05-release.md#making-a-release)).
+
+- [ ] **M12.1 — docs: the release document**
+  - Note: 2026-12-22, the first release comes before the JIT, the owner's choice (ADR-0091), so this
+    task depends on the last tasks of M14, M15, and M4, and no longer on M11.5 and M13.6.
+  - Note (from M3.18): the checklist's run on an Android device is the only run of the
+    `aarch64-linux-android` tests, which CI builds without running (ADR-0077), so it uses
+    `cargo xtask test --target aarch64-linux-android` on an AArch64 device.
+  - Note: 2026-12-02, the owner's choice (ADR-0052): `docs/05-release.md` exists, with the
+    versioning, the one-time setup, how to make a release with `make release`, and the release
+    workflow, which publishes in the order of the crates' dependencies. This task adds the build
+    profiles and the release checklist.
+  - Depends: M14.8, M15.6, M15.7, M15.8, M4.8, M4.9
+  - Do:
+    - Write `docs/05-release.md`: build profiles, versioning, the publishing order of the crates,
+      and the release checklist, which includes running the Android and iOS tests on a device
+      (ADR-0028).
+  - Accept:
+    - The checklist names every step from tagging to publishing, in order.
+  - Verify: read the rendered document
+
+- [ ] **M12.2 — lunite: API review, READMEs, and docs.rs settings**
+  - Note: 2026-12-22, the first release comes before the tools and the JIT (ADR-0091), so eight of
+    the 19 crates will hold no code in it: `lunite-jit`, `lunite-analysis`, `lunite-types`,
+    `lunite-lint`, `lunite-fmt`, `lunite-sast`, `lunite-lsp`, and `lunite-dap`. The release workflow
+    leaves out each crate that sets `publish = false`.
+  - Note (from M0.1): No crate sets `version` yet, so Cargo gives each one 0.0.0 and won't publish
+    it. Once the crates have versions, `lunite-testkit`, `lunite-fuzz`, `lunite-webtest`,
+    and `xtask`, which the crate map keeps off crates.io, each need `publish = false`.
+  - Note: 2026-12-02, the owner's choice (ADR-0052): every crate has version 0.1.0, a
+    `description`, and the workspace's `repository`; the four test tools set `publish = false`;
+    and a dry run of `cargo publish --workspace --locked` packaged and built the 19 crates that the
+    crate map marks for crates.io. The READMEs, license files, keywords, categories, and docs.rs settings
+    remain, with the review of every public item.
+  - Depends: M12.1
+  - Decide first: whether the first release publishes the eight crates that hold no code. Publishing
+    them keeps their names, but crates.io's policy forbids a package that only reserves a name
+    (ADR-0081).
+  - Do:
+    - Review every public item of every published crate by hand, give each crate a README, and set
+      its docs.rs metadata.
+    - Describe only what the release holds. The `description` in `crates/lunite/Cargo.toml` names a
+      JIT compiler today, which M5 builds after the release.
+  - Accept:
+    - No README or `description` of a published crate names a part that the release doesn't hold as
+      if it did.
+    - `cargo publish --dry-run` succeeds for every crate, in publishing order.
+  - Verify: `cargo publish --dry-run -p <crate>` for each crate in order
+
+- [ ] **M12.3 — docs: user guide**
+  - Note: 2026-12-22, the first release comes before the tools and the JIT (ADR-0091), so the guide
+    covers the commands that exist by then, and each later task that adds a command or a part of the
+    embedding API adds it to the guide.
+  - Note: 2026-12-21, M15.7 writes a one-page primer on how Lunite differs from Lua and from Python,
+    so the guide links to it instead of repeating it.
+  - Note: 2026-12-21, the packages the guide covers are script crates (ADR-0081): making one,
+    publishing it on crates.io, adding it to a host with `cargo add`, and running it with
+    `lunite run`.
+  - Note: 2026-11-25, the guide also covers packages: making one, adding dependencies, and running
+    a package in a host (ADR-0038, ADR-0039, both proposed; M14).
+  - Depends: M12.2
+  - Decide first: whether a feature list starts with this release. The **Feature list** in
+    `.claude/rules/roadmap-and-docs.md` is "none" only until the first release.
+  - Do:
+    - Write a guide to embedding Lunite on each platform, to its language and how it differs from
+      Lua 5.5, and to the `lunite` command, with examples that run as doc tests or conformance
+      scripts.
+    - Add the guide to the update map in [`../CONTRIBUTING.md`](../CONTRIBUTING.md#documentation),
+      for each change that adds a command or a part of the embedding API.
+  - Accept:
+    - Every example in the guide runs.
+  - Verify: `cargo test --workspace --locked`
+
+- [ ] **M12.4 — ci: release checks**
+  - Note: 2026-12-02, the owner's choice (ADR-0052): `.github/workflows/release.yml` publishes
+    the crates on each tag `v<version>` with the owner's token, kept in the `crates-io`
+    environment, where this task planned dry runs without a token. `cargo publish --workspace`
+    packages and builds every crate before it uploads any, which is the dry run planned here.
+    This task adds the checks of M12.1's checklist that can run in CI to that workflow.
+  - Depends: M12.2
+  - Do:
+    - Add a workflow that runs the dry runs on each tag, pinned by commit hash, without a token.
+  - Accept:
+    - A test tag runs every dry run.
+  - Verify: push a test tag and observe the workflow; the owner publishes with their own token
+
+**Exit criteria (M12):** The owner publishes the crates, and a new user embeds Lunite by
+following the guide, on any of the six platforms.
+
+---
+
+## M16 — Run scripts faster in the interpreter, within checked budgets
+
+**Goal:** The benchmarks compare the interpreter with PUC-Rio Lua 5.5.1, the instructions they spend
+the most time in run in specialized forms, and a build that exceeds an agreed budget fails.
+
+The milestone was added on 2026-12-22, when the owner moved the JIT to the end of the roadmap and
+chose to keep these three tasks of M5, which need no JIT, right after the first release (ADR-0091).
+They keep their IDs. It sits before the tools, because the language server's budget check (M9.6)
+builds on M5.9.
 
 - [ ] **M5.1 — xtask: benchmarks and the benchmark machine**
+  - Note: 2026-12-22, moved from M5 to M16, after the first release, the owner's choice (ADR-0091).
   - Note (from M2.17): ADR-0018 asks to revisit the loop collector if counting and recording
     candidates together take more than a third of the interpreter's run time. A candidate is
     recorded at each decrement that leaves a count above 0 on an object not yet in the list, and the
@@ -4346,6 +4455,7 @@ output with the JIT on or forced, and the agreed budgets are checked.
   - Verify: `cargo xtask bench`
 
 - [ ] **M5.10 — vm: specialize instructions in place**
+  - Note: 2026-12-22, moved from M5 to M16, after the first release, the owner's choice (ADR-0091).
   - Note: added on 2026-11-24, when the owner asked for five improvements to draft (ADR-0031). It
     is listed where it is to be done, after M5.1, whose benchmarks measure it.
   - Note: 2026-11-24, the owner accepted ADR-0031 (instructions specialized in place).
@@ -4368,209 +4478,23 @@ output with the JIT on or forced, and the agreed budgets are checked.
     - The interpreted benchmarks run faster, by an amount a note on this task records.
   - Verify: `cargo test -p lunite --test conformance --locked`; `cargo xtask bench`
 
-- [ ] **M5.2 — jit: the x86-64 encoder**
-  - Depends: M0.1
-  - Do:
-    - Build `jit::asm`, as [`specs/jit.md`](specs/jit.md#the-encoders) describes.
-  - Accept:
-    - Each instruction form encodes to the bytes the Intel manual gives, with tests citing the page.
-  - Verify: `cargo test -p lunite-jit --locked`
-
-- [ ] **M5.3 — jit: executable memory**
-  - Depends: M5.2
-  - Decide first: the owner accepts ADR-0012 (a method JIT) and ADR-0013 (`unsafe` only in the
-    JIT's memory and entry modules).
-  - Do:
-    - Build `jit::memory`, with the crate's own `[lints]` table, as ADR-0013 describes.
-  - Accept:
-    - A test that reads `/proc/self/maps` while code exists finds no mapping with both `w` and `x`.
-  - Verify: `cargo test -p lunite-jit --locked`
-
-- [ ] **M5.4 — jit: entry, exits, and the `Tier` trait**
-  - Note: 2026-11-24, the owner's choice: `JitMode` and the conformance runner's forced pass moved
-    here from M5.8, because M5.5 to M5.7 check their work in `JitMode::Forced`.
-  - Note (from M0.3): `cargo xtask coverage` takes no options. It runs `cargo test --workspace` with
-    each crate's default features, so covering `lunite` with the `jit` feature off, as well as
-    on, needs an option for it, such as `-p lunite`.
-  - Depends: M5.3, M2.14
-  - Do:
-    - Build `jit::entry`, the `Tier` trait in `lunite-vm`, and exits to the interpreter, with
-      layout assertions for every `#[repr(C)]` type, as [`specs/vm.md`](specs/vm.md#the-compiled-tier)
-      describes.
-    - Add the `lunite` crate's `jit` feature, off by default, which plugs the tier in
-      (ADR-0022). Lint, test, and cover `lunite` with the feature off (`-p lunite`) and on
-      (the workspace run), in CI and in "Definition of done" in [`../CLAUDE.md`](../CLAUDE.md), and
-      check that `cargo tree -p lunite --edges normal` lists no `lunite-jit`, in
-      [`04-quality.md`](04-quality.md#automated-checks) as well.
-    - Add `JitMode` to `Options` in both builds of `lunite`, refused without the feature, as
-      [`specs/jit.md`](specs/jit.md#modes) describes, and the forced pass to the conformance runner,
-      which runs when the feature is on.
-  - Accept:
-    - A compiled function that does nothing but exit continues correctly in the interpreter.
-    - Without the feature, `cargo tree -p lunite --edges normal --prefix none` lists no
-      `lunite-jit`, and `lunite`'s tests pass with the feature off and on.
-    - Without the feature, `Lua::new` refuses `JitMode::On` and `JitMode::Forced` with an error that
-      names it.
-    - With the feature, the conformance runner's forced pass prints every script's recorded output.
-  - Verify: `cargo test -p lunite-jit -p lunite-vm --locked`;
-    `cargo test -p lunite --locked`;
-    `cargo test -p lunite --features jit --locked`
-
-- [ ] **M5.5 — jit: baseline tier for arithmetic, tables, and control flow**
-  - Note (from M3.12): the verifier checks the code's structure, not what a register holds when the
-    code runs: that `APPEND` and `TUPLE` find a list, `SETLIST` a table, and `FORMAT` a string
-    spec, that a numeric loop's registers keep what its `FORPREP` put there, and that no
-    `TAILCALL` leaves a `<close>` variable open. A verified chunk can break those rules, and the VM
-    refuses such code with `InvalidCode` as it runs (ADR-0073), so the templates must guard them
-    too.
-  - Depends: M5.4
-  - Do:
-    - Emit templates with type guards for every instruction outside calls, as
-      [`specs/jit.md`](specs/jit.md#baseline-tier) describes.
-  - Accept:
-    - Conformance scripts without calls print their output in `JitMode::Forced`.
-  - Verify: `cargo test -p lunite --features jit --test conformance --locked`
-
-- [ ] **M5.6 — jit: calls, returns, and on-stack replacement**
-  - Depends: M5.5
-  - Do:
-    - Compile calls, returns, varargs, and tail calls, and enter hot loops through on-stack
-      replacement.
-  - Accept:
-    - Every conformance script prints its output in `JitMode::Forced`.
-  - Verify: `cargo test -p lunite --features jit --test conformance --locked`
-
-- [ ] **M5.7 — jit: limits and debug hooks in compiled code**
-  - Note: 2026-11-24, the owner accepted ADR-0037 (scripts that wait on the host): compiled code
-    hands the last instructions before the limit to the interpreter, so a task pauses at the same
-    instruction.
-  - Note (from M3.22): the interpreter pauses a task in `Vm::execute`
-    (`crates/vm/src/vm/interpreter.rs`): when `Heap::count_instruction` refuses the next
-    instruction, `Vm::pausing` walks from the running coroutine up through the ones that resumed
-    it, and `Vm::pause` stops the chain before that instruction if the walk reaches a task resumed
-    with `OnLimit::Pause` before a call that can't yield. Compiled code that hands the instruction
-    to the interpreter gets the same pause.
-  - Note (from M3.11): the interpreter runs the hooks in `crates/vm/src/vm/debug.rs`:
-    `Vm::trace` before each instruction for the line and count hooks, `hook_lua_call` and
-    `hook_native_call` when a call starts, and `hook_return` and `hook_native_return` before a
-    return places its results (ADR-0072). A thread's hook mask, `Hook::mask`, is 0 when no hook is
-    on, so compiled code can check one byte to know whether it must hand a function to the
-    interpreter.
-  - Depends: M5.6
-  - Do:
-    - Count instructions and check memory in compiled code, and run functions with breakpoints or
-      hooks interpreted.
-    - Let the loop collector run only at safe points in compiled code, with every count exact.
-  - Accept:
-    - The limit tests of the sandbox spec pass in `JitMode::Forced`.
-  - Verify: `cargo test -p lunite --features jit --test hostile_sandbox --locked`
-
-- [ ] **M5.8 — lunite: JIT modes and differential fuzzing**
-  - Note: 2026-11-24, the owner's choice: `JitMode` and the conformance runner's forced pass moved
-    to M5.4, because M5.5 to M5.7 check their work in `JitMode::Forced`.
-  - Depends: M5.7
-  - Do:
-    - Turn the `jit` feature on in `lunite-cli` and the fuzzer (ADR-0022).
-    - Add `--jit` to `lunite run`, and the `differential` fuzz target, which compares the output
-      and collection logs of the interpreter and the JIT.
-  - Accept:
-    - One million differential runs from seed 0 find no difference in output or collection log
-      between the interpreter and the JIT.
-  - Verify: `cargo xtask fuzz differential --seed 0 --runs 1000000`
-
 - [ ] **M5.9 — xtask: budget checks**
-  - Depends: M5.1, M5.8
+  - Note: 2026-12-22, moved from M5 to M16, after the first release, the owner's choice (ADR-0091).
+    It comes before the JIT now, so it no longer depends on M5.8 and checks the interpreter's
+    budgets. M9.6 adds the language server's, M5.11 the baseline JIT's, and M11.5 the optimizing
+    JIT's.
+  - Depends: M5.1
   - Decide first: the owner agrees the budgets in [`00-overview.md`](00-overview.md#budgets).
   - Do:
-    - Make `cargo xtask bench --check` fail when an agreed budget is exceeded, and add it to CI on
-      the benchmark machine.
+    - Make `cargo xtask bench --check` fail when an agreed budget for the interpreter is exceeded:
+      its run time, its peak memory, its longest loop collection, or the time to create a state. Add
+      the check to CI on the benchmark machine.
   - Accept:
     - A deliberately slowed build fails the check.
   - Verify: `cargo xtask bench --check`
 
-**Exit criteria (M5):** A person runs the benchmarks with the JIT on and off, and sees the
-interpreter and baseline budgets met.
-
----
-
-## M13 — Run hot code as machine code on every platform that allows it
-
-**Goal:** The baseline JIT runs on Linux, Windows, macOS, and Android, on x86-64 and AArch64, and
-every script prints the same output with the JIT off, on, or forced, on each (ADR-0027). The
-milestone was added on 2026-11-24, when the owner chose all six platforms by the first release.
-
-- [ ] **M13.1 — jit: the AArch64 encoder**
-  - Depends: M5.2
-  - Do:
-    - Build the AArch64 half of `jit::asm`, as [`specs/jit.md`](specs/jit.md#the-encoders)
-      describes, with each instruction form's bytes taken from Arm's Architecture Reference Manual.
-  - Accept:
-    - Each instruction form encodes to the manual's bytes, and labels fix up across the whole
-      range of each branch form.
-  - Verify: `cargo test -p lunite-jit --locked`
-
-- [ ] **M13.2 — jit: executable memory on Windows, macOS, and Android, and on AArch64**
-  - Depends: M5.3, M3.18
-  - Do:
-    - Build `jit::memory` for each operating system, and the instruction cache flush on AArch64, as
-      ADR-0013 (proposed) lists, each `unsafe` block with its `// SAFETY:` comment and a test.
-  - Accept:
-    - On every JIT target, a buffer written and then run returns what it should, and a buffer
-      rewritten after it ran runs the new code.
-    - The W^X test of [`03-platforms.md`](03-platforms.md#invariants-tested-on-every-target)
-      passes on each target.
-  - Verify: `cargo xtask test --target <triple>` for each JIT target in
-    [`03-platforms.md`](03-platforms.md#targets)
-
-- [ ] **M13.3 — jit: the baseline tier on AArch64**
-  - Depends: M13.1, M13.2, M5.7
-  - Do:
-    - Emit the baseline tier's templates, calls, returns, on-stack replacement, limits, and debug
-      hooks for AArch64, with the procedure call standard and Apple's and Microsoft's variants of
-      it.
-  - Accept:
-    - Every conformance script prints its recorded output in `JitMode::Forced` on every AArch64
-      target, with the collection log stored for it.
-  - Verify: `cargo xtask test --target aarch64-unknown-linux-gnu`, and the same on each other
-    AArch64 JIT target
-
-- [ ] **M13.4 — jit: Windows on x86-64**
-  - Depends: M13.2, M5.7
-  - Do:
-    - Emit the Windows x64 calling convention, and register unwind tables for generated code.
-  - Accept:
-    - Every conformance script prints its recorded output in `JitMode::Forced` on
-      `x86_64-pc-windows-msvc`.
-    - A debugger walks a stack through generated code to the host's frames.
-  - Verify: `cargo xtask test --target x86_64-pc-windows-msvc`; observe the stack in a debugger on
-    Windows
-
-- [ ] **M13.5 — lunite: JIT modes on every target**
-  - Depends: M13.2, M5.4
-  - Do:
-    - Make `JitMode::On` the default where a backend exists, compile `lunite-jit` to nothing on
-      iOS and the web, and fall back to the interpreter when the operating system refuses
-      executable memory, as [`specs/jit.md`](specs/jit.md#modes) describes (ADR-0028).
-  - Accept:
-    - A hardened macOS host without the `allow-jit` entitlement runs in `JitMode::On`, interpreted,
-      and its state reports that the JIT isn't running; `JitMode::Forced` returns the error.
-    - On iOS and the web, `Lua::new` refuses `JitMode::On` with an error that names the target.
-  - Verify: `cargo xtask test --target aarch64-apple-darwin`;
-    `cargo xtask test --target aarch64-apple-ios-sim`
-
-- [ ] **M13.6 — ci: the JIT on every JIT target**
-  - Note (from M3.18): CI builds the `aarch64-linux-android` tests without running them, and the
-    owner runs them on a device before each release (ADR-0077), because GitHub's AArch64 runners
-    give an emulator no KVM. This task decides how the JIT's forced pass reaches that target.
-  - Depends: M13.3, M13.4, M13.5, M5.8
-  - Do:
-    - Run the forced conformance pass and a differential fuzz run of 60 s on each JIT target in CI.
-  - Accept:
-    - Every job passes on every JIT target.
-  - Verify: open a pull request and observe its checks on GitHub
-
-**Exit criteria (M13):** A person runs the benchmarks with the JIT on and off on an AArch64 Mac, a
-Windows PC, and an Android device, and sees each script print the same output as on Linux.
+**Exit criteria (M16):** A person runs the benchmarks on the benchmark machine, and sees the
+interpreter's budgets met.
 
 ---
 
@@ -4970,16 +4894,18 @@ diagnostics without noticeable delay.
 launched by `lunite dap` or running inside a host.
 
 - [ ] **M10.1 — vm: the debugger interface**
+  - Note: 2026-12-22, the owner's choice: the JIT comes after the debugger (ADR-0091), so this task
+    no longer depends on M5.7, which now checks that breakpoints stop with the JIT on.
   - Note (from M3.11): the hooks exist for each thread, as `debug.sethook` sets them, with a
     hook's function run as a plain call that can't yield, and no hook inside a hook of the same
     thread (ADR-0072). `NativeCall::stack_levels`, `level_info`, `local`, and `set_local` read and
     change a stack's levels, locals, and temporaries. No host sets a hook in Rust yet.
-  - Depends: M5.7
+  - Depends: M3.11
   - Do:
     - Build breakpoints, stepping, pausing, and frame inspection on the VM's hooks, as
       [`specs/vm.md`](specs/vm.md#debug-hooks) describes.
   - Accept:
-    - A breakpoint stops before the line's first instruction every time it runs, with the JIT on.
+    - A breakpoint stops before the line's first instruction every time it runs.
   - Verify: `cargo test -p lunite-vm --locked`
 
 - [ ] **M10.2 — dap: lifecycle, launch, and breakpoints**
@@ -5021,6 +4947,229 @@ launched by `lunite dap` or running inside a host.
     script
 
 **Exit criteria (M10):** A person debugs a script inside a small host program from an editor.
+
+---
+
+## M5 — Run hot code as x86-64 machine code
+
+**Goal:** Hot functions run as machine code from the baseline JIT, every script prints the same
+output with the JIT on or forced, and the baseline JIT's agreed budget is checked.
+
+On 2026-12-22 the owner moved the JIT to the end of the roadmap, because it is optional: this
+milestone, M13, and M11 now come after the first release (M12) and the tools (ADR-0091: release once
+the language is complete, then build the analysis tools, and the JIT last). M5.1, M5.9, and M5.10,
+which measure and speed up the interpreter, moved to M16.
+
+- [ ] **M5.2 — jit: the x86-64 encoder**
+  - Depends: M0.1
+  - Do:
+    - Build `jit::asm`, as [`specs/jit.md`](specs/jit.md#the-encoders) describes.
+  - Accept:
+    - Each instruction form encodes to the bytes the Intel manual gives, with tests citing the page.
+  - Verify: `cargo test -p lunite-jit --locked`
+
+- [ ] **M5.3 — jit: executable memory**
+  - Depends: M5.2
+  - Decide first: the owner accepts ADR-0012 (a method JIT) and ADR-0013 (`unsafe` only in the
+    JIT's memory and entry modules).
+  - Do:
+    - Build `jit::memory`, with the crate's own `[lints]` table, as ADR-0013 describes.
+  - Accept:
+    - A test that reads `/proc/self/maps` while code exists finds no mapping with both `w` and `x`.
+  - Verify: `cargo test -p lunite-jit --locked`
+
+- [ ] **M5.4 — jit: entry, exits, and the `Tier` trait**
+  - Note: 2026-11-24, the owner's choice: `JitMode` and the conformance runner's forced pass moved
+    here from M5.8, because M5.5 to M5.7 check their work in `JitMode::Forced`.
+  - Note (from M0.3): `cargo xtask coverage` takes no options. It runs `cargo test --workspace` with
+    each crate's default features, so covering `lunite` with the `jit` feature off, as well as
+    on, needs an option for it, such as `-p lunite`.
+  - Depends: M5.3, M2.14
+  - Do:
+    - Build `jit::entry`, the `Tier` trait in `lunite-vm`, and exits to the interpreter, with
+      layout assertions for every `#[repr(C)]` type, as [`specs/vm.md`](specs/vm.md#the-compiled-tier)
+      describes.
+    - Add the `lunite` crate's `jit` feature, off by default, which plugs the tier in
+      (ADR-0022). Lint, test, and cover `lunite` with the feature off (`-p lunite`) and on
+      (the workspace run), in CI and in "Definition of done" in [`../CLAUDE.md`](../CLAUDE.md), and
+      check that `cargo tree -p lunite --edges normal` lists no `lunite-jit`, in
+      [`04-quality.md`](04-quality.md#automated-checks) as well.
+    - Add `JitMode` to `Options` in both builds of `lunite`, refused without the feature, as
+      [`specs/jit.md`](specs/jit.md#modes) describes, and the forced pass to the conformance runner,
+      which runs when the feature is on.
+  - Accept:
+    - A compiled function that does nothing but exit continues correctly in the interpreter.
+    - Without the feature, `cargo tree -p lunite --edges normal --prefix none` lists no
+      `lunite-jit`, and `lunite`'s tests pass with the feature off and on.
+    - Without the feature, `Lua::new` refuses `JitMode::On` and `JitMode::Forced` with an error that
+      names it.
+    - With the feature, the conformance runner's forced pass prints every script's recorded output.
+  - Verify: `cargo test -p lunite-jit -p lunite-vm --locked`;
+    `cargo test -p lunite --locked`;
+    `cargo test -p lunite --features jit --locked`
+
+- [ ] **M5.5 — jit: baseline tier for arithmetic, tables, and control flow**
+  - Note (from M3.12): the verifier checks the code's structure, not what a register holds when the
+    code runs: that `APPEND` and `TUPLE` find a list, `SETLIST` a table, and `FORMAT` a string
+    spec, that a numeric loop's registers keep what its `FORPREP` put there, and that no
+    `TAILCALL` leaves a `<close>` variable open. A verified chunk can break those rules, and the VM
+    refuses such code with `InvalidCode` as it runs (ADR-0073), so the templates must guard them
+    too.
+  - Depends: M5.4
+  - Do:
+    - Emit templates with type guards for every instruction outside calls, as
+      [`specs/jit.md`](specs/jit.md#baseline-tier) describes.
+  - Accept:
+    - Conformance scripts without calls print their output in `JitMode::Forced`.
+  - Verify: `cargo test -p lunite --features jit --test conformance --locked`
+
+- [ ] **M5.6 — jit: calls, returns, and on-stack replacement**
+  - Depends: M5.5
+  - Do:
+    - Compile calls, returns, varargs, and tail calls, and enter hot loops through on-stack
+      replacement.
+  - Accept:
+    - Every conformance script prints its output in `JitMode::Forced`.
+  - Verify: `cargo test -p lunite --features jit --test conformance --locked`
+
+- [ ] **M5.7 — jit: limits and debug hooks in compiled code**
+  - Note: 2026-12-22, the owner's choice: the debugger (M10) is built before the JIT (ADR-0091), so
+    this task depends on M10.1, and the check that a breakpoint stops with the JIT on moved here
+    from it.
+  - Note: 2026-11-24, the owner accepted ADR-0037 (scripts that wait on the host): compiled code
+    hands the last instructions before the limit to the interpreter, so a task pauses at the same
+    instruction.
+  - Note (from M3.22): the interpreter pauses a task in `Vm::execute`
+    (`crates/vm/src/vm/interpreter.rs`): when `Heap::count_instruction` refuses the next
+    instruction, `Vm::pausing` walks from the running coroutine up through the ones that resumed
+    it, and `Vm::pause` stops the chain before that instruction if the walk reaches a task resumed
+    with `OnLimit::Pause` before a call that can't yield. Compiled code that hands the instruction
+    to the interpreter gets the same pause.
+  - Note (from M3.11): the interpreter runs the hooks in `crates/vm/src/vm/debug.rs`:
+    `Vm::trace` before each instruction for the line and count hooks, `hook_lua_call` and
+    `hook_native_call` when a call starts, and `hook_return` and `hook_native_return` before a
+    return places its results (ADR-0072). A thread's hook mask, `Hook::mask`, is 0 when no hook is
+    on, so compiled code can check one byte to know whether it must hand a function to the
+    interpreter.
+  - Depends: M5.6, M10.1
+  - Do:
+    - Count instructions and check memory in compiled code, and run functions with breakpoints or
+      hooks interpreted.
+    - Let the loop collector run only at safe points in compiled code, with every count exact.
+  - Accept:
+    - The limit tests of the sandbox spec pass in `JitMode::Forced`.
+    - A breakpoint stops before the line's first instruction every time it runs, with the JIT on.
+  - Verify: `cargo test -p lunite --features jit --locked`
+
+- [ ] **M5.8 — lunite: JIT modes and differential fuzzing**
+  - Note: 2026-11-24, the owner's choice: `JitMode` and the conformance runner's forced pass moved
+    to M5.4, because M5.5 to M5.7 check their work in `JitMode::Forced`.
+  - Depends: M5.7
+  - Do:
+    - Turn the `jit` feature on in `lunite-cli` and the fuzzer (ADR-0022).
+    - Add `--jit` to `lunite run`, and the `differential` fuzz target, which compares the output
+      and collection logs of the interpreter and the JIT.
+  - Accept:
+    - One million differential runs from seed 0 find no difference in output or collection log
+      between the interpreter and the JIT.
+  - Verify: `cargo xtask fuzz differential --seed 0 --runs 1000000`
+
+- [ ] **M5.11 — xtask: the baseline JIT budget**
+  - Note: added on 2026-12-22, when the owner moved M5.9's budget checks ahead of the JIT
+    (ADR-0091).
+  - Depends: M5.8, M5.9
+  - Do:
+    - Add the baseline tier's budget to `cargo xtask bench --check`, measured with the JIT on.
+  - Accept:
+    - The check passes on the benchmark machine, and fails on a build whose baseline tier is slowed
+      on purpose.
+  - Verify: `cargo xtask bench --check`
+
+**Exit criteria (M5):** A person runs the benchmarks with the JIT on and off, and sees the baseline
+JIT's budget met.
+
+---
+
+## M13 — Run hot code as machine code on every platform that allows it
+
+**Goal:** The baseline JIT runs on Linux, Windows, macOS, and Android, on x86-64 and AArch64, and
+every script prints the same output with the JIT off, on, or forced, on each (ADR-0027). The
+milestone was added on 2026-11-24, when the owner chose all six platforms by the first release. On
+2026-12-22 the owner moved the JIT after that release, which runs scripts interpreted on all six
+(ADR-0091).
+
+- [ ] **M13.1 — jit: the AArch64 encoder**
+  - Depends: M5.2
+  - Do:
+    - Build the AArch64 half of `jit::asm`, as [`specs/jit.md`](specs/jit.md#the-encoders)
+      describes, with each instruction form's bytes taken from Arm's Architecture Reference Manual.
+  - Accept:
+    - Each instruction form encodes to the manual's bytes, and labels fix up across the whole
+      range of each branch form.
+  - Verify: `cargo test -p lunite-jit --locked`
+
+- [ ] **M13.2 — jit: executable memory on Windows, macOS, and Android, and on AArch64**
+  - Depends: M5.3, M3.18
+  - Do:
+    - Build `jit::memory` for each operating system, and the instruction cache flush on AArch64, as
+      ADR-0013 (proposed) lists, each `unsafe` block with its `// SAFETY:` comment and a test.
+  - Accept:
+    - On every JIT target, a buffer written and then run returns what it should, and a buffer
+      rewritten after it ran runs the new code.
+    - The W^X test of [`03-platforms.md`](03-platforms.md#invariants-tested-on-every-target)
+      passes on each target.
+  - Verify: `cargo xtask test --target <triple>` for each JIT target in
+    [`03-platforms.md`](03-platforms.md#targets)
+
+- [ ] **M13.3 — jit: the baseline tier on AArch64**
+  - Depends: M13.1, M13.2, M5.7
+  - Do:
+    - Emit the baseline tier's templates, calls, returns, on-stack replacement, limits, and debug
+      hooks for AArch64, with the procedure call standard and Apple's and Microsoft's variants of
+      it.
+  - Accept:
+    - Every conformance script prints its recorded output in `JitMode::Forced` on every AArch64
+      target, with the collection log stored for it.
+  - Verify: `cargo xtask test --target aarch64-unknown-linux-gnu`, and the same on each other
+    AArch64 JIT target
+
+- [ ] **M13.4 — jit: Windows on x86-64**
+  - Depends: M13.2, M5.7
+  - Do:
+    - Emit the Windows x64 calling convention, and register unwind tables for generated code.
+  - Accept:
+    - Every conformance script prints its recorded output in `JitMode::Forced` on
+      `x86_64-pc-windows-msvc`.
+    - A debugger walks a stack through generated code to the host's frames.
+  - Verify: `cargo xtask test --target x86_64-pc-windows-msvc`; observe the stack in a debugger on
+    Windows
+
+- [ ] **M13.5 — lunite: JIT modes on every target**
+  - Depends: M13.2, M5.4
+  - Do:
+    - Make `JitMode::On` the default where a backend exists, compile `lunite-jit` to nothing on
+      iOS and the web, and fall back to the interpreter when the operating system refuses
+      executable memory, as [`specs/jit.md`](specs/jit.md#modes) describes (ADR-0028).
+  - Accept:
+    - A hardened macOS host without the `allow-jit` entitlement runs in `JitMode::On`, interpreted,
+      and its state reports that the JIT isn't running; `JitMode::Forced` returns the error.
+    - On iOS and the web, `Lua::new` refuses `JitMode::On` with an error that names the target.
+  - Verify: `cargo xtask test --target aarch64-apple-darwin`;
+    `cargo xtask test --target aarch64-apple-ios-sim`
+
+- [ ] **M13.6 — ci: the JIT on every JIT target**
+  - Note (from M3.18): CI builds the `aarch64-linux-android` tests without running them, and the
+    owner runs them on a device before each release (ADR-0077), because GitHub's AArch64 runners
+    give an emulator no KVM. This task decides how the JIT's forced pass reaches that target.
+  - Depends: M13.3, M13.4, M13.5, M5.8
+  - Do:
+    - Run the forced conformance pass and a differential fuzz run of 60 s on each JIT target in CI.
+  - Accept:
+    - Every job passes on every JIT target.
+  - Verify: open a pull request and observe its checks on GitHub
+
+**Exit criteria (M13):** A person runs the benchmarks with the JIT on and off on an AArch64 Mac, a
+Windows PC, and an Android device, and sees each script print the same output as on Linux.
 
 ---
 
@@ -5075,79 +5224,6 @@ hints from annotations, within the optimizing JIT budget.
   - Verify: `cargo xtask bench --check`
 
 **Exit criteria (M11):** A person sees every budget in the overview met on the benchmark machine.
-
----
-
-## M12 — First release on crates.io
-
-**Goal:** Lunite's crates are on crates.io with documentation, and a user can follow a guide to
-embed Lunite and use its language and tools.
-
-- [ ] **M12.1 — docs: the release document**
-  - Note (from M3.18): the checklist's run on an Android device is the only run of the
-    `aarch64-linux-android` tests, which CI builds without running (ADR-0077), so it uses
-    `cargo xtask test --target aarch64-linux-android` on an AArch64 device.
-  - Note: 2026-12-02, the owner's choice (ADR-0052): `docs/05-release.md` exists, with the
-    versioning, the one-time setup, how to make a release with `make release`, and the release
-    workflow, which publishes in the order of the crates' dependencies. This task adds the build
-    profiles and the release checklist.
-  - Depends: M11.5, M13.6
-  - Do:
-    - Write `docs/05-release.md`: build profiles, versioning, the publishing order of the crates,
-      and the release checklist, which includes running the Android and iOS tests on a device
-      (ADR-0028).
-  - Accept:
-    - The checklist names every step from tagging to publishing, in order.
-  - Verify: read the rendered document
-
-- [ ] **M12.2 — lunite: API review, READMEs, and docs.rs settings**
-  - Note (from M0.1): No crate sets `version` yet, so Cargo gives each one 0.0.0 and won't publish
-    it. Once the crates have versions, `lunite-testkit`, `lunite-fuzz`, `lunite-webtest`,
-    and `xtask`, which the crate map keeps off crates.io, each need `publish = false`.
-  - Note: 2026-12-02, the owner's choice (ADR-0052): every crate has version 0.1.0, a
-    `description`, and the workspace's `repository`; the four test tools set `publish = false`;
-    and a dry run of `cargo publish --workspace --locked` packaged and built the 19 crates that the
-    crate map marks for crates.io. The READMEs, license files, keywords, categories, and docs.rs settings
-    remain, with the review of every public item.
-  - Depends: M12.1
-  - Do:
-    - Review every public item of every published crate by hand, give each crate a README, and set
-      its docs.rs metadata.
-  - Accept:
-    - `cargo publish --dry-run` succeeds for every crate, in publishing order.
-  - Verify: `cargo publish --dry-run -p <crate>` for each crate in order
-
-- [ ] **M12.3 — docs: user guide**
-  - Note: 2026-12-21, M15.7 writes a one-page primer on how Lunite differs from Lua and from Python,
-    so the guide links to it instead of repeating it.
-  - Note: 2026-12-21, the packages the guide covers are script crates (ADR-0081): making one,
-    publishing it on crates.io, adding it to a host with `cargo add`, and running it with
-    `lunite run`.
-  - Note: 2026-11-25, the guide also covers packages: making one, adding dependencies, and running
-    a package in a host (ADR-0038, ADR-0039, both proposed; M14).
-  - Depends: M12.2
-  - Do:
-    - Write a guide to embedding Lunite on each platform, to its language and how it differs from
-      Lua 5.5, and to its tools, with examples that run as doc tests or conformance scripts.
-  - Accept:
-    - Every example in the guide runs.
-  - Verify: `cargo test --workspace --locked`
-
-- [ ] **M12.4 — ci: release checks**
-  - Note: 2026-12-02, the owner's choice (ADR-0052): `.github/workflows/release.yml` publishes
-    the crates on each tag `v<version>` with the owner's token, kept in the `crates-io`
-    environment, where this task planned dry runs without a token. `cargo publish --workspace`
-    packages and builds every crate before it uploads any, which is the dry run planned here.
-    This task adds the checks of M12.1's checklist that can run in CI to that workflow.
-  - Depends: M12.2
-  - Do:
-    - Add a workflow that runs the dry runs on each tag, pinned by commit hash, without a token.
-  - Accept:
-    - A test tag runs every dry run.
-  - Verify: push a test tag and observe the workflow; the owner publishes with their own token
-
-**Exit criteria (M12):** The owner publishes the crates, and a new user embeds Lunite by
-following the guide, on any of the six platforms.
 
 ---
 

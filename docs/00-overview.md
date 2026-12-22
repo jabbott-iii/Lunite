@@ -85,10 +85,11 @@ host allows, within limits the VM enforces (ADR-0014).
 ## Budgets
 
 These targets are proposed and not yet agreed. The owner sets each one. The hardware isn't chosen
-yet: M5.1 builds the benchmark runner and records the machine the budgets are measured on, and M5.9
-makes each agreed budget a check that fails the build. PUC-Rio Lua 5.5.1 runs each benchmark's
-Lua 5.5 twin in `benches/lua/reference/`. For reference, this development machine has
-an Intel Core i7-11800H (x86-64, 16 threads) and 15 GB of memory, running Linux.
+yet: M5.1 builds the benchmark runner and records the machine the budgets are measured on. M5.9
+makes each agreed budget for the interpreter a check that fails the build, and M9.6, M5.11, and
+M11.5 add those for the language server, the baseline JIT, and the optimizing JIT. PUC-Rio Lua 5.5.1
+runs each benchmark's Lua 5.5 twin in `benches/lua/reference/`. For reference, this development
+machine has an Intel Core i7-11800H (x86-64, 16 threads) and 15 GB of memory, running Linux.
 
 | Budget | Target (proposed) |
 | :- | :- |
@@ -140,17 +141,18 @@ weeks, L is one to three months, and XL is more than three months.
 | Script crates and modules (M14) | M | A TOML parser that keeps comments for editing, a module graph built from Cargo's metadata or from a host's crates, a namespace for each crate in the VM and the tools, and a generated file of modules |
 | Help for coding agents and newcomers in the binary (M15) | M | Hints for Python's syntax and names, a traceback in the VM, JSON errors, flags for the seed and limits, a page for each diagnostic code, a primer whose examples run as tests, and a test runner |
 | Language extensions (M4) | L | Classes with a fixed field layout, and grammar rules that fit around Python's operators |
-| Baseline JIT for x86-64 (M5) | XL | An x86-64 encoder, executable memory, guards, and exits back to the interpreter |
+| First release (M12) | S | Release documents, API review by hand, and package checks |
+| Interpreter benchmarks, specialized instructions, and budget checks (M16) | M | Benchmark scripts with Lua 5.5 twins, a runner that compares speed and memory with PUC-Rio's, and instructions rewritten in place |
 | Type checker (M6) | XL | Gradual types, inference, narrowing, LuaCATS annotations, and types for the whole standard library |
 | Linter and formatter (M7) | M | Shared analysis; a formatter that keeps comments and never changes meaning |
 | SAST (M8) | L | Taint analysis across functions and files, and SARIF output |
 | Language server (M9) | L | JSON, JSON-RPC, incremental analysis, and completion on code that doesn't parse yet |
 | Debugger (M10) | M | VM hooks, the debug protocol, and debugging inside a running host |
+| Baseline JIT for x86-64 (M5) | XL | An x86-64 encoder, executable memory, guards, and exits back to the interpreter |
+| JIT on every platform that allows it (M13) | L | An AArch64 encoder and baseline tier, and executable memory, calling conventions, and unwind tables for Windows, macOS, and Android |
 | Optimizing JIT (M11) | XL | SSA form, register allocation, inline caches, and removing redundant counts, for both backends |
 | Math functions with the same bits everywhere (M2.19) | M | Sine, exponent, logarithm, and power within one unit in the last place, from IEEE 754's exact operations only |
 | Six platforms in CI (M3.16–M3.18) | M | Test runners for the Android emulator, the iOS simulator, and a browser harness of Lunite's own, plus eleven CI jobs |
-| JIT on every platform that allows it (M13) | L | An AArch64 encoder and baseline tier, and executable memory, calling conventions, and unwind tables for Windows, macOS, and Android |
-| First release (M12) | S | Release documents, API review by hand, and package checks |
 
 ## Top risks and mitigations
 
@@ -162,7 +164,7 @@ weeks, L is one to three months, and XL is more than three months.
 | Lunite's output differs from PUC-Rio's in details, such as float printing, `string.format`, or error messages | Conformance scripts compare with PUC-Rio's exact output for their Lua 5.5 twins; Lunite ports PUC-Rio's behavior, never its code; differences are fixed or recorded in a decision |
 | Counting references makes the interpreter slower than PUC-Rio's | Benchmarks from M5.1 measure the cost; the optimizing JIT removes redundant counts (M11.2); ADR-0018 names the threshold that reopens the decision |
 | A platform behaves differently: math results, a NaN's sign, stack sizes, or executable memory | `lunite-math` gives the same bits everywhere; every NaN prints as `nan`; nesting tests run on a 256 KB stack; the JIT falls back to the interpreter when a system refuses executable memory (ADR-0028); CI runs every target from M3.18 on |
-| The plan is large for its team | Milestones deliver usable parts in order: a parser, then an interpreter, then embedding, then the extensions, the JIT, and the tools |
+| The plan is large for its team | Milestones deliver usable parts in order: a parser, an interpreter, embedding, script crates, and the rest of the language, then a first release, then the tools, and the optional JIT last (ADR-0091: release once the language is complete) |
 | Users won't port Lua code to Lunite's operators, 0-based indexes, scoping, and truth (ADR-0023, ADR-0025) | Lunite keeps Lua's statements, tables, and libraries, so porting changes expressions, index arithmetic, and some assignments; `global *` keeps a ported chunk's globals while it moves to local scoping; the linter's porting rules find `x ^ 2`, loops that start at 1, and assignments that hide an outer local (M7.2); the backlog holds a porting tool |
 | A hostile project makes `lunite` run a program through Cargo, or read a file outside a crate (ADR-0081, ADR-0082) | `lunite` runs only `cargo metadata`, which runs no crate's code; the commands that only read a project start it outside the project's folder, so its Cargo and rustup settings don't apply; links that leave a crate are refused; hostile-input tests for each, and a fuzz target for the metadata (M14) |
 | crates.io's team decides that script crates don't belong there (ADR-0081) | The owner asks before the first one is published; each script crate is a Rust library that Cargo builds; paths, Git, and another registry work without crates.io |

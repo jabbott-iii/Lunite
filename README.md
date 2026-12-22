@@ -269,6 +269,11 @@ holds (ADR-0081: Lunite packages are Rust crates, managed by Cargo and published
   `new` and `init` to start a crate of Lunite modules, plus a language
   server for editor auto complete and a debug adapter for editor debugging.
 
+The first release on crates.io will come once the language is complete, and will run scripts
+interpreted. The type checker, the linter, the formatter, the security scanner, the language server,
+and the debugger come after it, and the JIT, which is optional, comes last, as the
+[roadmap](docs/roadmap.md) plans.
+
 [`docs/00-overview.md`](docs/00-overview.md) lists the goals, budgets, and risks, and
 [`docs/01-architecture.md`](docs/01-architecture.md) the crates and how they fit together.
 

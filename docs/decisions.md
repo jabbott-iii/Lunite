@@ -1201,7 +1201,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0027 — Support Linux, Windows, macOS, Android, iOS, and the web
 
 - **Status:** Accepted; the owner also accepted ADR-0028, which settles its details, on 2026-11-24;
-  ADR-0077 builds the `aarch64-linux-android` tests in CI without running them
+  ADR-0077 builds the `aarch64-linux-android` tests in CI without running them, and ADR-0091 builds
+  the JIT after the first release, which runs scripts interpreted
 - **Date:** 2026-11-24
 - **Context:**
   - [`03-platforms.md`](03-platforms.md) planned four targets in order: Linux on x86-64 first, then
@@ -5737,3 +5738,71 @@ it is `Proposed`, and no code may depend on it.
     `setmetatable` call would turn the check off.
 - **Revisit when:** a host that makes its names on demand reports that it can't list them for its
   scripts.
+
+## ADR-0091 — Release once the language is complete, then build the analysis tools, and the JIT last
+
+- **Status:** Accepted
+- **Date:** 2026-12-22
+- **Context:**
+  - The roadmap put the first release (M12) at its end, after the type checker, the linter, the
+    formatter, the security scanner, the language server, the debugger, and the just-in-time (JIT)
+    compiler. The overview sizes the type checker and each of the JIT's two tiers at more than three
+    months of work.
+  - ADR-0027 (six platforms) placed the JIT's other platforms (M13) after its first one (M5), both
+    ahead of the tools, and had the first release ship all six platforms with a JIT on each one that
+    allows it.
+  - The JIT is optional. It sits behind the `jit` feature of `lunite`, off by default (ADR-0022),
+    and a script must give the same results with it and without it.
+  - Every task of M0 through M3 is ticked, so the interpreter runs scripts with the standard
+    libraries and the limits a host sets. M4 still changes the language: its strict checks
+    (ADR-0086) refuse some scripts that run today.
+  - Three tasks of M5 need no JIT: the benchmarks against PUC-Rio Lua (M5.1), the specialized
+    instructions (M5.10), and the budget checks (M5.9), which the language server's budget check
+    (M9.6) builds on.
+  - On 2026-12-22 the owner asked to move the JIT to the end of the roadmap, because it is optional,
+    and for an initial release once the interpreter works, before all of the tools are built. The
+    agent asked where the release should go, and where those three tasks should.
+- **Decision** (the owner's on 2026-12-22, who chose the release's place from three options and the
+  place of M5's three tasks from three):
+  - **The first release follows the language.** M14 (script crates), M15 (help in the binary), and
+    M4 (the rest of the language) come first, in the order they had, and then M12. The release holds
+    the whole language, the standard libraries, the embedding API, script crates, and the commands
+    built by then, and runs scripts interpreted on all six platforms.
+  - **The interpreter's benchmarks, specialized instructions, and budget checks come next,** in a
+    new milestone, M16. The three tasks keep their IDs.
+  - **The tools follow,** M6 through M10, in the order they had.
+  - **The JIT comes last:** M5, M13, and then M11.
+  - This changes the order in ADR-0027. Its six platforms, and its JIT on each one that allows it,
+    stay in the plan, but the first release has no JIT.
+  - The agent chose the rest. M5.9 checks the interpreter's budgets, and a new task, M5.11, adds the
+    baseline JIT's. The check that a breakpoint stops with the JIT on moves from M10.1 to M5.7. The
+    user guide (M12.3) covers what the release holds, and later tasks add to it.
+- **Consequences:**
+  - Good: users can embed Lunite, and report what they need, before the tools and the JIT are built.
+  - Good: the first release holds no `unsafe` code, since only `lunite-jit` may use it (ADR-0013,
+    proposed).
+  - Good: no task planned after the release changes the language, so scripts written for it keep
+    running.
+  - Bad: the first release runs at the interpreter's speed, and nobody has compared that speed with
+    PUC-Rio's by then. M5.1 also checks the default limits against the benchmarks (ADR-0030), so a
+    default may change after the release.
+  - Bad: from the release on, a break in a published crate's API needs a `BREAKING CHANGE:` trailer
+    and a record (ADR-0052), while the tools and the JIT still add to those crates.
+  - Bad: eight crates will hold no code in the first release, and crates.io's policy forbids a
+    package that only reserves a name (ADR-0081).
+  - Bad: fuzzing that compares the interpreter with the JIT (M5.8) starts late, so until then only
+    the conformance scripts, their twins, and the other tests can show a wrong result.
+  - Follow-up: M12.2 asks the owner whether to publish the eight empty crates, and corrects the
+    descriptions that name a JIT; M12.3 adds the guide to the update map in `CONTRIBUTING.md`.
+- **Alternatives considered:**
+  - A release before M4: only M12's four tasks come first, but M4's strict checks would then break
+    users' scripts in a later release.
+  - A release after M4, with M14 and M15 after it: about 14 tasks come first where this order has
+    28, but the release would lack script crates, `lunite test`, and the primer.
+  - The benchmarks before the release: its speed and memory would be known, for three more tasks,
+    one of which needs PUC-Rio Lua 5.5.1 on the benchmark machine.
+  - The benchmarks at the end, with the JIT: M5 stays whole, but nothing would measure the
+    interpreter until then, and M9.6 would have to move too.
+- **Revisit when:** a host reports that it can't use Lunite without the JIT's speed, or M5.1 and
+  M5.10 leave the interpreter over its run-time budget in
+  [`00-overview.md`](00-overview.md#budgets).

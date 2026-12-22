@@ -8,6 +8,11 @@ published them under the project's earlier name, so the `lunite-*` names wait fo
 how to make a release, and what the workflow does. M12.1 completes it with build profiles and the
 release checklist before M12's first release.
 
+M12's first release comes once the language is complete, and runs scripts interpreted. The type
+checker, the other analysis tools, and the just-in-time (JIT) compiler come in later releases, made
+by the same steps (ADR-0091: release once the language is complete, then build the analysis tools,
+and the JIT last).
+
 ## Versioning
 
 - All the crates share one version: `version` in `[workspace.package]` in the root `Cargo.toml`,

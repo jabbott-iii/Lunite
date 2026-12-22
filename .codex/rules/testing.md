@@ -39,8 +39,9 @@ branches".
   its own yet
 - **Performance budgets:** none agreed yet. `docs/00-overview.md` proposes them, measured against
   PUC-Rio Lua 5.5.1 on the same x86-64 Linux machine by the benchmarks in each crate's `benches/`
-  and in `benches/lua/`, where PUC-Rio runs each script's Lua 5.5 twin, and M5.9 makes each agreed
-  budget a check that fails the build
+  and in `benches/lua/`, where PUC-Rio runs each script's Lua 5.5 twin. M5.9 makes each agreed
+  budget for the interpreter a check that fails the build, and M9.6, M5.11, and M11.5 add those for
+  the language server and the JIT
 - **Security checks:** hostile-input tests for the lexer, parser, compiler, bytecode loader,
   sandbox limits, TOML files, and the script crates a project depends on in each crate's
   `tests/`; and fuzz targets for every parser of outside data, in `fuzz/`, run by Lunite's own

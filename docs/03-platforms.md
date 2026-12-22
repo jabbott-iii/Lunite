@@ -1,12 +1,13 @@
 # 03 — Platforms
 
 Lunite runs on Linux, Windows, macOS, Android, iOS, and the web (ADR-0027: six platforms, a JIT
-wherever one is allowed, and the same results everywhere). The interpreter is portable Rust, so
-it builds for every target the standard library supports, and the same script gives the same
-results on each. The JIT needs a backend for each processor and code for each operating system's
-executable memory, so it runs on Linux, Windows, macOS, and Android, on x86-64 and AArch64. iOS
-and the web run the interpreter only. Development happens on Linux on x86-64, and from M3.18 on,
-CI builds and tests every target.
+wherever one is allowed, and the same results everywhere). The interpreter is portable Rust, so it
+builds for every target the standard library supports, and the same script gives the same results on
+each. The JIT needs a backend for each processor and code for each operating system's executable
+memory, so it will run on Linux, Windows, macOS, and Android, on x86-64 and AArch64. iOS and the web
+run the interpreter only. The JIT comes last in the roadmap, so the first release runs the
+interpreter on every platform (ADR-0091: release once the language is complete). Development happens
+on Linux on x86-64, and from M3.18 on, CI builds and tests every target.
 
 ## Targets
 
