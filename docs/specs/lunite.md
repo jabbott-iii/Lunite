@@ -226,6 +226,11 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
 - `RuntimeError` adds `value`, the error's Lua value as a `pcall` in the script would get it, and
   `kind()`, the VM's error for one that an instruction or the VM raised, and `None` for an error
   value.
+- M15.4 will add `traceback` to `RuntimeError`: the frames the error left, the innermost first, each
+  with its chunk, line, and function name, as [`vm.md`](vm.md#errors) describes (ADR-0084: a
+  traceback in `RuntimeError`). A host gets it without granting the `debug` library, and an error
+  value, which has no `location`, has one too. The struct is `#[non_exhaustive]`, so the new field
+  breaks no host.
 
 ## Userdata as M3.26 built it
 

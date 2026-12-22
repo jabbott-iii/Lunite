@@ -887,6 +887,28 @@ does, and `ParseError::line` gives the line, both as PUC-Rio's `lparser.c` and `
   PUC-Rio's `lua` adds a traceback to it through its message handler. Its `ParseError` still has
   the line where its token ends, for the tools.
 
+### Python's syntax (ADR-0083)
+
+A person or a coding agent who knows Python writes `elif`, `def`, or a `:` at the end of a line, and
+gets a message about the token after it. ADR-0083 (a hint and a fix beside a message that doesn't
+change) has the parser add a note and a fix to such an error's `Diagnostic`. M15.1 will build it.
+Each error keeps its code, its message, and its span.
+
+| Habit | When it applies | Note | Fix |
+| :- | :- | :- | :- |
+| `elif` | A statement in an `if` block starts with the name `elif`, and the error is in it or right after it | did you mean `elseif`? | Writes `elseif` |
+| `def` | The name `def` starts a statement, and another name follows it | did you mean `function`? | Writes `function` |
+| `:` after a condition or a `for` loop's values | The `:` ends its line, in the header of an `if`, `elseif`, `while`, or `for` | The line, and `then` or `do`, which belongs there | Writes `then` or `do` |
+| `:` after `else` or a function's parameters | The `:` ends its line | The line, and that no `:` belongs there | Removes the `:` |
+
+- **The parser looks only after an error.** `elif` and `def` are ordinary names, so `def = print`,
+  `def("x")`, and `local elif = 1` are valid and stay so. A source with no error takes the path it
+  takes today.
+- **The error can come later than the mistake.** In `elif (a) then`, `elif (a)` reads as a call, and
+  the error is at `then`. In `if x:` with `print("a")` on the next line, the two lines read as the
+  method call `x:print("a")`, and the error is at the token after it, where `then` should be. So the
+  parser remembers where the statement or the header starts, and the note names the line to change.
+
 ## Invariants
 
 1. Printing the lossless tree's tokens and trivia gives back the source, byte for byte, for every

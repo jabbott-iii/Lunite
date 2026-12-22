@@ -44,9 +44,11 @@ host allows, within limits the VM enforces (ADR-0014).
    default, lists, tuples, sets, and truth, and can use optional types, classes, compound
    assignment, and strict mode, as [`specs/language.md`](specs/language.md) defines (ADR-0006
    through ADR-0008, and ADR-0023 through ADR-0026).
-7. One binary, `lunite`, runs scripts and checks them: `run`, `check` (types), `lint`, `fmt`, and
-   `sast`, with stable diagnostic codes and SARIF output for code scanning. It also starts a script
-   crate with `new` and `init`, and leaves its dependencies to Cargo (ADR-0081).
+7. One binary, `lunite`, runs scripts and checks them: `run`, `test`, `check` (types), `lint`,
+   `fmt`, and `sast`, with stable diagnostic codes and SARIF output for code scanning. It explains
+   each code with `explain`, and how Lunite differs from Lua and Python with `primer`, with no
+   network (ADR-0085). It also starts a script crate with `new` and `init`, and leaves its
+   dependencies to Cargo (ADR-0081).
 8. Editors get type-aware auto complete, live diagnostics, and a debugger through `lunite lsp`
    and `lunite dap` (ADR-0015).
 9. Lunite meets the performance budgets below once they are agreed.
@@ -135,6 +137,7 @@ weeks, L is one to three months, and XL is more than three months.
 | Standard library (M3) | L | `string.format` and number printing that match PUC-Rio byte for byte, patterns, `string.pack`, every position moved to count from 0, Python's format mini-language, and the `list`, `tuple`, and `set` libraries |
 | Embedding API and sandbox (M3) | M | Rust types that tie values to their state, plus limits counted inside library calls |
 | Script crates and modules (M14) | M | A TOML parser that keeps comments for editing, a module graph built from Cargo's metadata or from a host's crates, a namespace for each crate in the VM and the tools, and a generated file of modules |
+| Help for coding agents and newcomers in the binary (M15) | M | Hints for Python's syntax and names, a traceback in the VM, JSON errors, flags for the seed and limits, a page for each diagnostic code, a primer whose examples run as tests, and a test runner |
 | Language extensions (M4) | L | Classes with a fixed field layout, and grammar rules that fit around Python's operators |
 | Baseline JIT for x86-64 (M5) | XL | An x86-64 encoder, executable memory, guards, and exits back to the interpreter |
 | Type checker (M6) | XL | Gradual types, inference, narrowing, LuaCATS annotations, and types for the whole standard library |

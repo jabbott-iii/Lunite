@@ -825,6 +825,34 @@ colon and `tried`, the messages of `package`'s searchers, in a state with `packa
 `require` raises the message's string, as PUC-Rio's `luaL_error` does, so a script that catches the
 error sees the same message ([`stdlib.md`](stdlib.md#libraries)).
 
+M15.2 will add hints for the names a Python programmer expects (ADR-0083: Python's names get a hint
+of their own, before the closest name). When a message names an undefined global from this table,
+its hint comes from the table, and the VM doesn't look for the closest name:
+
+| Name | Hint |
+| :- | :- |
+| `True`, `False`, `None` | did you mean `true`, `false`, or `nil`? with the one that matches |
+| `len` | use `#x` for the length of `x` |
+| `str` | did you mean `tostring`? |
+| `range` | use `for i = 0, n do` |
+
+They are ordinary names, so a script that defines its own `len` calls it and gets no hint. The table
+will be in `lunite-syntax`, because strict mode (M4.6) and the linter (M7.8) read it too, and
+neither `lunite-compiler` nor `lunite-lint` depends on `lunite-vm`. A read of `True` that raises no
+error, such as `while True do`, gets no hint, because the VM gathers one only for an error.
+
+M15.4 will gather a traceback (ADR-0084: `RuntimeError` holds the frames an error left):
+
+- A frame gives its chunk's name, its line, and its function's name, as `debug.traceback` finds
+  them.
+- The VM gathers the frames where it gathers a hint: when the error is raised, before any frame is
+  left, and only for an error that leaves the script. So an error that `pcall` catches costs only
+  the test it costs today.
+- It covers every error that reaches the host, one from `error`, a library function, or a Rust
+  function included, which has no location.
+- Past 22 levels it keeps the first 10 and the last 11, as `debug.traceback` does, so an error from
+  a stack overflow stays small.
+
 Built in M2.11, as ADR-0051 decided (the script checked in the VM's tests, protected calls as
 frames of the one loop, runtime errors kept typed, and `pcall` catching all but internal errors).
 `crates/vm/src/vm/protect.rs` holds protected calls and unwinding, and

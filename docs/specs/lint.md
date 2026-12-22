@@ -5,7 +5,7 @@ memory alive by accident, in Lunite code. Each rule has an `L` code, a default
 severity, and a test, and reads the shared model of [`analysis.md`](analysis.md) and the types of
 [`types.md`](types.md). Users turn rules off or change their severity in the `[lints]` table of
 `Lunite.toml`, or suppress one line with a comment
-([`diagnostics.md`](diagnostics.md)). It lands in M7.1–M7.3.
+([`diagnostics.md`](diagnostics.md)). It lands in M7.1–M7.3 and M7.8.
 
 ## Why a linter separate from the type checker
 
@@ -30,6 +30,35 @@ Each rule's code is assigned when its task adds it to the registry in
 The memory rules find only the patterns they can see in one project. A loop built at run time from
 data stays invisible to them; the loop collector frees those too
 ([`memory.md`](memory.md#the-loop-collector)).
+
+### Library positions
+
+M7.8 will add these rules to the porting group. Each finds a call or an index that is right in Lua
+and runs without an error in Lunite, but means something else, because positions count from 0 and
+ranges stop before their end (ADR-0023). Each row is a rule with a code of its own, which M7.8
+assigns, and is a warning that `[lints]` can turn off. The last row is a habit from Python, whose
+names read as `nil` without an error too.
+
+| What the code assumes | What the rule finds | What Lunite does |
+| :- | :- | :- |
+| The first position is 1 | `s:sub(1, j)`, `s:byte(1)`, `s:find(p, 1)`, `table.remove(t, 1)`, `table.concat(t, sep, 1)`, `table.unpack(t, 1)`, and `select(1, ...)` | Skips the byte, element, or argument at 0 |
+| The first position is 1 | `table.insert(t, 1, v)` | Puts `v` second, not first |
+| A range holds its end | `s:sub(i, i)` | Gives the empty string |
+| A range holds its end | `math.random(1, n)` | Never gives `n` |
+| `#t` is the last position | A read of `t[#t]`, and `table.remove(t, #t)` | Reads `nil`, and removes nothing |
+| `#t` is the last position | `for i = #t, 1, -1 do` | Starts one past the end, and stops before 1 |
+| A position is always true | `if s:find(p) then` | Takes a match at 0 as false, because 0 is false (ADR-0025) |
+| Python's names exist | A read of an undeclared `True`, `False`, or `None` | Reads `nil` |
+
+- **No fix is offered.** `s:sub(1, 3)` may mean bytes 1 and 2, so the edit could break correct code.
+  Each finding has a note that shows the Lunite spelling, such as `s:sub(0, 3)`, `t[#t - 1]`, or
+  `s:find(p) is not nil`.
+- **The calls are recognized by name**: a function of the standard library read through its global,
+  such as `table.insert`, or a method call such as `s:sub(1, 3)`. A method call on a value that the
+  types say isn't a string isn't reported, and one on a value of unknown type is.
+- **An assignment to `t[#t]` isn't reported**, because it appends.
+- **Python's names** get the hint the VM gives (M15.2), so the linter, strict mode, and a runtime
+  error say the same thing (ADR-0083: Python's names get a hint of their own).
 
 ## Configuration
 

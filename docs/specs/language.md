@@ -693,6 +693,11 @@ global total = 0    -- declares the global total
 total += 1          -- fine
 ```
 
+M4.6 will also give this error the hints that a runtime error gets for Python's names (ADR-0083:
+Python's names get a hint of their own). For `True`, `False`, and `None`, it comes with a fix that
+writes `true`, `false`, or `nil`. Outside strict mode, each of them reads as `nil` with no error, so
+`while True do` never runs its block.
+
 ### Arity enforcement
 
 A function compiled in strict mode checks, when it is called, that it got as many arguments as it

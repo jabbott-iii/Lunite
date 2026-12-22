@@ -1368,7 +1368,7 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0029 — Show runtime errors with their source line, a caret, and a hint
 
 - **Status:** Accepted; ADR-0056 settles which span an error gets, when the VM gathers a hint's
-  data, and how `lunite::Error` carries them
+  data, and how `lunite::Error` carries them; ADR-0083 adds hints for Python's syntax and names
 - **Date:** 2026-11-24
 - **Context:**
   - The owner wants Lunite to stay easy to learn. On 2026-11-24 the owner asked the agent to
@@ -3285,7 +3285,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0056 — Point a runtime error at the value at fault, gather its hint when it leaves the script, and give hosts a `RuntimeError` with its location and hint
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0084 adds a traceback to `RuntimeError`
 - **Date:** 2026-12-03
 - **Context:**
   - M2.20 builds what ADR-0029 (runtime errors with their source line, a caret, and a hint)
@@ -5396,3 +5396,153 @@ it is `Proposed`, and no code may depend on it.
     work, but `lunite sast` on a hostile project would run its programs.
 - **Revisit when:** authors report the generated file as a burden, a script crate needs an optional
   dependency, or a user of a vendored project can't check it.
+
+## ADR-0083 — Keep PUC-Rio's messages for Python's syntax and names, and put a hint and a fix beside them
+
+- **Status:** Accepted
+- **Date:** 2026-12-21
+- **Context:**
+  - Lunite has Python's operators, indexes, and truth in Lua's statements (ADR-0023, ADR-0025), so
+    people and coding agents write Python's other habits in it too. On 2026-12-21 the owner asked
+    for a "did you mean" and a fix for `elif`, `def`, `True`, `False`, `None`, `len(x)`, and a `:`
+    at the end of a block's header, following ADR-0029 (runtime errors with a hint beside the
+    message).
+  - An error in syntax that Lunite shares with Lua 5.5 has PUC-Rio's exact message, which scripts
+    match on and `tests/conformance/syntax_errors.lua` checks.
+  - `elif`, `def`, `True`, `False`, `None`, `len`, `str`, and `range` are all valid names, and a
+    program may use them: `def = print` and then `def("x")` runs today.
+  - The agent ran each habit on 2026-12-21. `elif b then` gives `syntax error near 'b'`, and
+    `def f(x)` gives `syntax error near 'f'`. `if x:` with a call on the next line reads as a method
+    call, so the error comes at the `end` below it. `len(xs)` and `str(1)` get the hint "did you
+    mean `set`?", and `range(3)` "did you mean `rawget`?". `True` is `nil`, so `while True do` never
+    runs its block and raises no error.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-21):
+  - **Messages, codes, and spans don't change.** A syntax error that one of these habits causes gets
+    a note and a fix in its `Diagnostic`, and a runtime error gets a hint.
+  - **The names stay ordinary names.** The parser looks for `elif`, `def`, and a header's `:` only
+    once it has found an error, so a program that parses today parses the same way.
+  - **The VM checks Python's names first.** An undefined global named `True`, `False`, `None`,
+    `len`, `str`, or `range` gets a hint from a fixed table, before the VM looks for the closest
+    name that exists. `str` and `range` weren't in the owner's list; they join it because their
+    hints mislead today.
+  - **Strict mode and the linter use the same table.** Both report a read of an undeclared `True`,
+    `False`, or `None`, which the VM can't when nothing raises an error.
+- **Consequences:**
+  - Good: a wrong first attempt shows its own correction, and no script sees a different message.
+  - Good: the hints for `len`, `str`, and `range` stop naming functions that do something else.
+  - Bad: in code that isn't strict, a silent `True` stays silent until the linter exists (M7.8). The
+    primer names the habit before then (M15.7).
+  - Bad: each habit is a special case that needs a test and a near miss, because a wrong hint
+    misleads.
+  - Follow-up: M15.1 builds the notes and fixes for syntax, M15.2 the hints for names, M4.6 the
+    strict-mode errors, and M7.8 the lint rule.
+- **Alternatives considered:**
+  - New messages, as Lua's `..` and `~=` have (`P0025` and `P0026`): those operators aren't in
+    Lunite's syntax, while these errors are in syntax that Lua shares, so their messages would stop
+    matching PUC-Rio's.
+  - Reserving `elif` and `def` as keywords: the errors would be exact, but programs that use the
+    names would stop compiling.
+  - Defining `True`, `None`, `len`, and the others as globals: the habits would work, but every
+    value would have two spellings, and a script could assign to one of them.
+- **Revisit when:** a user reports a hint that sent them the wrong way, or another Python habit
+  whose error misled them.
+
+## ADR-0084 — Report the errors of `run` as JSON with a traceback, and set its seed and limits with flags
+
+- **Status:** Accepted
+- **Date:** 2026-12-21
+- **Context:**
+  - On 2026-12-21 the owner asked for `run --format json`, `run --seed N`, and flags for the memory
+    and instruction limits, so that a coding agent can read a failure, replay it, and run code it
+    generated.
+  - `RuntimeError` holds an error's message, location, hint, value, and kind (ADR-0056), but no
+    traceback. An error that `error`, `assert`, or a library function raised has no location either:
+    its line is only in the text of its message, and `error({})` has none at all.
+  - Each state's string hash seed is random by default, and it fixes the order of a table's keys and
+    the numbers of `math.random` (ADR-0020, ADR-0064). `lunite run` neither sets it nor shows it, so
+    a failure that depends on either can't be repeated.
+  - `lunite run` sets no limits, and `--sandbox` sets the defaults (ADR-0030). No flag sets a
+    number.
+  - A seed is 64 bits, and `lunite-json` will hold a number as an `f64`, which is exact only up to
+    2^53.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-21):
+  - **Where the JSON goes.** `run` and `parse` take `--format json`, which writes one JSON object
+    per line on standard error, for each syntax diagnostic, runtime error, or limit error. Standard
+    output holds only what the script writes, the same bytes as without the flag.
+  - **The seed.** `--seed <n>` sets the state's seed. With `--format json` and no `--seed`, `run`
+    draws the seed itself and reports it. The object holds the seed as a string, because a JSON
+    number would lose its low bits.
+  - **The limits.** `--memory <bytes>` and `--instructions <n>` each set one limit, with or without
+    `--sandbox`, and leave the others as they are.
+  - **The traceback.** `RuntimeError` gains a list of frames, each with its chunk, line, and
+    function name. The VM gathers it only for an error that leaves the script, before the stack
+    unwinds, as it gathers a hint. The text format still prints no traceback, as ADR-0057 decided
+    for `run`.
+- **Consequences:**
+  - Good: a tool reads a failure without parsing text meant for people, and repeats it with the
+    seed it was given.
+  - Good: a host gets the traceback too, without the `debug` library.
+  - Good: an error that `pcall` catches costs no more than it does now.
+  - Bad: a seed doesn't fix the time, files, or a program the script starts, so a failure that
+    depends on them may not repeat.
+  - Bad: someone who knows the seed can choose keys that collide, so running untrusted code with a
+    fixed seed needs the instruction limit, which `--sandbox` sets (ADR-0020).
+  - Bad: standard error holds the script's own output there as well, so a reader must pick out the
+    lines that are JSON objects.
+  - Follow-up: M15.3 builds the flags, M15.4 the traceback, and M15.5 the JSON, with the JSON crate
+    of M6.9. `lunite check` reuses its writer (M6.10).
+- **Alternatives considered:**
+  - The JSON on standard output: one stream to read, but a script's own output would mix with it,
+    and `lunite run f.lua | next` would send errors to the next program.
+  - The JSON in a file that a flag names: nothing mixes, but every caller must make and read a file.
+  - The seed in the text format too: a person could replay a failure, but every error would show a
+    number that few readers need. `--seed` serves a person who wants one.
+  - A traceback in the text format, as `lua` prints: ADR-0057 left it out, and the source line and
+    carets already show where the error is.
+- **Revisit when:** a tool can't tell the JSON objects from the script's own standard error, or a
+  user reports a failure that the reported seed doesn't repeat.
+
+## ADR-0085 — Run each file in `tests/` as a test, and build the code pages and the primer into the binary
+
+- **Status:** Accepted
+- **Date:** 2026-12-21
+- **Context:**
+  - A test runner sat in the backlog until the author of a script crate asked for one. On 2026-12-21
+    the owner asked for it sooner, because coding agents work by running tests over and over.
+  - A script crate keeps the scripts that test it in `tests/`, where they see the crate as a
+    dependent does (ADR-0081). Cargo runs each `.rs` file directly in `tests/` as a test program of
+    its own, and in a subfolder it runs only a `main.rs`, so other files there are for the tests to
+    use.
+  - Lunite has `assert` and `error`, and no test library.
+  - The owner also asked for `lunite explain <code>`, like `rustc --explain`, and for a one-page
+    primer that the binary can print, both without a network.
+  - Cargo publishes only the files in a crate's own folder, and `lunite-cli` is published on
+    crates.io, so a file that it builds in with `include_str!` must be under `crates/cli/`.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-21):
+  - **A test is a file.** `lunite test` runs each `.lua` file directly in `tests/`, or each path it
+    is given, in order of path. A test passes when it ends without an error. Files in the subfolders
+    of `tests/` are helpers, and run only when a path names them.
+  - **Each test gets a state of its own**, so no global, loaded module, or changed library of one
+    test reaches another. Tests still share the file system.
+  - **The status** is 0 when every test passes, 1 when one fails, and 2 when there are none to run.
+  - **The pages are part of the binary.** A page for each diagnostic code, and the primer, are
+    Markdown files under `crates/cli/pages/`. Tests run every example in them.
+- **Consequences:**
+  - Good: a test needs no library, and a script that runs today can be a test.
+  - Good: a run that finds no tests fails, so a wrong folder can't look like success.
+  - Good: the pages match the version of the binary that prints them, and work without a network.
+  - Bad: one file is one result, so a file that checks ten things reports only the first failure.
+  - Bad: the pages sit apart from `docs/`, so a change to the language must update them too. The
+    tests of their examples catch most of what someone forgets.
+  - Follow-up: M15.6 builds `explain`, M15.7 the primer, and M15.8 `test`.
+- **Alternatives considered:**
+  - Named test functions, such as each global that starts with `test_`: finer results, but it needs
+    rules for setup, order, and shared state. It can be added later without breaking a file that
+    passes today.
+  - A test library, as busted is for Lua: more ways to check a value, but it is a second interface
+    to design and learn.
+  - One state for every test: faster, but the result of a test would depend on the ones before it.
+  - The pages under `docs/`, copied by a build script: one folder for every document, but the
+    published crate wouldn't hold them.
+- **Revisit when:** a user asks for results within one file, or the pages grow the binary by more
+  than 1 MB.

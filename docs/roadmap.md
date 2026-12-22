@@ -3975,6 +3975,154 @@ module that requires a crate its `Cargo.toml` doesn't list fails with a message 
 
 ---
 
+## M15 — Write and fix Lunite from the binary's output alone
+
+**Goal:** A coding agent, or a person new to Lunite, learns the language from one page, sees the fix
+beside each Lua or Python mistake, and replays a failure with the same seed and limits, offline.
+
+The milestone was added on 2026-12-21, when the owner asked for seven improvements for coding agents
+and approved this plan for them. It sits after M14, because `lunite test` runs a script crate's
+tests (M14.6), and before M4, so that the help is there while the language grows. One of the seven,
+lint rules for library positions, is M7.8, because the linter's engine needs M6.3 and M6.5. Three
+records hold the decisions: ADR-0083 (hints for Python's syntax and names, beside messages that
+don't change), ADR-0084 (the errors of `run` as JSON with a traceback, and flags for its seed and
+limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of the binary).
+
+- [ ] **M15.1 — syntax: hints and fixes for Python's syntax**
+  - Note: 2026-12-21, the owner asked for it, and accepted ADR-0083, which keeps every message.
+  - Depends: M1.6, M2.21
+  - Do:
+    - On the parser's error path only, recognize `elif` in an `if` block, `def` before a name, and a
+      `:` that ends a block's header, and add a note and a fix to the diagnostic, as
+      [`specs/syntax.md`](specs/syntax.md#pythons-syntax-adr-0083) describes. Keep its code,
+      message, and span.
+    - Show notes as `= hint:` lines in `crates/cli/src/text.rs`, and have `run` and the prompt show
+      a syntax error's source line, carets, and hint, as they do for runtime errors
+      ([`specs/diagnostics.md`](specs/diagnostics.md#the-text-format)).
+  - Accept:
+    - `elif a then`, `elif (a) then`, and `elif not a then` each hint "did you mean `elseif`?".
+    - `if x:` on line 2 with a call on line 3, which today reads as a method call and fails on a
+      later line, gets a hint that names line 2.
+    - `def = print`, `def("x")`, and `local elif = 1` still run, and every message is unchanged.
+  - Verify: `cargo test -p lunite-syntax -p lunite-cli --locked`
+
+- [ ] **M15.2 — vm: hints for Python's names**
+  - Note: 2026-12-21, the owner asked for `True`, `False`, `None`, and `len`, and accepted `str` and
+    `range` too, because the closest-name hint misleads for them (ADR-0083).
+  - Depends: M2.20
+  - Do:
+    - In `crates/vm/src/vm/hints.rs`, look up an undefined global named `True`, `False`, `None`,
+      `len`, `str`, or `range` in a fixed table before searching for the closest name, as
+      [`specs/vm.md`](specs/vm.md#errors) describes.
+    - Keep the table in `lunite-syntax`, because the compiler (M4.6) and the linter (M7.8) read it
+      too, and neither depends on `lunite-vm`.
+  - Accept:
+    - `len(xs)` hints `#x`, and no longer `set`; `1 + True` hints `true`; `None.x` hints `nil`.
+    - A script that defines its own `len` runs it.
+  - Verify: `cargo test -p lunite-syntax -p lunite-vm -p lunite --locked`
+
+- [ ] **M15.3 — cli: `--seed`, `--memory`, and `--instructions`**
+  - Note: 2026-12-21, the owner asked for it, to replay a failure and to run code nobody has read
+    (ADR-0084).
+  - Depends: M3.14, M3.20
+  - Do:
+    - Set `Options::hash_seed` and `Limits` from the flags, with or without `--sandbox`, for `run`
+      and for a script on standard input, as
+      [`specs/cli.md`](specs/cli.md#runs-that-repeat-and-their-limits-adr-0084) describes.
+  - Accept:
+    - Two runs with `--seed 7` give the same table order and the same `math.random` values.
+    - `--instructions 1000` stops an endless loop, and `--memory 1000000` a growing table, each with
+      status 1. A missing or malformed number is a usage error, with status 2.
+  - Verify: `cargo test -p lunite-cli --locked`
+
+- [ ] **M15.4 — vm: a traceback for errors that reach the host**
+  - Note: 2026-12-21, the owner asked for the traceback in the JSON of `run`. `RuntimeError` has
+    none today, so this task adds it (ADR-0084).
+  - Depends: M2.20, M3.11
+  - Do:
+    - Add `RuntimeError::traceback`, a list of frames with each one's chunk, line, and function
+      name, as [`specs/vm.md`](specs/vm.md#errors) describes. Gather it before the stack unwinds,
+      only for an error that leaves the script, including one from `error`, a library function, or a
+      Rust function.
+  - Accept:
+    - A failed `assert` on line 2 gives line 2.
+    - The frames match `debug.traceback` at the same point, and a stack overflow gives at most the
+      first 10 and last 11.
+    - An error that `pcall` catches gathers none.
+  - Verify: `cargo test -p lunite-vm -p lunite --locked`
+
+- [ ] **M15.5 — cli: `--format json` for `run` and `parse`**
+  - Note: 2026-12-21, the owner asked for it (ADR-0084). It needs the JSON crate of M6.9, listed
+    later, which M14.10 needs first, so M6.9 is done before this task starts.
+  - Depends: M15.1, M15.3, M15.4, M6.9
+  - Do:
+    - Write one JSON object per line on standard error for each syntax diagnostic, runtime error, or
+      limit error, in the form of [`specs/diagnostics.md`](specs/diagnostics.md#the-json-format),
+      and settle its field names there.
+    - Draw the seed in `run` when `--seed` isn't given, and report it in the object.
+  - Accept:
+    - The script's standard output is the same bytes in both formats.
+    - A runtime error's object has its message, file, line, column, hint, traceback, and seed, and a
+      run with that seed gives the same object.
+    - Each object is on a line of its own and parses, even when the message isn't valid UTF-8 or the
+      script left a line unfinished on standard error.
+  - Verify: `cargo test -p lunite-cli --locked`
+
+- [ ] **M15.6 — cli: `lunite explain` and a page for each code**
+  - Note: 2026-12-21, the owner asked for it. The pages are in `crates/cli/`, because Cargo
+    publishes only the files in a crate's folder (ADR-0085).
+  - Depends: M1.10
+  - Do:
+    - Write a page for each code in the [registry](specs/diagnostics.md#registry), 28 on 2026-12-21,
+      in `crates/cli/pages/codes/`, with its meaning, code that gives it, and the fixed code, and
+      build the pages into the binary, as
+      [`specs/cli.md`](specs/cli.md#lunite-explain-and-lunite-primer-adr-0085) describes.
+    - Add the pages to the update map in [`../CONTRIBUTING.md`](../CONTRIBUTING.md#documentation).
+  - Accept:
+    - Every registry row has a page, and every page a row.
+    - For each `P` code, the page's example gives that code and its fixed example gives none.
+    - `lunite explain P0026` works outside the repository, and an unknown code exits with 2.
+  - Verify: `cargo test -p lunite-cli --locked`
+
+- [ ] **M15.7 — cli: a one-page primer, and `lunite primer`**
+  - Note: 2026-12-21, the owner asked for one page for coding agents, with every example run as a
+    test so the page can't drift (ADR-0085).
+  - Depends: M15.1, M15.2
+  - Do:
+    - Write `crates/cli/pages/primer.md`: what differs from Lua, then what differs from Python, with
+      each example followed by its exact output or error.
+    - Print it with `lunite primer`, link it from `README.md` and
+      [`specs/language.md`](specs/language.md), and add it to the update map in
+      [`../CONTRIBUTING.md`](../CONTRIBUTING.md#documentation).
+  - Accept:
+    - Every example, run through the binary, gives exactly the text after it.
+    - The page covers every Lua and Python habit named in M7.8, M15.1, and M15.2.
+    - The page is at most 12 KB.
+  - Verify: `cargo test -p lunite-cli --locked`
+
+- [ ] **M15.8 — cli: `lunite test`**
+  - Note: 2026-12-21, promoted from the backlog, where it waited for the author of a script crate to
+    ask. The owner asked for it sooner, because coding agents work by running tests over and over
+    (ADR-0085).
+  - Depends: M14.6, M15.3, M15.5
+  - Do:
+    - Run each `.lua` file directly in `tests/`, or each path given, in a state of its own, in order
+      of path, as [`specs/cli.md`](specs/cli.md#lunite-test-adr-0085) describes. A test passes when
+      it ends without an error. Take M15.3's flags and `--format json`, and show a test's output
+      only when it fails.
+  - Accept:
+    - A failed `assert` shows its file and line, and the command exits with 1; it exits with 0 when
+      all pass, and with 2 when it finds no tests.
+    - A global that one test sets is gone in the next, and `--instructions` stops an endless test
+      and goes on to the next.
+  - Verify: `cargo test -p lunite-cli --locked`
+
+**Exit criteria (M15):** A person gives an agent only the `lunite` binary, and it writes a small
+program with tests, fixes a planted failure from the JSON output, and replays it with the reported
+seed.
+
+---
+
 ## M4 — Write Lunite: compound assignment, types, classes, and strict mode
 
 **Goal:** Scripts can use compound assignment, type annotations, classes, and strict mode, as
@@ -4067,15 +4215,21 @@ module that requires a crate its `Cargo.toml` doesn't list fails with a message 
   - Note (from M3.21): The names an `Api` defines are its items' names, as `Api::items` gives
     them, except a userdata type's, which sets no global. `Lua::install` keeps no record of the `Api`s
     a state installed, so this task needs the state to keep their names.
-  - Depends: M4.1
+  - Note: 2026-12-21, the owner's choice (ADR-0083): the error for one of Python's names also gives
+    the hint of M15.2, so this task depends on it.
+  - Depends: M4.1, M15.2
   - Decide first: the owner accepts ADR-0008 (strict mode with `--!strict` or a host option).
   - Do:
     - Build the directive, the host option, and undeclared-variable errors, as
       [`specs/language.md`](specs/language.md#undeclared-variable-errors) describes, recording
       PUC-Rio's message there.
+    - Give the error for a name in M15.2's table its hint, with a fix for `True`, `False`, and
+      `None`.
   - Accept:
     - The example in the spec gives its error, and without its `--!strict` line the same file runs
       to its end.
+    - In a strict chunk, `while True do` gives the error with a hint and a fix that writes `true`,
+      and `len(xs)` gives it with the hint `#x`.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
 - [ ] **M4.7 — vm: arity enforcement**
@@ -4500,7 +4654,9 @@ annotations, LuaCATS comments, and declarations for the standard library.
     because no `P` diagnostic has a label or a note. If the type checker's diagnostics have them,
     the text format needs them too, in the code and in
     [`specs/diagnostics.md`](specs/diagnostics.md#the-text-format).
-  - Depends: M6.6, M6.9
+  - Note: 2026-12-21, M15.1 shows notes in the text format, and M15.5 writes diagnostics as JSON
+    Lines, so this task reuses both and adds labels and fixes to the text if it needs them.
+  - Depends: M6.6, M6.9, M15.5
   - Do:
     - Build `lunite check` with text and JSON Lines output, and the diagnostic registry test of
       [`specs/diagnostics.md`](specs/diagnostics.md#tests).
@@ -4548,6 +4704,27 @@ formats files without changing what they do.
       `nonlocal`.
   - Verify: `cargo test -p lunite-lint --locked`
 
+- [ ] **M7.8 — lint: porting rules for library positions**
+  - Note: 2026-12-21, the owner asked for it, to catch Lua habits that run without an error and mean
+    something else, and chose a task of its own over more rules in M7.2. It is listed after M7.2,
+    whose porting rules it extends.
+  - Depends: M7.2, M15.2
+  - Do:
+    - Build the rules below, as [`specs/lint.md`](specs/lint.md#library-positions) describes, each
+      with its own code, a warning by default. Offer no fix, since either reading may be meant; a
+      note shows the Lunite spelling.
+  - Accept:
+    - Each has a triggering file and a near miss:
+      - a start of 1: `s:sub(1, j)`, `s:byte(1)`, `s:find(p, 1)`, `table.insert(t, 1, v)`,
+        `table.remove(t, 1)`, `table.concat` and `table.unpack` from 1, and `select(1, ...)`
+      - an end meant to be included: `s:sub(i, i)` and `math.random(1, n)`
+      - `#t` as the last position: a read of `t[#t]`, `table.remove(t, #t)`, and
+        `for i = #t, 1, -1 do`
+      - a position tested for truth: `if s:find(p) then`
+      - a read of an undeclared `True`, `False`, or `None`, with M15.2's hint
+    - `[lints]` turns each one off.
+  - Verify: `cargo test -p lunite-lint --locked`
+
 - [ ] **M7.3 — lint: performance and style rules**
   - Depends: M7.1
   - Do:
@@ -4574,7 +4751,8 @@ formats files without changing what they do.
   - Verify: `cargo test -p lunite-fmt --locked`
 
 - [ ] **M7.6 — cli: `lunite lint` and `lunite fmt`**
-  - Depends: M7.2, M7.3, M7.5
+  - Note: 2026-12-21, M7.8's rules join the linter, so this task depends on it.
+  - Depends: M7.2, M7.8, M7.3, M7.5
   - Do:
     - Build both commands, with `--fix` and `--check`.
   - Accept:
@@ -4885,6 +5063,8 @@ embed Lunite and use its language and tools.
   - Verify: `cargo publish --dry-run -p <crate>` for each crate in order
 
 - [ ] **M12.3 — docs: user guide**
+  - Note: 2026-12-21, M15.7 writes a one-page primer on how Lunite differs from Lua and from Python,
+    so the guide links to it instead of repeating it.
   - Note: 2026-12-21, the packages the guide covers are script crates (ADR-0081): making one,
     publishing it on crates.io, adding it to a host with `cargo add`, and running it with
     `lunite run`.
@@ -4942,6 +5122,6 @@ following the guide, on any of the six platforms.
 | A dependency on a script crate that is optional, as Cargo's features allow, or limited to some platforms; the generated file of modules lists every one today (ADR-0082) | An author asks to make a dependency on a script crate optional |
 | Rust functions of a script crate under `lunite run`, which would compile a host for the crate and run its dependencies' build scripts (ADR-0081) | A user reports a script crate with Rust functions that they want to run without writing a host |
 | Module names relative to the requiring module, such as `require(".lexer")`, as Rust's `crate::` and `super::` give (ADR-0038) | A user reports that renaming a script crate meant editing every `require` inside it |
-| A test runner, `lunite test`, that runs each script in a script crate's `tests/` | The author of a script crate asks for one |
 | `select`, `assert`, `coroutine.resume`, `coroutine.yield`, and the functions `coroutine.wrap` makes, passing on their arguments where they lie; each pushes a copy of each argument, so each takes about half the arguments PUC-Rio's takes (ADR-0069) | A script or a host needs one of them to take more than about 500,000 arguments |
 | A file system in memory that a web host can give `io` and `os`, so `io.lua`, `os.lua`, and `files.lua` run in the browser harness too (ADR-0076) | A web host asks for `io` on files |
+| A fixed clock for `lunite run`; `--seed` fixes a script's table order and random numbers (M15.3), but not the time it reads | A user reports a failure that `--seed` doesn't replay because the script reads the time |

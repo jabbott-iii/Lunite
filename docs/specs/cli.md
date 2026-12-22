@@ -20,8 +20,9 @@ the logic lives.
 
 | Command | Does | Lands in |
 | :- | :- | :- |
-| `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree | M1.10 |
-| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, and `--jit`. With no script, inside a script crate, runs its `src/main.lua` | M2.15, M3.14, M14.6 |
+| `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree, and `--format json` will report the errors as JSON | M1.10, M15.5 |
+| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, and `--jit`, and from M15 `--seed`, `--memory`, `--instructions`, and `--format json`. With no script, inside a script crate, runs its `src/main.lua` | M2.15, M3.14, M14.6, M15.3, M15.5 |
+| `lunite test [paths...]` | Runs each script in `tests/`, or each path given, as a test | M15.8 |
 | `lunite check [paths...]` | Type checks files and reports `P`, `C`, and `T` diagnostics | M6.10 |
 | `lunite lint [paths...]` | Runs the lint rules; `--fix` applies certain fixes | M7.6 |
 | `lunite fmt [paths...]` | Formats files in place; `--check` reports instead | M7.6 |
@@ -31,6 +32,8 @@ the logic lives.
 | `lunite new <path>` | Creates a script crate in a new folder: `Cargo.toml`, `src/lib.rs`, `src/scripts.rs`, `src/init.lua`, and `src/main.lua` | M14.6 |
 | `lunite init` | Makes the current folder a script crate, leaving its files as they are; in a folder with a `Cargo.toml`, adds the `[package.metadata.lunite]` table and the dependency on `lunite-package`, keeping its comments and layout | M14.6 |
 | `lunite sync` | Writes the crate's `src/scripts.rs` from its `Cargo.toml` and its modules | M14.6 |
+| `lunite explain <code>` | Prints the page of a diagnostic code | M15.6 |
+| `lunite primer` | Prints one page on how Lunite differs from Lua and from Python | M15.7 |
 | `lunite [-i] [--sandbox]` | Without a command, starts an interactive prompt when standard input is a terminal or `-i` asks for it, and otherwise runs standard input as a script (ADR-0033) | M3.19 |
 
 The checking commands share `--format text|json|sarif` and `--settings <file>`, which names a
@@ -355,13 +358,87 @@ Built in M3.19 as described here, in `crates/cli/src/prompt.rs`:
     |       ^^^
   ```
 
+## Runs that repeat, and their limits (ADR-0084)
+
+ADR-0084 (the errors of `run` as JSON, with flags for its seed and limits) lets a person or a tool
+repeat a failure, and run code nobody has read yet. M15.3 will add three flags to `lunite run`, and
+to `lunite` when it runs a script on standard input:
+
+| Flag | Sets |
+| :- | :- |
+| `--seed <n>` | `Options::hash_seed`, which fixes the order `pairs` gives a table's keys in and the numbers `math.random` gives; without it, each run draws a new seed |
+| `--memory <bytes>` | `Limits::memory`, the most bytes the state may hold |
+| `--instructions <n>` | `Limits::instructions`, the most instructions and work units for each call into the state, such as the one that runs the script |
+
+- Each flag takes a whole number in decimal. A missing or malformed one is a usage error, with
+  status 2.
+- Each limit flag sets its own limit and leaves the others as they are: none without `--sandbox`,
+  and the defaults with it.
+- A script that passes a limit ends with the limit's message and status 1, and no `pcall` catches
+  the error ([`sandbox.md`](sandbox.md)).
+- A seed fixes nothing outside the state. A script that reads the time, a file, or a program's
+  output can still differ between two runs with one seed.
+- To run code that nobody has read, use `--sandbox`: the limits alone leave the script every file
+  and every command. Its instruction limit also bounds the work of a script written to make table
+  keys collide under a seed its author knows.
+
+## JSON output of `run` and `parse` (ADR-0084)
+
+M15.5 will add `--format json` to `run` and `parse`. Each syntax diagnostic, runtime error, or limit
+error will be one JSON object, on one line of standard error, in the form
+[`diagnostics.md`](diagnostics.md#the-json-format) gives.
+
+- Standard output holds the same bytes as without the flag, so a script's output still goes to a
+  pipe unchanged.
+- Without `--seed`, `run` draws the seed itself, and each error's object reports it. Running the
+  script again with that seed, the same arguments, and the same input gives the same object, unless
+  the script reads something that changed.
+- The script writes to standard error too, through `io.stderr` and warnings. `run` starts each
+  object on a line of its own, so when the script left a line unfinished there, `run` ends it
+  first.
+- A usage error, or a file that can't be read, keeps its text and its status 2.
+
+## `lunite test` (ADR-0085)
+
+ADR-0085 (a test is one file in `tests/`) makes a test an ordinary script, which checks what it
+needs with `assert`. M15.8 will build `lunite test [paths...]`:
+
+- With no paths, it runs each `.lua` file directly in `tests/`: the crate's folder in a script
+  crate, and otherwise the one in the current folder. It doesn't look in the subfolders of `tests/`,
+  which hold the helpers that tests share, as in Cargo. A path names a file to run, wherever it is.
+- The tests run one after another, in the order of their paths, each in a new state made as
+  `lunite run` makes one. A test passes when it ends without an error.
+- The command writes a line for each test, and then how many passed and failed. For a test that
+  failed, it also shows the error, as `run` shows one, and what the test wrote. What a test that
+  passed wrote isn't shown.
+- `--seed`, `--memory`, and `--instructions` apply to each test on its own, so an endless loop in
+  one stops at its limit and the next test still runs.
+- With `--format json`, each test is one object on a line of its own: its file, whether it passed,
+  and for one that failed, the error's object and what the test wrote.
+- It exits with 0 when every test passes, with 1 when one fails, and with 2 when it finds none, so a
+  wrong folder can't look like success.
+
+## `lunite explain` and `lunite primer` (ADR-0085)
+
+Both will print a page that is built into the binary, on standard output, so they work without a
+network and without the repository. The pages are Markdown files in `crates/cli/pages/`, inside the
+crate, because Cargo publishes only the files in a crate's folder.
+
+- `lunite explain <code>`, from M15.6, prints the page of one diagnostic code, as `rustc --explain`
+  does: what the code means, a script that gives it, and the script fixed. Each code in the
+  [registry](diagnostics.md#registry) has a page, `pages/codes/<code>.md`. A code that doesn't
+  exist is a usage error, with status 2.
+- `lunite primer`, from M15.7, prints `pages/primer.md`, one page of at most 12 KB for a reader who
+  knows Lua or Python, a coding agent included. It lists what differs from Lua, then what differs
+  from Python, and each example is followed by the exact output or error it gives.
+
 ## Exit status
 
 | Status | Meaning |
 | :- | :- |
 | 0 | Success, and no diagnostic at error severity |
-| 1 | A diagnostic at error severity, a script that raised an error, or a command on a script crate that failed: Cargo missing or failing, or a file that `--locked` kept from changing |
-| 2 | A usage error, a file or standard input that couldn't be read, or output that couldn't be written, such as to a pipe whose reader has closed |
+| 1 | A diagnostic at error severity, a script that raised an error, or a command on a script crate that failed: Cargo missing or failing, or a file that `--locked` kept from changing. From M15.8, a test that failed |
+| 2 | A usage error, a file or standard input that couldn't be read, or output that couldn't be written, such as to a pipe whose reader has closed. From M15.8, no tests to run |
 | n | `lunite run`, and `lunite` without a command, pass on the low 8 bits of the status from `os.exit(n)` |
 
 ## Environment
@@ -387,6 +464,13 @@ no other environment variable.
    start no program that the project names.
 6. With `--locked`, no command changes `Cargo.lock` or `src/scripts.rs`, and with `--offline`, no
    command starts a network operation.
+7. Two runs of a script with the same seed, limits, arguments, and input write the same output, when
+   the script reads nothing else that changes (M15.3).
+8. `--format json` changes no byte of a script's standard output, and every object it writes parses
+   (M15.5).
+9. No global, loaded module, or changed library of one test that `lunite test` runs reaches another
+   test. A file that one test writes does (M15.8).
+10. Every example in the code pages and the primer gives what its page says (M15.6, M15.7).
 
 ## Tests
 
@@ -457,3 +541,14 @@ no other environment variable.
   assigns global and leaves locals, nested functions, and declarations as they are.
 - Invariants 5 and 6: end-to-end tests run the commands on script crates in local folders that the
   tests create, as [`package.md`](package.md#tests) describes (M14.6).
+- Invariant 7: end-to-end tests run a script that prints a table's keys and numbers of `math.random`
+  twice with one seed and compare the output, and stop an endless loop and a growing table with each
+  limit flag (M15.3).
+- Invariant 8: tests run scripts with and without `--format json`, compare standard output, and
+  parse each object, with a message that isn't valid UTF-8 and with a line the script left
+  unfinished among them. One replays a failure with the seed its object reports (M15.5).
+- Invariant 9: a test runs two files, the first of which sets a global that the second must not see
+  (M15.8).
+- Invariant 10: a test runs every example in the pages through the binary, and compares the output
+  or the code with the page's. Another compares the names of the code pages with the registry
+  (M15.6, M15.7).

@@ -73,7 +73,9 @@ A code is never renamed, and a removed code's number is never reused. Each task 
 diagnostic adds its row to the registry below, in the same change.
 
 Each kind of lexical and syntax error in `lunite-syntax` has a `P` code of its own (the owner's
-choice, 2026-11-26), so a code can have a page of its own that explains it. The lexer's kinds come
+choice, 2026-11-26), so a code can have a page of its own that explains it. M15.6 will write one for
+each code in the registry, which `lunite explain` prints ([`cli.md`](cli.md)), and from then on each
+task that adds a diagnostic adds its page in the same change. The lexer's kinds come
 first, then the parser's, each in the order its enum lists them. Each message is PUC-Rio Lua
 5.5.1's where the syntax is Lua's; [`syntax.md`](syntax.md#syntax-errors) says how the diagnostics
 are made from the errors.
@@ -147,6 +149,18 @@ broken.lua:2:1: error[P0013]: 'then' expected near 'print'
   measuring each character's width needs the Unicode width tables, which Lunite doesn't hold.
 - It shows no labels, notes, or fixes yet. No `P` diagnostic has a label or a note, and the fix
   for `~=` or a binary `~` says what the message already says.
+- M15.1 will give the errors that Python's syntax causes a note, and show each note as a line of its
+  own below the carets, `  = hint: ` and the note, as a runtime error's hint shows today (ADR-0083:
+  hints for Python's syntax and names, beside messages that don't change). `lunite run` and the
+  prompt will then show a syntax error's source line, carets, and notes too:
+
+  ```text
+  lunite: main.lua:2: syntax error near 'b'
+   --> main.lua:2:6
+  2 | elif b then
+    |      ^
+    = hint: did you mean `elseif`?
+  ```
 
 Runtime errors from a running script aren't diagnostics. They keep PUC-Rio Lua 5.5.1's wording,
 because scripts match on them, and they have no code or severity. The `lunite` command prints
@@ -178,6 +192,49 @@ lunite: game.lua:1: attempt to call a nil value (global 'pirnt')
 
 An error that points at no place in the file, such as one that `error` raised, shows only the lines
 it has: its message alone, or its message and then its hint, after two spaces.
+
+### The JSON format
+
+M15.5 will build this format for `lunite run` and `lunite parse` (ADR-0084: the errors of `run` as
+JSON on standard error), and `lunite check` will reuse its writer (M6.10). Each object is on one
+line. Its `type` says what it reports: `diagnostic`, for a problem that has a code; `error`, for a
+runtime error; or `limit`, for a script that a limit stopped. The names below are the design's,
+which M15.5 settles; from then on they are stable, so a script can rely on them.
+
+| Field | In | Holds |
+| :- | :- | :- |
+| `type` | All | `diagnostic`, `error`, or `limit` |
+| `message` | All | The message, as the text format gives it |
+| `file`, `line`, `column` | `diagnostic`, `error` | Where the span starts, counted from 1, with columns in bytes; `null` for an error with no location |
+| `code`, `severity`, `notes`, `fixes` | `diagnostic` | As [the diagnostic](#the-diagnostic) defines them, each fix with its edits as byte offsets in the file and the text to write |
+| `hint` | `error` | The hint, or `null` |
+| `traceback` | `error` | A list of frames, the innermost first, each with its `chunk`, `line`, and `function` |
+| `seed` | `error`, `limit` | The state's seed, a string of decimal digits |
+
+For example, `print(t.x)` on line 3 of `main.lua`, where `t` is `nil`, will give this object, shown
+here on several lines:
+
+```json
+{
+  "type": "error",
+  "message": "main.lua:3: attempt to index a nil value (local 't')",
+  "file": "main.lua",
+  "line": 3,
+  "column": 7,
+  "hint": null,
+  "traceback": [{ "chunk": "main.lua", "line": 3, "function": "main chunk" }],
+  "seed": "11400714819323198485"
+}
+```
+
+- The seed is a string because `lunite-json` holds each number as an `f64`, as many JSON readers do,
+  which is exact only up to 2^53, and a seed has 64 bits.
+- JSON text is UTF-8, so each sequence of bytes in a message that isn't valid UTF-8 becomes U+FFFD,
+  as in the text format. Line breaks and control characters are escaped, so an object never takes a
+  second line.
+- An error that `error`, `assert`, or a library function raised has no location, so its `file`,
+  `line`, and `column` are `null`, and the first frame of its traceback that has a line says where
+  it was raised.
 
 ## Suppression comments
 
@@ -240,7 +297,8 @@ sinks = ["game.run_command"]
 
 ## Invariants
 
-1. Every code a tool emits is in the registry, and no two rows share a code.
+1. Every code a tool emits is in the registry, and no two rows share a code. From M15.6, each row
+   has a page, and each page a row.
 2. Every diagnostic's span lies inside its file.
 3. JSON Lines output parses with `lunite-json`, one object per line, and SARIF output is a valid
    SARIF 2.1.0 log.

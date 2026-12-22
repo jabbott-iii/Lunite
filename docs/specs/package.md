@@ -82,7 +82,9 @@ game/
 - Scripts under `tests/` and `examples/` see the crate the way a dependent does, through its root
   module and its exports, plus the crate's dependencies and dev-dependencies. That checks the
   crate's public interface, as Cargo's integration tests do. Cargo itself ignores the `.lua` files
-  there.
+  there. From M15.8, `lunite test` runs each `.lua` file directly in `tests/` as a test
+  ([`cli.md`](cli.md#lunite-test-adr-0085)), and a subfolder of `tests/` holds the helpers they
+  share.
 - A script in none of the folders above, and a script outside every script crate, is a loose
   script, which finds modules through `package.path`.
 
