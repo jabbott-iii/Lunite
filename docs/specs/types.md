@@ -1,6 +1,6 @@
-# Subsystem: `lunaferra-types`
+# Subsystem: `lunite-types`
 
-`lunaferra-types` is Lunaferra's type checker. It checks the inline annotations of
+`lunite-types` is Lunite's type checker. It checks the inline annotations of
 [`language.md`](language.md#type-annotations-adr-0006) and the LuaCATS annotations in comments, infers
 types for unannotated locals, and reports `T` diagnostics before a script runs (ADR-0006: types are
 inline, checked before run, and only hints at run time). Typing is gradual: code without annotations
@@ -50,8 +50,8 @@ Classes are nominal: only instances of a class or its subclasses have its type.
 
 ## Declarations
 
-Types for the standard library, and for host APIs, come from declaration files: Lunaferra files
-with `declare` statements and no code, such as `declare function print(...: any)`. Lunaferra ships
+Types for the standard library, and for host APIs, come from declaration files: Lunite files
+with `declare` statements and no code, such as `declare function print(...: any)`. Lunite ships
 declarations for all of its standard library. Projects list their own in `declarations` in the
 manifest's `[tools]`
 ([`diagnostics.md`](diagnostics.md#configuration-lints-and-tools-in-the-manifest)). M6.6 settles
@@ -89,7 +89,7 @@ the conflict.
   types.
 - Invariant 3: a property test on generated typed programs.
 - Invariant 4: a test runs the checker on every conformance script with `check-all` on. The lines
-  that pass wrong arguments on purpose carry a `--lunaferra:allow` comment for their `T` code, and
+  that pass wrong arguments on purpose carry a `--lunite:allow` comment for their `T` code, and
   the test expects no other `T` diagnostics.
 - Each `T` code has a test file in `crates/types/tests/` with one case that triggers it and one
   near miss that doesn't.

@@ -7,7 +7,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use lunaferra_vm::{Clock, Error, NativeCall, Value, Vm, Zone};
+use lunite_vm::{Clock, Error, NativeCall, Value, Vm, Zone};
 
 /// A clock that moves only when a test steps it: a second of wall time and a quarter of a second
 /// of processor time a step.

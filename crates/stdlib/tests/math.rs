@@ -1,16 +1,16 @@
-//! Tests of the math library that its conformance script can't make: the cases where Lunaferra
+//! Tests of the math library that its conformance script can't make: the cases where Lunite
 //! differs from PUC-Rio Lua 5.5.1 on purpose, such as arguments that convert nothing (ADR-0023) and
 //! floats that don't stand in for integers (ADR-0024); the first seed of `math.random`, and the one
 //! `math.randomseed()` takes, which come from the state's seed (ADR-0064); and the work units
-//! `math.min` and `math.max` count under the limits a host sets. Each runs Lunaferra source in a
+//! `math.min` and `math.max` count under the limits a host sets. Each runs Lunite source in a
 //! state with the base and math libraries, through `Vm::load_text`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lunaferra_stdlib::{open_base, open_math};
-use lunaferra_testkit::Xoshiro256StarStar;
-use lunaferra_vm::{Arenas, Error, Limits, Value, Vm};
+use lunite_stdlib::{open_base, open_math};
+use lunite_testkit::Xoshiro256StarStar;
+use lunite_vm::{Arenas, Error, Limits, Value, Vm};
 
 /// A state with the base and math libraries, and what it printed.
 struct State {
@@ -94,7 +94,7 @@ fn seeded(n1: u64, n2: u64) -> Xoshiro256StarStar {
     generator
 }
 
-/// Returns the seeds that [`lunaferra_vm::Heap::make_seed`] makes first and second for a state
+/// Returns the seeds that [`lunite_vm::Heap::make_seed`] makes first and second for a state
 /// with `seed`.
 fn first_seeds(seed: u64) -> (u64, u64) {
     let mut vm = Vm::with_seed(seed).expect("a state");
@@ -153,7 +153,7 @@ fn units(name: &str, arguments: &str) -> u64 {
 
 #[test]
 fn no_math_function_converts_a_numeric_string() {
-    // PUC-Rio converts each of these arguments; Lunaferra converts none (ADR-0023).
+    // PUC-Rio converts each of these arguments; Lunite converts none (ADR-0023).
     let cases = [
         ("abs", "'1'", 1),
         ("acos", "'1'", 1),
@@ -206,7 +206,7 @@ fn no_math_function_converts_a_numeric_string() {
 
 #[test]
 fn no_math_function_takes_a_float_for_an_integer() {
-    // PUC-Rio takes a float with an integer value; Lunaferra takes none (ADR-0024).
+    // PUC-Rio takes a float with an integer value; Lunite takes none (ADR-0024).
     let cases = [
         ("ult", "1.0, 2", 1),
         ("ult", "1, 2.0", 2),

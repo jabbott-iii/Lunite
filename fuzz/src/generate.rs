@@ -1,5 +1,5 @@
 //! Generation: how a run makes its input when its target has a generator, such as the parser,
-//! whose generator writes valid Lunaferra programs, or the `chunk` target, whose generator writes
+//! whose generator writes valid Lunite programs, or the `chunk` target, whose generator writes
 //! the precompiled chunks of valid programs.
 //!
 //! A target without a generator mutates its corpus on every run, in [`mutate`]. A target with
@@ -16,7 +16,7 @@
 //! with `s + n`, as [`mutate`] does: the first picks the way, and the generator's [`Source`] takes
 //! its seed from the next number drawn. So a run's seed makes its input again.
 
-use lunaferra_testkit::{Source, Xoshiro256StarStar};
+use lunite_testkit::{Source, Xoshiro256StarStar};
 
 use crate::mutate::{edit, index, mutate};
 use crate::target::Target;
@@ -56,7 +56,7 @@ fn program(generator: fn(&mut Source) -> Vec<u8>, random: &mut Xoshiro256StarSta
 mod tests {
     use std::collections::BTreeSet;
 
-    use lunaferra_testkit::{Source, Xoshiro256StarStar};
+    use lunite_testkit::{Source, Xoshiro256StarStar};
 
     use super::{generate, input};
     use crate::mutate::{MAX_EDITS, mutate};

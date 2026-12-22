@@ -23,13 +23,13 @@ mod scan;
 use std::collections::HashMap;
 use std::mem;
 
-use lunaferra_syntax::compact::{
+use lunite_syntax::compact::{
     AttName, Attrib, Call, ExprId, ExprKind, FStringPart, FunctionId, List, Name, StatId, StatKind,
     TableField, TargetKind, Vararg,
 };
-use lunaferra_syntax::{CompactTree, Lexed, Near, Span, Token};
+use lunite_syntax::{CompactTree, Lexed, Near, Span, Token};
 
-use lunaferra_bytecode::Constant;
+use lunite_bytecode::Constant;
 
 use crate::TopLevel;
 use crate::error::{Error, ErrorKind};

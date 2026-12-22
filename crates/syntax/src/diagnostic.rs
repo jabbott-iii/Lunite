@@ -1,4 +1,4 @@
-//! The shape every Lunaferra tool reports a problem in: [`Diagnostic`], with its [`Code`],
+//! The shape every Lunite tool reports a problem in: [`Diagnostic`], with its [`Code`],
 //! [`Severity`], [`Label`]s, and [`Fix`]es.
 //!
 //! The type lives here, in the crate every tool depends on, so that the parser, the compiler,
@@ -7,7 +7,7 @@
 //! The [diagnostics spec] is the contract: the codes, their registry, the output formats, and the
 //! suppression comments.
 //!
-//! [diagnostics spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/diagnostics.md
+//! [diagnostics spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/diagnostics.md
 
 use std::fmt;
 
@@ -118,7 +118,7 @@ impl Tool {
 ///
 /// A code is never renamed, and a removed code's number is never reused, so a setting that names
 /// one keeps its meaning across releases. Each code is listed in the registry of the
-/// [diagnostics spec](https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/diagnostics.md#registry).
+/// [diagnostics spec](https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/diagnostics.md#registry).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Code {
     /// The tool, which gives the letter.

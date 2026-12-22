@@ -30,8 +30,8 @@ so they can fill them in.
 - **Core documents:** `00-overview.md`, `01-architecture.md`, `02-dependency-policy.md`,
   `03-platforms.md`, `04-quality.md`, and `05-release.md`, which M12.1 completes before M12's first
   release
-- **Specs:** `docs/specs/<name>.md`: one for each crate except the test tools (`lunaferra-testkit`,
-  `lunaferra-fuzz`, `lunaferra-webtest`, and `xtask`), which `docs/04-quality.md` describes, plus
+- **Specs:** `docs/specs/<name>.md`: one for each crate except the test tools (`lunite-testkit`,
+  `lunite-fuzz`, `lunite-webtest`, and `xtask`), which `docs/04-quality.md` describes, plus
   one for each contract that spans crates: `language`, `memory`, `sandbox`, and `diagnostics`
 - **Task IDs:** `M<milestone>.<task>`, with areas taken from the **Scopes** in `commits.md`, for
   example `M1.5 — syntax: expressions and operator precedence`

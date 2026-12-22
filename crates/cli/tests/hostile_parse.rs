@@ -1,4 +1,4 @@
-//! Gives `lunaferra parse` hostile files, as the binary would meet them from someone else: files at
+//! Gives `lunite parse` hostile files, as the binary would meet them from someone else: files at
 //! and past the size limit, a file that never ends, a name that isn't valid UTF-8, bytes that
 //! would steer the terminal, and one long line with thousands of errors. Each test checks what the
 //! binary prints and the status it exits with.
@@ -7,7 +7,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
-/// The longest file `lunaferra parse` reads: 16 MB, the default limit of `lunaferra-syntax`.
+/// The longest file `lunite parse` reads: 16 MB, the default limit of `lunite-syntax`.
 const LIMIT: usize = 16 * 1024 * 1024;
 
 /// An empty folder of the test's own.
@@ -29,9 +29,9 @@ fn file(name: &str, contents: impl AsRef<[u8]>) -> PathBuf {
     path
 }
 
-/// Runs `lunaferra parse` with `args` before `path`.
+/// Runs `lunite parse` with `args` before `path`.
 fn parse(args: &[&str], path: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_lunaferra"))
+    Command::new(env!("CARGO_BIN_EXE_lunite"))
         .arg("parse")
         .args(args)
         .arg(path)
@@ -64,7 +64,7 @@ fn exits_with_status_2_for_a_file_one_byte_over_16_mb() {
     assert_eq!(
         stderr(&output),
         format!(
-            "lunaferra: cannot read '{}': the file is longer than the limit of 16777216 bytes\n",
+            "lunite: cannot read '{}': the file is longer than the limit of 16777216 bytes\n",
             path.display()
         )
     );
@@ -78,7 +78,7 @@ fn stops_reading_a_file_that_never_ends() {
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        "lunaferra: cannot read '/dev/zero': the file is longer than the limit of 16777216 bytes\n"
+        "lunite: cannot read '/dev/zero': the file is longer than the limit of 16777216 bytes\n"
     );
     assert_eq!(output.status.code(), Some(2));
 }
@@ -117,7 +117,7 @@ fn names_a_missing_file_whose_name_is_not_utf8_with_the_replacement_character() 
     assert_eq!(
         stderr(&output),
         format!(
-            "lunaferra: cannot read '{}': {error}\n",
+            "lunite: cannot read '{}': {error}\n",
             path.with_file_name("caf\u{fffd}.lua").display()
         )
     );

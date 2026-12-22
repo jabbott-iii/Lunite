@@ -1,6 +1,6 @@
 //! Expression descriptors and the code that settles them: [`Exp`] says where an expression's value
 //! is, or how to get it, until the code generator knows where it must go, as PUC-Rio Lua 5.5.1's
-//! `expdesc` does. The methods here on [`Function`] port `lcode.c`'s, with Lunaferra's operators:
+//! `expdesc` does. The methods here on [`Function`] port `lcode.c`'s, with Lunite's operators:
 //! a constant operand is always on the right, a value stored is always in a register, and truth
 //! is Python's (ADR-0025).
 //!
@@ -11,8 +11,8 @@
 //! span, however late the generator emits it; an operator's code takes the span of the whole
 //! operation.
 
-use lunaferra_bytecode::{ByteRange, Constant, Instruction};
-use lunaferra_syntax::compact::{BinaryOp, CompareOp, UnaryOp};
+use lunite_bytecode::{ByteRange, Constant, Instruction};
+use lunite_syntax::compact::{BinaryOp, CompareOp, UnaryOp};
 
 use super::function::{Fail, Function};
 use crate::error::Limit;

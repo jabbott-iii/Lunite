@@ -58,7 +58,7 @@ pub(super) fn numeral_end(source: &[u8], digit: usize) -> usize {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_syntax::{Number, numeral_value};
+/// use lunite_syntax::{Number, numeral_value};
 ///
 /// assert_eq!(numeral_value(b"0xff"), Some(Number::Integer(255)));
 /// assert_eq!(numeral_value(b"0xffffffffffffffff"), Some(Number::Integer(-1)));
@@ -287,7 +287,7 @@ fn f64_from_parts(kept: u64, last: i64) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::{Number, numeral_end, numeral_value};
-    use lunaferra_testkit::Config;
+    use lunite_testkit::Config;
 
     fn value(text: &str) -> Option<Number> {
         numeral_value(text.as_bytes())

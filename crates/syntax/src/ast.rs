@@ -12,8 +12,8 @@
 //! # Examples
 //!
 //! ```
-//! use lunaferra_syntax::ast::{AstNode, Block, Chunk, Expr, Stat};
-//! use lunaferra_syntax::{Limits, Origin, SourceId, SyntaxTree, TokenKind, lex, parse};
+//! use lunite_syntax::ast::{AstNode, Block, Chunk, Expr, Stat};
+//! use lunite_syntax::{Limits, Origin, SourceId, SyntaxTree, TokenKind, lex, parse};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let source = b"if ready then start(1) end";

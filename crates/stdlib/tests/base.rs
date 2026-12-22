@@ -1,16 +1,16 @@
-//! Tests of the base library that its scripts can't make: the cases where Lunaferra differs from
+//! Tests of the base library that its scripts can't make: the cases where Lunite differs from
 //! PUC-Rio Lua 5.5.1 on purpose, such as Python's truth in `assert`, arguments that convert
 //! nothing, and `ipairs`, `pairs`, and `rawlen` of a list or a tuple (ADR-0063), the values Lua
 //! code can't make, such as a coroutine before its library, and the state a host sets up, such as
-//! the registry's `_LOADED`. Each runs Lunaferra source in a state with the base library and the
+//! the registry's `_LOADED`. Each runs Lunite source in a state with the base library and the
 //! set library, whose sets some scripts make, through `Vm::load_text`, and checks what it printed
 //! or the error it raised. `tests/collections.rs` tests `set(c)`, with the rest of the set library.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lunaferra_stdlib::{open_base, open_set};
-use lunaferra_vm::{Arenas, Error, NativeCall, NativeFunction, Value, Vm};
+use lunite_stdlib::{open_base, open_set};
+use lunite_vm::{Arenas, Error, NativeCall, NativeFunction, Value, Vm};
 
 /// Returns a coroutine of its argument.
 fn thread(call: &mut NativeCall<'_>) -> Result<(), Error> {
@@ -98,7 +98,7 @@ impl State {
 fn set_global(
     vm: &mut Vm,
     name: &str,
-    make: impl FnOnce(&mut lunaferra_vm::Heap) -> Result<Value, Error>,
+    make: impl FnOnce(&mut lunite_vm::Heap) -> Result<Value, Error>,
 ) {
     let Value::Table(globals) = vm.globals() else {
         unreachable!("the globals are a table");

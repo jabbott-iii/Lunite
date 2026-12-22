@@ -9,11 +9,11 @@
 //! sorted, or in their old order after an error; a list that something added to meanwhile raises
 //! `list modified during sort`.
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#lists-tuples-and-sets
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#lists-tuples-and-sets
 
 use std::mem::size_of;
 
-use lunaferra_vm::{Arenas, Error, NativeCall, NativeFunction, Value, Vm};
+use lunite_vm::{Arenas, Error, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{check_any, check_integer, opt_integer, raise, value};
 use crate::base::first;
@@ -60,8 +60,8 @@ const SORT_BYTES: usize = 2 * size_of::<usize>() + 2 * size_of::<Value>();
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{open_base, open_list};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{open_base, open_list};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;

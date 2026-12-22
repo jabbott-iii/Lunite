@@ -7,7 +7,7 @@
 use std::cmp::Reverse;
 use std::mem;
 
-use lunaferra_bytecode::LocalVar;
+use lunite_bytecode::LocalVar;
 
 use super::metamethods::MAX_NESTED;
 use super::{FRAME_CHARGE, Frame, Kind, NATIVE_CHARGE, Vm};
@@ -953,7 +953,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Vm};
+    /// use lunite_vm::{Error, Vm};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut vm = Vm::with_seed(1)?;

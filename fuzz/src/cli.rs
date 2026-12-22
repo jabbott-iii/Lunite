@@ -1,4 +1,4 @@
-//! The command line of `lunaferra-fuzz`, which `cargo xtask fuzz` passes its arguments to.
+//! The command line of `lunite-fuzz`, which `cargo xtask fuzz` passes its arguments to.
 
 use std::collections::BTreeMap;
 use std::env;
@@ -35,7 +35,7 @@ pub(crate) enum Command {
         /// How long one input may run.
         time_limit: Duration,
     },
-    /// Print the name of each target that checks Lunaferra's code.
+    /// Print the name of each target that checks Lunite's code.
     List,
     /// Run the batch on standard input as a child process of a campaign or a replay.
     Child(&'static Target),
@@ -124,7 +124,7 @@ past the time limit. Then it shrinks that input, saves it, and stops.
   --regressions <folder>  the folder of each target's saved inputs (default fuzz/regressions)
   --replay <file>         run <target> on one input, in this process
   --replay-saved          run every saved input, and check that each runs as it should
-  --list                  print each target that checks Lunaferra's code, one name per line,
+  --list                  print each target that checks Lunite's code, one name per line,
                           leaving out the fixtures
 
 targets:

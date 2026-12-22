@@ -137,7 +137,7 @@ impl From<Collectable> for Named {
 /// # Example
 ///
 /// ```
-/// use lunaferra_vm::{Arenas, Error, Heap, Value};
+/// use lunite_vm::{Arenas, Error, Heap, Value};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut heap = Heap::with_seed(42);
@@ -156,7 +156,7 @@ impl From<Collectable> for Named {
 /// # }
 /// ```
 ///
-/// [VM spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/vm.md#tables
+/// [VM spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/vm.md#tables
 #[derive(Debug)]
 pub struct Heap {
     pub(crate) strings: Strings,
@@ -331,7 +331,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::Heap;
+    /// use lunite_vm::Heap;
     ///
     /// let (mut a, mut b) = (Heap::with_seed(7), Heap::with_seed(7));
     /// let first = a.pivot_bits();
@@ -352,7 +352,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::Heap;
+    /// use lunite_vm::Heap;
     ///
     /// let (mut a, mut b) = (Heap::with_seed(7), Heap::with_seed(7));
     /// let first = a.make_seed();
@@ -397,7 +397,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Heap, Limits};
+    /// use lunite_vm::{Error, Heap, Limits};
     ///
     /// let mut heap = Heap::with_seed(5);
     /// heap.set_limits(Limits::default().memory(100));
@@ -458,7 +458,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Heap, Limits};
+    /// use lunite_vm::{Error, Heap, Limits};
     ///
     /// let mut heap = Heap::with_seed(1);
     /// assert_eq!(heap.work_left(), Some(1_000_000_000));
@@ -490,7 +490,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Heap, Limits};
+    /// use lunite_vm::{Error, Heap, Limits};
     ///
     /// let mut heap = Heap::with_seed(1);
     /// heap.set_limits(Limits::default().instructions(100));
@@ -548,7 +548,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Heap, Limits};
+    /// use lunite_vm::{Error, Heap, Limits};
     ///
     /// let mut heap = Heap::with_seed(1);
     /// heap.set_limits(Limits::default().memory(1000));
@@ -633,7 +633,7 @@ impl Heap {
     /// # Examples
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Heap, Value};
+    /// use lunite_vm::{Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(1);
@@ -704,7 +704,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap};
+    /// use lunite_vm::{Arenas, Error, Heap};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(1);
@@ -896,7 +896,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(3);
@@ -1209,7 +1209,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Heap, Value};
+    /// use lunite_vm::{Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(1);
@@ -1275,7 +1275,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Heap, Value};
+    /// use lunite_vm::{Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let heap = Heap::with_seed(1);

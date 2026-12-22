@@ -1,19 +1,19 @@
-# Subsystem: `lunaferra-package`
+# Subsystem: `lunite-package`
 
-`lunaferra-package` organizes Lunaferra code into packages, the way Cargo organizes Rust code. A
-package is a folder with a manifest, `Lunaferra.toml`, that names it, gives its version, lists the
+`lunite-package` organizes Lunite code into packages, the way Cargo organizes Rust code. A
+package is a folder with a manifest, `Lunite.toml`, that names it, gives its version, lists the
 modules other packages may use, and lists the packages it depends on; its modules are the files
-under its `src/` folder. A lock file, `Lunaferra.lock`, records the exact version and Git commit of
+under its `src/` folder. A lock file, `Lunite.lock`, records the exact version and Git commit of
 every dependency, so every run of a project uses the same code. Both are TOML files in the shapes
 Cargo gives `Cargo.toml` and `Cargo.lock`. The crate reads manifests, lock files, and the
 `config.toml` files of the package commands, compares versions, chooses the version of each
 dependency, and builds the module graph that `require` follows, for the embedding API and the
-analysis tools alike. It does no input or output of its own: `lunaferra-cli` fetches dependencies
+analysis tools alike. It does no input or output of its own: `lunite-cli` fetches dependencies
 with Git, and a host reads files through its own loader. ADR-0038 (packages and modules, as Cargo
 has), accepted, and ADR-0039 (dependencies from paths and Git, pinned in a lock file), proposed,
 shaped it. It lands in M14.
 
-A package will be called a crater (ADR-0040: a Lunaferra package is named a crater, as Rust users
+A package will be called a crater (ADR-0040: a Lunite package is named a crater, as Rust users
 call a package a crate). This spec says "package" until the rename, and M14.1 settles which names
 in the manifest, the commands, and the messages change with it.
 
@@ -24,17 +24,17 @@ Lua finds a module by trying the patterns in `package.path`, such as `./?.lua`, 
 records which version of a library a program was tested with. That works for one program in one
 folder, but not for a program built from libraries that other people write and change.
 
-Cargo solves the same problem for Rust, and Rust programmers, who write every Lunaferra host,
+Cargo solves the same problem for Rust, and Rust programmers, who write every Lunite host,
 already know its shape. Each package says in one file what it is and what it uses; a crate reaches
 only the crates its manifest names; a module is private unless it is marked public; and a lock
-file pins every version. Lunaferra copies that shape, its file formats included, and leaves out
+file pins every version. Lunite copies that shape, its file formats included, and leaves out
 what doesn't fit a scripting language or its security rules:
 
-| Cargo | Lunaferra |
+| Cargo | Lunite |
 | :- | :- |
-| `Cargo.toml` | `Lunaferra.toml`, with Cargo's section names and kebab-case keys |
-| `Cargo.lock` | `Lunaferra.lock`, in `Cargo.lock`'s shape |
-| `.cargo/config.toml`, and `config.toml` in `~/.cargo` | `.lunaferra/config.toml`, and `config.toml` in `~/.lunaferra` |
+| `Cargo.toml` | `Lunite.toml`, with Cargo's section names and kebab-case keys |
+| `Cargo.lock` | `Lunite.lock`, in `Cargo.lock`'s shape |
+| `.cargo/config.toml`, and `config.toml` in `~/.cargo` | `.lunite/config.toml`, and `config.toml` in `~/.lunite` |
 | A library crate, rooted at `src/lib.rs` | A package's root module, `src/init.lua` |
 | A binary crate, `src/main.rs` | The package's program, `src/main.lua` |
 | `mod a;`, in `src/a.rs` or `src/a/mod.rs` | Module `a`, in `src/a.lua` or `src/a/init.lua` |
@@ -44,13 +44,13 @@ what doesn't fit a scripting language or its security rules:
 | `[workspace]`, with `[workspace.package]`, `[workspace.dependencies]`, and `[workspace.lints]` | The same tables, plus `[workspace.tools]`, inherited with `workspace = true` |
 | `[lints]` | `[lints]`, by diagnostic code, such as `L0001 = "off"` |
 | Sources: crates.io, Git, and paths | Sources: Git and paths; a registry kept in Git is in the backlog |
-| `CARGO_HOME`, by default `~/.cargo` | `LUNAFERRA_HOME`, by default `~/.lunaferra` |
-| `cargo new`, `add`, `remove`, `fetch`, `update`, `tree`, and `vendor` | `lunaferra new`, `add`, `remove`, `fetch`, `update`, `tree`, and `vendor` |
+| `CARGO_HOME`, by default `~/.cargo` | `LUNITE_HOME`, by default `~/.lunite` |
+| `cargo new`, `add`, `remove`, `fetch`, `update`, `tree`, and `vendor` | `lunite new`, `add`, `remove`, `fetch`, `update`, `tree`, and `vendor` |
 | Build scripts, `build.rs` | None: building or installing a package runs none of its code |
 | Features | None yet; the backlog holds optional dependencies |
 
 The cost is a second layout to learn for Lua programmers used to `package.path`, a TOML parser of
-Lunaferra's own ([`toml.md`](toml.md)), and file formats that become a public interface: a key,
+Lunite's own ([`toml.md`](toml.md)), and file formats that become a public interface: a key,
 once released, keeps its meaning. Scripts outside any package still run as they do today.
 
 ## Packages and modules
@@ -59,15 +59,15 @@ A package is a folder that holds a manifest with a `[package]` table. Its layout
 
 ```text
 game/
-  Lunaferra.toml      the manifest
-  Lunaferra.lock      the lock file, at the root of a package or a workspace
+  Lunite.toml         the manifest
+  Lunite.lock         the lock file, at the root of a package or a workspace
   src/
     init.lua          the root module: require("game")
     rules.lua         module game.rules
     ai/
       init.lua        module game.ai
       planner.lua     module game.ai.planner
-    main.lua          the program that lunaferra run runs, never a module
+    main.lua          the program that lunite run runs, never a module
   tests/              scripts that use the package as a dependent would
   examples/           the same, for examples
 ```
@@ -79,7 +79,7 @@ game/
   names that aren't, such as `my-module.lua`, aren't modules.
 - `src/init.lua` is the root module, which `require("game")` returns. A package without one has no
   root module, and only its exported modules can be required.
-- `src/main.lua` is the package's program. `lunaferra run` with no script runs it. No module can
+- `src/main.lua` is the package's program. `lunite run` with no script runs it. No module can
   require it: like a Rust binary crate, it is a program to run, not a library to use.
 - Every module of a package can require every other module of the same package. Another package
   can require the root module and the modules in `exports`, and no other: a module is private to
@@ -124,10 +124,10 @@ local host = require("host")          -- a module the host added
   then the root and exported modules of each installed package by package name, then, when
   `package` is granted, `package`'s searchers.
 
-## The manifest: `Lunaferra.toml`
+## The manifest: `Lunite.toml`
 
 The manifest is a TOML 1.0.0 file with Cargo's section names and Cargo's style of keys: lowercase
-words joined by `-`. `lunaferra-toml` reads it ([`toml.md`](toml.md)). TOML holds only data, with
+words joined by `-`. `lunite-toml` reads it ([`toml.md`](toml.md)). TOML holds only data, with
 no expressions and no calls, so reading a manifest can't run code, read the environment, or depend
 on the machine it is read on.
 
@@ -137,7 +137,7 @@ name = "game"
 version = "0.3.1"
 description = "The rules and AI of a tile-based strategy game"
 license = "MIT"
-lunaferra-version = "0.1"   # the Lunaferra releases it runs on
+lunite-version = "0.1"   # the Lunite releases it runs on
 exports = ["rules", "ai"]   # modules other packages may require, besides the root module
 
 [dependencies]
@@ -147,7 +147,7 @@ util = { path = "../util" }
 [dev-dependencies]
 check = { git = "https://github.com/example/lf-check", tag = "v2.0.0" }
 
-# Severities for `lunaferra check`, `lint`, and `sast`, by diagnostic code.
+# Severities for `lunite check`, `lint`, and `sast`, by diagnostic code.
 [lints]
 L0001 = "off"
 
@@ -165,7 +165,7 @@ line-width = 100
 | `package.version` | String | Its version under Semantic Versioning; required in a package |
 | `package.description` | String | One sentence for people choosing a package |
 | `package.license` | String | A Software Package Data Exchange (SPDX) license expression, such as `MIT OR Apache-2.0` |
-| `package.lunaferra-version` | String | A version requirement on Lunaferra itself, as Cargo's `rust-version` is on Rust; a release that doesn't meet it refuses the package, with a message that names this key |
+| `package.lunite-version` | String | A version requirement on Lunite itself, as Cargo's `rust-version` is on Rust; a release that doesn't meet it refuses the package, with a message that names this key |
 | `package.exports` | Array of module names | The modules other packages may require, besides the root module |
 | `[dependencies]` | Table of dependencies | The packages the package's modules use, by the name they use |
 | `[dev-dependencies]` | Table of dependencies | Packages only `tests/` and `examples/` use; dependents never fetch them |
@@ -185,7 +185,7 @@ way to pick a commit:
 | `package` | The real package's name, when the key is another name |
 | `workspace` | `true` takes the dependency from `[workspace.dependencies]` |
 
-- In Cargo, a bare string such as `json = "1.4"` means a version from crates.io. Lunaferra has no
+- In Cargo, a bare string such as `json = "1.4"` means a version from crates.io. Lunite has no
   registry yet, so a bare string is an error whose hint says to add `git` or `path`.
 - A package name is 1 to 64 bytes of lowercase letters, digits, and `_`, starting with a letter,
   so it can be the first part of a module name. The names of the standard libraries, such as
@@ -237,9 +237,9 @@ workspace = true
 
 - A pattern in `members` may end in `*`, which matches each folder at that level that holds a
   manifest.
-- Members share one `Lunaferra.lock`, at the workspace root, so they agree on every version.
+- Members share one `Lunite.lock`, at the workspace root, so they agree on every version.
 - Members depend on each other by `path`.
-- `[workspace.package]` can hold `version`, `license`, and `lunaferra-version`. A member that sets
+- `[workspace.package]` can hold `version`, `license`, and `lunite-version`. A member that sets
   `workspace = true` on a key the root doesn't define is an error.
 - `[workspace.lints]` and `[workspace.tools]` reach only the members whose `[lints]` or `[tools]`
   says `workspace = true`, so a member never inherits a setting without saying so.
@@ -299,19 +299,19 @@ in the manifests and the versions each source has:
    package and the manifest that made it, or with a step-limit error after the number of steps
    in [Limits](#limits).
 5. When a lock file exists, its versions are tried first, so an unchanged manifest gives an
-   unchanged lock file. `lunaferra update` drops them, for every package or for the ones it names.
+   unchanged lock file. `lunite update` drops them, for every package or for the ones it names.
 
 Backtracking can take a number of steps that grows exponentially with the graph on a crafted
 input, so the step limit makes a hostile set of manifests fail fast instead of hang.
 
-## The lock file: `Lunaferra.lock`
+## The lock file: `Lunite.lock`
 
-`lunaferra fetch` writes the lock file at the root of a package or workspace, and the project
+`lunite fetch` writes the lock file at the root of a package or workspace, and the project
 commits it. It is TOML in the shape of `Cargo.lock`: a `version` key for the file's format, then
 one `[[package]]` table for each package the workspace's members need, dev-dependencies included.
 
 ```toml
-# Written by `lunaferra fetch`. Edit the manifests instead of this file.
+# Written by `lunite fetch`. Edit the manifests instead of this file.
 version = 1
 
 [[package]]
@@ -354,8 +354,8 @@ version = "0.2.0"
 
 The package commands read settings from `config.toml` files, as Cargo reads `.cargo/config.toml`:
 
-1. `.lunaferra/config.toml` in the current folder and in each folder above it, nearest first;
-2. `config.toml` in the cache folder, `LUNAFERRA_HOME` or `.lunaferra` in the home folder.
+1. `.lunite/config.toml` in the current folder and in each folder above it, nearest first;
+2. `config.toml` in the cache folder, `LUNITE_HOME` or `.lunite` in the home folder.
 
 A key in a nearer file wins over the same key in a farther one, a file read twice counts once, and
 a command-line flag wins over every file.
@@ -365,36 +365,36 @@ a command-line flag wins over every file.
 offline = true        # as if every command had --offline
 
 [source]
-vendor = "vendor"     # read packages from this folder, which lunaferra vendor wrote
+vendor = "vendor"     # read packages from this folder, which lunite vendor wrote
 ```
 
 - These are the only keys. No key names a program, so a config file in a project someone else
-  wrote can't make `lunaferra` run anything but `git`.
-- `source.vendor` is relative to the folder that holds `.lunaferra/`. With it, every command reads
+  wrote can't make `lunite` run anything but `git`.
+- `source.vendor` is relative to the folder that holds `.lunite/`. With it, every command reads
   locked packages from that folder and never fetches; a package missing from it is an error that
   names the package.
 
 ## Fetching with Git
 
-`lunaferra-cli` fetches Git dependencies by running the `git` command, which is part of the
+`lunite-cli` fetches Git dependencies by running the `git` command, which is part of the
 platform ([`02-dependency-policy.md`](../02-dependency-policy.md)). Git speaks HTTPS and SSH, and
-names every object by a hash of its contents, so a commit hash pins every file under it. Lunaferra
+names every object by a hash of its contents, so a commit hash pins every file under it. Lunite
 holds no network code and no cryptography of its own (ADR-0039). This code lives in the
-command-line tool, not in `lunaferra-package`, so no host's build contains code that starts other
+command-line tool, not in `lunite-package`, so no host's build contains code that starts other
 programs.
 
 - **The cache.** Each repository is fetched once, as a bare repository (one with no working files),
-  into `git/` under the cache folder: `LUNAFERRA_HOME`, or `.lunaferra` in the user's home folder.
+  into `git/` under the cache folder: `LUNITE_HOME`, or `.lunite` in the user's home folder.
   Each locked commit's files are written to `checkouts/<name>-<commit>/`, which every project on
   the machine shares.
-- **Only data reaches the disk.** Lunaferra never asks Git to check out files. It lists the
+- **Only data reaches the disk.** Lunite never asks Git to check out files. It lists the
   commit's files with `git ls-tree` and reads them with `git cat-file --batch`, then writes each
   one itself. It writes only regular files: never a symbolic link or a submodule, and never a path
   that is absolute, holds `..`, holds a `.git` part, or differs only in case from another path in
   the commit, which would overwrite it on Windows and macOS.
-- **Checked objects.** Lunaferra turns on Git's `transfer.fsckObjects`, so Git checks each object
+- **Checked objects.** Lunite turns on Git's `transfer.fsckObjects`, so Git checks each object
   it receives for damage or malformed contents before storing it.
-- **No command from a URL.** Lunaferra starts `git` directly, never through a shell. It passes the
+- **No command from a URL.** Lunite starts `git` directly, never through a shell. It passes the
   configuration that allows only the `https`, `ssh`, and `file` protocols, so a URL such as
   `ext::sh -c ...`, which Git would run as a command, is refused. It writes `--` before every URL
   and ref, so a URL that starts with `-` can't become one of Git's options. It refuses a URL or a
@@ -406,8 +406,8 @@ programs.
 - With `--offline`, no command starts Git's network operations: a commit missing from the cache is
   an error that names the package.
 
-`lunaferra vendor` copies every locked package's manifest and `src/` into
-`vendor/<name>-<version>/`, then prints the `[source]` lines to add to `.lunaferra/config.toml`, as
+`lunite vendor` copies every locked package's manifest and `src/` into
+`vendor/<name>-<version>/`, then prints the `[source]` lines to add to `.lunite/config.toml`, as
 `cargo vendor` does. A project can then build with no network, and a host can bundle its packages.
 A host on iOS or the web, where there is no `git` to run, ships the vendored files inside its
 binary.
@@ -415,16 +415,16 @@ binary.
 ## How a state uses the graph
 
 The embedding API turns a lock file and the packages' files into a `Packages` value that a host
-installs in a state ([`lunaferra.md`](lunaferra.md#the-api)):
+installs in a state ([`lunite.md`](lunite.md#the-api)):
 
 - A host reads each package's files through a loader it supplies, from a folder or from sources
   compiled into its binary with `include_str!`, so the same packages run on every platform.
 - Each chunk records the package it belongs to when it is loaded, and `require` resolves names in
   the namespaces of the package that holds the calling function. The package is set by the loader,
   never stored in the bytecode, so a precompiled chunk can't claim another package's namespace.
-- `lunaferra-stdlib`'s `require` asks a resolver trait that the standard library defines, and the
-  `lunaferra` crate implements that trait with the module graph, so the VM and the standard library
-  build without `lunaferra-package`.
+- `lunite-stdlib`'s `require` asks a resolver trait that the standard library defines, and the
+  `lunite` crate implements that trait with the module graph, so the VM and the standard library
+  build without `lunite-package`.
 
 The analysis tools build the same graph from the same files, so the type checker, the linter, and
 the language server resolve each `require` to the module the VM would load
@@ -497,7 +497,7 @@ M14.1 and M14.3 set them.
 6. Fetching, vendoring, or resolving a package runs none of its code.
 7. Nothing a fetched package holds reaches the disk outside its own folder in the cache, and
    nothing reaches it but regular files.
-8. With `--locked`, no command changes `Lunaferra.lock`; with `--offline`, no command starts a
+8. With `--locked`, no command changes `Lunite.lock`; with `--offline`, no command starts a
    network operation.
 9. No file this spec defines names a program, so `git` is the only program a package command
    starts.
@@ -509,7 +509,7 @@ M14.1 and M14.3 set them.
   a bare version string, values of the wrong type, `workspace = true` on a key the root lacks, and
   each limit one past its value, and expect each exact diagnostic; the `manifest` and `lock` fuzz
   targets. [`toml.md`](toml.md#tests) tests TOML itself.
-- Invariant 2: integration tests in `crates/lunaferra/tests/packages.rs` require a private module
+- Invariant 2: integration tests in `crates/lunite/tests/packages.rs` require a private module
   of another package, a package the manifest doesn't list, and a host module, each in a sandboxed
   state, and check each result and message.
 - Invariants 3 to 5: property tests generate dependency graphs and available versions, resolve

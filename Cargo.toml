@@ -1,5 +1,5 @@
-# The Lunaferra workspace: one member for each crate in the crate map of
-# `docs/01-architecture.md`, in the same order. `lunaferra-package` holds only its crate docs, which
+# The Lunite workspace: one member for each crate in the crate map of
+# `docs/01-architecture.md`, in the same order. `lunite-package` holds only its crate docs, which
 # reserve its name on crates.io (ADR-0052), until M14.1 builds it.
 [workspace]
 resolver = "3"
@@ -11,7 +11,7 @@ members = [
     "crates/vm",
     "crates/jit",
     "crates/stdlib",
-    "crates/lunaferra",
+    "crates/lunite",
     "crates/analysis",
     "crates/types",
     "crates/lint",
@@ -31,19 +31,19 @@ members = [
 
 # The crates that other members depend on, declared once so that each member refers to them with
 # `workspace = true`. A published crate's dependency on another names its version too, which must
-# be the workspace's version, because crates.io resolves it there. `lunaferra-testkit` has no
+# be the workspace's version, because crates.io resolves it there. `lunite-testkit` has no
 # version: it stays off crates.io, and Cargo drops a dev-dependency without a version from the
 # crates it publishes.
 [workspace.dependencies]
-lunaferra = { path = "crates/lunaferra", version = "0.1.0" }
-lunaferra-bytecode = { path = "crates/bytecode", version = "0.1.0" }
-lunaferra-compiler = { path = "crates/compiler", version = "0.1.0" }
-lunaferra-math = { path = "crates/math", version = "0.1.0" }
-lunaferra-stdlib = { path = "crates/stdlib", version = "0.1.0" }
-lunaferra-syntax = { path = "crates/syntax", version = "0.1.0" }
-lunaferra-testkit = { path = "crates/testkit" }
-lunaferra-toml = { path = "crates/toml", version = "0.1.0" }
-lunaferra-vm = { path = "crates/vm", version = "0.1.0" }
+lunite = { path = "crates/lunite", version = "0.1.0" }
+lunite-bytecode = { path = "crates/bytecode", version = "0.1.0" }
+lunite-compiler = { path = "crates/compiler", version = "0.1.0" }
+lunite-math = { path = "crates/math", version = "0.1.0" }
+lunite-stdlib = { path = "crates/stdlib", version = "0.1.0" }
+lunite-syntax = { path = "crates/syntax", version = "0.1.0" }
+lunite-testkit = { path = "crates/testkit" }
+lunite-toml = { path = "crates/toml", version = "0.1.0" }
+lunite-vm = { path = "crates/vm", version = "0.1.0" }
 
 # Every member has the workspace's version, and the release workflow publishes the crates at it
 # when the tag `v<version>` is pushed (`docs/05-release.md`). Version 0.1.0 reserves the crates'
@@ -53,7 +53,7 @@ version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 license = "MIT"
-repository = "https://github.com/jabbott-iii/Lunaferra"
+repository = "https://github.com/jabbott-iii/Lunite"
 
 # Every member inherits these with `[lints] workspace = true`, as `.claude/rules/rust.md` says.
 # The check commands turn each warning into an error.

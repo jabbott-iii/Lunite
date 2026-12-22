@@ -6,13 +6,13 @@ use std::fmt;
 
 /// Why a document was refused, with the byte offset, line, and column where the problem starts.
 ///
-/// Lines and columns count from 1, and a column counts bytes, as the rest of Lunaferra's tools
+/// Lines and columns count from 1, and a column counts bytes, as the rest of Lunite's tools
 /// count them, so in `é = 1` the `=` is in column 4.
 ///
 /// # Examples
 ///
 /// ```
-/// use lunaferra_toml::{ErrorKind, Limits, parse};
+/// use lunite_toml::{ErrorKind, Limits, parse};
 ///
 /// let error = parse(b"a = 1\na = 2\n", &Limits::default()).unwrap_err();
 /// assert_eq!(error.kind(), &ErrorKind::DuplicateKey { key: "a".into() });

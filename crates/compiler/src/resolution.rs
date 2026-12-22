@@ -6,9 +6,9 @@ use std::collections::HashMap;
 use std::fmt;
 use std::ops::Index;
 
-use lunaferra_bytecode::Constant;
-use lunaferra_syntax::Span;
-use lunaferra_syntax::compact::{Attrib, ExprId, FunctionId};
+use lunite_bytecode::Constant;
+use lunite_syntax::Span;
+use lunite_syntax::compact::{Attrib, ExprId, FunctionId};
 
 /// The names of one chunk, resolved: what each name means where it appears, each variable, and
 /// each function's function-wide locals and upvalues.
@@ -119,7 +119,7 @@ impl VarId {
 
     /// Returns the id's position in a resolution's variables.
     pub(crate) fn index(self) -> usize {
-        // A `u32` fits in a `usize` on every target Lunaferra supports, which are 32 or 64 bits.
+        // A `u32` fits in a `usize` on every target Lunite supports, which are 32 or 64 bits.
         usize::try_from(self.0).unwrap_or(usize::MAX)
     }
 }

@@ -1,4 +1,4 @@
-//! `lunaferra-math` computes the floating-point functions that IEEE 754, the floating-point
+//! `lunite-math` computes the floating-point functions that IEEE 754, the floating-point
 //! standard, doesn't define exactly, such as sine, the exponential, the logarithm, and float
 //! powers, so that each gives the same bits on every target.
 //!
@@ -6,7 +6,7 @@
 //! differ in a result's last bit. This crate uses only the operations IEEE 754 defines exactly
 //! (addition, subtraction, multiplication, division, and square root), never fused
 //! multiply-add, and integer operations, so a script that prints `math.sin(1)` with every digit
-//! prints the same digits on Linux, Windows, macOS, Android, iOS, and the web. Lunaferra's
+//! prints the same digits on Linux, Windows, macOS, Android, iOS, and the web. Lunite's
 //! compiler folds constants with it, and its VM, JIT, and `math` library will call it, so a value
 //! never depends on which of them computed it. It depends on nothing but the standard library.
 //! The [math spec] describes the design and how it is tested.
@@ -17,12 +17,12 @@
 //!   [`acos`], [`atan`], and [`atan2`].
 //! - Exponentials and logarithms: [`exp`], and [`log`], [`log2`], [`log10`], and [`log_base`] for
 //!   any base.
-//! - Powers: [`pow`], for Lunaferra's `**` when either operand is a float.
+//! - Powers: [`pow`], for Lunite's `**` when either operand is a float.
 //!
 //! # Example
 //!
 //! ```
-//! use lunaferra_math::{atan2, cos, exp, log, pow, sin};
+//! use lunite_math::{atan2, cos, exp, log, pow, sin};
 //!
 //! // Large arguments are reduced exactly, so they are as accurate as small ones.
 //! assert_eq!(sin(1e300), -0.8178819121159085);
@@ -48,7 +48,7 @@
 //! NaN made by arithmetic different signs. No function panics, and each is pure: the same input
 //! gives the same bits every time.
 //!
-//! [math spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/math.md
+//! [math spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/math.md
 
 mod dd;
 mod exp;

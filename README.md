@@ -1,6 +1,6 @@
-# Lunaferra
+# Lunite
 
-Lunaferra is a virtual machine with a just-in-time (JIT) compiler for a scripting language derived
+Lunite is a virtual machine with a just-in-time (JIT) compiler for a scripting language derived
 from Lua 5.5, written in Rust, for Rust programs that embed one. It is designed to keep memory safe
 whatever a script does, to use no third-party code, and to free memory deterministically: by
 reference counting, with a loop collector that runs at points the program fixes, so every run frees
@@ -9,7 +9,8 @@ the same values in the same order.
 **Status:** design and the first test tools. The design documents in [`docs/`](docs/) are
 written, and the Cargo workspace has a crate for each part, at version 0.1.0, which reserves the
 crates' names on crates.io: a pushed version tag publishes them, but most hold no code yet. The
-parser's crate has its first seven pieces: byte spans
+tag `v0.1.0` published them under the project's earlier name, so the `lunite-*` names wait for the
+next release. The parser's crate has its first seven pieces: byte spans
 that mark places in source text, with line maps that turn a byte offset into a line and column,
 counting lines as PUC-Rio Lua 5.5.1 does; the lexer, which splits source text into tokens, keeps
 the spaces and comments around each one, and reports a malformed token with the message PUC-Rio
@@ -24,23 +25,23 @@ nesting, PUC-Rio Lua 5.5.1's limit for `load`, and a budget for the memory that 
 bytes for each byte of source by default, which the lexer, the parser, and the compact tree count
 by a fixed charge for each element of each list they fill, refusing a source that would pass it;
 and the diagnostic type that every tool reports,
-with a stable code for each kind of syntax error. The command-line crate builds the `lunaferra`
-binary. Its `lunaferra run` runs a script as PUC-Rio's `lua` runs one, with `arg` and `...` set the
+with a stable code for each kind of syntax error. The command-line crate builds the `lunite`
+binary. Its `lunite run` runs a script as PUC-Rio's `lua` runs one, with `arg` and `...` set the
 same way and warnings on with `-W`, with every file, the process's standard streams, the
 `debug` library, precompiled chunks, and no limits, and exits with the status the script gives
-`os.exit`. Before the script, it runs the code of `LUNAFERRA_INIT`, then the code of each `-e` and
+`os.exit`. Before the script, it runs the code of `LUNITE_INIT`, then the code of each `-e` and
 the module of each `-l`, as `lua` runs `LUA_INIT`, `-e`, and `-l`, and with `--sandbox` it gives
 the script only the safe libraries and the default limits instead. The
 script may itself be a precompiled chunk. It shows a runtime error that stops the script with its
-source line, carets under the expression at fault, and its hint. Without a command, `lunaferra`
+source line, carets under the expression at fault, and its hint. Without a command, `lunite`
 starts an interactive prompt when standard input is a terminal or `-i` asks for it: it writes the
 value of each expression typed, continues a chunk that isn't finished after `...`, keeps the names
 each chunk assigns at its top level for the chunks after it, and shows each error with its source
-line and goes on. Otherwise it runs standard input as a script. Its `lunaferra parse` reports each
+line and goes on. Otherwise it runs standard input as a script. Its `lunite parse` reports each
 syntax error of a file with its source line and a caret under the mistake, and prints the file's
 lossless syntax tree with `--tree`. The bytecode crate defines the instructions that the compiler
 emits and the VM runs, each packed in a 32-bit word, and the prototypes that hold a compiled
-function's code. It writes a function as a precompiled chunk in Lunaferra's own binary format and
+function's code. It writes a function as a precompiled chunk in Lunite's own binary format and
 reads one back, treating each byte as hostile: it allocates at most 64 bytes for each byte of the
 chunk, and refuses a chunk unless its verifier finds that the code keeps each register inside the
 function's frame, each jump inside its code, and every other rule the VM relies on. The math crate computes sine, cosine, tangent, their inverses, the exponential, the
@@ -103,7 +104,7 @@ convert between strings and numbers, and object IDs in place of addresses, and `
 formats a value as an f-string's field with that spec does. It also holds the string library's
 functions from `byte` to `upper`, which every string has as methods, with PUC-Rio Lua 5.5.1's
 results and errors apart from positions that count from 0 and ranges that stop before their end,
-as Python's slices do, so `("Lunaferra"):sub(0, 4)` is `Luna`. The pattern functions `find`,
+as Python's slices do, so `("Lunite"):sub(0, 3)` is `Lun`. The pattern functions `find`,
 `match`, `gmatch`, and `gsub` match Lua 5.5's patterns, and `gsub` refuses a number as a
 replacement. Each string function counts its work against the instruction limit before it does
 it, so a pattern that backtracks without end stops like a loop. `string.format` writes each
@@ -122,7 +123,7 @@ give each collection Python's methods, such as `xs:append(v)`, `xs:sort()`, `t:c
 does, `string.join` joins the strings of a collection, `tostring` writes a collection as
 `[1, "a"]` or `set([2])`, with `...` where a collection holds itself, and `ipairs` walks a list to
 its length, `nil` included. The `math` library gives PUC-Rio Lua 5.5.1's results, apart from
-converting no string to a number. Its float functions come from Lunaferra's own math crate, which
+converting no string to a number. Its float functions come from Lunite's own math crate, which
 gives the same bits on every target, and its random numbers from PUC-Rio's generator, xoshiro256**
 (a fast generator that isn't meant for cryptography). `math.random(m, n)` stops before `n`, so
 `math.randomseed(42)` followed by `math.random(1, 101)` draws what PUC-Rio's `math.random(1, 100)`
@@ -153,7 +154,7 @@ locals and upvalues of functions, hooks, and metatables as PUC-Rio Lua 5.5.1 giv
 locals, upvalues, and user values numbered from 0 and an upvalue's ID an integer. Its hooks run on
 calls, returns, new lines, and counts of instructions, within the script's limits, and the main
 thread's last level is the host's, which a traceback shows as `[C]: in ?`.
-The embedding crate, `lunaferra`, makes a state with the libraries its host grants from an
+The embedding crate, `lunite`, makes a state with the libraries its host grants from an
 allowlist, one flag for each: by default the base, string, table, `list`, `tuple`, `set`, `math`,
 `utf8`, and `coroutine` libraries and the time functions of `os`, and `io`, the rest of `os`,
 `package`, `debug`, and precompiled chunks when the host grants them, with the files a file access
@@ -174,7 +175,7 @@ Lua values such a value needs in its user values, which the loop collector sees,
 them is freed and finalized once. A host describes the functions, constants, modules, and
 userdata types it gives scripts once, in an `Api`, with each one's doc comment and each function's
 parameter names, and installs that description in any number of states. Each Rust type that
-converts to or from a Lua value has a Lunaferra type, such as `list<integer>` for a `Vec<i64>`, so
+converts to or from a Lua value has a Lunite type, such as `list<integer>` for a `Vec<i64>`, so
 the `Api` reads each function's parameter and result types from its Rust signature. The host reads
 and writes the globals and the registry, gives a chunk a table of its own as its globals, sets the
 loop collector's schedule, and runs a collection when it chooses. A host also sets a state's limits: the bytes it may hold, the instructions each
@@ -188,7 +189,7 @@ loops alone never stops a script. A host can give a state a clock, which the `os
 one, a state reads the system's time and counts the time since it was made as its processor time,
 except on the web, where it has no clock. The compiler's crate
 resolves names: it finds whether each name of a chunk is a local, a local of an enclosing function,
-a global, or the running function, under Lunaferra's rule that an assignment makes a local of the
+a global, or the running function, under Lunite's rule that an assignment makes a local of the
 whole function unless a `global` or `nonlocal` declaration says otherwise, and which reads of such
 a local must check that it is assigned. A function that calls itself needs no reference to itself,
 and an assignment to a `<const>` variable gets the error PUC-Rio Lua 5.5.1 gives. The compiler
@@ -203,16 +204,16 @@ forbids with the line and column of the problem, stops at a length and a depth o
 caller sets, keeps a document's comments and layout when a value is set, added, or removed, and
 writes a table in one fixed layout. The other crates
 hold only their documentation, except the test tools: the test kit, which has a seeded random
-generator, a property-test runner, and generators of valid Lunaferra programs and TOML documents;
+generator, a property-test runner, and generators of valid Lunite programs and TOML documents;
 the fuzzer, which
 runs its targets on mutated and generated inputs and saves each input that makes one fail; and
 `xtask`, whose `cargo xtask coverage` measures which lines and regions of code the tests run, whose
 `cargo xtask fuzz` runs the fuzzer, whose `cargo xtask record` saves what PUC-Rio Lua 5.5.1
 prints for the Lua 5.5 twin of each conformance script, and whose `cargo xtask test` runs the tests
 on a target: natively, on an Android emulator or device, in the iOS simulator, or in a headless
-browser, where a WebAssembly module of Lunaferra's own runs the conformance and extension scripts,
+browser, where a WebAssembly module of Lunite's own runs the conformance and extension scripts,
 except the three that open files, and the saved fuzz inputs. Six of the fuzzer's targets check
-Lunaferra's code: the lexer, the parser, whose target also resolves and compiles each valid input,
+Lunite's code: the lexer, the parser, whose target also resolves and compiles each valid input,
 the compiler, the interpreter, the chunk reader, and the TOML crate, whose target checks that each
 document it reads prints back byte for byte, writes and reads back as the same table, and takes an
 edit that changes only what it should. The compiler's target checks the bytecode of
@@ -230,7 +231,7 @@ conformance runner runs each of the 22 conformance scripts, `hello.lua`, `lexer.
 `table.lua`, `math.lua`, `utf8.lua`, `coroutine.lua`, `io.lua`, `os.lua`, `require.lua`, and
 `debug.lua`, and the 15 extension scripts through the embedding API, twice, compares what each prints with its twin's
 recorded output or its written output, and compares each conformance script's collection log with
-the one stored for it. Its binary pass runs each conformance script through `lunaferra run` too. The
+the one stored for it. Its binary pass runs each conformance script through `lunite run` too. The
 continuous integration (CI) workflow runs every check on each pull request, and runs the tests on
 every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, and macOS on
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
@@ -259,12 +260,12 @@ crater (ADR-0040: a package will be called a crater).
 - **Six platforms:** Linux, Windows, macOS, Android, iOS, and the web, with the JIT on every one
   that allows it and the same results on each, as [`docs/03-platforms.md`](docs/03-platforms.md)
   plans.
-- **Packages, as Cargo has them:** a TOML manifest, `Lunaferra.toml`, will name each package, its
+- **Packages, as Cargo has them:** a TOML manifest, `Lunite.toml`, will name each package, its
   version, the modules it exports, and its dependencies, from a folder or a Git repository; a lock
-  file, `Lunaferra.lock`, will pin the version and commit of each; and a module will reach only
+  file, `Lunite.lock`, will pin the version and commit of each; and a module will reach only
   its own package and the packages its manifest lists, as the [package spec](docs/specs/package.md)
   plans.
-- **Tools in one binary:** `lunaferra run`, `check` (types), `lint`, `fmt`, and `sast` (security),
+- **Tools in one binary:** `lunite run`, `check` (types), `lint`, `fmt`, and `sast` (security),
   the package commands `new`, `add`, `fetch`, `update`, `tree`, and `vendor`, plus a language
   server for editor auto complete and a debug adapter for editor debugging.
 
@@ -278,4 +279,4 @@ security vulnerabilities privately, as [`SECURITY.md`](SECURITY.md) describes.
 
 ## License
 
-Lunaferra is released under the [MIT License](LICENSE).
+Lunite is released under the [MIT License](LICENSE).

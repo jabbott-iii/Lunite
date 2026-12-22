@@ -113,8 +113,8 @@ const EXP2_TABLE: [Dd; 64] = [
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::exp(1.0), std::f64::consts::E);
-/// assert_eq!(lunaferra_math::exp(f64::NEG_INFINITY), 0.0);
+/// assert_eq!(lunite_math::exp(1.0), std::f64::consts::E);
+/// assert_eq!(lunite_math::exp(f64::NEG_INFINITY), 0.0);
 /// ```
 #[must_use]
 pub fn exp(x: f64) -> f64 {

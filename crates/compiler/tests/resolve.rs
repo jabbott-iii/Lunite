@@ -2,12 +2,12 @@
 //! and upvalues of each function, the reads that check for an assignment, and the self-recursive
 //! functions that need no upvalue for their own names.
 
-use lunaferra_compiler::{
+use lunite_compiler::{
     Binding, Declaration, Error, ErrorKind, FunctionRef, FunctionScope, Meaning, Place, Resolution,
     Slot, TopLevel, Upvalue, UpvalueSource, VarId, VariableKind, resolve, resolve_with,
 };
-use lunaferra_syntax::compact::Attrib;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_syntax::compact::Attrib;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
 
 /// A chunk's source and the resolution of its names.
 struct Chunk {
@@ -658,7 +658,7 @@ fn a_const_local_with_a_constant_value_is_a_constant_that_no_closure_captures() 
 
 #[test]
 fn a_const_local_whose_value_folds_to_a_constant_is_a_constant_too() {
-    // PUC-Rio's `luaK_exp2const` takes the constants its parser folds, with Lunaferra's operators
+    // PUC-Rio's `luaK_exp2const` takes the constants its parser folds, with Lunite's operators
     // and truth here.
     let chunk = chunk(
         "local a <const> = 2 ** 10\n\

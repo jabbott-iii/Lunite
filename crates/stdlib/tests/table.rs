@@ -1,17 +1,17 @@
-//! Tests of the table library that its conformance script can't make: the cases where Lunaferra
+//! Tests of the table library that its conformance script can't make: the cases where Lunite
 //! differs from PUC-Rio Lua 5.5.1 on purpose, such as arguments that convert nothing (ADR-0023) and
 //! lengths that must be integers (ADR-0062); a userdata that stands in for a table; errors that
 //! metamethods raise partway through a function; a comparator that yields; results too many for
 //! the stack; the work units each function counts and the memory it makes room for, under the
 //! limits a host sets (ADR-0062); and the random pivots that `sort` takes from the state's seed.
-//! Each runs Lunaferra source in a state with the base, string, and table libraries, through
+//! Each runs Lunite source in a state with the base, string, and table libraries, through
 //! `Vm::load_text`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lunaferra_stdlib::{open_base, open_string, open_table};
-use lunaferra_vm::{Arenas, Error, Heap, Limits, NativeCall, NativeFunction, Value, Vm};
+use lunite_stdlib::{open_base, open_string, open_table};
+use lunite_vm::{Arenas, Error, Heap, Limits, NativeCall, NativeFunction, Value, Vm};
 
 /// A state with the base, string, and table libraries, and what it printed.
 struct State {
@@ -221,7 +221,7 @@ fn letters(n: usize) -> String {
 
 #[test]
 fn no_table_function_converts_a_number_or_a_numeric_string() {
-    // PUC-Rio converts each of these arguments; Lunaferra converts none (ADR-0023).
+    // PUC-Rio converts each of these arguments; Lunite converts none (ADR-0023).
     let string = "string expected, got number";
     let number = "number expected, got string";
     let cases = [
@@ -258,7 +258,7 @@ fn no_table_function_converts_a_number_or_a_numeric_string() {
 
 #[test]
 fn no_table_function_takes_a_float_for_an_integer() {
-    // PUC-Rio takes a float with an integer value; Lunaferra takes none (ADR-0024).
+    // PUC-Rio takes a float with an integer value; Lunite takes none (ADR-0024).
     let cases = [
         ("concat", "{'a'}, '', 0.0", 3),
         ("concat", "{'a'}, '', 0, 1.0", 4),
@@ -287,7 +287,7 @@ fn no_table_function_takes_a_float_for_an_integer() {
 
 #[test]
 fn a_length_from_len_must_be_an_integer() {
-    // PUC-Rio takes 2.0 and the string "2" as a length; Lunaferra takes neither (ADR-0062), and
+    // PUC-Rio takes 2.0 and the string "2" as a length; Lunite takes neither (ADR-0062), and
     // nothing else that isn't an integer.
     let mut state = State::new();
     for length in ["2.0", "2.5", "'2'", "nil", "true", "{}"] {

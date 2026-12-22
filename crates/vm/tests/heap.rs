@@ -6,8 +6,8 @@ use std::cell::Cell;
 use std::rc::Rc;
 use std::thread;
 
-use lunaferra_testkit::{Config, Source};
-use lunaferra_vm::{Arena, Arenas, Error, Handle, Meter, Object};
+use lunite_testkit::{Config, Source};
+use lunite_vm::{Arena, Arenas, Error, Handle, Meter, Object};
 
 /// A counted reference to an object of the test heap.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

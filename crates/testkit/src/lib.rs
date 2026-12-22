@@ -1,9 +1,9 @@
-//! `lunaferra-testkit` holds the test tools that Lunaferra writes for itself: a seeded random
+//! `lunite-testkit` holds the test tools that Lunite writes for itself: a seeded random
 //! generator, a property-test runner that shrinks a failing case, and generators of valid
-//! Lunaferra programs and TOML documents. ADR-0002 (Lunaferra uses no third-party code) rules out test libraries, so
+//! Lunite programs and TOML documents. ADR-0002 (Lunite uses no third-party code) rules out test libraries, so
 //! these take their place.
 //!
-//! The other crates use it only as a dev-dependency, and the fuzzer, `lunaferra-fuzz`, as a
+//! The other crates use it only as a dev-dependency, and the fuzzer, `lunite-fuzz`, as a
 //! dependency of its own. It is never published, as the [quality document] describes, and it
 //! depends on nothing but the standard library.
 //!
@@ -14,7 +14,7 @@
 //! - Property tests: [`Config`] checks a property against generated cases. A generator builds each
 //!   case from the choices of a [`Source`], a property returns an [`Outcome`], and a failed check
 //!   returns a [`Failure`], or panics with its report.
-//! - Programs: [`generate_program`] writes a valid Lunaferra program from a [`Source`]'s choices,
+//! - Programs: [`generate_program`] writes a valid Lunite program from a [`Source`]'s choices,
 //!   for the property tests of the syntax crate and for the fuzzer, which makes each source with
 //!   [`Source::from_seed`].
 //! - TOML documents: [`generate_toml`] writes a valid TOML 1.0.0 document from a [`Source`]'s
@@ -23,7 +23,7 @@
 //! # Example
 //!
 //! ```
-//! use lunaferra_testkit::Config;
+//! use lunite_testkit::Config;
 //!
 //! // Reversing a list twice gives back the list.
 //! Config::default().assert(
@@ -65,7 +65,7 @@
 //! target, as long as the generator and the property are deterministic. [`Config`] says which
 //! seed each case uses, and [`Failure`] reports the seed of the case that failed.
 //!
-//! [quality document]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/04-quality.md#lunaferra-testkit
+//! [quality document]: https://github.com/jabbott-iii/Lunite/blob/main/docs/04-quality.md#lunite-testkit
 
 mod program;
 mod property;

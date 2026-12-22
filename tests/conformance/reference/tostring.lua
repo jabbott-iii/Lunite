@@ -1,6 +1,6 @@
 -- The Lua 5.5 twin of ../tostring.lua. It writes `..` for the script's `+` on strings, and each
 -- loop runs over the same values with Lua's bounds, which include the stop. Lua 5.5 writes a float
--- as Lunaferra must: with `%.15g`, or `%.17g` when 15 digits don't read back as the same float,
+-- as Lunite must: with `%.15g`, or `%.17g` when 15 digits don't read back as the same float,
 -- and with `.0` after one that looks like an integer, so each line it prints is the line the
 -- script must print. It prints no NaN, whose sign PUC-Rio prints as the processor leaves it.
 -- `cargo xtask record` runs this script on PUC-Rio Lua 5.5.1 and saves what it prints to

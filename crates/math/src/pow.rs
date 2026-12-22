@@ -26,7 +26,7 @@ enum Parity {
     Odd,
 }
 
-/// `x` raised to the power `y`, as Lunaferra's `**` computes it when either operand is a float.
+/// `x` raised to the power `y`, as Lunite's `**` computes it when either operand is a float.
 ///
 /// The result is within one unit in the last place of the exact value, and the same bits on
 /// every target. `pow(x, 2.0)` is `x * x`, as in Lua 5.5. Special values follow Annex F of the C
@@ -42,15 +42,15 @@ enum Parity {
 ///   integer `y > 0`, and `inf` for any other `y > 0`; `pow(inf, y)` is +0 for `y < 0` and `inf`
 ///   for `y > 0`.
 ///
-/// Any other NaN result is the NaN with bits `0x7ff8_0000_0000_0000`. Lunaferra's `**` raises no
+/// Any other NaN result is the NaN with bits `0x7ff8_0000_0000_0000`. Lunite's `**` raises no
 /// error for any of these results (ADR-0047), so `0 ** -1` is `inf`.
 ///
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::pow(2.0, 0.5), std::f64::consts::SQRT_2);
-/// assert_eq!(lunaferra_math::pow(-2.0, 3.0), -8.0);
-/// assert!(lunaferra_math::pow(-2.0, 0.5).is_nan());
+/// assert_eq!(lunite_math::pow(2.0, 0.5), std::f64::consts::SQRT_2);
+/// assert_eq!(lunite_math::pow(-2.0, 3.0), -8.0);
+/// assert!(lunite_math::pow(-2.0, 0.5).is_nan());
 /// ```
 #[must_use]
 pub fn pow(x: f64, y: f64) -> f64 {

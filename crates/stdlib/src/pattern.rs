@@ -1,7 +1,7 @@
 //! The pattern matcher of §6.4.1 of the Lua 5.5 manual, which `string.find`, `string.match`,
 //! `string.gmatch`, and `string.gsub` share. It matches as PUC-Rio Lua 5.5.1's matcher does: the
 //! same classes, the same backtracking, the same limit of 200 nested matches, and the same errors,
-//! word for word. Lunaferra's code is its own, written from what PUC-Rio's does (ADR-0002).
+//! word for word. Lunite's code is its own, written from what PUC-Rio's does (ADR-0002).
 //!
 //! It is a module of its own because it works on bytes alone, apart from the heap: the string
 //! functions hand it a subject and a pattern, and turn what it finds into Lua values. A matcher

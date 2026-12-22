@@ -1,4 +1,4 @@
-//! The statements of Lua 5.5 (§3.3 and §9 of the manual) and Lunaferra's `nonlocal`, read as
+//! The statements of Lua 5.5 (§3.3 and §9 of the manual) and Lunite's `nonlocal`, read as
 //! PUC-Rio Lua 5.5.1's `statement` reads them, with the parts they share: blocks, attributes, and
 //! function bodies.
 

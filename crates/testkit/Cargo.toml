@@ -1,5 +1,5 @@
 [package]
-name = "lunaferra-testkit"
+name = "lunite-testkit"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

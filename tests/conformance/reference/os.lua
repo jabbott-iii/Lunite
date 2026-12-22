@@ -5,7 +5,7 @@
 -- prints to os.out. The comments above each group of calls are the script's, word for word, and
 -- say what the group checks. Like the script, it prints only the types of the clock's readings,
 -- passes no float where an integer goes, no number where a string goes, and no string where an
--- integer goes, which Lunaferra refuses (ADR-0023, ADR-0024, ADR-0068), and asks setlocale only
+-- integer goes, which Lunite refuses (ADR-0023, ADR-0024, ADR-0068), and asks setlocale only
 -- for the locales C and POSIX, which glibc gives as C. The values that os.date and os.time give at
 -- the ends of what a date can hold are glibc's, on x86-64 Linux, where a C int holds 32 bits and
 -- a time_t 64.
@@ -133,7 +133,7 @@ fails(function() return os.difftime() end)
 
 -- getenv gives a variable's value, or nil; setlocale gives the locale's name, C, or nil for a
 -- locale it can't set, and checks the category.
-show(os.getenv("LUNAFERRA_UNSET_VARIABLE"), type(os.getenv("PATH")))
+show(os.getenv("LUNITE_UNSET_VARIABLE"), type(os.getenv("PATH")))
 show(os.setlocale(), os.setlocale("C"), os.setlocale("POSIX"), os.setlocale(nil, "numeric"), os.setlocale("C", "all"))
 show(os.setlocale("xx_YY"), os.setlocale("xx_YY", "time"), os.setlocale(nil, "collate"), os.setlocale(nil, "ctype"), os.setlocale(nil, "monetary"))
 fails(function() return os.getenv() end)

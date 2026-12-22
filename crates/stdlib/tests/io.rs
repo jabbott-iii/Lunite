@@ -2,7 +2,7 @@
 //! stop a read, `dofile`, and `loadfile` before they take more memory or work than the limits
 //! allow (ADR-0059, ADR-0060), the stack's room for a read's formats, a write after a read, which
 //! C leaves undefined, and what `os.exit` writes before it stops the script (ADR-0068). Each runs
-//! Lunaferra source through `Vm::load_text` in a state with the base, string, table, io, and os
+//! Lunite source through `Vm::load_text` in a state with the base, string, table, io, and os
 //! libraries, under `FileAccess::ReadWrite` of a folder of the test's own.
 
 use std::cell::RefCell;
@@ -10,8 +10,8 @@ use std::fs;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use lunaferra_stdlib::{FileAccess, Os, open_base, open_io, open_os, open_string, open_table};
-use lunaferra_vm::{Arenas, Error, Limits, Value, Vm};
+use lunite_stdlib::{FileAccess, Os, open_base, open_io, open_os, open_string, open_table};
+use lunite_vm::{Arenas, Error, Limits, Value, Vm};
 
 /// A state with the base, string, table, io, and os libraries, its folder, and what it printed.
 struct State {

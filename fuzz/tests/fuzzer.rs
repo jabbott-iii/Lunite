@@ -1,4 +1,4 @@
-//! Runs the `lunaferra-fuzz` program the way `cargo xtask fuzz` does, and checks what it reports
+//! Runs the `lunite-fuzz` program the way `cargo xtask fuzz` does, and checks what it reports
 //! and saves. Each test keeps its files in a folder of its own under the target folder, so no test
 //! writes to `fuzz/corpus/` or `fuzz/regressions/`, except the one that replays every input saved
 //! there, which only reads them.
@@ -34,11 +34,11 @@ fn folder(name: &str) -> PathBuf {
     folder
 }
 
-/// The fuzzer's program: the one `CARGO_BIN_EXE_lunaferra-fuzz` names when the test runs, as
+/// The fuzzer's program: the one `CARGO_BIN_EXE_lunite-fuzz` names when the test runs, as
 /// `cargo xtask test` sets it on a device, or else the one Cargo built for the test.
 fn fuzzer_program() -> std::path::PathBuf {
-    std::env::var_os("CARGO_BIN_EXE_lunaferra-fuzz").map_or_else(
-        || std::path::PathBuf::from(env!("CARGO_BIN_EXE_lunaferra-fuzz")),
+    std::env::var_os("CARGO_BIN_EXE_lunite-fuzz").map_or_else(
+        || std::path::PathBuf::from(env!("CARGO_BIN_EXE_lunite-fuzz")),
         std::path::PathBuf::from,
     )
 }
@@ -389,7 +389,7 @@ fn crate_folder() -> std::path::PathBuf {
 }
 
 /// The test that `cargo test` replays every saved input with: each input in
-/// `fuzz/regressions/` must run as its target says, which for a target that checks Lunaferra's code
+/// `fuzz/regressions/` must run as its target says, which for a target that checks Lunite's code
 /// means it passes.
 #[test]
 fn every_input_saved_in_the_repository_runs_as_it_should() {
@@ -508,7 +508,7 @@ past the time limit. Then it shrinks that input, saves it, and stops.
   --regressions <folder>  the folder of each target's saved inputs (default fuzz/regressions)
   --replay <file>         run <target> on one input, in this process
   --replay-saved          run every saved input, and check that each runs as it should
-  --list                  print each target that checks Lunaferra's code, one name per line,
+  --list                  print each target that checks Lunite's code, one name per line,
                           leaving out the fixtures
 
 targets:

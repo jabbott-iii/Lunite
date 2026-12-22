@@ -1,15 +1,15 @@
-//! Tests of the interpreter through the crate's public API: each compiles a Lunaferra source with
-//! `lunaferra-compiler`, runs it in a `Vm`, and checks the values it returns, the error it raises,
+//! Tests of the interpreter through the crate's public API: each compiles a Lunite source with
+//! `lunite-compiler`, runs it in a `Vm`, and checks the values it returns, the error it raises,
 //! or the bytes the state counts. Calls, returns, multiple results, varargs, named vararg tables,
 //! tail calls, closures, globals, tables, loops, `<close>` variables, and the errors of each.
 
 use std::cell::Cell;
 use std::rc::Rc;
 
-use lunaferra_bytecode::{Instruction, Prototype};
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_vm::{Arenas, Error, Handle, NativeCall, NativeFunction, Value, Vm};
+use lunite_bytecode::{Instruction, Prototype};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_vm::{Arenas, Error, Handle, NativeCall, NativeFunction, Value, Vm};
 
 /// Compiles `source` into its main prototype.
 fn compiled(source: &str) -> Prototype {

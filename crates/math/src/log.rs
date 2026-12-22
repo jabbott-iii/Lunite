@@ -141,8 +141,8 @@ const LOG_TABLE: [Dd; 91] = [
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::log(std::f64::consts::E), 1.0);
-/// assert_eq!(lunaferra_math::log(0.0), f64::NEG_INFINITY);
+/// assert_eq!(lunite_math::log(std::f64::consts::E), 1.0);
+/// assert_eq!(lunite_math::log(0.0), f64::NEG_INFINITY);
 /// ```
 #[must_use]
 pub fn log(x: f64) -> f64 {
@@ -160,8 +160,8 @@ pub fn log(x: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::log2(1024.0), 10.0);
-/// assert_eq!(lunaferra_math::log2(f64::from_bits(1)), -1074.0);
+/// assert_eq!(lunite_math::log2(1024.0), 10.0);
+/// assert_eq!(lunite_math::log2(f64::from_bits(1)), -1074.0);
 /// ```
 #[must_use]
 pub fn log2(x: f64) -> f64 {
@@ -182,7 +182,7 @@ pub fn log2(x: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::log10(1000.0), 3.0);
+/// assert_eq!(lunite_math::log10(1000.0), 3.0);
 /// ```
 #[must_use]
 pub fn log10(x: f64) -> f64 {
@@ -203,8 +203,8 @@ pub fn log10(x: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::log_base(81.0, 3.0), 4.0);
-/// assert_eq!(lunaferra_math::log_base(8.0, 2.0), 3.0);
+/// assert_eq!(lunite_math::log_base(81.0, 3.0), 4.0);
+/// assert_eq!(lunite_math::log_base(8.0, 2.0), 3.0);
 /// ```
 #[must_use]
 pub fn log_base(x: f64, base: f64) -> f64 {

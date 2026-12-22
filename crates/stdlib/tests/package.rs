@@ -3,7 +3,7 @@
 //! limits a host sets, which stop a search, a module's read, and its compile before they take more
 //! memory or work than the limits allow (ADR-0060); a module that is a directory; the errors of
 //! the searchers' arguments and of `package`'s metamethods; and a loop of modules that require
-//! each other with no end (ADR-0070). Each runs Lunaferra source through `Vm::load_text` in a state
+//! each other with no end (ADR-0070). Each runs Lunite source through `Vm::load_text` in a state
 //! with the base, string, table, and package libraries.
 
 use std::cell::RefCell;
@@ -11,8 +11,8 @@ use std::collections::BTreeMap;
 use std::io::{self, Cursor, ErrorKind, Read};
 use std::rc::Rc;
 
-use lunaferra_stdlib::{FileAccess, Loader, open_base, open_package, open_string, open_table};
-use lunaferra_vm::{Arenas, Error, Limits, Vm};
+use lunite_stdlib::{FileAccess, Loader, open_base, open_package, open_string, open_table};
+use lunite_vm::{Arenas, Error, Limits, Vm};
 
 /// A reader that fails, as a file does when the system can't read it.
 struct Unreadable;

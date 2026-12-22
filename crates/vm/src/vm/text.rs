@@ -40,10 +40,10 @@ fn extend(out: &mut Vec<u8>, bytes: &[u8]) -> Result<(), Error> {
 ///
 /// ```
 /// let mut out = Vec::new();
-/// lunaferra_vm::quote(b"say \"hi\"\n\r1", &mut out)?;
+/// lunite_vm::quote(b"say \"hi\"\n\r1", &mut out)?;
 /// assert_eq!(out, b"\"say \\\"hi\\\"\\\n\\0131\"");
-/// assert_eq!(lunaferra_vm::quoted_len(b"say \"hi\"\n\r1"), out.len());
-/// # Ok::<(), lunaferra_vm::Error>(())
+/// assert_eq!(lunite_vm::quoted_len(b"say \"hi\"\n\r1"), out.len());
+/// # Ok::<(), lunite_vm::Error>(())
 /// ```
 pub fn quote(bytes: &[u8], out: &mut Vec<u8>) -> Result<(), Error> {
     extend(out, b"\"")

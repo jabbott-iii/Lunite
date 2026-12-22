@@ -3,7 +3,7 @@ name = "game"
 version = "0.3.1"
 description = "The rules and AI of a tile-based strategy game"
 license = "MIT"
-lunaferra-version = "0.1"   # the Lunaferra releases it runs on
+lunite-version = "0.1"   # the Lunite releases it runs on
 exports = ["rules", "ai"]   # modules other packages may require, besides the root module
 
 [dependencies]
@@ -13,7 +13,7 @@ util = { path = "../util" }
 [dev-dependencies]
 check = { git = "https://github.com/example/lf-check", tag = "v2.0.0" }
 
-# Severities for `lunaferra check`, `lint`, and `sast`, by diagnostic code.
+# Severities for `lunite check`, `lint`, and `sast`, by diagnostic code.
 [lints]
 L0001 = "off"
 

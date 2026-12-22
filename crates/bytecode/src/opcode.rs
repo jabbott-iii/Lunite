@@ -8,7 +8,7 @@
 ///
 /// The opcode is always the low byte of the word. The [bytecode spec] draws each form.
 ///
-/// [bytecode spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/bytecode.md#instructions
+/// [bytecode spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/bytecode.md#instructions
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Form {
     /// Three 8-bit operands, `A`, `B`, and `C`, in bits 8–15, 16–23, and 24–31.
@@ -338,7 +338,7 @@ impl Opcode {
     /// # Examples
     ///
     /// ```
-    /// use lunaferra_bytecode::Opcode;
+    /// use lunite_bytecode::Opcode;
     ///
     /// assert_eq!(Opcode::from_byte(0), Some(Opcode::Move));
     /// assert_eq!(Opcode::from_byte(92), Some(Opcode::Extra));

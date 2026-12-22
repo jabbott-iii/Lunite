@@ -18,10 +18,10 @@
 
 use std::collections::HashMap;
 
-use lunaferra_bytecode::{
+use lunite_bytecode::{
     ByteRange, Constant, I24, Instruction, LocalVar, Opcode, Prototype, U24, UpvalueDesc,
 };
-use lunaferra_syntax::Span;
+use lunite_syntax::Span;
 
 use crate::error::Limit;
 use crate::resolution::VarId;

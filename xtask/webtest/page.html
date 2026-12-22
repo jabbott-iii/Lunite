@@ -2,13 +2,13 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Lunaferra web tests</title>
+<title>Lunite web tests</title>
 </head>
 <body>
 <pre id="log"></pre>
 <script type="module">
 // The page of the browser harness, which `cargo xtask test --target wasm32-unknown-unknown`
-// serves with the module of `lunaferra-webtest`. The module exports only `main`, so the page calls
+// serves with the module of `lunite-webtest`. The module exports only `main`, so the page calls
 // it again and again: each call returns the next byte of the module's report, and 0 after its end.
 // The page posts each line of the report to `/report` as it completes, then `/done`. If the module
 // traps, as a crash in Rust makes it do, the page posts the browser's error to `/trap`.

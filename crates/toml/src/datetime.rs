@@ -16,7 +16,7 @@ use std::fmt;
 /// # Examples
 ///
 /// ```
-/// use lunaferra_toml::{Date, Datetime, Offset, Time};
+/// use lunite_toml::{Date, Datetime, Offset, Time};
 ///
 /// let date = Date::new(1979, 5, 27).unwrap();
 /// let time = Time::new(7, 32, 0, 500_000_000).unwrap();

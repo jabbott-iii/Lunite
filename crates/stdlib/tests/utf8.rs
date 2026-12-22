@@ -1,15 +1,15 @@
-//! Tests of the `utf8` library that its conformance script can't make: the cases where Lunaferra
+//! Tests of the `utf8` library that its conformance script can't make: the cases where Lunite
 //! differs from PUC-Rio Lua 5.5.1 on purpose, such as arguments that convert nothing (ADR-0023),
 //! floats that don't stand in for integers (ADR-0024), and the control value of `codes`'s iteration
 //! function; results too many for the stack; and the work units each function counts under the
-//! limits a host sets (ADR-0064). Each runs Lunaferra source in a state with the base, string, and
+//! limits a host sets (ADR-0064). Each runs Lunite source in a state with the base, string, and
 //! `utf8` libraries, through `Vm::load_text`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lunaferra_stdlib::{open_base, open_string, open_utf8};
-use lunaferra_vm::{Arenas, Error, Limits, Value, Vm};
+use lunite_stdlib::{open_base, open_string, open_utf8};
+use lunite_vm::{Arenas, Error, Limits, Value, Vm};
 
 /// A state with the base, string, and `utf8` libraries, and what it printed.
 struct State {
@@ -134,7 +134,7 @@ fn units(function: &str, arguments: &str) -> u64 {
 
 #[test]
 fn no_utf8_function_converts_a_number_or_a_numeric_string() {
-    // PUC-Rio converts each of these arguments; Lunaferra converts none (ADR-0023).
+    // PUC-Rio converts each of these arguments; Lunite converts none (ADR-0023).
     let string = "string expected, got number";
     let number = "number expected, got string";
     let cases = [
@@ -166,7 +166,7 @@ fn no_utf8_function_converts_a_number_or_a_numeric_string() {
 
 #[test]
 fn no_utf8_function_takes_a_float_for_an_integer() {
-    // PUC-Rio takes a float with an integer value; Lunaferra takes none (ADR-0024).
+    // PUC-Rio takes a float with an integer value; Lunite takes none (ADR-0024).
     let cases = [
         ("len", "'a', 0.0", 2),
         ("len", "'a', 0, 1.0", 3),
@@ -216,7 +216,7 @@ fn lax_raises_what_a_bool_metamethod_raises() {
 #[test]
 fn the_iteration_function_reads_a_control_that_is_not_an_integer_as_minus_1() {
     // PUC-Rio's `lua_tointeger` reads a value it can't convert as 0, its first control value,
-    // which is Lunaferra's -1; a float is no integer, so it starts over too (ADR-0024).
+    // which is Lunite's -1; a float is no integer, so it starts over too (ADR-0024).
     prints(
         "local next = utf8.codes('ab') \
          print(next('ab', -1)) \

@@ -4,7 +4,7 @@
 
 use std::error::Error as _;
 
-use lunaferra_toml::{Document, EditError, ErrorKind, Limits, Table, Toml};
+use lunite_toml::{Document, EditError, ErrorKind, Limits, Table, Toml};
 
 fn read(source: &str) -> Document {
     Document::parse(source.as_bytes(), &Limits::default()).expect("each test's source is valid")
@@ -434,7 +434,7 @@ fn refuses_to_remove_an_empty_path_or_a_key_inside_a_value() {
 #[test]
 fn writes_each_edit_error_as_a_lowercase_sentence() {
     let parse = Document::parse(b"", &Limits::default())
-        .and_then(|_| lunaferra_toml::parse(b"a", &Limits::default()))
+        .and_then(|_| lunite_toml::parse(b"a", &Limits::default()))
         .unwrap_err();
     let cases = [
         (EditError::EmptyPath, "the path is empty"),

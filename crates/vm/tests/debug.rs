@@ -1,11 +1,11 @@
 //! The debug interface where a host's native function reaches what the `debug` library never
 //! passes it (ADR-0072): a thread or a value that was freed, a level past the last, the host's
 //! level, a value that isn't a function, and a function whose debug information names no upvalue.
-//! The `debug` library in `lunaferra-stdlib` is built on this interface, and its tests cover the
+//! The `debug` library in `lunite-stdlib` is built on this interface, and its tests cover the
 //! rest.
 
-use lunaferra_bytecode::{Instruction, Prototype, UpvalueDesc};
-use lunaferra_vm::{Arenas, Error, Handle, HookSpec, NativeCall, NativeFunction, Value, Vm};
+use lunite_bytecode::{Instruction, Prototype, UpvalueDesc};
+use lunite_vm::{Arenas, Error, Handle, HookSpec, NativeCall, NativeFunction, Value, Vm};
 
 /// Calls the native function `native` with `arguments` in a new state, and returns its results,
 /// or the kind of its error.

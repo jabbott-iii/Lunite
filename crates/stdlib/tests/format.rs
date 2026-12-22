@@ -7,9 +7,9 @@
 
 use std::cell::RefCell;
 
-use lunaferra_stdlib::{open_base, open_string};
-use lunaferra_testkit::{Config, Source};
-use lunaferra_vm::{Arenas, Value, Vm};
+use lunite_stdlib::{open_base, open_string};
+use lunite_testkit::{Config, Source};
+use lunite_vm::{Arenas, Value, Vm};
 
 /// A state with the base and string libraries, and a function that formats its argument with
 /// `%.17g` and reads the text back with `tonumber`.

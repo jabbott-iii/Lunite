@@ -7,8 +7,8 @@
 //! a charge, so a source reads under every budget at its peak charge or above, and is refused
 //! under every budget below it. The smallest budget that reads a source is its peak.
 
-use lunaferra_syntax::{CompactTree, Error, Event, Lexed, Limits, Origin, SourceId, lex, parse};
-use lunaferra_testkit::{Config, generate_program};
+use lunite_syntax::{CompactTree, Error, Event, Lexed, Limits, Origin, SourceId, lex, parse};
+use lunite_testkit::{Config, generate_program};
 
 /// Returns the default limits, with a budget of `memory` bytes.
 fn budget(memory: u64) -> Limits {

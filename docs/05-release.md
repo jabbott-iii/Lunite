@@ -1,10 +1,12 @@
 # 05 — Release
 
-A pushed tag `v<version>` publishes Lunaferra's crates on crates.io at that version, through the
+A pushed tag `v<version>` publishes Lunite's crates on crates.io at that version, through the
 release workflow, `.github/workflows/release.yml`. Version 0.1.0 only reserves the crates' names
-(ADR-0052: publish every crate at 0.1.0 from a version tag, to reserve its name). This document
-covers versioning, the one-time setup, how to make a release, and what the workflow does. M12.1
-completes it with build profiles and the release checklist before M12's first release.
+(ADR-0052: publish every crate at 0.1.0 from a version tag, to reserve its name). The tag `v0.1.0`
+published them under the project's earlier name, so the `lunite-*` names wait for the next release
+(ADR-0080: the project's rename to Lunite). This document covers versioning, the one-time setup,
+how to make a release, and what the workflow does. M12.1 completes it with build profiles and the
+release checklist before M12's first release.
 
 ## Versioning
 
@@ -21,8 +23,8 @@ completes it with build profiles and the release checklist before M12's first re
 
 The 19 crates that the crate map in [`01-architecture.md`](01-architecture.md#crate-map) marks for
 crates.io, each at the workspace's version, with the code it holds at the tagged commit. The test
-tools, `lunaferra-testkit`, `lunaferra-fuzz`, `lunaferra-webtest`, and `xtask`, set
-`publish = false`, and Cargo leaves them out. Cargo also drops `lunaferra-testkit` from the
+tools, `lunite-testkit`, `lunite-fuzz`, `lunite-webtest`, and `xtask`, set
+`publish = false`, and Cargo leaves them out. Cargo also drops `lunite-testkit` from the
 published crates' dev-dependencies, because its entry in `[workspace.dependencies]` has no version.
 
 A published version can't be changed or published again. If one is wrong, yank it with
@@ -35,8 +37,8 @@ The workflow needs a crates.io API token, kept in a GitHub environment (a named 
 only the jobs and refs it allows can read).
 
 1. Sign in to [crates.io](https://crates.io) with the GitHub account `jabbott-iii`. Open **Account
-   Settings**, then **API Tokens**, and select **New Token**. Name it `Lunaferra release workflow`,
-   choose the scopes `publish-new` and `publish-update`, and limit its crates to `lunaferra*`. Copy
+   Settings**, then **API Tokens**, and select **New Token**. Name it `Lunite release workflow`,
+   choose the scopes `publish-new` and `publish-update`, and limit its crates to `lunite*`. Copy
    the token; crates.io shows it only once.
 2. On GitHub, open the repository's **Settings**, then **Environments**, and select **New
    environment**. Name it `crates-io`.
@@ -68,7 +70,7 @@ only the jobs and refs it allows can read).
    push are:
 
    ```bash
-   git tag -a v0.1.0 -m "Lunaferra 0.1.0"
+   git tag -a v0.1.0 -m "Lunite 0.1.0"
    git push origin refs/tags/v0.1.0
    ```
 

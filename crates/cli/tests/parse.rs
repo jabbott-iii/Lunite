@@ -1,4 +1,4 @@
-//! Runs `lunaferra parse` the way a user would, on real files, and checks what it prints and the
+//! Runs `lunite parse` the way a user would, on real files, and checks what it prints and the
 //! status it exits with: 0 for a valid file, 1 for one with a syntax error, and 2 for a file it
 //! can't read. `tests/hostile_parse.rs` gives it hostile files.
 
@@ -26,9 +26,9 @@ fn file(name: &str, contents: impl AsRef<[u8]>) -> PathBuf {
     path
 }
 
-/// Runs `lunaferra parse` with `args` before `path`.
+/// Runs `lunite parse` with `args` before `path`.
 fn parse(args: &[&str], path: &Path) -> Output {
-    Command::new(env!("CARGO_BIN_EXE_lunaferra"))
+    Command::new(env!("CARGO_BIN_EXE_lunite"))
         .arg("parse")
         .args(args)
         .arg(path)
@@ -63,7 +63,7 @@ fn exits_with_status_0_and_prints_nothing_for_a_valid_file() {
 
 #[test]
 fn reads_every_conformance_script_with_status_0() {
-    // The exit criteria of milestone M1: `lunaferra parse` reads every Lunaferra script in
+    // The exit criteria of milestone M1: `lunite parse` reads every Lunite script in
     // `tests/conformance/`.
     let conformance = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/conformance");
     let mut scripts: Vec<PathBuf> = fs::read_dir(&conformance)
@@ -178,7 +178,7 @@ fn exits_with_status_2_for_a_file_that_does_not_exist() {
     assert_eq!(
         stderr(&output),
         format!(
-            "lunaferra: cannot read '{}': {}\n",
+            "lunite: cannot read '{}': {}\n",
             path.display(),
             read_error(&path)
         )
@@ -194,7 +194,7 @@ fn exits_with_status_2_for_a_folder() {
     assert_eq!(
         stderr(&output),
         format!(
-            "lunaferra: cannot read '{}': {}\n",
+            "lunite: cannot read '{}': {}\n",
             path.display(),
             read_error(&path)
         )

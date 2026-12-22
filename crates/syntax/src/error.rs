@@ -47,7 +47,7 @@ pub enum Error {
     /// error.
     SourceHasErrors,
     /// A node doesn't hold the parts of its kind, as the
-    /// [syntax spec](https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/syntax.md#lossless-tree)
+    /// [syntax spec](https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/syntax.md#lossless-tree)
     /// lists them, such as an [`IfStat`](crate::NodeKind::IfStat) without its condition or an
     /// [`Error`](crate::NodeKind::Error) node, or the root isn't a
     /// [`Chunk`](crate::NodeKind::Chunk).

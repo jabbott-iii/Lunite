@@ -5,15 +5,15 @@
 //! suspended, dead, or running coroutine, upvalues shared across threads, the loop collector and
 //! weak tables with threads, the limits on nested resumes and on the values a resume passes,
 //! plain calls from native functions, and the host's resumes and closes of coroutines, with their
-//! pauses (ADR-0037). The `coroutine` library is in `lunaferra-stdlib`, which
+//! pauses (ADR-0037). The `coroutine` library is in `lunite-stdlib`, which
 //! depends on this crate, so the tests define the functions they need.
 
 use std::cell::RefCell;
 use std::sync::Arc;
 
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_vm::{
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_vm::{
     Arenas, Collectable, Error, Handle, Heap, NativeCall, NativeFunction, OnLimit, Resumed,
     RuntimeError, ThreadStatus, Value, Vm,
 };
@@ -1241,14 +1241,14 @@ fn least(mut low: u64, mut high: u64, passes: impl Fn(u64) -> bool) -> u64 {
 /// Makes a coroutine of `body` in a new state, then calls `resume` from the host under `limits`,
 /// so that the only Lua code the call runs is the coroutine's, and returns what `resume` returned,
 /// described, or the error that stopped it.
-fn resumed(body: &str, limits: lunaferra_vm::Limits) -> Result<Vec<String>, Error> {
+fn resumed(body: &str, limits: lunite_vm::Limits) -> Result<Vec<String>, Error> {
     let mut vm = state();
     let thread =
         values_in(&mut vm, &format!("return create(function() {body} end)")).expect("a coroutine");
     let resume = global(&mut vm, "resume");
     vm.heap_mut().set_limits(limits);
     let results = vm.call(resume, &thread);
-    vm.heap_mut().set_limits(lunaferra_vm::Limits::default());
+    vm.heap_mut().set_limits(lunite_vm::Limits::default());
     for value in thread.into_iter().chain([resume]) {
         vm.heap_mut().release(value).expect("a release");
     }
@@ -1259,7 +1259,7 @@ fn resumed(body: &str, limits: lunaferra_vm::Limits) -> Result<Vec<String>, Erro
 fn each_limit_stops_a_coroutine_one_unit_past_it_and_passes_its_resume() {
     let body = "local t = {} for i = 0, 64 do t[i] = {i} end return true";
     let ran = Ok(vec!["true".to_owned(), "true".to_owned()]);
-    let instructions = |limit| lunaferra_vm::Limits::default().instructions(limit);
+    let instructions = |limit| lunite_vm::Limits::default().instructions(limit);
     let limit = least(0, 1 << 20, |limit| {
         resumed(body, instructions(limit)) == ran
     });
@@ -1267,7 +1267,7 @@ fn each_limit_stops_a_coroutine_one_unit_past_it_and_passes_its_resume() {
         resumed(body, instructions(limit - 1)),
         Err(Error::InstructionLimit { limit: limit - 1 })
     );
-    let memory = |limit| lunaferra_vm::Limits::default().memory(limit);
+    let memory = |limit| lunite_vm::Limits::default().memory(limit);
     let limit = least(0, 1 << 32, |limit| resumed(body, memory(limit)) == ran);
     assert_eq!(
         resumed(body, memory(limit - 1)),
@@ -1280,20 +1280,20 @@ fn a_limit_reached_inside_a_coroutine_passes_every_resume_and_protected_call_aro
     for (source, limits, stop) in [
         (
             "local co = create(function() while true do end end) log('caught', resume(co))",
-            lunaferra_vm::Limits::default().instructions(10_000),
+            lunite_vm::Limits::default().instructions(10_000),
             Error::InstructionLimit { limit: 10_000 },
         ),
         (
             "local inner = create(function() pcall(function() while true do end end) end)\n\
              local outer = create(function() log('caught', pcall(resume, inner)) end)\n\
              log('caught', resume(outer))",
-            lunaferra_vm::Limits::default().instructions(10_000),
+            lunite_vm::Limits::default().instructions(10_000),
             Error::InstructionLimit { limit: 10_000 },
         ),
         (
             "local co = create(function() local t, i = {}, 0 while true do t[i] = {} i = i + 1 end end)\n\
              log('caught', pcall(resume, co))",
-            lunaferra_vm::Limits::default().memory(256 * 1024),
+            lunite_vm::Limits::default().memory(256 * 1024),
             Error::MemoryLimit { limit: 256 * 1024 },
         ),
     ] {
@@ -1316,12 +1316,12 @@ fn a_coroutine_a_limit_stopped_is_dead() {
     };
     let (resume, status) = (global(&mut vm, "resume"), global(&mut vm, "status"));
     vm.heap_mut()
-        .set_limits(lunaferra_vm::Limits::default().instructions(1000));
+        .set_limits(lunite_vm::Limits::default().instructions(1000));
     assert_eq!(
         vm.call(resume, &[co]),
         Err(Error::InstructionLimit { limit: 1000 })
     );
-    vm.heap_mut().set_limits(lunaferra_vm::Limits::default());
+    vm.heap_mut().set_limits(lunite_vm::Limits::default());
     let dead = vm.call(status, &[co]).expect("a status");
     assert_eq!(described(&mut vm, dead), ["dead"]);
     let refused = vm.call(resume, &[co]).expect("a refused resume");
@@ -1343,7 +1343,7 @@ fn every_thread_a_growing_script_makes_stops_at_the_memory_limit() {
         vm.collect().expect("a collection");
         let limit = vm.heap().bytes() + extra;
         vm.heap_mut()
-            .set_limits(lunaferra_vm::Limits::default().memory(limit));
+            .set_limits(lunite_vm::Limits::default().memory(limit));
         assert_eq!(
             vm.call(chunk, &[]),
             Err(Error::MemoryLimit { limit }),
@@ -1388,10 +1388,10 @@ fn the_main_thread_stops_at_the_memory_limit() {
     vm.collect().expect("a collection");
     let limit = vm.heap().bytes() + 391;
     vm.heap_mut()
-        .set_limits(lunaferra_vm::Limits::default().memory(limit));
+        .set_limits(lunite_vm::Limits::default().memory(limit));
     assert_eq!(vm.main_thread(), Err(Error::MemoryLimit { limit }));
     vm.heap_mut()
-        .set_limits(lunaferra_vm::Limits::default().memory(limit + 1));
+        .set_limits(lunite_vm::Limits::default().memory(limit + 1));
     assert!(matches!(vm.main_thread(), Ok(Value::Thread(_))));
 }
 
@@ -1648,7 +1648,7 @@ fn a_coroutine_the_host_resumes_with_pause_pauses_and_goes_on_from_where_it_stop
         "global paused = running() local n = 0 for i = 0, 100 do n = n + 1 end return n",
     );
     vm.heap_mut()
-        .set_limits(lunaferra_vm::Limits::default().instructions(40));
+        .set_limits(lunite_vm::Limits::default().instructions(40));
     assert_eq!(host_resume(&mut vm, thread, &[], OnLimit::Pause), "paused");
     // Scripts see the paused coroutine as normal, and can't resume or close it.
     assert_eq!(vm.thread_status(thread), Ok(ThreadStatus::Normal));
@@ -1697,7 +1697,7 @@ fn a_pause_holds_the_coroutines_a_task_resumed_and_a_close_leaves_them_dead() {
         ),
     );
     vm.heap_mut()
-        .set_limits(lunaferra_vm::Limits::default().instructions(60));
+        .set_limits(lunite_vm::Limits::default().instructions(60));
     while host_resume(&mut vm, thread, &[], OnLimit::Pause) == "paused" {
         if run_in(&mut vm, "return inner != nil and status(inner) == 'normal'")
             == Ok(vec!["true".to_owned()])

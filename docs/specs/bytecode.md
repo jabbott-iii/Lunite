@@ -1,15 +1,15 @@
-# Subsystem: `lunaferra-bytecode`
+# Subsystem: `lunite-bytecode`
 
-`lunaferra-bytecode` defines the instructions Lunaferra's compiler emits and its VM runs, the
+`lunite-bytecode` defines the instructions Lunite's compiler emits and its VM runs, the
 function prototypes that hold them, the binary format of precompiled chunks, and the verifier that
-checks a chunk before it runs. The format is Lunaferra's own, and chunks compiled by PUC-Rio's
-`luac` don't load (ADR-0010: Lunaferra's own register bytecode, with every precompiled chunk
+checks a chunk before it runs. The format is Lunite's own, and chunks compiled by PUC-Rio's
+`luac` don't load (ADR-0010: Lunite's own register bytecode, with every precompiled chunk
 verified). It lands in M2.1; the chunk format and the verifier land in M3.12.
 
-## Why a register bytecode of Lunaferra's own
+## Why a register bytecode of Lunite's own
 
 A register machine names its operands by slot in the function's frame, as PUC-Rio Lua's has since
-5.0, so `a = b + c` is one instruction instead of the four a stack machine needs. Lunaferra keeps
+5.0, so `a = b + c` is one instruction instead of the four a stack machine needs. Lunite keeps
 that design but not PUC-Rio's encoding: its VM needs instructions PUC-Rio lacks, for function-wide
 locals, collections, f-strings, and Python's operators, and later for strict arity checks and
 classes, and PUC-Rio's format changes with each release. A precompiled chunk can come from
@@ -335,7 +335,7 @@ from 93 on:
 - `MMBIN`, `MMBINI`, and `MMBINK`, because each operator calls its own metamethod.
 - `SHLI` and `SHRI`, because `SHLK` and `SHRK` take the shift count as a constant.
 - `VARARGPREP`, because the VM sets up a vararg frame when it calls the function.
-- `GETVARG`, which reads a field of a vararg table that Lua 5.5 builds only when it must. Lunaferra
+- `GETVARG`, which reads a field of a vararg table that Lua 5.5 builds only when it must. Lunite
   always builds the table of a named `...`, and indexes it with the table instructions.
 
 ### Limits that the operands set
@@ -357,7 +357,7 @@ The operands' widths bound what one prototype can hold and how far its code can 
 The compiler stays within these limits, and loads a constant that a `B` or `C` operand can't reach
 into a register first. Where a source needs more, it raises an error, such as PUC-Rio's
 `control structure too long` for a jump; where PUC-Rio Lua 5.5.1's own limit is lower, such as its
-255 upvalues, Lunaferra keeps PUC-Rio's limit and message. M2.5, M2.6, and M2.7 record each one.
+255 upvalues, Lunite keeps PUC-Rio's limit and message. M2.5, M2.6, and M2.7 record each one.
 M2.5 records the upvalues': a function's 256th upvalue is
 `too many upvalues (limit is 255) in function at line N near 'x'`, as
 [`compiler.md`](compiler.md#compile-errors) gives it.
@@ -435,14 +435,14 @@ The code settled what the sketch left open:
 
 ## Chunk format
 
-Built in M3.12 (ADR-0073: precompiled chunks in Lunaferra's own format). `write_chunk` writes a
+Built in M3.12 (ADR-0073: precompiled chunks in Lunite's own format). `write_chunk` writes a
 prototype and every prototype nested in it as a precompiled chunk, and `read_chunk` reads one back
 and runs the verifier on it. `string.dump` and a binary `load` go through them, as
-[`stdlib.md`](stdlib.md) and [`vm.md`](vm.md) describe. The format is Lunaferra's own, not PUC-Rio
-Lua 5.5.1's, because the instruction set is (ADR-0010: Lunaferra's own register bytecode, with
+[`stdlib.md`](stdlib.md) and [`vm.md`](vm.md) describe. The format is Lunite's own, not PUC-Rio
+Lua 5.5.1's, because the instruction set is (ADR-0010: Lunite's own register bytecode, with
 precompiled chunks verified), so neither reads the other's chunks.
 
-A chunk starts with the bytes `\x1bLunaferra`, then the format version, 1 today, then the main
+A chunk starts with the bytes `\x1bLunite`, then the format version, 1 today, then the main
 prototype. Each prototype is written depth first, its children after everything else it holds:
 
 | Field | Encoding |
@@ -489,7 +489,7 @@ The reader treats every byte as hostile:
 - A chunk that starts otherwise is `NotAChunk`, and one of another version is `Version`.
 
 Then the verifier runs, and a rule it finds broken is `Invalid`. `load` reports each refusal in
-PUC-Rio's form, `<name>: bad binary format (<why>)`, with Lunaferra's own reason, such as
+PUC-Rio's form, `<name>: bad binary format (<why>)`, with Lunite's own reason, such as
 `x: bad binary format (truncated chunk)` for a chunk named `=x`.
 
 ## Verifier

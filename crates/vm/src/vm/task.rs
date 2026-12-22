@@ -39,7 +39,7 @@ impl Vm {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Limits, OnLimit, Resumed, Value, Vm};
+    /// use lunite_vm::{Arenas, Error, Limits, OnLimit, Resumed, Value, Vm};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut vm = Vm::with_seed(1)?;
@@ -130,7 +130,7 @@ impl Vm {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, OnLimit, Resumed, Value, Vm};
+    /// use lunite_vm::{Arenas, Error, OnLimit, Resumed, Value, Vm};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut vm = Vm::with_seed(1)?;

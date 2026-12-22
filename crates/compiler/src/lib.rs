@@ -1,12 +1,12 @@
-//! `lunaferra-compiler` turns the compact syntax tree of `lunaferra-syntax` into the bytecode of
-//! `lunaferra-bytecode`, as the [compiler spec] describes. It resolves names: it finds what each
-//! name in a chunk means under Lunaferra's scoping rules, which the [language spec] gives
+//! `lunite-compiler` turns the compact syntax tree of `lunite-syntax` into the bytecode of
+//! `lunite-bytecode`, as the [compiler spec] describes. It resolves names: it finds what each
+//! name in a chunk means under Lunite's scoping rules, which the [language spec] gives
 //! (ADR-0025: locals by default, for the whole function). Then it generates each function's
 //! prototype from that resolution: it allocates registers, compiles every expression and
 //! statement, and folds operations on constants.
 //!
-//! It depends on `lunaferra-syntax`, `lunaferra-bytecode`, `lunaferra-math`, which computes float
-//! powers for folding, and the standard library. The `lunaferra` crate, which hosts depend on,
+//! It depends on `lunite-syntax`, `lunite-bytecode`, `lunite-math`, which computes float
+//! powers for folding, and the standard library. The `lunite` crate, which hosts depend on,
 //! will call it from `load`.
 //!
 //! # The parts
@@ -32,8 +32,8 @@
 //! # Example
 //!
 //! ```
-//! use lunaferra_compiler::{Binding, Meaning, Place, Slot, resolve};
-//! use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+//! use lunite_compiler::{Binding, Meaning, Place, Slot, resolve};
+//! use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let source = b"if c then x = 1 else x = 2 end\nprint(x)\n";
@@ -82,9 +82,9 @@
 //!   stack however deeply the source nests: a chunk nested to the parser's limit of 197 levels
 //!   resolves on a thread with a 256 KB stack.
 //!
-//! [compiler spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/compiler.md
-//! [language spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/language.md#scoping-adr-0025
-//! [roadmap]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/roadmap.md
+//! [compiler spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/compiler.md
+//! [language spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/language.md#scoping-adr-0025
+//! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
 mod error;
 mod fold;
@@ -98,15 +98,15 @@ pub use resolution::{
     VarId, Variable, VariableKind,
 };
 
-use lunaferra_bytecode::Prototype;
-use lunaferra_syntax::{CompactTree, Lexed};
+use lunite_bytecode::Prototype;
+use lunite_syntax::{CompactTree, Lexed};
 
 /// Resolves every name of a chunk: finds what each one means where it appears, makes each
 /// function's function-wide locals, and lists each function's upvalues.
 ///
-/// `source` is the chunk's source, `lexed` its tokens, which [`lex`](lunaferra_syntax::lex)
+/// `source` is the chunk's source, `lexed` its tokens, which [`lex`](lunite_syntax::lex)
 /// gave for it, and `tree` its compact tree, which
-/// [`CompactTree::build`](lunaferra_syntax::CompactTree::build) built from them. With a source or
+/// [`CompactTree::build`](lunite_syntax::CompactTree::build) built from them. With a source or
 /// tokens of another chunk, the lines and the text of an error mean nothing, though nothing
 /// panics.
 ///
@@ -135,8 +135,8 @@ pub fn resolve(source: &[u8], lexed: &Lexed, tree: &CompactTree) -> Result<Resol
 /// they do in any chunk, so a name one of them assigns is a function-wide local of its own:
 ///
 /// ```
-/// use lunaferra_compiler::{Binding, Meaning, TopLevel, resolve_with};
-/// use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+/// use lunite_compiler::{Binding, Meaning, TopLevel, resolve_with};
+/// use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let source = b"x = 1 function f() y = 2 end";
@@ -172,9 +172,9 @@ pub fn resolve_with(
 /// # Examples
 ///
 /// ```
-/// use lunaferra_bytecode::{Constant, Instruction};
-/// use lunaferra_compiler::compile;
-/// use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+/// use lunite_bytecode::{Constant, Instruction};
+/// use lunite_compiler::compile;
+/// use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let source = b"return 2 ** 10, f(x)";
@@ -217,7 +217,7 @@ pub fn resolve_with(
 /// - [`ErrorKind::BreakOutsideLoop`] for a `break` that no loop holds, which only a tree built
 ///   without the parser's error has.
 ///
-/// [compiler spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/compiler.md
+/// [compiler spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/compiler.md
 pub fn compile(source: &[u8], lexed: &Lexed, tree: &CompactTree) -> Result<Prototype, Error> {
     compile_with(source, lexed, tree, TopLevel::Locals)
 }

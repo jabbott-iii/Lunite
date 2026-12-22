@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use lunaferra_bytecode::{
+use lunite_bytecode::{
     ByteRange, ChunkError, Constant, Detail, FORMAT_VERSION, HintType, Instruction, LocalVar,
     MAX_NESTING, MEMORY_PER_BYTE, Malformed, Prototype, Rule, SIGNATURE, TypeHint, UpvalueDesc,
     read_chunk, write_chunk,
@@ -48,7 +48,7 @@ fn everything() -> Prototype {
         Constant::Float(f64::NAN),
         Constant::Float(f64::INFINITY),
         Constant::String(Box::from(&b""[..])),
-        Constant::String(Box::from(&b"\x00\xff\x1bLunaferra"[..])),
+        Constant::String(Box::from(&b"\x00\xff\x1bLunite"[..])),
         Constant::String(vec![b'x'; 300].into_boxed_slice()),
     ];
     main.upvalues = vec![UpvalueDesc::Register(255), UpvalueDesc::Upvalue(7)];
@@ -121,9 +121,9 @@ const RETURNS: [u8; 20] = [0, 0, 0, 0, 0, 0, 1, 79, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
 /// The offset of each field of [`RETURNS`] in a chunk.
 mod at {
-    pub(super) const LINE_DEFINED: usize = 12;
-    pub(super) const FLAGS: usize = 15;
-    pub(super) const CONSTANTS: usize = 22;
+    pub(super) const LINE_DEFINED: usize = 9;
+    pub(super) const FLAGS: usize = 12;
+    pub(super) const CONSTANTS: usize = 19;
 }
 
 /// [`RETURNS`] with the count at `offset` in the chunk replaced by `fields`.
@@ -145,8 +145,8 @@ fn every_field_reads_back_as_written() {
 #[test]
 fn a_chunk_starts_with_the_signature_and_the_version() {
     let chunk = write_chunk(&leaf(b""), Detail::Full);
-    assert_eq!(&chunk[..10], b"\x1bLunaferra");
-    assert_eq!(chunk[10], 1);
+    assert_eq!(&chunk[..7], b"\x1bLunite");
+    assert_eq!(chunk[7], 1);
     assert_eq!(FORMAT_VERSION, 1);
 }
 
@@ -178,7 +178,7 @@ fn a_name_is_written_once_for_a_parent_and_the_children_that_share_it() {
     assert_eq!(chunk.windows(name.len()).filter(|&w| w == name).count(), 1);
     // The signature and the version, the main prototype with its 1,000 bytes of name, and 23
     // bytes for each child, whose name is a single 0.
-    assert_eq!(chunk.len(), 11 + 1024 + 50 * 23);
+    assert_eq!(chunk.len(), 8 + 1024 + 50 * 23);
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn a_stripped_chunk_is_shorter() {
 
 #[test]
 fn bytes_that_dont_start_with_the_signature_are_not_a_chunk() {
-    for bytes in [&b"return 1"[..], b"\x1bLua", b"\x1bLunaferrb\x01"] {
+    for bytes in [&b"return 1"[..], b"\x1bLua", b"\x1bLunitf\x01"] {
         assert_eq!(read_chunk(bytes, u64::MAX), Err(ChunkError::NotAChunk));
     }
     assert_eq!(ChunkError::NotAChunk.to_string(), "not a binary chunk");
@@ -235,7 +235,7 @@ fn a_part_of_the_signature_is_a_truncated_chunk() {
 #[test]
 fn a_chunk_of_another_version_is_refused() {
     let mut bytes = chunk(&RETURNS);
-    bytes[10] = 2;
+    bytes[7] = 2;
     let error = read_chunk(&bytes, u64::MAX).unwrap_err();
     assert_eq!(error, ChunkError::Version { found: 2 });
     assert_eq!(
@@ -264,13 +264,13 @@ fn bytes_after_the_main_function_are_refused() {
     assert_eq!(
         error,
         ChunkError::Malformed {
-            offset: 31,
+            offset: 28,
             problem: Malformed::TrailingBytes
         }
     );
     assert_eq!(
         error.to_string(),
-        "malformed chunk at byte 31: bytes after the main function"
+        "malformed chunk at byte 28: bytes after the main function"
     );
 }
 
@@ -383,14 +383,14 @@ fn flags_other_than_the_vararg_flag_are_refused() {
 fn each_malformed_value_is_refused_at_its_byte() {
     // Each replaces a count of RETURNS with a list of one element whose byte at `offset` is wrong.
     let cases: [(usize, &[u8], usize, Malformed); 8] = [
-        (22, &[1, 6], 23, Malformed::ConstantKind),
-        (23, &[1, 2, 0], 24, Malformed::UpvalueKind),
-        (24, &[1, 1], 25, Malformed::Line),
-        (25, &[1, 1, 0], 26, Malformed::Span),
-        (25, &[1, 0, 1], 27, Malformed::Span),
-        (27, &[1, 1, 0xff], 29, Malformed::Utf8),
-        (28, &[2, 0xc3], 29, Malformed::Utf8),
-        (29, &[1, 0, 0, 0, 11], 33, Malformed::HintType),
+        (19, &[1, 6], 20, Malformed::ConstantKind),
+        (20, &[1, 2, 0], 21, Malformed::UpvalueKind),
+        (21, &[1, 1], 22, Malformed::Line),
+        (22, &[1, 1, 0], 23, Malformed::Span),
+        (22, &[1, 0, 1], 24, Malformed::Span),
+        (24, &[1, 1, 0xff], 26, Malformed::Utf8),
+        (25, &[2, 0xc3], 26, Malformed::Utf8),
+        (26, &[1, 0, 0, 0, 11], 30, Malformed::HintType),
     ];
     for (count, fields, offset, problem) in cases {
         assert_eq!(
@@ -404,9 +404,9 @@ fn each_malformed_value_is_refused_at_its_byte() {
 #[test]
 fn a_local_with_a_name_that_isnt_utf8_is_refused() {
     assert_eq!(
-        read_chunk(&with(26, &[1, 1, 0xff, 0, 0, 0]), u64::MAX),
+        read_chunk(&with(23, &[1, 1, 0xff, 0, 0, 0]), u64::MAX),
         Err(ChunkError::Malformed {
-            offset: 28,
+            offset: 25,
             problem: Malformed::Utf8
         })
     );

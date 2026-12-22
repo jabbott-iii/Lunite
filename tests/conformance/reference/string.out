@@ -10,7 +10,7 @@ mixed 123 _z@[	MIXED 123 _Z`{
 192	222
 224	254
 	cba	true
-LUNAFERRA	arrefanul	ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB
+LUNITE	etinul	ABABABABABABABABABABABABABABABABABABABABABABABABABABABABABAB
 2	false	bad argument #1 to 'string.lower' (string expected, got nil)
 2	false	bad argument #1 to 'string.upper' (string expected, got boolean)
 2	false	bad argument #1 to 'string.reverse' (string expected, got no value)
@@ -26,10 +26,10 @@ true	true	true	--
 2	false	bad argument #2 to 'string.rep' (number has no integer representation)
 2	false	bad argument #3 to 'string.rep' (string expected, got table)
 2	false	string.lua:43: bad argument #1 to 'rep' (number expected, got no value)
-Lunaferra	ferra	true	true
-Luna	ferra	true	true	Lunaferra
-ferra	ferr	Lu	true	true
-Lunaferra	true
+Lunite	ite	true	true
+Lun	ite	true	true	Lunite
+ite	it	Lu	true	true
+Lunite	true
 true	true	true
 2	false	bad argument #2 to 'string.sub' (number expected, got no value)
 2	false	bad argument #2 to 'string.sub' (number has no integer representation)
@@ -51,7 +51,7 @@ true	true	true
 2	false	bad argument #1 to 'string.byte' (string expected, got no value)
 2	false	string.lua:72: bad argument #1 to 'byte' (number expected, got table)
 	Lua	true
-Lunaferra
+Lunite
 2	false	bad argument #1 to 'string.char' (value out of range)
 2	false	bad argument #1 to 'string.char' (value out of range)
 2	false	bad argument #3 to 'string.char' (number has no integer representation)

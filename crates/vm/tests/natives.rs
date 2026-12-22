@@ -3,7 +3,7 @@
 //! and the loop collector follows; and the work units and memory room that a native function asks
 //! for before work it can't count as it goes.
 
-use lunaferra_vm::{Arenas, Error, Heap, Limits, NativeCall, Value, Vm};
+use lunite_vm::{Arenas, Error, Heap, Limits, NativeCall, Value, Vm};
 
 /// Returns its upvalue 0, an integer, plus one, and keeps the sum there.
 fn counter(call: &mut NativeCall<'_>) -> Result<(), Error> {
@@ -29,7 +29,7 @@ fn probe(call: &mut NativeCall<'_>) -> Result<(), Error> {
 }
 
 /// Returns the handle of the native function `value`.
-fn native(value: Value) -> lunaferra_vm::Handle {
+fn native(value: Value) -> lunite_vm::Handle {
     match value {
         Value::Native(handle) => handle,
         other => panic!("not a native function: {other:?}"),

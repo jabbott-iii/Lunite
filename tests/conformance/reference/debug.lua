@@ -6,7 +6,7 @@
 -- other statements are the script's, word for word. `cargo xtask record` runs this script on
 -- PUC-Rio Lua 5.5.1 and saves what it prints to debug.out. The comments above each group of calls
 -- are the script's, word for word, and say what the group checks. Like the script, it prints no
--- function's text, nor an upvalue's ID, which hold addresses here and object IDs in Lunaferra.
+-- function's text, nor an upvalue's ID, which hold addresses here and object IDs in Lunite.
 
 -- show prints how many values it gets and what they are; fields prints the fields of a table that
 -- names lists, in its order; sorted prints the keys of a table in order.

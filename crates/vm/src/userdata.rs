@@ -69,7 +69,7 @@ impl Heap {
     /// ```
     /// use std::rc::Rc;
     ///
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(1);

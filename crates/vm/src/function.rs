@@ -19,7 +19,7 @@ use std::cell::Cell as Place;
 use std::fmt;
 use std::rc::Rc;
 
-use lunaferra_bytecode::{Constant, DebugInfo, Prototype, UpvalueDesc};
+use lunite_bytecode::{Constant, DebugInfo, Prototype, UpvalueDesc};
 
 use crate::meter::charge;
 use crate::vm::NativeCall;
@@ -441,7 +441,7 @@ impl Heap {
     /// use std::cell::Cell;
     /// use std::rc::Rc;
     ///
-    /// use lunaferra_vm::{Error, NativeCall, Value, Vm};
+    /// use lunite_vm::{Error, NativeCall, Value, Vm};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut vm = Vm::with_seed(1)?;
@@ -485,7 +485,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, NativeCall, Value, Vm};
+    /// use lunite_vm::{Error, NativeCall, Value, Vm};
     ///
     /// /// Returns its upvalue 0, an integer, plus one, and keeps the sum there.
     /// fn counter(call: &mut NativeCall<'_>) -> Result<(), Error> {
@@ -610,7 +610,7 @@ mod tests {
     use std::mem::size_of;
     use std::sync::Arc;
 
-    use lunaferra_bytecode::{ByteRange, LocalVar};
+    use lunite_bytecode::{ByteRange, LocalVar};
 
     use super::*;
 

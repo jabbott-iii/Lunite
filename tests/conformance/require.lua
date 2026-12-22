@@ -21,7 +21,7 @@ local function show(...) print(select("#", ...), ...) end
 local function fails(f, ...) show(pcall(f, ...)) end
 local loads = {}
 _G.loads, _G.depth = loads, 0
--- (Here the twin gives PUC-Rio the path, cpath, and searchers that Lunaferra has by default.)
+-- (Here the twin gives PUC-Rio the path, cpath, and searchers that Lunite has by default.)
 
 -- The package library's fields: loaded is the registry's table of loaded modules, which holds the
 -- libraries, preload starts empty, and searchers holds the preload searcher and the Lua searcher.

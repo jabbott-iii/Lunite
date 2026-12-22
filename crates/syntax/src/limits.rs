@@ -9,13 +9,13 @@ use crate::MAX_SOURCE_LEN;
 /// The most levels of nesting the parser reads, counted where PUC-Rio Lua 5.5.1's `lparser.c`
 /// calls `enterlevel`: once for each statement and each `subexpr`, once more for each target of an
 /// assignment after the first and for each name a `global` declaration gives a value, and, for
-/// Lunaferra's own syntax, once for the value after each conditional expression's `else`, which
+/// Lunite's own syntax, once for the value after each conditional expression's `else`, which
 /// may be another conditional expression.
 ///
 /// PUC-Rio stops at 200 nested C calls, and two of those are already in use when a script's
 /// `load` reads a chunk, so 197 levels parse there and the 198th gives `C stack overflow`.
 /// PUC-Rio allows one level more for a file that `lua` runs, and one fewer for each C call, such
-/// as `pcall`, around `load`; Lunaferra allows 197 everywhere. No host can raise it, because the
+/// as `pcall`, around `load`; Lunite allows 197 everywhere. No host can raise it, because the
 /// parser calls itself for each level, and too deep a call stack would end the process.
 pub const MAX_DEPTH: u32 = 197;
 
@@ -29,14 +29,14 @@ pub const MAX_DEPTH: u32 = 197;
 /// The memory is counted by a fixed charge for each element of each list that reading a source
 /// fills, such as 28 bytes for each token, the same on every target, and its peak must stay within
 /// [`memory`](Limits::memory) bytes. The
-/// [syntax spec](https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/syntax.md#the-memory-of-reading-a-source)
+/// [syntax spec](https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/syntax.md#the-memory-of-reading-a-source)
 /// lists the charges. The source's own bytes, and the lossless tree that
 /// [`SyntaxTree::build`](crate::SyntaxTree::build) builds, aren't counted.
 ///
 /// # Examples
 ///
 /// ```
-/// use lunaferra_syntax::{Error, Limits, Origin, SourceId, lex};
+/// use lunite_syntax::{Error, Limits, Origin, SourceId, lex};
 ///
 /// let mut limits = Limits::default();
 /// limits.source_len = 8;

@@ -10,7 +10,7 @@ false	chunks.lua:29: attempt to index a nil value (local 't')
 false	boom
 nil	cut: bad binary format (truncated chunk)
 nil	binary string: bad binary format (truncated chunk)
-nil	long.luac: bad binary format (malformed chunk at byte 70: bytes after the main function)
+nil	long.luac: bad binary format (malformed chunk at byte 67: bytes after the main function)
 nil	new: bad binary format (version mismatch: the chunk's format is version 2, not 1)
 nil	puc: bad binary format (not a binary chunk)
 nil	hostile: bad binary format (invalid code in the main function: word 0 is no instruction: byte 93 names no opcode)

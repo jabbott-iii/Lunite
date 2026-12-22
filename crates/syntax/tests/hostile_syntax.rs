@@ -11,7 +11,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use lunaferra_syntax::{
+use lunite_syntax::{
     Code, CompactTree, Error, Event, Lexed, Limits, MAX_DEPTH, MAX_SOURCE_LEN, NodeKind, Origin,
     ParseError, ParseErrorKind, SourceId, SyntaxTree, Tool, diagnostics, lex, parse,
 };
@@ -63,7 +63,7 @@ impl Nested {
     }
 }
 
-/// Constructs of the syntax that Lunaferra keeps from Lua 5.5, with the deepest nesting of each
+/// Constructs of the syntax that Lunite keeps from Lua 5.5, with the deepest nesting of each
 /// that PUC-Rio Lua 5.5.1's `load` accepted. Lua's `^` is written `**` here. Each count is 197
 /// levels in all, counted as `MAX_DEPTH` says: a `return` and its first `subexpr` take two, and a
 /// function expression in a `return` takes two more.
@@ -101,7 +101,7 @@ const PUC_RIO_LIMITS: [(Nested, usize); 19] = [
     (nested("global names", "global a", ", a", " = 1", ""), 194),
 ];
 
-/// Constructs of Lunaferra's own syntax, with the deepest nesting that the rule of `MAX_DEPTH`
+/// Constructs of Lunite's own syntax, with the deepest nesting that the rule of `MAX_DEPTH`
 /// gives each: a level for each `subexpr` that reads an element, a field, or a condition, and one
 /// for each value after a conditional's `else`. A conditional whose condition is in parentheses
 /// passes through the most functions of the parser for each level.

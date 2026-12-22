@@ -4,8 +4,8 @@
 //! error, and that the first error of each chunk in `tests/conformance/syntax_errors.lua` is the
 //! one PUC-Rio Lua 5.5.1 printed for the chunk's twin.
 
-use lunaferra_syntax::ast::{AstNode, Chunk, Stat};
-use lunaferra_syntax::{
+use lunite_syntax::ast::{AstNode, Chunk, Stat};
+use lunite_syntax::{
     Code, Lexed, Limits, NodeKind, Origin, SourceId, SyntaxElement, SyntaxNode, SyntaxTree,
     TokenKind, Tool, diagnostics, lex, parse, source_errors,
 };

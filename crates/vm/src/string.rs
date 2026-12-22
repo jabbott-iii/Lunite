@@ -204,7 +204,7 @@ fn copy(bytes: &[u8]) -> Result<Box<[u8]>, Error> {
 }
 
 /// Returns the charge of a string's bytes, 1 for each. A `usize` fits a `u64` on every target
-/// Lunaferra runs on.
+/// Lunite runs on.
 fn byte_charge(length: usize) -> u64 {
     u64::try_from(length).unwrap_or(u64::MAX)
 }

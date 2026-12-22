@@ -46,10 +46,10 @@ pub enum Event {
 
 /// What a node of a syntax tree is.
 ///
-/// The kinds follow the grammar of Lua 5.5 (§9 of the manual) and Lunaferra's additions to it:
+/// The kinds follow the grammar of Lua 5.5 (§9 of the manual) and Lunite's additions to it:
 /// Python's operators and their precedence, conditional expressions, lists, tuples, and
 /// f-strings. Each statement, each expression, and each part of one has a kind. The
-/// [syntax spec](https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/syntax.md#lossless-tree)
+/// [syntax spec](https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/syntax.md#lossless-tree)
 /// gives the children of each kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

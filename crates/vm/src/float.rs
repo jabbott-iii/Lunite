@@ -103,7 +103,7 @@ impl FloatText {
 /// # Example
 ///
 /// ```
-/// use lunaferra_vm::{Notation, format_float};
+/// use lunite_vm::{Notation, format_float};
 ///
 /// assert_eq!(format_float(-1.5, Notation::Scientific, 3, false), "1.500e+00");
 /// assert_eq!(format_float(0.125, Notation::Fixed, 2, false), "0.12");

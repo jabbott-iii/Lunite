@@ -16,9 +16,9 @@
 //! result and `unpack` one for each byte of each string it returns, counted before they are made,
 //! with room made for them under the memory limit (ADR-0060).
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#libraries
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
-use lunaferra_vm::{Error, Handle, NativeCall, Value};
+use lunite_vm::{Error, Handle, NativeCall, Value};
 
 use crate::arguments::{
     argument_error, check_integer, check_number, check_string, opt_integer, raise,
@@ -56,7 +56,7 @@ const SIZE_T_SIZE: u64 = 8;
 /// PUC-Rio's alignment of `LUAI_MAXALIGN` there.
 const NATIVE_ALIGN: u64 = 16;
 
-/// The byte order that `=` sets: little-endian, as on every target Lunaferra supports.
+/// The byte order that `=` sets: little-endian, as on every target Lunite supports.
 const NATIVE_LITTLE: bool = true;
 
 /// The error of an `X` with no option after it that it can align to.

@@ -3,7 +3,7 @@
 
 use std::io::{self, Cursor, ErrorKind, Read};
 
-use lunaferra::Loader;
+use lunite::Loader;
 
 /// A file embedded in the module: its path from the repository's root, written with `/`, and its
 /// bytes.
@@ -68,7 +68,7 @@ impl Loader for FolderLoader {
 mod tests {
     use std::io::{ErrorKind, Read};
 
-    use lunaferra::Loader;
+    use lunite::Loader;
 
     use super::{Embedded, FILES, FolderLoader, find};
 
@@ -111,7 +111,7 @@ mod tests {
             "tests/conformance/require/counter.lua",
             "tests/extensions/gc/weak.lua",
             "tests/extensions/gc/weak.out",
-            "fuzz/regressions/chunk/52d5f58586dd4de9.bin",
+            "fuzz/regressions/chunk/a8802945eb24aa14.bin",
         ] {
             assert!(find(FILES, path).is_some(), "{path} is embedded");
         }

@@ -1,6 +1,6 @@
-# Lunaferra
+# Lunite
 
-Lunaferra is a virtual machine with a just-in-time (JIT) compiler for a language derived from Lua
+Lunite is a virtual machine with a just-in-time (JIT) compiler for a language derived from Lua
 5.5, with Python's operators and indexes that start at 0, written in Rust with no third-party code,
 for Rust programs that embed a scripting language. It frees memory deterministically, by reference
 counting and a loop collector that runs at points the program fixes, and adds optional types,
@@ -16,7 +16,7 @@ commits. Read the rule for each kind of file you touch.
 
 Design and the first test tools: the documents in `docs/` exist, and the Cargo workspace has every
 crate of the crate map in `docs/01-architecture.md`, at version 0.1.0. Each crate holds only its
-crate docs, except `lunaferra-syntax`, which holds source IDs, spans, and line maps (M1.1), the
+crate docs, except `lunite-syntax`, which holds source IDs, spans, and line maps (M1.1), the
 lexer (M1.2), the parser's events, the lossless tree built from them, and typed views of its nodes (M1.3),
 the parser, which reads every statement (M1.4) and every expression, with Python's operators and
 their precedence (M1.5), the parser's recovery after each syntax error, with the diagnostic
@@ -27,17 +27,17 @@ reading a source takes (M1.11), and the count of that memory against a budget of
 `Limits`, by a fixed charge for each element of each list that the lexer, the parser, and the
 compact tree's builder fill, which refuses a source with `Error::OverBudget` before a charge would
 pass it (M3.24);
-`lunaferra-bytecode`, which holds the instruction set, each instruction packed in a 32-bit word,
-and the function prototypes that hold the code (M2.1), and precompiled chunks in Lunaferra's own
+`lunite-bytecode`, which holds the instruction set, each instruction packed in a 32-bit word,
+and the function prototypes that hold the code (M2.1), and precompiled chunks in Lunite's own
 format, whose reader counts what it allocates against 64 bytes for each byte of the chunk, and the
 verifier, which the reader runs on every chunk (M3.12);
-`lunaferra-math`, which holds sine, cosine, tangent, their inverses, the exponential, the
+`lunite-math`, which holds sine, cosine, tangent, their inverses, the exponential, the
 logarithms in every base, and float powers, each within one unit in the last place of the exact
 value and with the same bits on every target, from IEEE 754's exact operations only (M2.19);
-`lunaferra-vm`, which holds the heap's arenas of counted slots, the generational handles that name
+`lunite-vm`, which holds the heap's arenas of counted slots, the generational handles that name
 them, the freeing loop that walks their dying lists without recursion, and the count of bytes by
 fixed charges (M2.2), the values, the strings, with one copy of each short string, and each
-state's hash seed, which keys a SipHash-1-3 of Lunaferra's own (M2.3), and the tables, with an
+state's hash seed, which keys a SipHash-1-3 of Lunite's own (M2.3), and the tables, with an
 array part for keys 0 to n − 1, a hash part laid out as PUC-Rio Lua 5.5.1's, `#` and `next` as
 PUC-Rio's, and a work unit for each probe step past the first (M2.4), and the interpreter, with
 frames, calls, returns, multiple results, varargs, named vararg tables, proper tail calls,
@@ -109,7 +109,7 @@ counts, which belong to a thread and run as plain calls within the call's limits
 `Vm::load_binary` and `Vm::dump`, which read and write precompiled chunks, and
 `Vm::set_binary_chunks`, which lets the standard library use them, with a missing line shown as
 `-1` (M3.12), and `Vm::load_text_with`, which compiles source text with a `TopLevel` (M3.19);
-`lunaferra-stdlib`, which holds the base library: every base function of Lua 5.5 but `dofile` and
+`lunite-stdlib`, which holds the base library: every base function of Lua 5.5 but `dofile` and
 `loadfile`, which M3.9 built with `io`, with PUC-Rio's results and argument errors, `select` and
 `ipairs` counting from 0, and no argument converted between strings and numbers (M2.13), and `set`,
 built ahead of M3.15 (M2.14), which M3.15 moved to the `set` library, and `argument_error`, public
@@ -129,7 +129,7 @@ that build a collection when called and hold Python's methods, which each type's
 makes methods of its values, with positions from 0, a stable merge sort, errors that don't write the
 missing value, and a work unit for each element each function touches, and `string.join`, and
 `ipairs`, `pairs`, and `rawlen` of a list or a tuple (M3.15), and the `math` library, with its float
-functions from `lunaferra-math`, PUC-Rio's xoshiro256** with its first seed from the state's seed,
+functions from `lunite-math`, PUC-Rio's xoshiro256** with its first seed from the state's seed,
 and `random`'s ranges from 0 that stop before their end, and the `utf8` library, with Lua 5.5's
 `lax`, byte positions from 0, `offset`'s characters counted from 0, and a work unit for each byte
 each function touches (M3.7), and the `coroutine` library: every function of §6.2 on the VM's
@@ -151,7 +151,7 @@ finds first, in a cache no script reaches, and `open_require`, which gives a sta
 tracebacks, which count a work unit for each level they read and each byte they write (M3.11),
 and `string.dump`, and the precompiled chunks that `load`, `loadfile`, `dofile`, and `require`
 read, only when the host grants them (M3.12);
-`lunaferra`, which holds the embedding API: the minimal API, `Lua`, whose states have the base,
+`lunite`, which holds the embedding API: the minimal API, `Lua`, whose states have the base,
 string, table, `list`, `tuple`, `set`, `math`, `utf8`, and `coroutine` libraries and the time
 functions of `os`, its options,
 output and warning sinks, and collection log, chunks of source text that `exec` runs and `eval`
@@ -166,7 +166,7 @@ with methods, fields, and metamethods, and `UserDataRef`, which borrows a userda
 reads and writes its user values (M3.26), and `Api`, which describes the functions, constants,
 modules, and userdata types a host gives scripts, with their docs, parameter names, and types,
 `Lua::install`, which installs one in a state, and `TypeInfo` and `TypeInfoMulti`, supertraits of
-the conversion traits, which give each Rust type its Lunaferra type (M3.21), and `Limits`,
+the conversion traits, which give each Rust type its Lunite type (M3.21), and `Limits`,
 `Options::limits`, `Lua::set_limits`, and `Error::Limit`, with the hostile sandbox tests (M3.2),
 and `Yield`, which a Rust function returns to suspend the coroutine that called it, and
 `Lua::spawn`, which makes a `Task` that the host runs with `Task::resume` until it yields, returns,
@@ -191,7 +191,7 @@ default state that stops an endless loop and a growing table and of a trusted st
 each default limit (M3.20), and `Chunk::env`, which gives a chunk a table of the host's as its
 `_ENV`, and `Chunk::top_level`, which makes the names a chunk's main function assigns globals
 (M3.19);
-`lunaferra-compiler`, which holds name resolution: each name as a local, an upvalue, a global, a
+`lunite-compiler`, which holds name resolution: each name as a local, an upvalue, a global, a
 constant, or the running function, function-wide locals with the reads that must check them,
 `global` and `nonlocal` declarations, upvalues in PUC-Rio's order, and self-recursion without an
 upvalue, with PUC-Rio's errors for an assignment to a `<const>` variable and for too many upvalues
@@ -205,7 +205,7 @@ each field is written when it is evaluated (M3.4), and the lines each function s
 and the name of a running closure that `SELF` loads, which `debug.getinfo` gives (M3.11), and
 `resolve_with` and `compile_with`, whose `TopLevel::Globals` makes the names that a chunk's main
 function assigns globals, for the interactive prompt (M3.19);
-`lunaferra-cli`, which holds the `lunaferra` binary and its `parse` command, which reports a file's
+`lunite-cli`, which holds the `lunite` binary and its `parse` command, which reports a file's
 syntax errors with the source line and carets and prints its lossless tree with `--tree` (M1.10),
 and its `run` command, which runs a script as PUC-Rio's `lua` runs one, with `arg` and `...` set
 the same way and warnings on with `-W`, with the conformance runner's binary pass in its tests
@@ -214,20 +214,20 @@ and its hint (M2.21), and gives a script every file, the whole `os` library, and
 standard streams, and exits with the status of `os.exit` (M3.9), and gives it `package` and
 `require` with every file as its loader (M3.10), and `debug` (M3.11), and precompiled chunks,
 and runs a script that is one (M3.12), and makes its state with `Options::trusted()` (M3.20),
-and runs the code of `LUNAFERRA_INIT`, `-e`, and the modules of `-l` before the script, in
+and runs the code of `LUNITE_INIT`, `-e`, and the modules of `-l` before the script, in
 `lua`'s order, reads the script's `...` back from `arg`, and with `--sandbox` makes its state with
 `Options::default()` and reads every chunk as text (M3.14), and without a command, the interactive
 prompt, on a terminal or with `-i`, which writes the value of each expression as `!r` writes it,
 continues a chunk after `...`, keeps the names each chunk's top level assigns in a table of the
 session, and shows each error with the line of the chunk it points into, and otherwise standard
 input run as a script (M3.19);
-`lunaferra-toml`, which holds TOML 1.0.0's values, each with its span, and `Datetime`; `parse`,
+`lunite-toml`, which holds TOML 1.0.0's values, each with its span, and `Datetime`; `parse`,
 which refuses each document TOML 1.0.0 forbids with an `ErrorKind` and its line and column, under
 `Limits` of 1 MiB and `MAX_DEPTH`, 128 levels, by default; `Document`, which keeps a document's text
 and sets, adds, and removes keys by splicing it, so every byte an edit doesn't touch stays; and
 `write`, which writes a table in one fixed layout (M14.9);
-`lunaferra-testkit`, which holds the seeded random generator and the property-test runner (M0.2)
-and the generator of valid programs (M1.9) and of valid TOML documents (M14.9); `lunaferra-fuzz`,
+`lunite-testkit`, which holds the seeded random generator and the property-test runner (M0.2)
+and the generator of valid programs (M1.9) and of valid TOML documents (M14.9); `lunite-fuzz`,
 the fuzzer, with its two fixture
 targets (M0.4), the `lexer` and `parser` targets, which also run generated programs (M1.9), of
 which `parser` also resolves the names of each valid input (M2.5) and compiles it (M2.6), and the
@@ -243,7 +243,7 @@ as the same table, and that edits change only what they should (M14.9); and
 `xtask`, which holds `cargo xtask coverage` (M0.3), `cargo xtask fuzz` (M0.4),
 `cargo xtask record` (M0.5), and `cargo xtask test --target <triple>`, which runs the tests
 natively, on Android through `adb`, in the iOS simulator through `xcrun simctl spawn`, and in a
-headless browser through `lunaferra-webtest`, the web harness's module, which runs the conformance
+headless browser through `lunite-webtest`, the web harness's module, which runs the conformance
 and extension scripts but the three that open files, the saved fuzz inputs, and the stored
 collection logs, and reports through repeated calls of its `main` (M3.17; CI runs its iOS runner
 in a booted iPhone simulator on a Mac, M3.18).
@@ -263,9 +263,10 @@ the tests there with `cargo xtask test`, or for `aarch64-linux-android` only bui
 and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass before a merge to
 `main`. `.github/workflows/release.yml` publishes the 19 crates that the crate map marks for
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
-version 0.1.0 only reserves their names (ADR-0052). The next task is M14.1, the package crate's
-manifest and config files, which first settles with the owner which names change with the term
-crater (ADR-0040).
+version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
+names the project had before its rename, so the `lunite-*` names wait for the next release
+(ADR-0080). The next task is M14.1, the package crate's manifest and config files, which first
+settles with the owner which names change with the term crater (ADR-0040).
 
 ## Read before working
 
@@ -280,8 +281,8 @@ crater (ADR-0040).
 | The language: syntax, semantics, operators, indexes, and extensions | [`docs/specs/language.md`](docs/specs/language.md), which says where it differs from the [Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/) |
 | Memory, reference counting, the loop collector, `__gc`, weak tables | [`docs/specs/memory.md`](docs/specs/memory.md) |
 | Libraries a host grants, limits, untrusted input | [`docs/specs/sandbox.md`](docs/specs/sandbox.md) |
-| Diagnostics, codes, and `[lints]` and `[tools]` in `Lunaferra.toml` | [`docs/specs/diagnostics.md`](docs/specs/diagnostics.md) |
-| Packages, which will be called craters (ADR-0040), modules, `require` across packages, `Lunaferra.toml`, `Lunaferra.lock`, `config.toml`, versions, and fetching with Git | [`docs/specs/package.md`](docs/specs/package.md) |
+| Diagnostics, codes, and `[lints]` and `[tools]` in `Lunite.toml` | [`docs/specs/diagnostics.md`](docs/specs/diagnostics.md) |
+| Packages, which will be called craters (ADR-0040), modules, `require` across packages, `Lunite.toml`, `Lunite.lock`, `config.toml`, versions, and fetching with Git | [`docs/specs/package.md`](docs/specs/package.md) |
 | `crates/syntax` | [`docs/specs/syntax.md`](docs/specs/syntax.md) |
 | `crates/bytecode` | [`docs/specs/bytecode.md`](docs/specs/bytecode.md) |
 | `crates/math` | [`docs/specs/math.md`](docs/specs/math.md) and [`docs/03-platforms.md`](docs/03-platforms.md) |
@@ -289,7 +290,7 @@ crater (ADR-0040).
 | `crates/vm` | [`docs/specs/vm.md`](docs/specs/vm.md) and [`docs/specs/memory.md`](docs/specs/memory.md) |
 | `crates/jit`, or any `unsafe` | [`docs/specs/jit.md`](docs/specs/jit.md), and ADR-0013 in [`docs/decisions.md`](docs/decisions.md) |
 | `crates/stdlib` | [`docs/specs/stdlib.md`](docs/specs/stdlib.md) |
-| `crates/lunaferra` | [`docs/specs/lunaferra.md`](docs/specs/lunaferra.md) |
+| `crates/lunite` | [`docs/specs/lunite.md`](docs/specs/lunite.md) |
 | `crates/analysis` | [`docs/specs/analysis.md`](docs/specs/analysis.md) |
 | `crates/types` | [`docs/specs/types.md`](docs/specs/types.md) |
 | `crates/lint` | [`docs/specs/lint.md`](docs/specs/lint.md) |
@@ -302,7 +303,7 @@ crater (ADR-0040).
 | `crates/dap` | [`docs/specs/dap.md`](docs/specs/dap.md) |
 | `crates/cli` | [`docs/specs/cli.md`](docs/specs/cli.md) |
 | `crates/testkit`, `fuzz/`, `xtask/` | [`docs/04-quality.md`](docs/04-quality.md#the-projects-own-test-tools) |
-| Lunaferra scripts and their Lua 5.5 twins in `tests/` and `benches/` | [`docs/04-quality.md`](docs/04-quality.md#conformance-scripts) |
+| Lunite scripts and their Lua 5.5 twins in `tests/` and `benches/` | [`docs/04-quality.md`](docs/04-quality.md#conformance-scripts) |
 | Documents, prose, commits | `.claude/rules/roadmap-and-docs.md`, `.claude/rules/writing.md`, and `.claude/rules/commits.md` |
 
 ## Definition of done
@@ -322,7 +323,7 @@ A task is done when every step below passes.
 3. `cargo xtask coverage` reports 100% of lines and regions, and the steps in "Before finishing" in
    `.claude/rules/testing.md` find no weakened test.
 4. `cargo tree --workspace --edges normal,build,dev --target all --prefix none` lists only
-   Lunaferra's own crates, and the steps in "Before finishing" in `.claude/rules/dependencies.md`
+   Lunite's own crates, and the steps in "Before finishing" in `.claude/rules/dependencies.md`
    pass.
 5. Every document the change affects is updated in the same change, as "Documentation" in
    [`CONTRIBUTING.md`](CONTRIBUTING.md#documentation) lists, and the steps in "Before finishing" in

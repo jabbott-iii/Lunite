@@ -1,7 +1,7 @@
-# Subsystem: `lunaferra-compiler`
+# Subsystem: `lunite-compiler`
 
-`lunaferra-compiler` turns the compact tree from `lunaferra-syntax` into a `Prototype` in
-`lunaferra-bytecode`'s format. It resolves every name as a local, an upvalue, or a global under Lua
+`lunite-compiler` turns the compact tree from `lunite-syntax` into a `Prototype` in
+`lunite-bytecode`'s format. It resolves every name as a local, an upvalue, or a global under Lua
 5.5's `global` rules; applies strict mode where it is on (ADR-0008, proposed: `--!strict` or a host
 option); compiles self-recursion without an upvalue, so it makes no loop for the collector to find
 (ADR-0018: reference counting plus a deterministic loop collector); folds constants; and allocates
@@ -11,7 +11,7 @@ M2.6–M2.7. Compound assignment, classes, and strict mode land in M4.
 
 ## Why a separate compiler pass
 
-PUC-Rio Lua parses and emits code in one pass, with no tree. Lunaferra compiles from a tree because
+PUC-Rio Lua parses and emits code in one pass, with no tree. Lunite compiles from a tree because
 the parser is shared with the tools (ADR-0009), and because some decisions need the whole
 function first: whether a local function is ever reassigned, which locals a closure captures, and
 which constants are never written. The cost is the compact tree's memory during `load`, which
@@ -32,7 +32,7 @@ innermost scope out, to:
   ([Self-recursion](#self-recursion));
 - a global, which compiles to an access to the `_ENV` upvalue, as §2.2 of the manual describes.
 
-Built in M2.5 as described here, as `resolve` in `lunaferra-compiler`, which the code generator of
+Built in M2.5 as described here, as `resolve` in `lunite-compiler`, which the code generator of
 M2.6 and M2.7 reads:
 
 ```rust
@@ -152,16 +152,16 @@ nothing, so such a local is checked where it needn't be, never the other way.
 | `attempt to assign to const variable 'x'` | The name assigned | PUC-Rio, for a `<const>` or `<close>` local, a loop's control variable, a named vararg table, or a global under `global <const>` |
 | `_ENV is global when accessing variable 'x'` | The global's name, or the `=` of a `global` declaration's values | PUC-Rio, where `global _ENV` makes `_ENV` a global |
 | `too many upvalues (limit is 255) in function at line N near 'x'` | The token after the name, which the message is near | PUC-Rio's limit, at the 256th upvalue of a function |
-| `no enclosing variable for nonlocal 'x'` | The declaration | Lunaferra's own |
-| `global 'x' declared after its use on line N`, or `nonlocal ...` | The declaration | Lunaferra's own |
+| `no enclosing variable for nonlocal 'x'` | The declaration | Lunite's own |
+| `global 'x' declared after its use on line N`, or `nonlocal ...` | The declaration | Lunite's own |
 | `too many registers (limit is 255) in main function near 'x'`, or `in function at line N` | The token PUC-Rio's parser has read next | PUC-Rio's limit, at the 256th register a function needs at once |
 | `too many local variables (limit is 200) in ...` | The same | PUC-Rio's limit, at the 201st register that locals hold at once, function-wide locals and a vararg function's `...` included |
 | `too many returns (limit is 255) in ...` | The same | PUC-Rio's limit, at a `return` of 255 values or more |
 | `too many multiple results (limit is 255) in ...` | The same | PUC-Rio's limit, at a call or `...` asked for 255 values or more |
-| `control structure too long near 'x'` | The same | PUC-Rio's limit, at a jump past 8,388,607 instructions ahead or 8,388,608 back; Lunaferra's own, in PUC-Rio's words, at a loop body past 65,534 instructions, or 65,533 for a generic `for` |
-| `too many constants (limit is 16777216) in ...` | The same | Lunaferra's own limit, which `LOADKX` sets, in PUC-Rio's words |
-| `too many functions (limit is 65536) in ...` | The same | Lunaferra's own limit, which `CLOSURE` sets, in PUC-Rio's words |
-| `too many items in a constructor (limit is 16777216) in ...` | The same | Lunaferra's own limit, which `SETLIST` sets, in PUC-Rio's words |
+| `control structure too long near 'x'` | The same | PUC-Rio's limit, at a jump past 8,388,607 instructions ahead or 8,388,608 back; Lunite's own, in PUC-Rio's words, at a loop body past 65,534 instructions, or 65,533 for a generic `for` |
+| `too many constants (limit is 16777216) in ...` | The same | Lunite's own limit, which `LOADKX` sets, in PUC-Rio's words |
+| `too many functions (limit is 65536) in ...` | The same | Lunite's own limit, which `CLOSURE` sets, in PUC-Rio's words |
+| `too many items in a constructor (limit is 16777216) in ...` | The same | Lunite's own limit, which `SETLIST` sets, in PUC-Rio's words |
 | `label 'x' already defined on line N` | The last `::` or `;` of the run of labels that holds the label | PUC-Rio, for a label where another of its name is visible |
 | `no visible label 'x' for <goto> at line N` | The `end` of the `goto`'s function, or the chunk's last token | PUC-Rio, for a `goto` whose label is in no block around it |
 | `<goto x> at line N jumps into the scope of 'y'` | The last token of the block that holds the label: the token before its `end`, `else`, or `elseif`, the end of a `repeat` loop's condition, a function's `end`, or the chunk's last token | PUC-Rio, for a `goto` to a label in the scope of a local declared after the `goto` |
@@ -169,7 +169,7 @@ nothing, so such a local is checked where it needn't be, never the other way.
 
 For PUC-Rio's errors, the line is the one PUC-Rio Lua 5.5.1 names: `luaK_semerror` names the line
 where the last token its parser used ends, which is the name, not the `=` after it; a limit names
-the line of the token after the name. The wording of Lunaferra's own two errors follows PUC-Rio's,
+the line of the token after the name. The wording of Lunite's own two errors follows PUC-Rio's,
 such as `label 'x' already defined on line N` (the owner's choice, 2026-11-30, over Python's
 `no binding for nonlocal 'x' found`). The compiler reports the error that comes first in the
 source, as PUC-Rio does, with one exception: it resolves every name before it generates any code,
@@ -179,14 +179,14 @@ mode's undeclared-variable errors come in M4.6.
 A limit's error is near the token PUC-Rio's parser would read next where it meets the limit: for
 the 256th argument of a call, the token after the comma that ends it; for a `return` or a
 declaration, the token after the statement; for the parameters, the `)`. A function's function-wide
-locals are Lunaferra's own, and the 201st local's error is near the token after the name of its
+locals are Lunite's own, and the 201st local's error is near the token after the name of its
 first assignment. `in main function` names the main chunk, and `in function at line N` a function
 by the line PUC-Rio counts it from: its `function` keyword in a function statement, and its `(`
 otherwise.
 
 ## Registers and expressions
 
-Built in M2.6 as described here, as `compile` in `lunaferra-compiler`:
+Built in M2.6 as described here, as `compile` in `lunite-compiler`:
 
 ```rust
 pub fn compile(source: &[u8], lexed: &Lexed, tree: &CompactTree) -> Result<Prototype, Error>;
@@ -206,7 +206,7 @@ PUC-Rio's parser emits code as it reads, and keeps each expression's value in a 
 `expdesc`, until it knows where the value must go: a constant, a local's register, an instruction
 whose destination is still open, or a comparison whose jumps are still open. The code generator
 does the same with the compact tree, and ports `lcode.c`'s operations on descriptors, so it emits
-the instructions PUC-Rio Lua 5.5.1 emits for the code Lunaferra shares with Lua 5.5, in the same
+the instructions PUC-Rio Lua 5.5.1 emits for the code Lunite shares with Lua 5.5, in the same
 registers, apart from these differences:
 
 - A constant operand is always on the right, so `1 + a` loads the 1 into a register where PUC-Rio
@@ -394,7 +394,7 @@ to a register before a `B` or `C` operand would name it, and one past the 65,536
 `LOADKX`; a name for `CHECKASSIGNED` or `CHECKGLOBAL` past the 65,535th constant is the operand 0,
 which names `?`. Where a source needs more than an operand reaches, it is a compile error
 ([Compile errors](#compile-errors)). PUC-Rio raises each error the moment its code passes the limit;
-Lunaferra's builder of a function records the first and goes on with operands in range, and the
+Lunite's builder of a function records the first and goes on with operands in range, and the
 generator reports it once the step that passed it ends, near the token that step had reached.
 
 ## Statements
@@ -488,7 +488,7 @@ Hints never change what the bytecode does.
 2. Compiling the same source twice gives the same bytes.
 3. A self-recursive local function that isn't reassigned has no upvalue for its own name.
 4. Folding a constant gives the value the VM would compute, or isn't done.
-5. Every compile error in code Lunaferra shares with Lua 5.5, Lunaferra reports with PUC-Rio
+5. Every compile error in code Lunite shares with Lua 5.5, Lunite reports with PUC-Rio
    Lua 5.5.1's message and line.
 6. A read of a function-wide local is checked unless every path to it assigns the local first.
 7. Compiling takes the same amount of call stack however deeply the source nests.

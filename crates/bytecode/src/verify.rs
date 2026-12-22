@@ -40,7 +40,7 @@ const SPECIALIZED: u8 = 128;
 /// # Examples
 ///
 /// ```
-/// use lunaferra_bytecode::{Instruction, Prototype, Rule, verify};
+/// use lunite_bytecode::{Instruction, Prototype, Rule, verify};
 ///
 /// let mut add = Prototype::default();
 /// add.code = vec![Instruction::Return1 { src: 0 }.encode()];
@@ -53,7 +53,7 @@ const SPECIALIZED: u8 = 128;
 /// assert!(matches!(error.rule, Rule::Register { pc: 0, .. }));
 /// ```
 ///
-/// [bytecode spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/bytecode.md#verifier
+/// [bytecode spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/bytecode.md#verifier
 pub fn verify(main: &Prototype) -> Result<(), VerifyError> {
     check_function(main).map_err(|rule| VerifyError {
         function: Vec::new(),

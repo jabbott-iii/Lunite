@@ -1,5 +1,5 @@
 //! Precompiled chunks: [`write_chunk`] writes a prototype, and every prototype nested in it, in
-//! Lunaferra's binary format, as `string.dump` does, and [`read_chunk`] reads one back and checks
+//! Lunite's binary format, as `string.dump` does, and [`read_chunk`] reads one back and checks
 //! it with the [verifier](crate::verify) before anyone can run it.
 //!
 //! It is a module of its own because a chunk is the one input of this crate that comes from
@@ -9,7 +9,7 @@
 //!
 //! # The format
 //!
-//! A chunk starts with [`SIGNATURE`], `\x1bLunaferra`, and the byte [`FORMAT_VERSION`], then holds
+//! A chunk starts with [`SIGNATURE`], `\x1bLunite`, and the byte [`FORMAT_VERSION`], then holds
 //! the main prototype. Each prototype is written depth first, its children last, as these fields:
 //!
 //! | Field | Encoding |
@@ -44,8 +44,8 @@ use crate::{
 };
 
 /// The bytes every precompiled chunk starts with: the byte 27, the escape character, which no
-/// source text starts with, and `Lunaferra`.
-pub const SIGNATURE: &[u8; 10] = b"\x1bLunaferra";
+/// source text starts with, and `Lunite`.
+pub const SIGNATURE: &[u8; 7] = b"\x1bLunite";
 
 /// The version of the format that [`write_chunk`] writes and [`read_chunk`] reads, the byte after
 /// [`SIGNATURE`]. A chunk of another version doesn't load.
@@ -148,7 +148,7 @@ const fn hint_type(byte: u8) -> Option<HintType> {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_bytecode::{Detail, Instruction, Prototype, read_chunk, write_chunk};
+/// use lunite_bytecode::{Detail, Instruction, Prototype, read_chunk, write_chunk};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let mut main = Prototype::default();
@@ -156,7 +156,7 @@ const fn hint_type(byte: u8) -> Option<HintType> {
 /// main.debug.lines = vec![1];
 ///
 /// let chunk = write_chunk(&main, Detail::Full);
-/// assert!(chunk.starts_with(b"\x1bLunaferra"));
+/// assert!(chunk.starts_with(b"\x1bLunite"));
 /// assert_eq!(read_chunk(&chunk, u64::MAX)?, main);
 /// # Ok(())
 /// # }
@@ -354,10 +354,10 @@ fn difference(out: &mut Vec<u8>, from: u32, to: u32) {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_bytecode::{ChunkError, read_chunk};
+/// use lunite_bytecode::{ChunkError, read_chunk};
 ///
 /// assert_eq!(read_chunk(b"return 1", u64::MAX), Err(ChunkError::NotAChunk));
-/// assert_eq!(read_chunk(b"\x1bLunaferra\x01", u64::MAX), Err(ChunkError::Truncated));
+/// assert_eq!(read_chunk(b"\x1bLunite\x01", u64::MAX), Err(ChunkError::Truncated));
 /// ```
 pub fn read_chunk(chunk: &[u8], memory: u64) -> Result<Prototype, ChunkError> {
     if !chunk.starts_with(SIGNATURE) {

@@ -1,6 +1,6 @@
-//! `lunaferra run [options] <script> [args...]`: runs a script as PUC-Rio's `lua` runs one, as the
+//! `lunite run [options] <script> [args...]`: runs a script as PUC-Rio's `lua` runs one, as the
 //! [command-line spec] describes. It sets the global `arg` to the command line, runs the code of
-//! `LUNAFERRA_INIT`, then the options `-e`, `-l`, and `-W` in the order given, and then reads the
+//! `LUNITE_INIT`, then the options `-e`, `-l`, and `-W` in the order given, and then reads the
 //! file as `lua` reads a script and runs it with the arguments that `arg` holds after it as `...`.
 //! The state has every library, every file, no limits, and the process's standard streams, as
 //! `lua` has them (ADR-0030, ADR-0068, ADR-0075), or with `--sandbox`, the default state's safe
@@ -11,7 +11,7 @@
 //! [`text`]. `os.exit` ends the binary with its status. The script may be a precompiled chunk, as
 //! `string.dump` writes one, and it may load and dump them itself (ADR-0073).
 //!
-//! [command-line spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/cli.md#lunaferra-run
+//! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md#lunite-run
 
 use std::cell::RefCell;
 use std::env;
@@ -24,8 +24,8 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use lunaferra::{ChunkMode, Error, Lua, Options, Value, Variadic};
-use lunaferra_syntax::Limits;
+use lunite::{ChunkMode, Error, Lua, Options, Value, Variadic};
+use lunite_syntax::Limits;
 
 use crate::args::{Script, Step, Trust};
 use crate::{Report, Status, parse, text};
@@ -35,8 +35,8 @@ const CHUNK_START: u8 = 27;
 
 /// The environment variable that holds code to run before the options and the script, or `@` and
 /// the name of a file that holds it, as `LUA_INIT` holds it for PUC-Rio's `lua` (ADR-0024: `run`
-/// reads `LUNAFERRA_INIT` instead of `LUA_INIT_5_5` and `LUA_INIT`).
-pub(crate) const INIT: &str = "LUNAFERRA_INIT";
+/// reads `LUNITE_INIT` instead of `LUA_INIT_5_5` and `LUA_INIT`).
+pub(crate) const INIT: &str = "LUNITE_INIT";
 
 /// The most arguments a script gets: PUC-Rio Lua 5.5.1's `LUAI_MAXSTACK`, the most slots its stack
 /// holds, which `lua`'s `pushargs` checks before it pushes them.
@@ -78,7 +78,7 @@ impl From<Error> for Stop {
 /// The report's status is [`Status::Success`] when the script ran to its end,
 /// [`Status::Failure`] when a chunk didn't compile or raised an error, with the text that
 /// [`failure`] writes, [`Status::Exit`] with the status a chunk gave `os.exit`, and
-/// [`Status::Trouble`] when the script's file, or the one `LUNAFERRA_INIT` names, couldn't be
+/// [`Status::Trouble`] when the script's file, or the one `LUNITE_INIT` names, couldn't be
 /// read, with the reason. A file over the default [`Limits`], 16 MB, is one that couldn't be read,
 /// as `parse` reads it.
 ///
@@ -138,7 +138,7 @@ pub(crate) fn report(ran: Result<(), Stop>, failure: impl FnOnce(&Error) -> Stri
 /// the line of.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Source<'a> {
-    /// The chunk's name, as [`lunaferra::Chunk::name`] gave it, such as `@main.lua`.
+    /// The chunk's name, as [`lunite::Chunk::name`] gave it, such as `@main.lua`.
     pub(crate) chunk: &'a [u8],
     /// The name that the line after the message shows, such as `main.lua`.
     pub(crate) name: &'a Path,
@@ -149,16 +149,16 @@ pub(crate) struct Source<'a> {
     pub(crate) skip: usize,
 }
 
-/// Returns the text that reports `error`, which stopped the run: `lunaferra:` and what
+/// Returns the text that reports `error`, which stopped the run: `lunite:` and what
 /// [`describe`] writes, with `script` as the source it may point into once `run` has read it.
 ///
 /// A location points into the code only when its chunk is the script's own, so an error in a chunk
-/// that the script loaded with `load`, or in the code of `-e`, `-l`, or `LUNAFERRA_INIT`, shows its
+/// that the script loaded with `load`, or in the code of `-e`, `-l`, or `LUNITE_INIT`, shows its
 /// hint without a source line. A chunk loaded under the script's own name can't be told apart, so
 /// its error shows the script's line at its offsets. A precompiled script holds no source, so its
 /// errors show no source line either.
 pub(crate) fn failure(script: Option<Source<'_>>, error: &Error) -> String {
-    format!("lunaferra: {}", describe(error, script))
+    format!("lunite: {}", describe(error, script))
 }
 
 /// Returns the text that reports `error`: its message, as `lua` writes it, and for a runtime error,
@@ -249,7 +249,7 @@ pub(crate) fn execute(
 }
 
 /// Does in `lua` what comes before the script, in the order of `lua`'s `pmain`: sets `arg`, runs
-/// `init`, the value of `LUNAFERRA_INIT`, and takes the options as [`run_options`] says. The first
+/// `init`, the value of `LUNITE_INIT`, and takes the options as [`run_options`] says. The first
 /// that fails stops the rest. [`run`] then runs the script, and the prompt reads standard input.
 pub(crate) fn prepare(
     lua: &mut Lua,
@@ -269,7 +269,7 @@ pub(crate) fn prepare(
 /// Returns the kinds of chunk that a state of `trust` reads from a file or standard input: as text
 /// or as a precompiled chunk in a trusted state, as `lua` reads them, and as text only in a
 /// sandboxed one, as a state made with [`Options::default`] reads every chunk. The code of `-e`
-/// and `LUNAFERRA_INIT` is always text, as `lua` reads it.
+/// and `LUNITE_INIT` is always text, as `lua` reads it.
 pub(crate) const fn mode(trust: Trust) -> ChunkMode {
     match trust {
         Trust::Trusted => ChunkMode::TextOrBinary,
@@ -278,7 +278,7 @@ pub(crate) const fn mode(trust: Trust) -> ChunkMode {
 }
 
 /// Takes the options `-e`, `-l`, and `-W` in turn, as `lua`'s `runargs` does, after it turns
-/// warnings off, whatever `LUNAFERRA_INIT` did with them: `-e` runs its code in a chunk named
+/// warnings off, whatever `LUNITE_INIT` did with them: `-e` runs its code in a chunk named
 /// `=(command line)`, `-l` requires its module as [`require`] says, and `-W` turns warnings on.
 fn run_options(lua: &mut Lua, steps: &[Step]) -> Result<(), Error> {
     lua.set_warning_sink(warning_sink(false));
@@ -313,9 +313,9 @@ fn run_script(
         .map_err(Stop::Error)
 }
 
-/// Runs `init`, the value of `LUNAFERRA_INIT`, in `lua`, as `lua`'s `handle_luainit` runs
+/// Runs `init`, the value of `LUNITE_INIT`, in `lua`, as `lua`'s `handle_luainit` runs
 /// `LUA_INIT`: `@` and a file's name runs the file, read as `run` reads a script, in `mode`, and
-/// any other value is code, whose chunk is named `=LUNAFERRA_INIT`.
+/// any other value is code, whose chunk is named `=LUNITE_INIT`.
 fn run_init(lua: &mut Lua, init: &OsStr, mode: ChunkMode) -> Result<(), Stop> {
     let init = init.as_encoded_bytes();
     match init.strip_prefix(b"@") {
@@ -327,7 +327,7 @@ fn run_init(lua: &mut Lua, init: &OsStr, mode: ChunkMode) -> Result<(), Stop> {
                 .mode(mode)
                 .exec()?;
         }
-        None => lua.load(init).name("=LUNAFERRA_INIT").exec()?,
+        None => lua.load(init).name("=LUNITE_INIT").exec()?,
     }
     Ok(())
 }
@@ -374,8 +374,8 @@ fn path_of(name: &[u8]) -> PathBuf {
     PathBuf::from(String::from_utf8_lossy(name).into_owned())
 }
 
-/// Reads the file at `path`, a script or the file `LUNAFERRA_INIT` names, as `parse` reads one: at
-/// most the default source length of `lunaferra_syntax`'s [`Limits`], 16 MB.
+/// Reads the file at `path`, a script or the file `LUNITE_INIT` names, as `parse` reads one: at
+/// most the default source length of `lunite_syntax`'s [`Limits`], 16 MB.
 ///
 /// # Errors
 ///
@@ -411,8 +411,8 @@ pub(crate) fn read_stdin() -> Result<Vec<u8>, Stop> {
 /// Returns [`Stop::Unreadable`] with the text that says why `name` couldn't be read, or that it is
 /// longer than the limit.
 fn within(read: io::Result<Vec<u8>>, name: &str, kind: &str, limit: u32) -> Result<Vec<u8>, Stop> {
-    let source = read
-        .map_err(|error| Stop::Unreadable(format!("lunaferra: cannot read {name}: {error}\n")))?;
+    let source =
+        read.map_err(|error| Stop::Unreadable(format!("lunite: cannot read {name}: {error}\n")))?;
     if source.len() > usize::try_from(limit).unwrap_or(usize::MAX) {
         return Err(Stop::Unreadable(longer(name, kind, limit)));
     }
@@ -422,11 +422,11 @@ fn within(read: io::Result<Vec<u8>>, name: &str, kind: &str, limit: u32) -> Resu
 /// Returns the text that says that `name`, a file or standard input, which is a `kind`, is longer
 /// than `limit` bytes.
 pub(crate) fn longer(name: &str, kind: &str, limit: impl fmt::Display) -> String {
-    format!("lunaferra: cannot read {name}: the {kind} is longer than the limit of {limit} bytes\n")
+    format!("lunite: cannot read {name}: the {kind} is longer than the limit of {limit} bytes\n")
 }
 
 /// Returns the arguments the script gets, read back from the global `arg` as `lua`'s `pushargs`
-/// reads them, since `LUNAFERRA_INIT`, `-e`, and `-l` may have changed it: the values at 1 up to
+/// reads them, since `LUNITE_INIT`, `-e`, and `-l` may have changed it: the values at 1 up to
 /// `#arg`, without it, as `#` counts from 0 (ADR-0023), read raw.
 ///
 /// # Errors
@@ -602,7 +602,7 @@ mod tests {
     use std::ffi::{OsStr, OsString};
     use std::path::PathBuf;
 
-    use lunaferra::Value;
+    use lunite::Value;
 
     use super::{Script, Step, Trust, Warnings, arg_values, chunk_name, code, library_names};
 
@@ -615,20 +615,17 @@ mod tests {
 
     #[test]
     fn skips_a_first_line_that_starts_with_a_hash_but_keeps_its_line_feed() {
-        assert_eq!(
-            code(b"#!/usr/bin/env lunaferra\nprint(1)\n"),
-            b"\nprint(1)\n"
-        );
+        assert_eq!(code(b"#!/usr/bin/env lunite\nprint(1)\n"), b"\nprint(1)\n");
         assert_eq!(code(b"#\r\nprint(1)"), b"\nprint(1)");
         assert_eq!(code(b"# no line feed"), b"");
     }
 
     #[test]
     fn skips_the_line_feed_of_a_first_line_that_a_precompiled_chunk_follows() {
-        assert_eq!(code(b"#!x\n\x1bLunaferra\x01"), b"\x1bLunaferra\x01");
+        assert_eq!(code(b"#!x\n\x1bLunite\x01"), b"\x1bLunite\x01");
         assert_eq!(code(b"#!x\n\x1b"), b"\x1b");
         assert_eq!(code(b"#!x\n"), b"\n");
-        assert_eq!(code(b"\x1bLunaferra"), b"\x1bLunaferra");
+        assert_eq!(code(b"\x1bLunite"), b"\x1bLunite");
     }
 
     #[test]
@@ -652,10 +649,10 @@ mod tests {
             args: vec![OsString::from("a"), OsString::from("")],
         };
         assert_eq!(
-            arg_values(OsStr::new("lunaferra"), &script),
+            arg_values(OsStr::new("lunite"), &script),
             [
                 Value::Integer(3),
-                string("lunaferra"),
+                string("lunite"),
                 string("run"),
                 string("-W"),
                 string("main.lua"),
@@ -679,10 +676,10 @@ mod tests {
             args: vec![],
         };
         assert_eq!(
-            arg_values(OsStr::new("lunaferra"), &script),
+            arg_values(OsStr::new("lunite"), &script),
             [
                 Value::Integer(0),
-                string("lunaferra"),
+                string("lunite"),
                 string("run"),
                 string("-e"),
                 string("print(1)"),

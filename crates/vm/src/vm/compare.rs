@@ -307,7 +307,7 @@ impl Vm {
         question: Question,
     ) -> Result<Settled, Error> {
         match question {
-            // A string that names no live string, which only a bug in Lunaferra makes, is unequal.
+            // A string that names no live string, which only a bug in Lunite makes, is unequal.
             Question::Equal(x, y) if self.heap.raw_equal(x, y).unwrap_or(false) => {
                 Ok(Settled::Known(true))
             }

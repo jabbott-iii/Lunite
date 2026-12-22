@@ -8,7 +8,7 @@
 -- for line. `cargo xtask record` runs this script on PUC-Rio Lua 5.5.1 and saves what it prints
 -- to utf8.out. The comments above each group of calls are the script's, word for word, and say
 -- what the group checks. Like the script, it passes `lax` only as `true`, and converts nothing
--- that Lunaferra wouldn't (ADR-0023, ADR-0024).
+-- that Lunite wouldn't (ADR-0023, ADR-0024).
 
 -- show prints how many values pcall returned and what they were. len prints what utf8.len
 -- returns, offset what utf8.offset returns, and each the position and the code point of each

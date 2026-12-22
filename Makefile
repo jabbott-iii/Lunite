@@ -1,4 +1,4 @@
-# Tags a release of Lunaferra and pushes the tag, which starts the release workflow
+# Tags a release of Lunite and pushes the tag, which starts the release workflow
 # (`.github/workflows/release.yml`), as "Making a release" in `docs/05-release.md` describes:
 #
 #     make release VERSION=v0.1.0             # tag HEAD and push the tag
@@ -31,6 +31,6 @@ release:
 	    { echo 'error: $(VERSION) tags another commit here: remove it with git tag -d $(VERSION)' >&2; exit 1; }; \
 	  echo '$(VERSION) already tags HEAD here'; \
 	else \
-	  $(call run,git tag -a '$(VERSION)' -m 'Lunaferra $(VERSION:v%=%)'); \
+	  $(call run,git tag -a '$(VERSION)' -m 'Lunite $(VERSION:v%=%)'); \
 	fi
 	@$(call run,git push '$(REMOTE)' 'refs/tags/$(VERSION)')

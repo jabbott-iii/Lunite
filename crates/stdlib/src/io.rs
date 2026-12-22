@@ -18,7 +18,7 @@
 //! `FILE*`. Each byte read, skipped, or written counts a work unit, and a result needs room under
 //! the memory limit before it grows (ADR-0060).
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#libraries
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
 use std::cell::RefCell;
 use std::env;
@@ -28,7 +28,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::rc::{Rc, Weak};
 
-use lunaferra_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm};
+use lunite_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{
     argument, argument_error, check_any, check_option, check_string, get, has_integer_value,
@@ -107,8 +107,8 @@ const METAMETHODS: [(&[u8], NativeFunction); 3] = [
 /// use std::cell::RefCell;
 /// use std::rc::Rc;
 ///
-/// use lunaferra_stdlib::{FileAccess, open_io};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{FileAccess, open_io};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;

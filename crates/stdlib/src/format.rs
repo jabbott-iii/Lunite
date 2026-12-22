@@ -13,9 +13,9 @@
 //! Each byte of the result counts as a work unit, and the result's buffer makes room for each piece
 //! under the memory limit, before the piece is written (ADR-0060).
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#number-formatting
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#number-formatting
 
-use lunaferra_vm::{
+use lunite_vm::{
     Arenas, Error, Handle, Heap, NativeCall, Notation, Value, format_float, quote, quoted_len,
 };
 

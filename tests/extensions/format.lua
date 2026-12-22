@@ -49,7 +49,7 @@ print(f"{nan} {nan:f} {nan:+} {-nan:+e} {nan:010} {nan:%} {-nan:F} {nan:^7}|")
 print(f"{'abc':.2} {'abc':.0}|{'abc':5.1}|{'abc':>5.2}|{'abc':^6.3}|{'abc':s}")
 print(f"[{'é':<3}][{'日本':>5}][{'ab':★^6}][{'éé':.1}][{'naïve':^9}]")
 
--- Lunaferra's own rules, which Python has no counterpart for, start here. A float field with no
+-- Lunite's own rules, which Python has no counterpart for, start here. A float field with no
 -- type writes the digits tostring writes, so a field with no spec, which writes tostring's text,
 -- writes what format(x) does; Python writes the shortest digits that read back instead.
 print(f"{1e15} {1e15:>8} {format(1e15)} {0.1 + 0.2:<5} {format(1e100, '>8')}")
@@ -95,7 +95,7 @@ local noted = setmetatable({}, {__tostring = function() return mark("T") end})
 print(f"{mark('a')}{mark('b'):>2}{mark('c')!r}{noted}{mark('d')}", order)
 
 -- Each error a spec raises, in Python's words with a lowercase first letter, no final period,
--- and Lunaferra's type names.
+-- and Lunite's type names.
 local function show(spec, value)
   print(pcall(function() return format(value, spec) end))
 end

@@ -4,7 +4,7 @@
 use crate::Handle;
 use crate::number;
 
-/// A value of Lunaferra's language.
+/// A value of Lunite's language.
 ///
 /// A number, a boolean, or `nil` is held whole. A string, a table, a list, a tuple, a set, a
 /// function, a userdata, or a thread is an object in a [`Heap`], and the value holds its
@@ -24,7 +24,7 @@ use crate::number;
 /// [`Heap::increment`]: crate::Heap::increment
 /// [`Heap::strings_equal`]: crate::Heap::strings_equal
 /// [`Arenas::release`]: crate::Arenas::release
-/// [memory spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/memory.md
+/// [memory spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/memory.md
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub enum Value {
@@ -80,7 +80,7 @@ impl Value {
     /// # Examples
     ///
     /// ```
-    /// use lunaferra_vm::Value;
+    /// use lunite_vm::Value;
     ///
     /// assert_eq!(Value::Integer(3).type_name(), "number");
     /// assert_eq!(Value::Float(0.5).type_name(), "number");
@@ -115,7 +115,7 @@ impl Value {
     /// # Examples
     ///
     /// ```
-    /// use lunaferra_vm::Value;
+    /// use lunite_vm::Value;
     ///
     /// assert_eq!(Value::Integer(-7).to_number_text().as_deref(), Some("-7"));
     /// assert_eq!(Value::Float(100.0).to_number_text().as_deref(), Some("100.0"));
@@ -133,7 +133,7 @@ impl Value {
     /// it for `tonumber`, or `None` when the whole text isn't one number.
     ///
     /// The text may have spaces before and after it, as C's `isspace` finds them, and a sign. Its
-    /// numeral reads as the lexer reads one ([`numeral_value`](lunaferra_syntax::numeral_value)):
+    /// numeral reads as the lexer reads one ([`numeral_value`](lunite_syntax::numeral_value)):
     /// an integer if it is one, decimal digits that fit in 64 bits or `0x` and hexadecimal digits,
     /// which wrap around, and otherwise a float, decimal or hexadecimal, rounded to the nearest.
     /// `inf` and `nan` aren't numbers, and nor is a text with a zero byte.
@@ -141,7 +141,7 @@ impl Value {
     /// # Examples
     ///
     /// ```
-    /// use lunaferra_vm::Value;
+    /// use lunite_vm::Value;
     ///
     /// assert_eq!(Value::from_number_text(b" 0x10 "), Some(Value::Integer(16)));
     /// assert_eq!(Value::from_number_text(b"-1e1"), Some(Value::Float(-10.0)));

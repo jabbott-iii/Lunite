@@ -41,7 +41,7 @@ pub enum TokenKind {
     If,
     /// The reserved word `in`.
     In,
-    /// The reserved word `is`, which Lunaferra adds to Lua's.
+    /// The reserved word `is`, which Lunite adds to Lua's.
     Is,
     /// The reserved word `local`.
     Local,
@@ -192,10 +192,10 @@ pub enum TokenKind {
     /// `->`
     Arrow,
 
-    /// `..`, Lua's operator that joins two strings, which Lunaferra writes as `+`. The lexer
+    /// `..`, Lua's operator that joins two strings, which Lunite writes as `+`. The lexer
     /// reads it so that the parser can name the replacement.
     DotDot,
-    /// `~=`, Lua's not-equal operator, which Lunaferra writes as `!=`. The lexer reads it so that
+    /// `~=`, Lua's not-equal operator, which Lunite writes as `!=`. The lexer reads it so that
     /// the parser can name the replacement.
     TildeEqual,
 
@@ -264,7 +264,7 @@ pub enum TriviaKind {
     Comment,
     /// A long comment, such as `--[[ ... ]]` or `--[==[ ... ]==]`.
     LongComment,
-    /// The first line of a file when it starts with `#`, such as `#!/usr/bin/env lunaferra`, up
+    /// The first line of a file when it starts with `#`, such as `#!/usr/bin/env lunite`, up
     /// to its first `\n`.
     Shebang,
     /// The UTF-8 byte order mark, the bytes `EF BB BF`, at the start of a file.

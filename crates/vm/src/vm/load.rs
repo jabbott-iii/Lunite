@@ -1,7 +1,7 @@
 //! Loading a chunk and dumping a function: [`Vm::load_text`] reads source text with
-//! `lunaferra-syntax`'s lexer and parser, compiles it with `lunaferra-compiler`, and puts it in the
+//! `lunite-syntax`'s lexer and parser, compiles it with `lunite-compiler`, and puts it in the
 //! heap as a function, or gives PUC-Rio Lua 5.5.1's message for its first error, as `load` returns
-//! it; [`Vm::load_binary`] does the same for a precompiled chunk, which `lunaferra-bytecode` reads
+//! it; [`Vm::load_binary`] does the same for a precompiled chunk, which `lunite-bytecode` reads
 //! and verifies; and [`Vm::dump`] writes a Lua function as a precompiled chunk, as `string.dump`
 //! does. It is a module of its own because it is the one place where the VM uses the parser, the
 //! compiler, and the chunk format (ADR-0054: the VM compiles `load`'s text; ADR-0073: it reads and
@@ -10,11 +10,11 @@
 use std::iter;
 use std::sync::Arc;
 
-use lunaferra_bytecode::{
+use lunite_bytecode::{
     ChunkError, Constant, Detail, Prototype, SIGNATURE, read_chunk, write_chunk,
 };
-use lunaferra_compiler::{TopLevel, compile_with};
-use lunaferra_syntax::{
+use lunite_compiler::{TopLevel, compile_with};
+use lunite_syntax::{
     CompactTree, Limits, Origin, ParseErrorKind, SourceError, SourceId, lex, parse, source_errors,
 };
 
@@ -41,7 +41,7 @@ impl Vm {
     /// # Examples
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Value, Vm};
+    /// use lunite_vm::{Error, Value, Vm};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut vm = Vm::with_seed(1)?;
@@ -86,7 +86,7 @@ impl Vm {
     /// # Examples
     ///
     /// ```
-    /// use lunaferra_vm::{Error, TopLevel, Value, Vm};
+    /// use lunite_vm::{Error, TopLevel, Value, Vm};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut vm = Vm::with_seed(1)?;
@@ -121,7 +121,7 @@ impl Vm {
 
     /// Reads `chunk`, a precompiled chunk named `name`, and returns a Lua function of it, as a
     /// counted reference that the caller owns, as PUC-Rio Lua 5.5.1's `load` does for a binary
-    /// chunk. `lunaferra-bytecode`'s `read_chunk` reads it and checks it with the verifier, so no
+    /// chunk. `lunite-bytecode`'s `read_chunk` reads it and checks it with the verifier, so no
     /// code that breaks one of the verifier's rules ever runs (ADR-0010, ADR-0073).
     ///
     /// The chunk's prototypes keep the chunk name it holds, not `name`, which names the chunk only
@@ -135,7 +135,7 @@ impl Vm {
     /// # Examples
     ///
     /// ```
-    /// use lunaferra_vm::{Detail, Error, Value, Vm};
+    /// use lunite_vm::{Detail, Error, Value, Vm};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut vm = Vm::with_seed(1)?;
@@ -144,7 +144,7 @@ impl Vm {
     /// let loaded = vm.load_binary(&chunk, b"=answer", None)?;
     /// assert_eq!(vm.call(loaded, &[])?, [Value::Integer(42)]);
     ///
-    /// let broken = vm.load_binary(&chunk[..20], b"=answer", None);
+    /// let broken = vm.load_binary(&chunk[..17], b"=answer", None);
     /// assert_eq!(
     ///     broken,
     ///     Err(Error::Syntax(Box::from(&b"answer: bad binary format (truncated chunk)"[..])))
@@ -175,7 +175,7 @@ impl Vm {
         let limit = self.heap.limits().source_len;
         if u32::try_from(chunk.len()).map_or(true, |len| len > limit) {
             return Err(syntax(
-                lunaferra_syntax::Error::SourceTooLong {
+                lunite_syntax::Error::SourceTooLong {
                     len: chunk.len(),
                     limit,
                 },
@@ -407,9 +407,9 @@ fn compile_text(
 ///
 /// The lexer's refusal of a source longer than the source length is the only other error that
 /// reaches here: a source with no syntax error builds a tree unless the budget refuses it.
-fn syntax(error: lunaferra_syntax::Error, memory_limit: u64) -> Error {
+fn syntax(error: lunite_syntax::Error, memory_limit: u64) -> Error {
     match error {
-        lunaferra_syntax::Error::OverBudget { .. } => Error::MemoryLimit {
+        lunite_syntax::Error::OverBudget { .. } => Error::MemoryLimit {
             limit: memory_limit,
         },
         other => Error::Syntax(

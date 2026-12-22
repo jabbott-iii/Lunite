@@ -1,9 +1,9 @@
 -- The Lua 5.5 twin of ../gc.lua. It writes `~=` for the script's `!=`, and numbers its array
 -- slots and loops from 1 where the script does from 0. It looks at weak tables and finalizers
--- only after `collectgarbage()`, so it prints what the script prints although Lunaferra frees
+-- only after `collectgarbage()`, so it prints what the script prints although Lunite frees
 -- values outside loops earlier (ADR-0018), and it prints no table, which `tostring` writes as an
 -- address on PUC-Rio. Every loop is built inside a function that returns, so no register of the
--- main chunk holds a part of it, on PUC-Rio or on Lunaferra. `cargo xtask record` runs this script
+-- main chunk holds a part of it, on PUC-Rio or on Lunite. `cargo xtask record` runs this script
 -- on PUC-Rio Lua 5.5.1 and saves what it prints to gc.out. Its header has as many lines as the
 -- script's, so each statement stays on the same line in both.
 

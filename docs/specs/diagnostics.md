@@ -1,11 +1,11 @@
 # Subsystem: `diagnostics`
 
-This spec is the contract every Lunaferra tool follows when it reports a problem in Lua code: the
+This spec is the contract every Lunite tool follows when it reports a problem in Lua code: the
 syntax checker, strict mode, the type checker, the linter, the formatter, the SAST tool, and the
 package manager. It defines the diagnostic type, the codes, the output formats, suppression
-comments, and the tool settings in the package manifest, `Lunaferra.toml` (ADR-0038:
+comments, and the tool settings in the package manifest, `Lunite.toml` (ADR-0038:
 packages and modules, with TOML files as Cargo uses them).
-`lunaferra-syntax`, which every tool depends on, defines the type, and each tool adds its codes as
+`lunite-syntax`, which every tool depends on, defines the type, and each tool adds its codes as
 it lands.
 
 ## Why one contract
@@ -72,7 +72,7 @@ added:
 A code is never renamed, and a removed code's number is never reused. Each task that adds a
 diagnostic adds its row to the registry below, in the same change.
 
-Each kind of lexical and syntax error in `lunaferra-syntax` has a `P` code of its own (the owner's
+Each kind of lexical and syntax error in `lunite-syntax` has a `P` code of its own (the owner's
 choice, 2026-11-26), so a code can have a page of its own that explains it. The lexer's kinds come
 first, then the parser's, each in the order its enum lists them. Each message is PUC-Rio Lua
 5.5.1's where the syntax is Lua's; [`syntax.md`](syntax.md#syntax-errors) says how the diagnostics
@@ -121,7 +121,7 @@ are made from the errors.
 
 ### The text format
 
-Built in M1.10 as described here, in `crates/cli/src/text.rs`, for `lunaferra parse`. A diagnostic
+Built in M1.10 as described here, in `crates/cli/src/text.rs`, for `lunite parse`. A diagnostic
 takes three lines: its place, severity, code, and message, in the `file:line:column:` shape that
 editors and terminals turn into a link; the source line its span starts on; and a caret under each
 character of the span on that line, or one caret where an empty span is, such as the end of the
@@ -144,28 +144,28 @@ broken.lua:2:1: error[P0013]: 'then' expected near 'print'
   a message, which the text of a long string after `near` can hold, stays on its line as `\n`.
 - A tab before the span stays a tab below it, so the carets line up. A character a terminal shows
   two columns wide, such as `界`, gets one column below it, so carets after one fall a column short:
-  measuring each character's width needs the Unicode width tables, which Lunaferra doesn't hold.
+  measuring each character's width needs the Unicode width tables, which Lunite doesn't hold.
 - It shows no labels, notes, or fixes yet. No `P` diagnostic has a label or a note, and the fix
   for `~=` or a binary `~` says what the message already says.
 
 Runtime errors from a running script aren't diagnostics. They keep PUC-Rio Lua 5.5.1's wording,
-because scripts match on them, and they have no code or severity. The `lunaferra` command prints
+because scripts match on them, and they have no code or severity. The `lunite` command prints
 them in the text format all the same, and the debugger will from M10.3 (ADR-0029: runtime errors
-with their source line, a caret, and a hint). `lunaferra::RuntimeError` gives them the location and
-the hint ([`lunaferra.md`](lunaferra.md#the-minimal-api)).
+with their source line, a caret, and a hint). `lunite::RuntimeError` gives them the location and
+the hint ([`lunite.md`](lunite.md#the-minimal-api)).
 
 Built in M2.21 as described here, in `render_runtime` in `crates/cli/src/text.rs`, for
-`lunaferra run`. A runtime error takes up to five lines:
+`lunite run`. A runtime error takes up to five lines:
 
 ```text
-lunaferra: game.lua:1: attempt to call a nil value (global 'pirnt')
+lunite: game.lua:1: attempt to call a nil value (global 'pirnt')
  --> game.lua:1:1
 1 | pirnt("hi")
   | ^^^^^
   = hint: did you mean `print`?
 ```
 
-- The message comes first, after `lunaferra:`, as PUC-Rio's `lua` writes it after `lua:`: the chunk
+- The message comes first, after `lunite:`, as PUC-Rio's `lua` writes it after `lua:`: the chunk
   and the line of the instruction that raised the error, then what went wrong.
 - ` --> ` follows, with the file and the line and column where the error's span starts, in the
   `file:line:column` shape that terminals turn into a link. That line can differ from the
@@ -182,26 +182,26 @@ it has: its message alone, or its message and then its hint, after two spaces.
 ## Suppression comments
 
 ```lua
-local unused = 1  --lunaferra:allow L0001
+local unused = 1  --lunite:allow L0001
 
---lunaferra:allow L0002, S0004
+--lunite:allow L0002, S0004
 risky_call()
 ```
 
-- `--lunaferra:allow <codes>` at the end of a line suppresses those codes on that line, and on a
+- `--lunite:allow <codes>` at the end of a line suppresses those codes on that line, and on a
   line of its own suppresses them on the next line.
-- `--lunaferra:allow-file <codes>` before the first statement suppresses them in the whole file.
+- `--lunite:allow-file <codes>` before the first statement suppresses them in the whole file.
 - A suppression names its codes; there is no "allow everything". A suppression that suppresses
   nothing is itself reported by the linter.
 - `P` and `C` codes can't be suppressed, because the file doesn't compile.
 
 ## Configuration: `[lints]` and `[tools]` in the manifest
 
-The tools read their settings from the manifest, `Lunaferra.toml`, in the directory they run in or
+The tools read their settings from the manifest, `Lunite.toml`, in the directory they run in or
 the nearest parent that has one (ADR-0038). `[lints]` sets each diagnostic code's severity, as
 Cargo's `[lints]` table does, and `[tools]` holds every other setting. A manifest with no
 `[package]` table holds settings for loose scripts. The manifest is TOML
-([`package.md`](package.md#the-manifest-lunaferratoml)), which holds only data, so reading it runs
+([`package.md`](package.md#the-manifest-lunitetoml)), which holds only data, so reading it runs
 no code. In a workspace, a member takes the root's `[workspace.lints]` or `[workspace.tools]` when
 its own `[lints]` or `[tools]` says `workspace = true` ([`package.md`](package.md#workspaces)).
 
@@ -239,14 +239,14 @@ sinks = ["game.run_command"]
 ```
 
 - `P`, `C`, and `M` codes are always errors, so a `[lints]` entry for one is itself an error.
-- `lunaferra-package` reads the manifest in M14.1, and `lunaferra-analysis` takes the settings from
+- `lunite-package` reads the manifest in M14.1, and `lunite-analysis` takes the settings from
   it in M6.3; each tool's spec lists the settings it adds. Command-line flags override the manifest.
 
 ## Invariants
 
 1. Every code a tool emits is in the registry, and no two rows share a code.
 2. Every diagnostic's span lies inside its file.
-3. JSON Lines output parses with `lunaferra-json`, one object per line, and SARIF output is a valid
+3. JSON Lines output parses with `lunite-json`, one object per line, and SARIF output is a valid
    SARIF 2.1.0 log.
 4. A suppression comment removes exactly the codes it names, on exactly the lines it covers.
 5. A manifest with a key or a value the format doesn't define, or a `[lints]` entry for a `P`,
@@ -254,16 +254,16 @@ sinks = ["game.run_command"]
 
 ## Tests
 
-- Invariant 1: a test in `lunaferra-cli` collects every code each tool can emit and compares the
+- Invariant 1: a test in `lunite-cli` collects every code each tool can emit and compares the
   list with the registry table in this file. For the `P` codes, a unit test in
   `crates/syntax/src/source_error.rs` already compares the code of each kind of lexical and syntax
   error with the `P` rows of the registry, in order.
 - Invariant 2: a property test runs every tool on generated programs, valid and broken, and checks
   each span.
-- Invariant 3: tests parse the JSON Lines output with `lunaferra-json`, and check SARIF logs for the
+- Invariant 3: tests parse the JSON Lines output with `lunite-json`, and check SARIF logs for the
   fields that SARIF 2.1.0 requires.
 - Invariant 4: tests cover each comment form, a suppression of an absent code, and a suppression
   of a `P` code.
-- Invariant 5: hostile-input tests in `lunaferra-package` give manifests with unknown keys, values
+- Invariant 5: hostile-input tests in `lunite-package` give manifests with unknown keys, values
   of the wrong type, and `[lints]` entries for `P`, `C`, and `M` codes, and expect each exact
   diagnostic ([`package.md`](package.md#tests)).

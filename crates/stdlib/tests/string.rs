@@ -1,16 +1,16 @@
-//! Tests of the string library that its conformance scripts can't make: the cases where Lunaferra
+//! Tests of the string library that its conformance scripts can't make: the cases where Lunite
 //! differs from PUC-Rio Lua 5.5.1 on purpose, such as arguments that convert nothing (ADR-0023),
 //! `find`'s plain flag tested by Python's truth (ADR-0025), and `gsub`, which refuses numbers
 //! (ADR-0060); results too long for the stack or for memory; and the work units and the memory room
 //! that each function asks for before its work, under the limits a host sets (ADR-0060). Each runs
-//! Lunaferra source in a state with the base and string libraries, through `Vm::load_text`, and
+//! Lunite source in a state with the base and string libraries, through `Vm::load_text`, and
 //! the strings a test needs long are made by the host, which counts no work for them.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lunaferra_stdlib::{open_base, open_string};
-use lunaferra_vm::{Arenas, Error, Limits, Value, Vm};
+use lunite_stdlib::{open_base, open_string};
+use lunite_vm::{Arenas, Error, Limits, Value, Vm};
 
 /// A state with the base and string libraries, and what it printed.
 struct State {
@@ -159,7 +159,7 @@ fn least(mut low: u64, mut high: u64, passes: impl Fn(u64) -> bool) -> u64 {
 
 #[test]
 fn no_string_function_converts_a_number_or_a_numeric_string() {
-    // PUC-Rio converts each of these arguments; Lunaferra converts none (ADR-0023).
+    // PUC-Rio converts each of these arguments; Lunite converts none (ADR-0023).
     let string = "string expected, got number";
     let number = "number expected, got string";
     let cases = [
@@ -222,7 +222,7 @@ fn no_string_function_converts_a_number_or_a_numeric_string() {
 
 #[test]
 fn format_takes_no_float_for_an_integer_conversion() {
-    // PUC-Rio takes a float with an integer value; Lunaferra takes none (ADR-0024).
+    // PUC-Rio takes a float with an integer value; Lunite takes none (ADR-0024).
     for conversion in ["c", "d", "i", "u", "o", "x", "X"] {
         prints(
             &format!("print(pcall(string.format, '%{conversion}', 65.0))"),
@@ -233,7 +233,7 @@ fn format_takes_no_float_for_an_integer_conversion() {
 
 #[test]
 fn pack_and_unpack_take_no_float_for_an_integer() {
-    // PUC-Rio takes a float with an integer value; Lunaferra takes none (ADR-0024).
+    // PUC-Rio takes a float with an integer value; Lunite takes none (ADR-0024).
     for option in ["b", "B", "h", "H", "i", "I", "l", "L", "j", "J", "T", "i16"] {
         prints(
             &format!("print(pcall(string.pack, '{option}', 65.0))"),

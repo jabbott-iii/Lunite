@@ -4,7 +4,7 @@
 //! file goes through it, so that no path reaches the system without the policy's check
 //! (ADR-0068: the paths a directory policy allows).
 //!
-//! [sandbox spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/sandbox.md#file-access
+//! [sandbox spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/sandbox.md#file-access
 
 use std::error::Error as StdError;
 use std::fmt;
@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 /// ```
 /// use std::path::PathBuf;
 ///
-/// use lunaferra_stdlib::FileAccess;
+/// use lunite_stdlib::FileAccess;
 ///
 /// let access = FileAccess::ReadOnly(PathBuf::from("assets"));
 /// assert_ne!(access, FileAccess::default());
@@ -286,7 +286,7 @@ mod tests {
     /// Returns a new directory of its own for a test, under the system's temporary directory.
     fn scratch(name: &str) -> PathBuf {
         let directory =
-            std::env::temp_dir().join(format!("lunaferra-files-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("lunite-files-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&directory);
         fs::create_dir_all(directory.join("inner")).unwrap();
         fs::write(directory.join("inner/file.txt"), b"x").unwrap();

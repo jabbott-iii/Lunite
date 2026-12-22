@@ -5,7 +5,7 @@
 //! limit).
 //!
 //! A module of its own because the three parts count alike: each grows its lists only through
-//! the functions here, so every list is sized by a rule of Lunaferra's own and reserved exactly,
+//! the functions here, so every list is sized by a rule of Lunite's own and reserved exactly,
 //! and the same source counts the same bytes on every target. The count never comes from what the
 //! allocator returns, as the heap's count doesn't (ADR-0021: bytes counted alike on all targets).
 //!

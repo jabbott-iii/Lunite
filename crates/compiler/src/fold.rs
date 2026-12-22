@@ -19,9 +19,9 @@
 //! A module of its own because the resolver, which decides which `<const>` locals are
 //! constants, and the code generator, which folds as it emits, must agree on every result.
 
-use lunaferra_bytecode::Constant;
-use lunaferra_syntax::compact::{BinaryOp, ExprId, ExprKind, FStringPart, List, UnaryOp};
-use lunaferra_syntax::{CompactTree, Number};
+use lunite_bytecode::Constant;
+use lunite_syntax::compact::{BinaryOp, ExprId, ExprKind, FStringPart, List, UnaryOp};
+use lunite_syntax::{CompactTree, Number};
 
 /// The longest string that `+` on two string constants folds to: the longest short string, which
 /// the VM interns.
@@ -118,7 +118,7 @@ fn float_operation(operator: BinaryOp, a: f64, b: f64) -> Option<f64> {
         BinaryOp::Divide => (b != 0.0).then(|| a / b),
         BinaryOp::FloorDivide => (b != 0.0).then(|| (a / b).floor()),
         BinaryOp::Modulo => (b != 0.0).then(|| float_modulo(a, b)),
-        BinaryOp::Power => Some(lunaferra_math::pow(a, b)),
+        BinaryOp::Power => Some(lunite_math::pow(a, b)),
         BinaryOp::Or
         | BinaryOp::And
         | BinaryOp::BitOr
@@ -236,7 +236,7 @@ enum Step {
 /// value with `name`, which gives the value of a `<const>` local that is a constant.
 ///
 /// It gives a constant exactly where PUC-Rio's `luaK_exp2const` finds one after the parser has
-/// folded the expression, with Lunaferra's operators and truth: a literal; a name of a constant;
+/// folded the expression, with Lunite's operators and truth: a literal; a name of a constant;
 /// either in parentheses; a unary or binary operation that folds; `c and x` where `c` is a
 /// constant that is true and `x` a constant, and `c or x` where `c` is one that is false; and an
 /// f-string with no field. A comparison, a conditional expression, and anything else are never

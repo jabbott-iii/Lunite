@@ -1,4 +1,4 @@
-#!/usr/bin/env lunaferra
+#!/usr/bin/env lunite
 -- Each kind of token and trivia, for the lexer target to mutate.
 --[==[ a long
 comment ]==]

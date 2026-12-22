@@ -3,8 +3,8 @@
 //! `Error::InvalidCode`, or read `nil`, and never panic. The verifier of M3.12 refuses such code in
 //! a precompiled chunk before it runs.
 
-use lunaferra_bytecode::{Constant, I24, Instruction, Prototype, U24, UpvalueDesc};
-use lunaferra_vm::{Arenas, Error, Value, Vm};
+use lunite_bytecode::{Constant, I24, Instruction, Prototype, U24, UpvalueDesc};
+use lunite_vm::{Arenas, Error, Value, Vm};
 
 /// Returns a prototype with `code`, `constants`, and a frame of `registers` registers.
 fn prototype(code: &[Instruction], constants: Vec<Constant>, registers: u8) -> Prototype {
@@ -415,7 +415,7 @@ fn operators_and_tests_on_registers_and_constants_past_the_last_read_nil() {
 }
 
 /// Does nothing.
-fn nothing(_: &mut lunaferra_vm::NativeCall<'_>) -> Result<(), Error> {
+fn nothing(_: &mut lunite_vm::NativeCall<'_>) -> Result<(), Error> {
     Ok(())
 }
 

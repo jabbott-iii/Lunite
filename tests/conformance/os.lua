@@ -9,7 +9,7 @@
 -- script prints only the types of the clock's readings, which differ from run to run, passes no
 -- float where an integer goes, no number where a string goes, and no string where an integer
 -- goes, which PUC-Rio would convert (ADR-0023, ADR-0024, ADR-0068), and asks setlocale only for
--- the locales C and POSIX, the ones Lunaferra knows.
+-- the locales C and POSIX, the ones Lunite knows.
 
 -- show prints how many values it gets and what they are, fails calls f in a function of its own,
 -- so that an error names the line of the call, and fields gives a date table's fields in order.
@@ -133,7 +133,7 @@ fails(function() return os.difftime() end)
 
 -- getenv gives a variable's value, or nil; setlocale gives the locale's name, C, or nil for a
 -- locale it can't set, and checks the category.
-show(os.getenv("LUNAFERRA_UNSET_VARIABLE"), type(os.getenv("PATH")))
+show(os.getenv("LUNITE_UNSET_VARIABLE"), type(os.getenv("PATH")))
 show(os.setlocale(), os.setlocale("C"), os.setlocale("POSIX"), os.setlocale(nil, "numeric"), os.setlocale("C", "all"))
 show(os.setlocale("xx_YY"), os.setlocale("xx_YY", "time"), os.setlocale(nil, "collate"), os.setlocale(nil, "ctype"), os.setlocale(nil, "monetary"))
 fails(function() return os.getenv() end)

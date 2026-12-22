@@ -29,7 +29,7 @@ use std::iter;
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
-use lunaferra_bytecode::Prototype;
+use lunite_bytecode::Prototype;
 
 use crate::error::Position;
 use crate::function::Cell;
@@ -65,7 +65,7 @@ const PROTECTION_CHARGE: u64 = 48;
 /// function, and how it was called (ADR-0072).
 const NATIVE_CHARGE: u64 = 24;
 
-/// A state that runs Lunaferra's bytecode: a [`Heap`], the register stack, the frames of the Lua
+/// A state that runs Lunite's bytecode: a [`Heap`], the register stack, the frames of the Lua
 /// functions that are running, and the table of globals.
 ///
 /// [`Vm::load`] puts a chunk's compiled [`Prototype`] in the heap and returns a function of it,
@@ -162,9 +162,9 @@ const NATIVE_CHARGE: u64 = 24;
 /// # Example
 ///
 /// ```
-/// use lunaferra_compiler::compile;
-/// use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-/// use lunaferra_vm::{Arenas, Value, Vm};
+/// use lunite_compiler::compile;
+/// use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+/// use lunite_vm::{Arenas, Value, Vm};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let source = b"local function swap(a, b) return b, a end return swap(1, 2)";
@@ -179,7 +179,7 @@ const NATIVE_CHARGE: u64 = 24;
 /// # }
 /// ```
 ///
-/// [bytecode spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/bytecode.md
+/// [bytecode spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/bytecode.md
 #[derive(Debug)]
 pub struct Vm {
     heap: Heap,
@@ -649,7 +649,7 @@ impl Vm {
 
     /// Gives the state `clock`, in place of the clock it had, or takes its clock away with `None`.
     /// The time functions of the `os` library read it through [`NativeCall::clock`]. A state starts with no clock, since the standard library has none on
-    /// `wasm32-unknown-unknown` (ADR-0028); the `lunaferra` crate gives each state a
+    /// `wasm32-unknown-unknown` (ADR-0028); the `lunite` crate gives each state a
     /// [`SystemClock`](crate::SystemClock) where the standard library has one, unless its host
     /// gives another.
     pub fn set_clock(&mut self, clock: Option<Rc<dyn Clock>>) {
@@ -664,7 +664,7 @@ impl Vm {
 
     /// Lets the state's scripts load and dump precompiled chunks, or stops them, as a host grants
     /// the libraries that do (ADR-0073: precompiled chunks only when the host grants them, which
-    /// `Libraries::BINARY_CHUNKS` of the `lunaferra` crate does since ADR-0074). A state starts
+    /// `Libraries::BINARY_CHUNKS` of the `lunite` crate does since ADR-0074). A state starts
     /// without them. The standard library reads the switch through
     /// [`NativeCall::binary_chunks`]: `load`, `loadfile`, `dofile`, and `require` take a binary
     /// chunk only with it, and the string library has `string.dump` only when the switch is on as
@@ -1258,8 +1258,8 @@ impl Vm {
 
 #[cfg(test)]
 mod tests {
-    use lunaferra_compiler::compile;
-    use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+    use lunite_compiler::compile;
+    use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
 
     use super::*;
     use crate::Arenas;

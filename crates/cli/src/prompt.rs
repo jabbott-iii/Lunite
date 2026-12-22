@@ -1,10 +1,10 @@
-//! `lunaferra` without a command: the interactive prompt, or standard input run as a script, as the
+//! `lunite` without a command: the interactive prompt, or standard input run as a script, as the
 //! [command-line spec] describes (ADR-0033: an interactive prompt in M3).
 //!
 //! When standard input is a terminal, or `-i` asks for it, the prompt writes its banner, the
 //! binary's version, and reads a chunk at a time after `>>> `, and `... ` while the chunk isn't
-//! finished. It runs each in a state made as `lunaferra run` makes one, after `arg` and
-//! `LUNAFERRA_INIT`, and writes the values of a chunk that is an expression to standard output as
+//! finished. It runs each in a state made as `lunite run` makes one, after `arg` and
+//! `LUNITE_INIT`, and writes the values of a chunk that is an expression to standard output as
 //! an f-string's `!r` writes them. Each chunk compiles with [`TopLevel::Globals`], so the names its
 //! top level assigns are globals, and with a table of the session as its `_ENV`, which falls back
 //! to the state's globals, so a name one chunk assigns is there on the next. The banner, the
@@ -14,7 +14,7 @@
 //! Otherwise it reads standard input to its end and runs it as a script named `stdin`, as `lua`
 //! does with no script and an input that isn't a terminal.
 //!
-//! [command-line spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/cli.md#the-interactive-prompt-adr-0033
+//! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md#the-interactive-prompt-adr-0033
 
 use std::collections::VecDeque;
 use std::env;
@@ -23,8 +23,8 @@ use std::io::{self, BufRead, Read, Write};
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 
-use lunaferra::{Error, Function, Lua, Table, TopLevel, Value, Variadic};
-use lunaferra_syntax::Limits;
+use lunite::{Error, Function, Lua, Table, TopLevel, Value, Variadic};
+use lunite_syntax::Limits;
 
 use crate::Report;
 use crate::args::{Prompt, Script, Start};
@@ -55,13 +55,13 @@ const SHOW: &str = "local value = ... return f\"{value!r}\"";
 /// The name standard input's chunk has when it runs as a script, as `lua` names it.
 const STDIN: &str = "=stdin";
 
-/// Runs `lunaferra` without a command, which the binary, named `program` on the command line, was
+/// Runs `lunite` without a command, which the binary, named `program` on the command line, was
 /// asked to run with `prompt`'s options. `terminal` says whether standard input is a terminal.
 ///
 /// The report's status is [`crate::Status::Success`] when the input ends, or the script ran to its
-/// end; [`crate::Status::Failure`] when `LUNAFERRA_INIT`, or the script, didn't compile or raised
+/// end; [`crate::Status::Failure`] when `LUNITE_INIT`, or the script, didn't compile or raised
 /// an error, with the text that says so; [`crate::Status::Exit`] with the status a chunk gave
-/// `os.exit`; and [`crate::Status::Trouble`] when standard input, or the file `LUNAFERRA_INIT`
+/// `os.exit`; and [`crate::Status::Trouble`] when standard input, or the file `LUNITE_INIT`
 /// names, couldn't be read, or holds more than 16 MB, the default source length, in one chunk. An
 /// error in a chunk at the prompt doesn't end it.
 ///
@@ -84,7 +84,7 @@ pub(crate) fn run(program: &OsStr, prompt: &Prompt, terminal: bool) -> io::Resul
     }
 }
 
-/// How `lunaferra` without a command reads standard input.
+/// How `lunite` without a command reads standard input.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Reading {
     /// At the prompt, a chunk at a time.
@@ -103,19 +103,19 @@ const fn reading(start: Start, terminal: bool) -> Reading {
     }
 }
 
-/// Makes the state as `lunaferra run` makes it, does what comes before a script, writes the banner,
+/// Makes the state as `lunite run` makes it, does what comes before a script, writes the banner,
 /// the binary's version, to standard error, as `lua` and Python write theirs when their prompt
 /// starts, and runs the prompt on standard input, as [`session`] says.
 fn interactive(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Result<Report> {
     let ran = run::execute(script.trust, |lua, output| {
         lua.set_input_source(LineAtATime);
-        // The session's table is made before `LUNAFERRA_INIT` runs, so the code of the session
+        // The session's table is made before `LUNITE_INIT` runs, so the code of the session
         // can't change how it is made.
         session_table(lua).and_then(|env| {
             run::prepare(lua, program, script, init).and_then(|()| {
                 // Standard error is the last place to report anything, so a banner that can't be
                 // written there is lost, as each prompt is.
-                let _ = writeln!(io::stderr(), "Lunaferra {}", env!("CARGO_PKG_VERSION"));
+                let _ = writeln!(io::stderr(), "Lunite {}", env!("CARGO_PKG_VERSION"));
                 session(
                     lua,
                     &env,
@@ -130,7 +130,7 @@ fn interactive(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Re
     Ok(run::report(ran, |error| run::failure(None, error)))
 }
 
-/// Makes the state as `lunaferra run` makes it, does what comes before a script, then reads
+/// Makes the state as `lunite run` makes it, does what comes before a script, then reads
 /// standard input to its end, as `lua` does with no script, and runs it as a script named `stdin`,
 /// with no arguments, as `lua`'s `dofile` runs it. A runtime error in it shows its source line.
 fn from_stdin(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Result<Report> {
@@ -407,7 +407,7 @@ fn read_line(input: &mut impl Input, text: &mut Vec<u8>, limit: u32) -> Result<b
     let read = input
         .read_line(&mut line, room.saturating_add(2))
         .map_err(|error| {
-            Stop::Unreadable(format!("lunaferra: cannot read standard input: {error}\n"))
+            Stop::Unreadable(format!("lunite: cannot read standard input: {error}\n"))
         })?;
     if read == 0 {
         return Ok(false);
@@ -499,7 +499,7 @@ mod tests {
     use std::ops::ControlFlow;
     use std::rc::Rc;
 
-    use lunaferra::{Error, Lua, Options};
+    use lunite::{Error, Lua, Options};
 
     use super::{Input, Reading, Stop, read_to_line_end, reading, session, session_table};
     use crate::args::Start;
@@ -799,7 +799,7 @@ mod tests {
     #[test]
     fn reads_a_chunk_of_the_limit_and_refuses_one_a_byte_longer() {
         let longer = Err(Stop::Unreadable(
-            "lunaferra: cannot read standard input: the input is longer than the limit of 16 \
+            "lunite: cannot read standard input: the input is longer than the limit of 16 \
              bytes\n"
                 .to_owned(),
         ));
@@ -831,7 +831,7 @@ mod tests {
             session_of(&mut Broken, 16),
             (
                 Err(Stop::Unreadable(
-                    "lunaferra: cannot read standard input: broken\n".to_owned()
+                    "lunite: cannot read standard input: broken\n".to_owned()
                 )),
                 String::new(),
                 ">>> ".to_owned()

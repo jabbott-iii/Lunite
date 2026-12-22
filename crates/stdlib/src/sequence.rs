@@ -7,9 +7,9 @@
 //! compares them, reading each element as it is when its turn comes, since an `__eq` may change
 //! the collection, and count a work unit for each comparison.
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#lists-tuples-and-sets
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#lists-tuples-and-sets
 
-use lunaferra_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
+use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{check_any, opt_integer, raise};
 use crate::base::push_copy;
@@ -39,8 +39,8 @@ const FUNCTIONS: [(&[u8], NativeFunction); 4] = [
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{open_base, open_tuple};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{open_base, open_tuple};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;

@@ -4,8 +4,8 @@
 -- arguments and the format can raise, caught by `pcall` and printed. The conformance runner
 -- compares what this script prints with reference/string_format.out, which PUC-Rio Lua 5.5.1
 -- printed for its twin, reference/string_format.lua. It formats no NaN, which PUC-Rio prints as
--- `nan` or `-nan` by its sign where Lunaferra prints every NaN as `nan` (ADR-0028), and no object
--- with %p, which PUC-Rio prints as an address and Lunaferra as an ID (ADR-0019). It passes no
+-- `nan` or `-nan` by its sign where Lunite prints every NaN as `nan` (ADR-0028), and no object
+-- with %p, which PUC-Rio prints as an address and Lunite as an ID (ADR-0019). It passes no
 -- numeric string where a number goes and no number as the format, which PUC-Rio would convert
 -- (ADR-0023), and no float with an integer value where an integer goes, which PUC-Rio would take
 -- (ADR-0024).

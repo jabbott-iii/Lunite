@@ -135,10 +135,8 @@ mod tests {
 
     /// An empty folder of this test's own under the system's temporary folder.
     fn folder(name: &str) -> PathBuf {
-        let folder = env::temp_dir().join(format!(
-            "lunaferra-fuzz-replay-{}-{name}",
-            std::process::id()
-        ));
+        let folder =
+            env::temp_dir().join(format!("lunite-fuzz-replay-{}-{name}", std::process::id()));
         // The folder is left from an earlier run only if that run stopped early.
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();

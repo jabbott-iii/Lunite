@@ -27,14 +27,14 @@ use crate::{Time, Toml};
 /// # Examples
 ///
 /// ```
-/// use lunaferra_toml::{Limits, Toml, parse};
+/// use lunite_toml::{Limits, Toml, parse};
 ///
 /// let table = parse(b"[package]\nname = \"game\" # its name\n", &Limits::default())?;
 /// let package = table.get("package").and_then(|item| item.value.as_table());
 /// let name = package.and_then(|package| package.get("name"));
 /// let value = name.map(|item| (&item.value, item.span.clone()));
 /// assert_eq!(value, Some((&Toml::from("game"), 17..23)));
-/// # Ok::<(), lunaferra_toml::Error>(())
+/// # Ok::<(), lunite_toml::Error>(())
 /// ```
 pub fn parse(source: &[u8], limits: &Limits) -> Result<Table, Error> {
     read(source, limits).map_err(|fail| Error::new(source, fail.offset, fail.kind))

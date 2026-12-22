@@ -1,6 +1,6 @@
 # Decision Log
 
-This log records each significant or hard-to-reverse decision about Lunaferra as an architecture
+This log records each significant or hard-to-reverse decision about Lunite as an architecture
 decision record (ADR): what was decided, why, and what would change it. Records are numbered in the
 order they were made, and an accepted record's decision is never edited: a new record supersedes
 it. A record is `Accepted` only when the project's owner made or approved the decision; until then
@@ -8,24 +8,24 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0001 — Branch from Lua 5.5
 
-- **Status:** Accepted; ADR-0023 makes Lunaferra a language of its own, so PUC-Rio Lua 5.5.1 is the
-  reference only for what Lunaferra keeps from Lua 5.5, through paired scripts
+- **Status:** Accepted; ADR-0023 makes Lunite a language of its own, so PUC-Rio Lua 5.5.1 is the
+  reference only for what Lunite keeps from Lua 5.5, through paired scripts
 - **Date:** 2026-11-24
-- **Context:** Lunaferra implements an existing Lua version, so scripts written for it run on
-  Lunaferra and its behavior can be checked against a reference. Lua 5.5 was released on
+- **Context:** Lunite implements an existing Lua version, so scripts written for it run on
+  Lunite and its behavior can be checked against a reference. Lua 5.5 was released on
   December 22, 2025, and its current release is 5.5.1, from August 3, 2026, as
   [lua.org's version history](https://www.lua.org/versions.html) lists. The same page says Lua 5.4
   ends at 5.4.9: "There will be no further releases of Lua 5.4." Lua 5.5 adds `global`
-  declarations, which make an undeclared name an error inside their scope. That gives Lunaferra's
+  declarations, which make an undeclared name an error inside their scope. That gives Lunite's
   undeclared-variable errors a standard base to build on (ADR-0004).
-- **Decision** (the owner chose Lua 5.5 on 2026-11-24): Lunaferra branches from Lua 5.5. The
+- **Decision** (the owner chose Lua 5.5 on 2026-11-24): Lunite branches from Lua 5.5. The
   reference is PUC-Rio Lua 5.5.1, the interpreter that Lua's authors at the Pontifical Catholic
   University of Rio de Janeiro (PUC-Rio) publish, and the
   [Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/). A valid Lua 5.5 script must print
-  on Lunaferra what it prints on PUC-Rio Lua 5.5.1, apart from the differences other records name.
+  on Lunite what it prints on PUC-Rio Lua 5.5.1, apart from the differences other records name.
 - **Consequences:**
   - Good: the baseline is the current Lua release, which still gets fixes, and its `global`
-    declarations match the strict mode Lunaferra wants.
+    declarations match the strict mode Lunite wants.
   - Good: conformance has one reference interpreter to record expected output from.
   - Bad: Lua 5.1 and LuaJIT code that relies on `setfenv`, `module`, or `unpack` as a global doesn't
     run unchanged, and much of the Lua ecosystem targets 5.1.
@@ -46,21 +46,21 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted; ADR-0039, proposed, covers the packages a project's scripts depend
   on, which this rule doesn't
 - **Date:** 2026-11-24
-- **Context:** Lunaferra runs scripts its hosts didn't write, so every line of code in it is part
+- **Context:** Lunite runs scripts its hosts didn't write, so every line of code in it is part
   of its attack surface. A dependency brings in code that its owners can change in any release,
   and a dependency tree grows with each update. The owner set the rule in
   `.claude/rules/dependencies.md`, and [`02-dependency-policy.md`](02-dependency-policy.md) explains
   it for contributors.
 - **Decision** (the owner chose no third-party crates at all, dev-dependencies included, on
-  2026-11-24): Lunaferra uses only the Rust toolchain, its standard library, PUC-Rio Lua 5.5 from
+  2026-11-24): Lunite uses only the Rust toolchain, its standard library, PUC-Rio Lua 5.5 from
   lua.org as the reference for tests, Linux, Git, and GitHub. It uses no third-party crate, even for
   tests, linting, formatting, benchmarks, coverage, or fuzzing. An exception needs its own accepted
   record first.
 - **Consequences:**
-  - Good: `cargo tree` lists only Lunaferra's own crates, so a host that embeds Lunaferra adds no
+  - Good: `cargo tree` lists only Lunite's own crates, so a host that embeds Lunite adds no
     one else's code.
   - Good: no update can bring in a package the project didn't review.
-  - Bad: Lunaferra writes its own JSON parser, x86-64 assembler, float formatting, argument parser,
+  - Bad: Lunite writes its own JSON parser, x86-64 assembler, float formatting, argument parser,
     property-test helper, and fuzzer. [`00-overview.md`](00-overview.md) estimates their size.
   - Bad: tools many Rust projects use, such as cargo-llvm-cov, cargo-mutants, cargo-semver-checks,
     and libFuzzer, are out. The toolchain's `llvm-tools` component stands in for coverage.
@@ -69,7 +69,7 @@ it is `Proposed`, and no code may depend on it.
     its secrets.
   - Allow a short list of widely used crates: popularity isn't evidence that a crate is safe, and
     the list would grow.
-- **Revisit when:** a law, a contract, or a platform requires a specific library, or Lunaferra needs
+- **Revisit when:** a law, a contract, or a platform requires a specific library, or Lunite needs
   cryptography that the standard library doesn't provide.
 
 ## ADR-0003 — Free memory by reference counting, with no garbage collector
@@ -77,7 +77,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Superseded by ADR-0018
 - **Date:** 2026-11-24
 - **Context:** PUC-Rio Lua frees memory with a tracing garbage collector: it pauses now and then to
-  find every value still reachable from the program, and frees the rest. Lunaferra aims for the
+  find every value still reachable from the program, and frees the rest. Lunite aims for the
   memory model Rust programs use instead: a value is freed at a known point, and freeing never
   waits for a collector to run. Reference counting does this. Each value counts the references to
   it and is freed when the count reaches zero, the model behind Rust's `Rc`. Reference counting
@@ -90,9 +90,9 @@ it is `Proposed`, and no code may depend on it.
     included.
   - A local function's references to itself compile to "the running function" and hold no count,
     so recursion makes no loop.
-  - Classes built with Lunaferra's class syntax (ADR-0007) need no self-reference.
+  - Classes built with Lunite's class syntax (ADR-0007) need no self-reference.
   - The linter reports the loop patterns it can find.
-  - Lunaferra has no collector of any kind, including one that runs only on request.
+  - Lunite has no collector of any kind, including one that runs only on request.
   - [`specs/memory.md`](specs/memory.md) gives the details.
 - **Consequences:**
   - Good: memory is freed at a predictable point, with no collection pauses, and `__gc` finalizers
@@ -123,12 +123,12 @@ it is `Proposed`, and no code may depend on it.
 
 - **Status:** Superseded by ADR-0023, which keeps strict mode turned on per chunk
 - **Date:** 2026-11-24
-- **Context:** Lunaferra adds optional types, classes, compound assignment and `++`, arity
+- **Context:** Lunite adds optional types, classes, compound assignment and `++`, arity
   enforcement, and undeclared-variable errors to Lua 5.5. The new syntax is a syntax error in
   Lua 5.5 today, so accepting it changes no valid script. The two checks are different: Lua 5.5
   lets a caller pass any number of arguments and lets code read any global, so turning the checks
   on changes how valid scripts run.
-- **Decision** (the owner chose the first of three options on 2026-11-24): Lunaferra's language is
+- **Decision** (the owner chose the first of three options on 2026-11-24): Lunite's language is
   a superset of Lua 5.5. Every valid Lua 5.5 script runs unchanged, and the new syntax works in
   every chunk. Arity enforcement and undeclared-variable errors, together called strict mode, are
   off unless the host turns them on for a chunk or the chunk turns them on with a directive
@@ -137,7 +137,7 @@ it is `Proposed`, and no code may depend on it.
   - Good: conformance with PUC-Rio Lua 5.5.1 stays a hard promise, and existing Lua code runs
     without changes.
   - Good: a project can move to strict mode one file at a time.
-  - Bad: a file that uses Lunaferra's syntax doesn't run on PUC-Rio Lua, so the repository's
+  - Bad: a file that uses Lunite's syntax doesn't run on PUC-Rio Lua, so the repository's
     conformance scripts can't use it.
   - Bad: every new token and keyword must be checked against valid Lua 5.5, which a property
     test in M4.1 does.
@@ -146,7 +146,7 @@ it is `Proposed`, and no code may depend on it.
     out.
   - A separate dialect with no promise to run Lua 5.5 scripts: it would lose the reference
     interpreter that conformance tests compare against.
-- **Revisit when:** a future Lua release adds syntax that conflicts with one of Lunaferra's
+- **Revisit when:** a future Lua release adds syntax that conflicts with one of Lunite's
   extensions.
 
 ## ADR-0005 — Add `++` and compound assignment, but no `--` or XOR-assign
@@ -156,7 +156,7 @@ it is `Proposed`, and no code may depend on it.
 - **Context:** C, Java, and JavaScript programmers expect `x += 1` and `x++`. In Lua, `--` starts a
   comment, so `x--` can't mean "decrement" without breaking every comment written after code on a
   line. Lua also uses `~=` for "not equal", so it can't mean XOR-assign.
-- **Decision** (the owner chose the first of three options on 2026-11-24): Lunaferra adds `x++` and
+- **Decision** (the owner chose the first of three options on 2026-11-24): Lunite adds `x++` and
   the compound assignments `+=`, `-=`, `*=`, `/=`, `//=`, `%=`, `^=`, `..=`, `&=`, `|=`, `<<=`, and
   `>>=`. Decrement is written `x -= 1`, and there is no XOR-assign. Each is a statement, like Lua's
   own assignment, and none is an expression.
@@ -167,12 +167,12 @@ it is `Proposed`, and no code may depend on it.
   - Bad: `++` has no matching decrement, which surprises C programmers.
 - **Alternatives considered:**
   - Compound assignment only: symmetric, but drops the increment that loops use most.
-  - `++` and `--`, with a new comment marker in Lunaferra files: it breaks every existing Lua file.
+  - `++` and `--`, with a new comment marker in Lunite files: it breaks every existing Lua file.
 - **Revisit when:** a future Lua release gives `++` or a compound operator a meaning of its own.
 
 ## ADR-0006 — Write optional types inline, check them before run, and use them only as guarded hints
 
-- **Status:** Accepted; under ADR-0023, plain Lua 5.5 files no longer parse as Lunaferra, so the
+- **Status:** Accepted; under ADR-0023, plain Lua 5.5 files no longer parse as Lunite, so the
   LuaCATS annotations it reads serve code ported from Lua 5.5
 - **Date:** 2026-11-24
 - **Context:** Optional types let a program declare what kind of value a variable holds, so a tool
@@ -210,7 +210,7 @@ it is `Proposed`, and no code may depend on it.
   so only the loop collector (ADR-0018) frees it. Every library builds classes a little differently,
   so tools can't tell what fields an object has. A class declaration in the language fixes both
   problems.
-- **Decision:** Lunaferra adds a `class` declaration with fields, methods, single inheritance with
+- **Decision:** Lunite adds a `class` declaration with fields, methods, single inheritance with
   `extends`, a constructor named `new`, and `super` calls, as
   [`specs/language.md`](specs/language.md) describes. `class` is a keyword only at the start of a
   statement and followed by a name, so a function named `class` keeps working.
@@ -272,7 +272,7 @@ it is `Proposed`, and no code may depend on it.
 - **Context:** The compiler needs a fast parse of valid code. The formatter, linter, type checker,
   and language server need every comment and space, and a useful tree even for code that is still
   being typed. Two parsers would drift apart, and the tools would accept code the compiler rejects.
-- **Decision:** `lunaferra-syntax` has one parser, which emits a stream of events: start a node,
+- **Decision:** `lunite-syntax` has one parser, which emits a stream of events: start a node,
   add a token, finish a node, report an error. Two consumers build from the same events:
   - a lossless syntax tree, which keeps every byte of the source and marks errors in place, for
     the tools;
@@ -290,23 +290,23 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** benchmarks show that parsing through events makes `load` more than 20% slower
   than a direct parser would.
 
-## ADR-0010 — Run Lunaferra's own register bytecode, and verify precompiled chunks
+## ADR-0010 — Run Lunite's own register bytecode, and verify precompiled chunks
 
 - **Status:** Accepted; the owner accepted it on 2026-11-30
 - **Date:** 2026-11-24
 - **Context:** PUC-Rio Lua compiles source to a register-based bytecode and can save it as a
   precompiled chunk with `string.dump`. Its format changes between releases and fits its own VM.
-  Lunaferra's VM, its reference counting (ADR-0018), and its extensions need instructions PUC-Rio's
+  Lunite's VM, its reference counting (ADR-0018), and its extensions need instructions PUC-Rio's
   format lacks. A precompiled chunk is untrusted input: a crafted one can point a register or a jump
   anywhere.
-- **Decision:** Lunaferra compiles to a register-based bytecode of its own, defined in
-  `lunaferra-bytecode`. `string.dump` writes Lunaferra's format, and `load` reads only that format.
+- **Decision:** Lunite compiles to a register-based bytecode of its own, defined in
+  `lunite-bytecode`. `string.dump` writes Lunite's format, and `load` reads only that format.
   Loading a precompiled chunk is off unless the host turns it on (ADR-0014), and a verifier checks
   every register, constant, upvalue, and jump target before the chunk runs. The JIT relies on the
   verifier's checks, so the verifier is part of the safety argument.
 - **Consequences:**
   - Good: the bytecode fits the VM, and a crafted chunk is rejected before it runs.
-  - Bad: chunks compiled by PUC-Rio's `luac` don't load in Lunaferra. This is an intended difference
+  - Bad: chunks compiled by PUC-Rio's `luac` don't load in Lunite. This is an intended difference
     from PUC-Rio Lua 5.5.1.
 - **Alternatives considered:**
   - PUC-Rio's format: it would load `luac` output, but the VM would inherit a format built for
@@ -342,7 +342,7 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** benchmarks show that handle checks cost more than 10% of the interpreter's run
   time after the JIT removes the ones it can.
 
-## ADR-0012 — Build a method JIT for x86-64 and AArch64 with assemblers of Lunaferra's own
+## ADR-0012 — Build a method JIT for x86-64 and AArch64 with assemblers of Lunite's own
 
 - **Status:** Proposed
 - **Date:** 2026-11-24
@@ -351,9 +351,9 @@ it is `Proposed`, and no code may depend on it.
   - A method JIT compiles whole functions.
   - A tracing JIT, like LuaJIT's, records the path a loop takes and compiles that path.
   Tracing JITs reach high speeds on loops, but they are harder to make correct and to debug. ADR-0002
-  rules out assembler libraries, so Lunaferra writes its own encoders. ADR-0027 asks for a JIT on
+  rules out assembler libraries, so Lunite writes its own encoders. ADR-0027 asks for a JIT on
   every platform that allows one: Linux, Windows, macOS, and Android, on x86-64 and AArch64.
-- **Decision:** Lunaferra's JIT works in tiers:
+- **Decision:** Lunite's JIT works in tiers:
   - The interpreter counts calls and loop iterations.
   - A hot function goes to a baseline tier, which translates each instruction into machine code,
     with guards on the types it has seen (M5).
@@ -383,9 +383,9 @@ it is `Proposed`, and no code may depend on it.
 - **Date:** 2026-11-24
 - **Context:** The unsafe policy in `.claude/rules/rust.md` forbids `unsafe` in every crate until an
   accepted record names the crate, its modules, and the invariants its `unsafe` code relies on.
-  Running generated machine code needs `unsafe`: Lunaferra must map memory, make it executable, and
+  Running generated machine code needs `unsafe`: Lunite must map memory, make it executable, and
   call into it. With the heap in safe Rust (ADR-0011), nothing else needs it.
-- **Decision:** Only `lunaferra-jit` may use `unsafe`, and only in two modules:
+- **Decision:** Only `lunite-jit` may use `unsafe`, and only in two modules:
   - `jit::memory` maps, protects, and unmaps executable memory with each operating system's own
     calls (ADR-0027: a JIT on Linux, Windows, macOS, and Android), declared in `extern` blocks
     against the libraries the standard library already links:
@@ -403,7 +403,7 @@ it is `Proposed`, and no code may depend on it.
      and no thread runs code from memory it can write.
   2. Generated code runs only from a buffer that `jit::memory` finalized, and the buffer lives as
      long as any function or frame refers to it.
-  3. Generated code reads and writes VM state only through `#[repr(C)]` layouts that `lunaferra-vm`
+  3. Generated code reads and writes VM state only through `#[repr(C)]` layouts that `lunite-vm`
      exports, and tests check each layout's size and field offsets.
   4. Generated code checks each value's type and each index before using it, and exits to the
      interpreter when a check fails, unless the bytecode verifier (ADR-0010) already proved the
@@ -414,10 +414,10 @@ it is `Proposed`, and no code may depend on it.
   7. On AArch64, every byte of a buffer reaches the instruction cache before the buffer first
      runs.
 - **Consequences:**
-  - Good: one crate, two modules, and seven invariants hold all of Lunaferra's `unsafe` code.
+  - Good: one crate, two modules, and seven invariants hold all of Lunite's `unsafe` code.
   - Bad: generated code itself can't be checked by the Rust compiler. Differential tests, which run
     each script interpreted and with the JIT forced on, and fuzzing stand in (M5.8).
-  - Follow-up: `lunaferra-jit` repeats the workspace lints with `unsafe_code` at `deny`, and each
+  - Follow-up: `lunite-jit` repeats the workspace lints with `unsafe_code` at `deny`, and each
     `unsafe` block allows it locally, with its `// SAFETY:` comment.
 - **Alternatives considered:**
   - Inline assembly system calls instead of `extern "C"`: no reliance on the C library, but more
@@ -452,7 +452,7 @@ it is `Proposed`, and no code may depend on it.
   - Let `pcall` catch limit errors: a script could catch the error and keep running.
 - **Revisit when:** the owner accepts or changes this record, which M3.2 needs first.
 
-## ADR-0015 — Support editors through language and debug servers of Lunaferra's own
+## ADR-0015 — Support editors through language and debug servers of Lunite's own
 
 - **Status:** Proposed
 - **Date:** 2026-11-24
@@ -460,9 +460,9 @@ it is `Proposed`, and no code may depend on it.
   and the Debug Adapter Protocol (DAP) let one server work with many editors, such as Neovim,
   Helix, Emacs, Zed, and Visual Studio Code. Both protocols exchange JSON messages. ADR-0002 rules
   out JSON and protocol crates.
-- **Decision:** `lunaferra lsp` and `lunaferra dap` serve the two protocols over standard input and
-  output. They are built on `lunaferra-json`, which parses and writes JSON and frames protocol
-  messages. A host that embeds Lunaferra can also serve the debug protocol over a local TCP
+- **Decision:** `lunite lsp` and `lunite dap` serve the two protocols over standard input and
+  output. They are built on `lunite-json`, which parses and writes JSON and frames protocol
+  messages. A host that embeds Lunite can also serve the debug protocol over a local TCP
   connection, so a developer can debug scripts inside a running host.
 - **Consequences:**
   - Good: every editor with a built-in LSP or DAP client works with no plugin.
@@ -476,14 +476,14 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0016 — Configure the tools with a data-only Lua file
 
 - **Status:** Superseded by ADR-0038, which replaces this file with the `[lints]` and `[tools]`
-  tables of the TOML package manifest, `Lunaferra.toml`, as the owner chose on 2026-11-25 and
+  tables of the TOML package manifest, `Lunite.toml`, as the owner chose on 2026-11-25 and
   accepted on 2026-12-19
 - **Date:** 2026-11-24
 - **Context:** The linter, formatter, type checker, and SAST tool (static application security
   testing, which finds security problems in source code without running it) need per-project
-  settings. TOML, the format Cargo uses, would need a parser of Lunaferra's own (ADR-0002). Lua
-  tools such as luacheck already use Lua files for settings, and Lunaferra has a Lua parser.
-- **Decision:** The tools read `.lunaferra.lua` at the project root. Its one statement is
+  settings. TOML, the format Cargo uses, would need a parser of Lunite's own (ADR-0002). Lua
+  tools such as luacheck already use Lua files for settings, and Lunite has a Lua parser.
+- **Decision:** The tools read `.lunite.lua` at the project root. Its one statement is
   `return { ... }`, built only from table constructors, strings, numbers, and booleans. The tools
   parse it and never run it, so it can't execute code.
   [`specs/diagnostics.md`](specs/diagnostics.md) lists the settings.
@@ -504,16 +504,16 @@ it is `Proposed`, and no code may depend on it.
   it are built against that API. Supporting it would mean `extern "C"` functions that take raw
   pointers from C code, which needs `unsafe`, and a stack-based interface that doesn't fit
   reference counting.
-- **Decision:** Lunaferra has a Rust embedding API only, in the `lunaferra` crate. C modules built
+- **Decision:** Lunite has a Rust embedding API only, in the `lunite` crate. C modules built
   for PUC-Rio Lua don't load, `package.loadlib` returns an error, and `package.cpath` has no
   searcher.
 - **Consequences:**
   - Good: no `unsafe` code at the host boundary, and an API that can hold Rust's guarantees.
-  - Bad: C and C++ hosts can't embed Lunaferra, and Lua libraries written in C, such as LuaSocket
+  - Bad: C and C++ hosts can't embed Lunite, and Lua libraries written in C, such as LuaSocket
     and LuaFileSystem, don't load.
 - **Alternatives considered:**
   - The full Lua C API: the whole C ecosystem, at the cost of `unsafe` code at every call.
-- **Revisit when:** a C or C++ host asks to embed Lunaferra.
+- **Revisit when:** a C or C++ host asks to embed Lunite.
 
 ## ADR-0018 — Free loops with a deterministic collector on top of reference counting
 
@@ -588,7 +588,7 @@ it is `Proposed`, and no code may depend on it.
   That weakens address space layout randomization (ASLR), the operating system's defense of placing
   memory at unpredictable addresses, and helps an attacker exploit any memory bug in the host.
   Addresses also change from run to run, so output that contains one can't repeat, which breaks the
-  determinism ADR-0018 promises and keeps such output out of tests. Lunaferra's values are handles
+  determinism ADR-0018 promises and keeps such output out of tests. Lunite's values are handles
   into arenas, not pointers (ADR-0011, proposed), so it has no reason to print addresses at all.
 - **Decision** (the owner chose IDs instead of addresses on 2026-11-24):
   - Every object that Lua code can name, such as a table, a function, a thread, a userdata, or a
@@ -598,7 +598,7 @@ it is `Proposed`, and no code may depend on it.
   - `tostring` and `print` show the ID where PUC-Rio shows an address, as in `table: #42`.
     `string.format("%p")` prints the ID, and `debug.upvalueid` returns an upvalue's ID as an
     integer. The debugger shows the same IDs.
-  - No output Lunaferra produces contains a memory address.
+  - No output Lunite produces contains a memory address.
   - [`specs/memory.md`](specs/memory.md#object-ids) says how IDs are assigned, and
     [`specs/stdlib.md`](specs/stdlib.md#object-ids-in-output) gives the exact formats.
 - **Consequences:**
@@ -620,7 +620,7 @@ it is `Proposed`, and no code may depend on it.
     out, and the same slot prints alike once its generation wraps.
   - Print the ID in hexadecimal with a `0x` prefix: code that parses addresses keeps working, but
     the output would pass for an address and mislead readers.
-- **Revisit when:** a widely used Lua library breaks on Lunaferra because it parses `tostring`'s
+- **Revisit when:** a widely used Lua library breaks on Lunite because it parses `tostring`'s
   output.
 
 ## ADR-0020 — Bound the probe steps of table operations, and hash reference keys by handle
@@ -636,7 +636,7 @@ it is `Proposed`, and no code may depend on it.
     of n² probe steps. This attack is called hash flooding.
   - By default the seed comes from the standard library's `RandomState`, so a script can't predict
     collisions ([`specs/sandbox.md`](specs/sandbox.md#isolation)). A host that needs runs to repeat
-    fixes the seed with `Options::hash_seed` ([`specs/lunaferra.md`](specs/lunaferra.md)), and then
+    fixes the seed with `Options::hash_seed` ([`specs/lunite.md`](specs/lunite.md)), and then
     the defense is gone: under a seed known in advance, a script, or data that a script uses as
     keys, can make one table operation run for seconds.
   - The instruction limit counts bytecode instructions and the work units inside library calls, but
@@ -646,9 +646,9 @@ it is `Proposed`, and no code may depend on it.
     PUC-Rio Lua hashes them by address, so the order in which `pairs` visits them changes between
     runs whatever the seed. ADR-0018 and ADR-0019 promise runs that repeat exactly under a fixed
     hash seed.
-  - [Nadir](https://github.com/jabbott-iii/Nadir), a game engine that embeds Lunaferra, needs both.
+  - [Nadir](https://github.com/jabbott-iii/Nadir), a game engine that embeds Lunite, needs both.
     Its ADR-0080 sets each state's seed from the game's seed, so that recordings replay, and asks
-    Lunaferra to bound probe steps and to hash reference keys by handle.
+    Lunite to bound probe steps and to hash reference keys by handle.
 - **Decision** (the owner chose both points on 2026-11-24, with Nadir's ADR-0080):
   - **Bounded probes.** No set of keys, under any seed, makes one table operation run long. Either
     each probe step past the first counts as one work unit against the instruction limit, as
@@ -688,11 +688,11 @@ it is `Proposed`, and no code may depend on it.
   requirements
 - **Date:** 2026-11-24
 - **Context:**
-  - [Nadir](https://github.com/jabbott-iii/Nadir), a game engine that embeds Lunaferra, keeps
+  - [Nadir](https://github.com/jabbott-iii/Nadir), a game engine that embeds Lunite, keeps
     finalizers and weak tables in its scripts (its ADR-0081, which the owner accepted on
     2026-11-24). It turns the loop collector's automatic runs off and calls `Lua::collect` at the
     end of each game tick, after every script has run, so each loop's finalizer runs at one known
-    point. It asks two things of Lunaferra:
+    point. It asks two things of Lunite:
     - the finalizers that `Lua::collect` runs count against that call's instruction budget, so one
       that loops forever stops there and costs no other script;
     - a state's allocated bytes count the same on all six of Nadir's targets (x86-64 and AArch64,
@@ -726,7 +726,7 @@ it is `Proposed`, and no code may depend on it.
     `Lua::collect` returns the limit error.
   - **Bytes count by fixed charges.** The memory spec sets a charge for each kind of object and for
     each element of each kind of buffer, such as 16 bytes for each slot of a table's array part.
-    The count never comes from `size_of`, `Vec::capacity`, or the allocator. Lunaferra sizes every
+    The count never comes from `size_of`, `Vec::capacity`, or the allocator. Lunite sizes every
     buffer by its own growth rules and reserves exactly that capacity, and the tables that index
     objects, such as the string intern table and the object-ID side table, charge a fixed amount
     for each entry. The same allocations therefore count the same bytes on every target and with
@@ -748,7 +748,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: the count models the memory rather than measuring it. It leaves out the allocator's own
     overhead and the free slots an arena keeps for reuse, and each charge must stay no smaller than
     the type it stands for, which a test checks.
-  - Bad: every change to what Lunaferra allocates, or to a charge, changes the stored logs, which
+  - Bad: every change to what Lunite allocates, or to a charge, changes the stored logs, which
     are recorded again and reviewed in the same change, and a host's recordings from an earlier
     release may diverge.
   - Follow-up: M2.2 builds the charges and records them in the memory spec; M2.17 stores the
@@ -770,25 +770,25 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** a host measures a state whose real memory is more than twice its counted bytes,
   or needs a limit on a state's total work across calls.
 
-## ADR-0022 — Put the JIT behind an optional `jit` feature of `lunaferra`, off by default
+## ADR-0022 — Put the JIT behind an optional `jit` feature of `lunite`, off by default
 
 - **Status:** Accepted; on 2026-11-24 the owner chose the agent's recommendation, an optional
   feature off by default. Keeping `JitMode` in both builds, refused without the feature, is the
   agent's detail within it
 - **Date:** 2026-11-24
 - **Context:**
-  - The `lunaferra` crate, the one a host adds, depends on `lunaferra-jit`
-    ([`01-architecture.md`](01-architecture.md#crate-map)). `lunaferra-jit` is the only crate with
+  - The `lunite` crate, the one a host adds, depends on `lunite-jit`
+    ([`01-architecture.md`](01-architecture.md#crate-map)). `lunite-jit` is the only crate with
     `unsafe` code (ADR-0013, proposed: only its memory and entry modules), maps executable memory,
     and has a backend for Linux on x86-64 only (ADR-0012, proposed: a method JIT with tiers).
-    `lunaferra-vm` already doesn't depend on it: the VM defines a `Tier` trait for compiled code,
-    and `lunaferra` plugs the JIT in.
+    `lunite-vm` already doesn't depend on it: the VM defines a `Tier` trait for compiled code,
+    and `lunite` plugs the JIT in.
   - Every host therefore links the JIT's code, even one that sets `JitMode::Off`.
-    [Nadir](https://github.com/jabbott-iii/Nadir), a game engine that embeds Lunaferra, takes a
-    Lunaferra crate as its own code only if the crate forbids `unsafe`, and asks that the JIT be a
+    [Nadir](https://github.com/jabbott-iii/Nadir), a game engine that embeds Lunite, takes a
+    Lunite crate as its own code only if the crate forbids `unsafe`, and asks that the JIT be a
     crate of its own or a feature off by default (its ADR-0079, requirement 10). Its dependency
     check fails on any package in its `Cargo.lock` that it doesn't allow, so as planned it can't
-    depend on `lunaferra`.
+    depend on `lunite`.
   - Cargo leaves an optional dependency that no crate turns on out of a host's `Cargo.lock`, but
     lists a dependency gated to one target on every machine. Inside a workspace, it turns a feature
     on for every crate built in the same run once one crate asks for it: `cargo test --workspace`
@@ -796,36 +796,36 @@ it is `Proposed`, and no code may depend on it.
     without. Both were checked on 2026-11-24 in a scratch workspace.
 - **Decision** (the owner chose an optional feature, off by default, on 2026-11-24, over a run-time
   switch, a crate the host adds, a dependency gated by target, and hosts using the inner crates):
-  - **An optional feature.** `lunaferra-jit` is an optional dependency of `lunaferra`, turned on by
-    its `jit` feature (`jit = ["dep:lunaferra-jit"]`), which is off by default. Without it, a host's
-    build contains no `lunaferra-jit`, and no Lunaferra code with `unsafe`.
+  - **An optional feature.** `lunite-jit` is an optional dependency of `lunite`, turned on by
+    its `jit` feature (`jit = ["dep:lunite-jit"]`), which is off by default. Without it, a host's
+    build contains no `lunite-jit`, and no Lunite code with `unsafe`.
   - **The same API in both builds.** `JitMode` and `Options::jit` exist with or without the
     feature, so turning it on, as any crate in a host's tree can, changes no host's code. Without
     the feature, the default mode is `JitMode::Off`, and `Lua::new` refuses `JitMode::On` and
     `JitMode::Forced` with an error that names the feature, so a host that asks for the JIT without
     it finds out when it creates the state.
-  - **Who turns it on.** `lunaferra-cli`, so the `lunaferra` command runs with the JIT, and any host
+  - **Who turns it on.** `lunite-cli`, so the `lunite` command runs with the JIT, and any host
     that asks with `features = ["jit"]`. The conformance runner's forced pass and the
     `differential` fuzz target need it too.
-  - **Both builds checked.** CI lints, tests, and covers `lunaferra` with the feature on, in the
-    workspace run, and off, with `-p lunaferra`, and checks that
-    `cargo tree -p lunaferra --edges normal` lists no `lunaferra-jit`.
+  - **Both builds checked.** CI lints, tests, and covers `lunite` with the feature on, in the
+    workspace run, and off, with `-p lunite`, and checks that
+    `cargo tree -p lunite --edges normal` lists no `lunite-jit`.
 - **Consequences:**
   - Good: a host gets no `unsafe` code and no executable memory unless it asks, as the
     architecture's first principle, memory safety first, wants. Nadir's requirement 10 is met.
-  - Good: without the feature, `lunaferra` is portable Rust, so a new target needs CI jobs for the
+  - Good: without the feature, `lunite` is portable Rust, so a new target needs CI jobs for the
     interpreter, not a JIT backend.
-  - Good: the `Tier` trait stays between `lunaferra-vm` and `lunaferra`, and the embedding API is
+  - Good: the `Tier` trait stays between `lunite-vm` and `lunite`, and the embedding API is
     the same in both builds.
-  - Bad: a host that adds `lunaferra` and reads nothing else runs at the interpreter's speed, not
+  - Bad: a host that adds `lunite` and reads nothing else runs at the interpreter's speed, not
     the JIT's.
   - Bad: asking for the JIT without the feature fails when the state is created, not when the host
     compiles.
-  - Bad: `lunaferra` has two builds to lint, test, and cover, and its code that plugs the JIT in
+  - Bad: `lunite` has two builds to lint, test, and cover, and its code that plugs the JIT in
     sits behind `#[cfg(feature = "jit")]`.
   - Follow-up: M5.4 adds the feature, `JitMode` in both builds, and the checks of both builds;
     M5.5 to M5.7 run their forced-mode checks with it on; M5.8 turns the feature on in
-    `lunaferra-cli` and the fuzzer.
+    `lunite-cli` and the fuzzer.
 - **Alternatives considered:**
   - Keep the dependency, and let hosts turn the JIT off with `JitMode::Off`: every host still links
     the JIT's code, and Nadir's dependency check rejects it.
@@ -833,21 +833,21 @@ it is `Proposed`, and no code may depend on it.
     leave it out with `default-features = false`, but every other host gets `unsafe` code by
     default.
   - A crate the host adds and passes to `Options`: no feature, but the `Tier` trait becomes a public
-    interface of `lunaferra-vm`, and hosts keep two crates at matching versions.
+    interface of `lunite-vm`, and hosts keep two crates at matching versions.
   - A dependency for Linux on x86-64 only: Cargo still lists it in every host's `Cargo.lock`, and
     hosts on that target link it.
-  - Hosts use `lunaferra-vm`, `lunaferra-compiler`, and `lunaferra-stdlib` directly: those APIs are
-    internal, and each host would rewrite what `lunaferra` wires together.
+  - Hosts use `lunite-vm`, `lunite-compiler`, and `lunite-stdlib` directly: those APIs are
+    internal, and each host would rewrite what `lunite` wires together.
 - **Revisit when:** a host reports running without the JIT because it missed the feature, or the
   `Tier` trait has to become public for another reason.
 
-## ADR-0023 — Make Lunaferra a language of its own, with Python's operators and 0-based indexes
+## ADR-0023 — Make Lunite a language of its own, with Python's operators and 0-based indexes
 
 - **Status:** Accepted; ADR-0025 adds f-strings, locals by default, lists, tuples, sets, and
   Python's truth
 - **Date:** 2026-11-24
 - **Context:**
-  - ADR-0004 made Lunaferra's language a superset of Lua 5.5, so every valid Lua 5.5 script runs
+  - ADR-0004 made Lunite's language a superset of Lua 5.5, so every valid Lua 5.5 script runs
     unchanged, and ADR-0005 added `++` and compound assignment as C, Java, and JavaScript write
     them. On 2026-11-24 the owner asked instead for operators that follow Python's, for simplicity,
     and for indexes that start at 0 instead of 1.
@@ -862,11 +862,11 @@ it is `Proposed`, and no code may depend on it.
     `is`, `is not`, chained comparisons, and conditional expressions join the language; a range
     excludes its end, as Python's `range` does; operators on numbers give Python's results; and
     library functions stop converting their arguments too.
-  - PUC-Rio Lua 5.5.1 is the reference for what Lunaferra shares with Lua 5.5 (ADR-0001), and 26
+  - PUC-Rio Lua 5.5.1 is the reference for what Lunite shares with Lua 5.5 (ADR-0001), and 26
     documents relied on running the same script on both.
 - **Decision** (the owner chose the first of three options for the scope, and one option for each
   of six details, on 2026-11-24):
-  - **A language of its own.** Lunaferra's language derives from Lua 5.5. It keeps Lua's statements,
+  - **A language of its own.** Lunite's language derives from Lua 5.5. It keeps Lua's statements,
     values, tables, metatables, closures, coroutines, and standard library, apart from the changes
     below. It no longer promises to run Lua 5.5 scripts unchanged, and has no mode that does.
     Strict mode stays off unless a chunk or its host turns it on, as ADR-0004 decided.
@@ -898,7 +898,7 @@ it is `Proposed`, and no code may depend on it.
     [`specs/stdlib.md`](specs/stdlib.md) the positions each library function takes. ADR-0024
     settles the details these choices leave open.
 - **Consequences:**
-  - Good: a reader who knows Python reads Lunaferra's expressions, indexes, and ranges without
+  - Good: a reader who knows Python reads Lunite's expressions, indexes, and ranges without
     learning Lua's spellings, and a loop over a list needs no `- 1`.
   - Good: `"10" + 1` raises an error instead of giving 11, so a string that holds a number can't
     change a sum unnoticed.
@@ -906,12 +906,12 @@ it is `Proposed`, and no code may depend on it.
     `c and x or y` gives `y`.
   - Bad: a Lua 5.5 script runs unchanged only if it uses none of the changed operators, indexes, or
     ranges. Existing Lua code and libraries need porting, and Lua tools such as lua-language-server,
-    StyLua, and luacheck misread Lunaferra files.
+    StyLua, and luacheck misread Lunite files.
   - Bad: `in` tests a table's keys, as Python's `in` does for a dictionary, so `3 in {1, 2, 3}` is
     false: that table's keys are 0, 1, and 2. A Python programmer who reads the table as a list
     expects true.
-  - Bad: PUC-Rio Lua can't run Lunaferra's conformance scripts. Each becomes a pair: a Lua 5.5
-    reference script that PUC-Rio runs to record the expected output, and its Lunaferra twin, which
+  - Bad: PUC-Rio Lua can't run Lunite's conformance scripts. Each becomes a pair: a Lua 5.5
+    reference script that PUC-Rio runs to record the expected output, and its Lunite twin, which
     must print the same ([`04-quality.md`](04-quality.md#conformance-scripts)). Behavior with no
     Lua 5.5 counterpart is checked against output written from the spec.
   - Bad: code ported from Lua that squares with `x ^ 2` now computes an XOR, with no error when `x`
@@ -923,7 +923,7 @@ it is `Proposed`, and no code may depend on it.
     M2.7 compile chained comparisons, conditional expressions, and half-open `for` loops; M2.9
     builds the operators' results and records their messages; M2.13 and M3.3–M3.11 move the
     libraries to 0-based, half-open positions with no conversion; M4.1 and M4.2 build Python's
-    compound assignment; M7.2 adds the porting rules; the owner decides whether Lunaferra files keep
+    compound assignment; M7.2 adds the porting rules; the owner decides whether Lunite files keep
     the `.lua` extension.
 - **Alternatives considered:**
   - A mode that each chunk turns on, with Lua 5.5 as the default: existing scripts keep running,
@@ -972,10 +972,10 @@ it is `Proposed`, and no code may depend on it.
     the first.
   - **`math.random(0)`** still returns an integer whose bits are all random, because the empty
     range it would otherwise name has no use.
-  - **`lunaferra run` reads `LUNAFERRA_INIT`** instead of `LUA_INIT_5_5` and `LUA_INIT`, which hold
+  - **`lunite run` reads `LUNITE_INIT`** instead of `LUA_INIT_5_5` and `LUA_INIT`, which hold
     Lua 5.5 code for `lua`.
   - **Not adopted from Python:** `@` (matrix multiplication), `:=` (assignment inside an
-    expression), slices such as `t[0:3]`, `lambda`, and `await`. Lunaferra has no matrices, its
+    expression), slices such as `t[0:3]`, `lambda`, and `await`. Lunite has no matrices, its
     assignments are statements, `:` already calls methods, `function` already makes an anonymous
     function, and coroutines already suspend.
 - **Consequences:**
@@ -989,7 +989,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a Lua script that names a variable `is` must rename it.
   - Follow-up: M1.5 reserves `is`; M2.9 builds `in`, `is`, unary `+`, and the integer checks of the
     bitwise operators; M2.13 rejects floats for integer parameters; M3.7 keeps `math.random(0)`;
-    M3.11 numbers locals and upvalues from 0; M3.14 reads `LUNAFERRA_INIT`.
+    M3.11 numbers locals and upvalues from 0; M3.14 reads `LUNITE_INIT`.
 - **Alternatives considered:**
   - Python's truth, where `0`, `""`, and empty containers are false: familiar to Python
     programmers, but it changes every condition in ported code, and a table would be false when
@@ -1010,7 +1010,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted; the owner also accepted ADR-0026, which settles its details, on 2026-11-24
 - **Date:** 2026-11-24
 - **Context:**
-  - ADR-0023 made Lunaferra a language of its own, with Python's operators and 0-based indexes, and
+  - ADR-0023 made Lunite a language of its own, with Python's operators and 0-based indexes, and
     ADR-0024 kept Lua's rule for truth, where only `nil` and `false` are false. On 2026-11-24 the
     owner asked for four more of Python's features: formatted string literals (f-strings),
     local-by-default scoping, dedicated collection types, and Python's truth.
@@ -1090,7 +1090,7 @@ it is `Proposed`, and no code may depend on it.
   ADR-0063 what the collection libraries leave open
 - **Date:** 2026-11-24
 - **Context:** ADR-0025 records the owner's choices. Writing them into the language spec raised
-  questions they don't answer. Python's f-strings use `:` for a format spec, where Lunaferra also
+  questions they don't answer. Python's f-strings use `:` for a format spec, where Lunite also
   uses `:` to call a method. Python's `global` statement covers one function, while Lua 5.5's
   `global` declarations also cover the functions nested in them. Python's lists, tuples, and sets
   live in a language without Lua's multiple results, metatables, or long strings. Python's truth
@@ -1212,18 +1212,18 @@ it is `Proposed`, and no code may depend on it.
     the web.
   - An iOS app can't make memory executable without an entitlement Apple doesn't give ordinary
     apps, and a browser runs WebAssembly, not native machine code, so neither can run what
-    Lunaferra's JIT writes.
+    Lunite's JIT writes.
   - Rust's `f64::sin`, `f64::exp`, and similar methods call each platform's math library, and those
     libraries can differ in a result's last bit. A script that uses `math.sin` can then print
     different digits on two targets, and a run recorded on one can replay differently on another.
   - Rust's test harness doesn't run in a browser, and the programs that run WebAssembly outside
     one, such as Node.js and Wasmtime, are third party (ADR-0002).
   - Asked the same day, the owner chose a JIT wherever the platform allows one, all six platforms
-    by the first release, a browser test harness of Lunaferra's own, and math functions of
-    Lunaferra's own that give the same bits everywhere.
+    by the first release, a browser test harness of Lunite's own, and math functions of
+    Lunite's own that give the same bits everywhere.
 - **Decision** (the owner chose the first of the options for each of four questions on
   2026-11-24):
-  - **Six platforms.** Lunaferra runs on Linux, Windows, macOS, Android, iOS, and the web
+  - **Six platforms.** Lunite runs on Linux, Windows, macOS, Android, iOS, and the web
     (WebAssembly in a browser), on the Rust targets [`03-platforms.md`](03-platforms.md) lists.
     The platform in `.claude/rules/dependencies.md` widens to each one's own tools: Microsoft's
     compiler tools and SDK for Windows, Apple's Xcode for macOS and iOS, Google's Android SDK and
@@ -1233,11 +1233,11 @@ it is `Proposed`, and no code may depend on it.
   - **All six by the first release.** The interpreter builds and passes its tests on every
     platform in CI from M3 on. A new milestone, M13, after M5, adds the AArch64 backend and the
     executable memory of Windows, macOS, and Android, and the first release (M12) ships all six.
-  - **A browser test harness of Lunaferra's own.** An `xtask` command builds the tests to
+  - **A browser test harness of Lunite's own.** An `xtask` command builds the tests to
     WebAssembly, serves them from a local server written with the standard library, and runs them
     in the headless browser on the CI runner. The browser is the web platform itself, so the
     harness adds no third-party code.
-  - **The same math everywhere.** Lunaferra computes the functions that IEEE 754, the
+  - **The same math everywhere.** Lunite computes the functions that IEEE 754, the
     floating-point standard, doesn't define exactly, such as `math.sin`, `math.exp`, `math.log`,
     and `**` on floats, with code of its own, so every target gives the same bits.
   - [`03-platforms.md`](03-platforms.md) gives the targets, what each needs, and the invariants
@@ -1253,7 +1253,7 @@ it is `Proposed`, and no code may depend on it.
     systems, each with `unsafe` code under ADR-0013 (proposed).
   - Bad: CI builds and tests eleven Rust targets, including an Android emulator and an iOS
     simulator, which costs runner time on every pull request.
-  - Bad: a math library of Lunaferra's own, whose last bit can differ from the C library's that
+  - Bad: a math library of Lunite's own, whose last bit can differ from the C library's that
     PUC-Rio uses, so conformance scripts print math results with fewer digits than a float holds.
   - Bad: iOS and web hosts run only interpreted, far from the JIT's budgets.
   - Follow-up: M2.19 builds the math functions; M3.16 lets a host give a clock and a hash seed
@@ -1293,9 +1293,9 @@ it is `Proposed`, and no code may depend on it.
     `x86_64-apple-darwin`; Android on `aarch64-linux-android` and `x86_64-linux-android`, which
     emulators and Chromebooks run; iOS on `aarch64-apple-ios`, with `aarch64-apple-ios-sim` for the
     simulator; and the web on `wasm32-unknown-unknown`. The library targets all eleven; the
-    `lunaferra` command, the language server, and the debug adapter target Linux, Windows, and
+    `lunite` command, the language server, and the debug adapter target Linux, Windows, and
     macOS.
-  - **The JIT where it can't run.** On iOS and the web, `lunaferra-jit` compiles to nothing, so a
+  - **The JIT where it can't run.** On iOS and the web, `lunite-jit` compiles to nothing, so a
     host can turn the `jit` feature on for every target. There the default mode is `JitMode::Off`,
     and `Lua::new` refuses `On` and `Forced` with an error that names the target, as ADR-0022's
     refusal names the missing feature.
@@ -1315,7 +1315,7 @@ it is `Proposed`, and no code may depend on it.
     `Options::hash_seed` gives the seed; without one there, the state uses a fixed seed, and a host
     that runs untrusted scripts sets an instruction limit, which bounds hash flooding (ADR-0020).
     `io` and file-based `require` exist there only through a host's loader.
-  - **Math.** A new crate, `lunaferra-math`, holds the functions, so constant folding, the VM's
+  - **Math.** A new crate, `lunite-math`, holds the functions, so constant folding, the VM's
     `**`, the JIT, and the `math` library share one implementation. Each result is within one unit
     in the last place of the exact value, and is computed with only addition, subtraction,
     multiplication, division, and square root, which IEEE 754 defines exactly, never with fused
@@ -1333,7 +1333,7 @@ it is `Proposed`, and no code may depend on it.
       emulator through `adb`. On iOS, it runs them in the simulator through `xcrun simctl spawn`.
       The owner runs both on a device before each release.
     - On the web, the harness runs the conformance and extension scripts, the saved fuzz inputs,
-      and the stored collection logs through `lunaferra`'s API. Rust's own unit tests, which its
+      and the stored collection logs through `lunite`'s API. Rust's own unit tests, which its
       test harness can't run in a browser, run natively.
     - Coverage is measured on Linux, Windows, and macOS, and the floor holds on each, so code only
       one operating system compiles is covered there.
@@ -1348,9 +1348,9 @@ it is `Proposed`, and no code may depend on it.
   - Good: a web host supplies the two services a browser lacks, and nothing else changes.
   - Bad: `JitMode::On` no longer guarantees compiled code; a host that needs it checks the state.
   - Bad: `string.pack` can still tell processors apart through a NaN's bits.
-  - Bad: within one unit in the last place, not correctly rounded, so Lunaferra's math can differ
+  - Bad: within one unit in the last place, not correctly rounded, so Lunite's math can differ
     from another correct library in the last bit.
-  - Follow-up: M2.19 builds `lunaferra-math` and its stored results; M3.16 adds `Options::clock`;
+  - Follow-up: M2.19 builds `lunite-math` and its stored results; M3.16 adds `Options::clock`;
     M3.4 prints NaN as `nan`; M3.17 builds the runners; M13.2 builds the executable memory of each
     operating system; M13.5 builds the fallback and the question the host asks.
 - **Alternatives considered:**
@@ -1368,12 +1368,12 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0029 — Show runtime errors with their source line, a caret, and a hint
 
 - **Status:** Accepted; ADR-0056 settles which span an error gets, when the VM gathers a hint's
-  data, and how `lunaferra::Error` carries them
+  data, and how `lunite::Error` carries them
 - **Date:** 2026-11-24
 - **Context:**
-  - The owner wants Lunaferra to stay easy to learn. On 2026-11-24 the owner asked the agent to
+  - The owner wants Lunite to stay easy to learn. On 2026-11-24 the owner asked the agent to
     draft this record as one of five improvements, and accepted it the same day.
-  - A runtime error keeps PUC-Rio Lua 5.5.1's wording where Lunaferra shares the error, because
+  - A runtime error keeps PUC-Rio Lua 5.5.1's wording where Lunite shares the error, because
     scripts match on it ([`specs/vm.md`](specs/vm.md#errors)), and it names only a line:
     `game.lua:12: attempt to call a nil value (global 'pirnt')`.
   - Python 3.10 added "Did you mean" suggestions for misspelled names, and Python 3.11 prints the
@@ -1385,8 +1385,8 @@ it is `Proposed`, and no code may depend on it.
   - Each instruction's debug information records the byte span of the expression it came from, not
     only its line.
   - A runtime error's message stays exactly as it is, so `pcall` and scripts see no change. Beside
-    it, `lunaferra::Error` carries the span and, where Lunaferra can work one out, a hint.
-  - Lunaferra works out a hint only once an error reaches the host, never while the script runs:
+    it, `lunite::Error` carries the span and, where Lunite can work one out, a hint.
+  - Lunite works out a hint only once an error reaches the host, never while the script runs:
     - for a name or field that isn't defined, the closest visible one within two edits, as in
       "did you mean `print`?";
     - for a local read before assignment, where an enclosing function has the same name,
@@ -1394,7 +1394,7 @@ it is `Proposed`, and no code may depend on it.
     - for `+` between a string and a number, "convert with `tostring(n)`, or use an f-string";
     - for indexing `nil` through `self` in a method called with `.`, "call it with `:`";
     - for a list index out of range, the list's length.
-  - The `lunaferra` command and the debugger print a runtime error in the diagnostics' text format:
+  - The `lunite` command and the debugger print a runtime error in the diagnostics' text format:
     the message, the file, line, and column, the source line with carets under the span, and the
     hint. `debug.traceback` keeps PUC-Rio's format.
 - **Consequences:**
@@ -1404,7 +1404,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: debug information grows by a span for each instruction, in memory and in precompiled
     chunks.
   - Bad: each hint is code that must stay right, because a wrong hint misleads; each has a test.
-  - Follow-up: M2.20 records the spans and builds the hints; M2.21 prints them in `lunaferra run`;
+  - Follow-up: M2.20 records the spans and builds the hints; M2.21 prints them in `lunite run`;
     M10.3 shows them in the debugger.
 - **Alternatives considered:**
   - The hint inside the message string: every tool would show it, but scripts that match messages
@@ -1434,8 +1434,8 @@ it is `Proposed`, and no code may depend on it.
     own scripts. `Limits::none()` turns the limits off and leaves the libraries as they are.
   - A limit error names the limit and the setting that raises it, such as
     `instruction limit of 1000000000 reached in one call (Limits::instructions)`.
-  - `lunaferra run` uses `Options::trusted()`, because a person runs their own scripts there, and
-    `lunaferra run --sandbox` uses the defaults.
+  - `lunite run` uses `Options::trusted()`, because a person runs their own scripts there, and
+    `lunite run --sandbox` uses the defaults.
   - M5.1's benchmarks check that no benchmark script reaches a default limit, and the numbers are
     revisited with those measurements.
 - **Consequences:**
@@ -1511,7 +1511,7 @@ it is `Proposed`, and no code may depend on it.
     loop copies the whole string each time, and building a string from n parts takes time that
     grows with n². `xs = xs + [v]` copies a list the same way. The linter warns about it, and
     f-strings and `string.join` avoid it, but learners write the loop first.
-  - CPython appends to a string in place when nothing else refers to it. Lunaferra counts
+  - CPython appends to a string in place when nothing else refers to it. Lunite counts
     references (ADR-0018), so it knows the same fact at no extra cost.
   - On 2026-11-24 the owner asked the agent to draft this record as one of five improvements, and
     accepted it the same day.
@@ -1522,7 +1522,7 @@ it is `Proposed`, and no code may depend on it.
     reference, are copied as before.
   - The result equals what a copy would give, and nothing else can see the change, because nothing
     else refers to the value.
-  - The buffer grows by Lunaferra's own rule and its bytes count by the fixed charges of ADR-0021.
+  - The buffer grows by Lunite's own rule and its bytes count by the fixed charges of ADR-0021.
     The JIT applies the same rule, so collections fall at the same points interpreted and
     compiled.
   - An append in place drops the string's cached hash.
@@ -1547,12 +1547,12 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** a benchmark shows the check for a single owner slowing `+` on shared strings, or
   a host reports a loop that stays slow because its string is shared.
 
-## ADR-0033 — Start an interactive prompt from `lunaferra` with no arguments, in M3
+## ADR-0033 — Start an interactive prompt from `lunite` with no arguments, in M3
 
 - **Status:** Accepted
 - **Date:** 2026-11-24
 - **Context:**
-  - The backlog holds "an interactive prompt for `lunaferra` with no arguments, as `lua` has",
+  - The backlog holds "an interactive prompt for `lunite` with no arguments, as `lua` has",
     waiting for a user to ask. Python and Lua both start a prompt when run with no arguments, and
     learners try expressions there before they write a file.
   - With locals by default (ADR-0025), each line typed at a prompt is a chunk of its own, so every
@@ -1562,7 +1562,7 @@ it is `Proposed`, and no code may depend on it.
   - On 2026-11-24 the owner asked the agent to draft this record as one of five improvements, and
     accepted it the same day.
 - **Decision** (the owner accepted the agent's proposal on 2026-11-24):
-  - `lunaferra` with no arguments starts a prompt when standard input is a terminal, which
+  - `lunite` with no arguments starts a prompt when standard input is a terminal, which
     `std::io::IsTerminal` tells. Otherwise it runs standard input as a script, as `lua -` does.
   - A line that parses as an expression prints its value as an f-string's `!r` would write it, as
     Python's prompt does. A chunk that isn't finished continues on the next line, after a `...`
@@ -1585,7 +1585,7 @@ it is `Proposed`, and no code may depend on it.
   - Keep the prompt in the backlog: no work now, but learners have nowhere to try code.
   - Each line's names lost, as Lua's prompt loses `local x`: simplest, but almost useless with
     locals by default.
-  - Raw mode with `unsafe` code in `lunaferra-cli`: history from the start, but a second crate with
+  - Raw mode with `unsafe` code in `lunite-cli`: history from the start, but a second crate with
     `unsafe`, which ADR-0013 rules out.
 - **Revisit when:** the standard library gains a way to set the terminal's raw mode, or a user
   reports being misled because a line behaves differently at the prompt than in a file.
@@ -1597,14 +1597,14 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - Every handle a host holds, such as `Value<'lua>`, `Table<'lua>`, or `Function<'lua>`, carries
     its state's lifetime, so using one after its state is dropped doesn't compile
-    ([`specs/lunaferra.md`](specs/lunaferra.md)). A host that keeps a value across calls stores it
+    ([`specs/lunite.md`](specs/lunite.md)). A host that keeps a value across calls stores it
     in the state's registry and keeps the key instead.
   - Game hosts keep script callbacks in their own structures, such as an entity's `on_hit`
     handler. A lifetime parameter then spreads to every type that holds one, or the host goes
     through registry keys for each.
   - mlua, the most used Rust binding to Lua, dropped its `'lua` lifetime in version 0.10 for this
     reason, and checks a handle's state when it is used.
-  - Lunaferra's handles are already checked: a handle names a slot and its generation (ADR-0011),
+  - Lunite's handles are already checked: a handle names a slot and its generation (ADR-0011),
     and using a value with the wrong state already returns an error.
   - On 2026-11-24 the owner asked the agent to draft this record as one of four improvements to
     embedding, and accepted it the same day.
@@ -1617,12 +1617,12 @@ it is `Proposed`, and no code may depend on it.
     returns today. Dropping a handle after its state is gone does nothing.
   - The registry stays, for hosts that want keys, but a host no longer needs it to keep a value.
 - **Consequences:**
-  - Good: a host's types hold Lunaferra values with no lifetime parameters, and a callback lives in
+  - Good: a host's types hold Lunite values with no lifetime parameters, and a callback lives in
     an entity as any other field does.
   - Good: examples and documentation lose most of their lifetime annotations, which new Rust
     users find hard.
   - Bad: using a value after its state is dropped is an error at run time instead of a compile
-    error, so one invariant of [`specs/lunaferra.md`](specs/lunaferra.md) changes.
+    error, so one invariant of [`specs/lunite.md`](specs/lunite.md) changes.
   - Bad: each handle carries a link to its state, and each use checks it.
   - Bad: a handle kept inside a userdata's Rust data is a reference the loop collector can't see,
     so a loop through it lives until the state is dropped. A userdata's user values, which the
@@ -1643,11 +1643,11 @@ it is `Proposed`, and no code may depend on it.
 - **Date:** 2026-11-24
 - **Context:**
   - A host registers each function with `lua.globals().set(name, lua.create_function(...))`
-    ([`specs/lunaferra.md`](specs/lunaferra.md)). The type checker and the language server learn the
+    ([`specs/lunite.md`](specs/lunite.md)). The type checker and the language server learn the
     host's API only from declaration files written by hand
     ([`specs/types.md`](specs/types.md#declarations)), which drift from the Rust code they
     describe.
-  - `lunaferra.md` leaves open how a host lists the globals it registers, so that strict mode and
+  - `lunite.md` leaves open how a host lists the globals it registers, so that strict mode and
     the type checker know them, and M4.6 must decide it.
   - On 2026-11-24 the owner asked the agent to draft this record as one of four improvements to
     embedding, and accepted it the same day.
@@ -1655,13 +1655,13 @@ it is `Proposed`, and no code may depend on it.
   - A host describes the functions, constants, modules, and userdata types it gives scripts with an
     `Api` builder: each one's name, doc comment, and, for a function, its parameter names.
   - The types come from the Rust signature. A `TypeInfo` trait, which every `FromLua` and `IntoLua`
-    type implements, gives each Rust type its Lunaferra type: `String` is `string`, `i64` is
+    type implements, gives each Rust type its Lunite type: `String` is `string`, `i64` is
     `integer`, `Vec<T>` is `list<T>`, and `Option<T>` is `T?`.
   - `lua.install(&api)` registers the bindings, and `api.declarations()` writes the same API as a
-    declaration file, in the syntax M6.6 settles, which `lunaferra check`, the linter, and the
-    language server read through `declarations` in `.lunaferra.lua`.
+    declaration file, in the syntax M6.6 settles, which `lunite check`, the linter, and the
+    language server read through `declarations` in `.lunite.lua`.
   - Strict mode takes the names an installed `Api` defines as the host's globals, which answers
-    the open question in `lunaferra.md`.
+    the open question in `lunite.md`.
   - `create_function` stays, for functions a host makes on the fly.
 - **Consequences:**
   - Good: one description gives the bindings, the documentation on hover, completion, type
@@ -1675,12 +1675,12 @@ it is `Proposed`, and no code may depend on it.
     `Api`; M4.6 reads the names.
 - **Alternatives considered:**
   - Declaration files by hand: nothing to build, but they drift from the code.
-  - An attribute macro such as `#[lunaferra::export]` on Rust functions: the tidiest syntax, but a
-    procedural macro needs a Rust parser, which Lunaferra would have to write itself (ADR-0002).
+  - An attribute macro such as `#[lunite::export]` on Rust functions: the tidiest syntax, but a
+    procedural macro needs a Rust parser, which Lunite would have to write itself (ADR-0002).
   - Reading the host's doc comments from rustdoc's JSON output: no builder, but that output needs a
     nightly compiler.
 - **Revisit when:** hosts often describe a function as `any` because its Rust signature can't say
-  more, or Lunaferra gets a Rust parser of its own that a macro could use.
+  more, or Lunite gets a Rust parser of its own that a macro could use.
 
 ## ADR-0036 — Let a host add modules that `require` finds, without granting `package`
 
@@ -1701,7 +1701,7 @@ it is `Proposed`, and no code may depend on it.
     with `package`, it searches those first and then `package`'s searchers.
   - `Lua::add_module(name, value)` registers a value, usually a table or one an `Api` built
     (ADR-0035), as the module `name`.
-  - `Lua::add_source_module(name, source)` registers Lunaferra source that `require` compiles and
+  - `Lua::add_source_module(name, source)` registers Lunite source that `require` compiles and
     runs on first use, as it does a file, so a host can ship scripts with `include_str!`.
   - A module loads once per state. Without `package`, scripts can't read or replace the cache of
     loaded modules, because `package.loaded` doesn't exist.
@@ -1765,7 +1765,7 @@ it is `Proposed`, and no code may depend on it.
     and M13.3 pause compiled code at the same instruction.
 - **Alternatives considered:**
   - Rust `async` functions as host functions: idiomatic Rust, but they need an executor, which
-    Lunaferra would write itself, and every host would have to drive it.
+    Lunite would write itself, and every host would have to drive it.
   - Waiting written in Lua with `coroutine.wrap`: no API, but every host's scripts would carry the
     same scheduler code.
   - A thread for each script: real parallelism, but a state runs on one thread at a time, and
@@ -1780,8 +1780,8 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - Lua finds a module by trying the patterns in `package.path`, such as `./?.lua`. Any file can
     `require` any other file those patterns reach, every module name shares one namespace, and
-    nothing records a library's version. Lunaferra keeps that model: hosts add modules by name
-    (ADR-0036), and the tools read `package.path` patterns from `.lunaferra.lua` (ADR-0016,
+    nothing records a library's version. Lunite keeps that model: hosts add modules by name
+    (ADR-0036), and the tools read `package.path` patterns from `.lunite.lua` (ADR-0016,
     proposed: a data-only configuration file).
   - Cargo, Rust's build tool, organizes code in packages. Each has a manifest, `Cargo.toml`, that
     names it, gives its version, and lists its dependencies, and a library crate whose modules are
@@ -1795,7 +1795,7 @@ it is `Proposed`, and no code may depend on it.
     first draft used data-only Lua files, ADR-0016's format; the same day, the owner asked for
     TOML files used the way Cargo uses them instead.
 - **Decision** (the owner chose TOML files, as Cargo uses them, on 2026-11-25):
-  - **Packages.** A package is a folder whose manifest, `Lunaferra.toml`, has a `[package]` table
+  - **Packages.** A package is a folder whose manifest, `Lunite.toml`, has a `[package]` table
     with its name and its version. Its modules are the files under `src/`: `src/init.lua` is the
     root module, as `src/lib.rs` is a Rust library's, and the name `a.b` names `src/a/b.lua` or
     `src/a/b/init.lua`. `src/main.lua` is the package's program, which no module can require.
@@ -1803,10 +1803,10 @@ it is `Proposed`, and no code may depend on it.
     `[package]`, `[dependencies]`, `[dev-dependencies]`, `[workspace]`, and `[lints]`, Cargo's
     kebab-case keys, and Cargo's workspace inheritance with `workspace = true`. The lock file
     (ADR-0039) and the package commands' `config.toml` files are TOML too. A TOML crate of
-    Lunaferra's own, `lunaferra-toml`, reads, edits, and writes them (ADR-0002). Unknown keys are
+    Lunite's own, `lunite-toml`, reads, edits, and writes them (ADR-0002). Unknown keys are
     errors.
   - **Tool settings in the manifest.** `[lints]` holds each diagnostic code's severity, and
-    `[tools]` the other settings ADR-0016 put in `.lunaferra.lua`, which goes away. A manifest with
+    `[tools]` the other settings ADR-0016 put in `.lunite.lua`, which goes away. A manifest with
     no `[package]` table holds settings for loose scripts or lists a workspace's members.
   - **Namespaces.** In a package, the first part of a name in `require` must be the package's own
     name, the name of a dependency its manifest lists, or a module the host added. A package sees
@@ -1820,9 +1820,9 @@ it is `Proposed`, and no code may depend on it.
   - **Workspaces.** A manifest with `workspace.members` makes a workspace, whose packages share
     one lock file (ADR-0039) and depend on each other by path.
   - **No package code runs to build or install it**: no build scripts and no install hooks.
-  - **Hosts and tools.** The `lunaferra` crate installs the resolved packages in a state, reading
+  - **Hosts and tools.** The `lunite` crate installs the resolved packages in a state, reading
     their files through a loader the host supplies, and the analysis tools resolve every `require`
-    through the same module graph. A new crate, `lunaferra-package`, holds the formats and the
+    through the same module graph. A new crate, `lunite-package`, holds the formats and the
     graph. [`specs/package.md`](specs/package.md) and [`specs/toml.md`](specs/toml.md) give the
     details.
 - **Consequences:**
@@ -1840,25 +1840,25 @@ it is `Proposed`, and no code may depend on it.
     package; it still runs as loose scripts without one.
   - Bad: the manifest is a public interface, so a released key keeps its meaning, and a key
     renamed or removed is a breaking change.
-  - Bad: Lunaferra writes, tests, and fuzzes a TOML parser and an editable TOML document of its
+  - Bad: Lunite writes, tests, and fuzzes a TOML parser and an editable TOML document of its
     own, beside its Lua parser (M14.9).
   - Bad: a name in `require` means different modules in different packages, so a tool must read
     the manifest to know what a `require` loads.
-  - Bad: `.lunaferra.lua` goes away before any tool reads it, and with it ADR-0016's data-only
+  - Bad: `.lunite.lua` goes away before any tool reads it, and with it ADR-0016's data-only
     Lua file.
-  - Follow-up: M14.9 builds `lunaferra-toml`, the rest of M14 builds packages, and M6.3 reads the
+  - Follow-up: M14.9 builds `lunite-toml`, the rest of M14 builds packages, and M6.3 reads the
     manifest and links files through the module graph.
 - **Alternatives considered:**
   - Lua's `package.path` only, as today: nothing to build, but every file can reach every other,
     module names collide, and no file records a version.
   - LuaRocks rockspecs, Lua's existing package format: familiar to Lua users, but a rockspec is a
     Lua program that runs when it is read, many rocks build C modules that ADR-0017 (no Lua C API)
-    rules out, and their code targets Lua's operators and 1-based indexes, not Lunaferra's
+    rules out, and their code targets Lua's operators and 1-based indexes, not Lunite's
     (ADR-0023).
   - A data-only Lua manifest, in ADR-0016's format, which the agent drafted first: no second
     parser, and Lua users read it as Lua, but other tools need a Lua parser to read it, and it
     looks like nothing Cargo's users know. The owner chose TOML on 2026-11-25.
-  - A manifest beside `.lunaferra.lua`: no change to ADR-0016, but two files with overlapping jobs.
+  - A manifest beside `.lunite.lua`: no change to ADR-0016, but two files with overlapping jobs.
   - Every module public, as in Lua: nothing to declare, but every file in a package becomes part of
     its interface.
   - An `import` statement: new syntax for what `require` does, which ADR-0036 also turned down.
@@ -1876,7 +1876,7 @@ it is `Proposed`, and no code may depend on it.
   - Downloading from a registry over HTTPS needs a client for Transport Layer Security (TLS), the
     protocol that encrypts HTTPS. The standard library has none, and
     `.claude/rules/dependencies.md` treats homemade cryptography as impossible to write safely
-    here, so Lunaferra can't download over HTTPS itself without an exception to ADR-0002 (no
+    here, so Lunite can't download over HTTPS itself without an exception to ADR-0002 (no
     third-party code). A checksum of each download needs a cryptographic hash, which runs into the
     same rule.
   - Git is part of the platform. It fetches over HTTPS and SSH, and it names each object by a hash
@@ -1889,45 +1889,45 @@ it is `Proposed`, and no code may depend on it.
 - **Decision:**
   - **Sources.** A dependency comes from a folder (`path`) or a Git repository (`git`), at a tag,
     a branch, a full commit hash, or the newest version tag that meets a `version` requirement.
-    `lunaferra` runs the `git` command to fetch, and holds no network code of its own.
+    `lunite` runs the `git` command to fetch, and holds no network code of its own.
   - **Versions.** Packages use SemVer 2.0.0, and requirements are written as Cargo writes them:
     `"1.4"` means at least 1.4.0 and below 2.0.0, and `"0.4"` at least 0.4.0 and below 0.5.0.
   - **Resolution.** For each package and each series of compatible versions, the resolver picks
     the newest version that meets every requirement in the graph. It backtracks when a later
     requirement rules out a choice, up to a step limit, and otherwise reports the conflicting
     requirements and the manifests that made them.
-  - **The lock file.** `Lunaferra.lock`, at the root of a package or workspace, is TOML in the
+  - **The lock file.** `Lunite.lock`, at the root of a package or workspace, is TOML in the
     shape of `Cargo.lock`: a format `version`, then one `[[package]]` table for each package, with
     its name, version, dependencies, and, for Git, a `source` such as
     `git+<url>?tag=<tag>#<commit>` that ends in the full commit hash. It is sorted, and the same
     resolution writes the same bytes. `--locked` fails a command that would change it, and
     `--offline` starts no network operation.
-  - **Config files.** `.lunaferra/config.toml` in a project's folder or a folder above it, and
+  - **Config files.** `.lunite/config.toml` in a project's folder or a folder above it, and
     `config.toml` in the cache folder, hold settings for the package commands, nearer files first
     and flags over both, as Cargo's `config.toml` files do. They hold `[net] offline` and
     `[source] vendor`, and no key that names a program, so a project someone else wrote can't make
-    `lunaferra` run one.
+    `lunite` run one.
   - **Integrity from Git.** The commit hash in the lock file is the check that the code is the code
-    that was resolved. Lunaferra writes no checksum of its own, so it needs no hash function.
-  - **Hostile repositories.** Lunaferra starts `git` with no shell and with only the `https`,
+    that was resolved. Lunite writes no checksum of its own, so it needs no hash function.
+  - **Hostile repositories.** Lunite starts `git` with no shell and with only the `https`,
     `ssh`, and `file` protocols allowed, writes `--` before every URL and ref, turns on Git's
     object checks, and never asks Git to check out files. It reads each commit's files through
     Git and writes them itself: only regular files, never a link, a submodule, or a path that
     leaves the package's folder. A path dependency inside a Git dependency must stay in its
     repository.
-  - **One cache per user**, in `LUNAFERRA_HOME` or `.lunaferra` in the home folder, as Cargo keeps
+  - **One cache per user**, in `LUNITE_HOME` or `.lunite` in the home folder, as Cargo keeps
     `~/.cargo`, shared by every project on the machine.
-  - **Commands.** `lunaferra new`, `init`, `add`, `remove`, `fetch`, `update`, `tree`, and
-    `vendor`. `add` and `remove` edit the manifest through `lunaferra-toml`'s document, so its
+  - **Commands.** `lunite new`, `init`, `add`, `remove`, `fetch`, `update`, `tree`, and
+    `vendor`. `add` and `remove` edit the manifest through `lunite-toml`'s document, so its
     comments and layout stay, as with `cargo add`. `vendor` prints the `[source]` lines that make
     later commands read the vendored copies, as `cargo vendor` does.
   - **A registry later.** A registry that finds packages by name is planned as a Git repository
     that records each version's Git URL and commit, so it needs no new transport. Running a public
     one waits in the backlog.
-  - **Scope.** This record covers the packages that a project's scripts depend on. Lunaferra's own
+  - **Scope.** This record covers the packages that a project's scripts depend on. Lunite's own
     Rust crates still follow ADR-0002.
 - **Consequences:**
-  - Good: Lunaferra has no network or cryptography code; Git does both, and the lock file's commit
+  - Good: Lunite has no network or cryptography code; Git does both, and the lock file's commit
     hashes pin every file.
   - Good: every run of a project uses the same code, and CI with `--locked` fails on a stale lock
     file.
@@ -1937,7 +1937,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: without a registry, a dependency is named by its URL, and a moved repository breaks every
     manifest that names it.
   - Bad: a tag's owner can move it to another commit. A locked build keeps its commit, but the
-    next `lunaferra update` follows the tag.
+    next `lunite update` follows the tag.
   - Bad: path and vendored dependencies have no hash to check, because there is no commit.
   - Follow-up: M14.2 to M14.8 build versions, resolution, the lock file, fetching, and vendoring;
     the backlog holds the registry, checksums, and HTTPS downloads.
@@ -1945,44 +1945,44 @@ it is `Proposed`, and no code may depend on it.
   - A registry over HTTPS now, as crates.io is: what Cargo users know, but it needs a TLS client
     from a third party (ADR-0002).
   - LuaRocks as a source: many existing packages, but rockspecs run code, many rocks build C
-    modules (ADR-0017), and their code targets Lua, not Lunaferra (ADR-0023).
+    modules (ADR-0017), and their code targets Lua, not Lunite (ADR-0023).
   - Minimal version selection, as Go's modules use: it picks the oldest version that meets every
     requirement, so it never backtracks and repeats without a lock file, but a project gets a
     dependency's fixes only when someone raises a requirement, and Cargo's users expect the newest
     compatible version.
   - Vendoring only, with no fetching: no Git needed, but every update is a copy by hand.
-  - A checksum of Lunaferra's own over each package's files: a check for path and vendored
+  - A checksum of Lunite's own over each package's files: a check for path and vendored
     sources too, but it needs a cryptographic hash written here.
 - **Revisit when:** the standard library gains TLS or a cryptographic hash, a user needs a
-  dependency that Git can't fetch, or a public registry for Lunaferra packages is wanted.
+  dependency that Git can't fetch, or a public registry for Lunite packages is wanted.
 
-## ADR-0040 — Call a Lunaferra package a crater
+## ADR-0040 — Call a Lunite package a crater
 
 - **Status:** Accepted
 - **Date:** 2026-11-25
 - **Context:**
-  - ADR-0038 (packages and modules, as Cargo has, proposed) calls Lunaferra's unit of code a
-    package: a folder whose manifest, `Lunaferra.toml`, names it, gives its version, and lists its
-    dependencies. It is Lunaferra's counterpart of what Rust users call a crate, the name crates.io
+  - ADR-0038 (packages and modules, as Cargo has, proposed) calls Lunite's unit of code a
+    package: a folder whose manifest, `Lunite.toml`, names it, gives its version, and lists its
+    dependencies. It is Lunite's counterpart of what Rust users call a crate, the name crates.io
     gives each package it lists.
-  - The documents use "crate" for the Rust crates of this workspace, such as `lunaferra-syntax`,
-    as Cargo and crates.io do, and "package" for Lunaferra's unit.
-  - On 2026-11-25, the owner asked that the documents note that Lunaferra's crates will be called
-    craters, and chose, when asked, Lunaferra's packages over the workspace's Rust crates as the
+  - The documents use "crate" for the Rust crates of this workspace, such as `lunite-syntax`,
+    as Cargo and crates.io do, and "package" for Lunite's unit.
+  - On 2026-11-25, the owner asked that the documents note that Lunite's crates will be called
+    craters, and chose, when asked, Lunite's packages over the workspace's Rust crates as the
     thing renamed.
-- **Decision** (the owner's choice on 2026-11-25): Lunaferra's package, the folder that a
-  `Lunaferra.toml` with a `[package]` table describes, will be called a crater, as Rust users call
+- **Decision** (the owner's choice on 2026-11-25): Lunite's package, the folder that a
+  `Lunite.toml` with a `[package]` table describes, will be called a crater, as Rust users call
   a package a crate. The Rust crates of this workspace keep the name crate, as Cargo gives it.
   Until the rename, the documents say "package" and note the coming name where they define the
   term.
 - **Consequences:**
-  - Good: the name sets Lunaferra's unit apart from the Rust crates of the workspace, so a sentence
+  - Good: the name sets Lunite's unit apart from the Rust crates of the workspace, so a sentence
     that mentions both can't be misread.
   - Bad: a Rust programmer must learn one more word for a familiar idea.
   - Bad: until the rename, the documents use "package" for what will be a crater.
   - Follow-up: M14.1, which builds the manifest and waits on ADR-0038's acceptance, settles with the
     owner which names change with the term: the `[package]` table and its keys, the commands, the
-    messages such as `module 'x' is private to package 'y'`, and the name of `lunaferra-package`.
+    messages such as `module 'x' is private to package 'y'`, and the name of `lunite-package`.
 - **Alternatives considered:**
   - Keep "package", ADR-0038's word: one less term, but the owner chose crater.
   - Call the workspace's Rust crates craters: the owner chose the packages instead, and Cargo,
@@ -1997,12 +1997,12 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - `docs/specs/sandbox.md` asks for a source-size limit, 16 MB by default and none under
     `Options::trusted()`, and a nesting limit at PUC-Rio Lua 5.5.1's, both enforced by
-    `lunaferra-syntax` (M1.8). The crate had no type for a host's options.
+    `lunite-syntax` (M1.8). The crate had no type for a host's options.
   - PUC-Rio counts a level of nesting each time `lparser.c` calls `enterlevel`, and stops at 200
     nested C calls with `C stack overflow`. The levels a parse gets depend on the calls around it:
     measured on 2026-11-26, a file that `lua` runs nests 198 levels, a chunk that `load` reads from
     a script 197, and one that `load` reads inside `pcall` 196.
-  - Lunaferra's parser calls itself for each level, in Rust, so a deeper limit risks a call stack
+  - Lunite's parser calls itself for each level, in Rust, so a deeper limit risks a call stack
     that overflows, which ends the process. At 197 levels, a debug build needs at most 208 KB of
     stack.
   - PUC-Rio's `llex.c` gives `chunk has too many lines` at line 2^31 − 1 and `lexical element too
@@ -2021,7 +2021,7 @@ it is `Proposed`, and no code may depend on it.
     same depth, with the same message, as on PUC-Rio.
   - Good: one argument carries the source limit to the lexer, which the embedding API and the
     tools each fill from their own options.
-  - Bad: a file nested 198 levels deep, which `lua` runs, doesn't load in Lunaferra, and a chunk
+  - Bad: a file nested 198 levels deep, which `lua` runs, doesn't load in Lunite, and a chunk
     that `load` reads inside `pcall` may nest one level deeper than on PUC-Rio.
   - Bad: a source of more than 2^31 − 2 lines, possible only under `Limits::trusted()`, loads,
     where PUC-Rio refuses it.
@@ -2030,14 +2030,14 @@ it is `Proposed`, and no code may depend on it.
 - **Alternatives considered:**
   - A host setting for the depth, capped at 197: more to the API for a limit that a host rarely
     needs to lower.
-  - Counting the calls around the parse, as PUC-Rio does: Lunaferra's calls differ from PUC-Rio's,
+  - Counting the calls around the parse, as PUC-Rio does: Lunite's calls differ from PUC-Rio's,
     so the counts would still differ, and a fixed count is simpler to test.
   - A second lexing function for limited sources, `lex` unchanged: two entry points, and the
     default one would have no sandbox limit.
   - Lowering `MAX_SOURCE_LEN` below 2 GB, so neither lexer error can arise: it would refuse a
     single-line source of 3 GB, which 64-bit PUC-Rio loads.
 - **Revisit when:** a target's tests overflow a 256 KB stack at the limit, or a script that runs
-  on PUC-Rio fails in Lunaferra because of the nesting limit.
+  on PUC-Rio fails in Lunite because of the nesting limit.
 
 ## ADR-0042 — Read a source in at most 176 bytes per byte, counted by a state's memory limit
 
@@ -2060,7 +2060,7 @@ it is `Proposed`, and no code may depend on it.
     source by default. The memory limit doesn't count what reading a source takes, so a sandboxed
     script that calls `load` on 16 MB of dense code makes the host allocate gigabytes.
   - ADR-0021 (bytes counted alike on all targets) counts a state's bytes by fixed charges for each
-    kind of object and for each element of each buffer, with each buffer sized by Lunaferra's own
+    kind of object and for each element of each buffer, with each buffer sized by Lunite's own
     growth rule, so the count is the same on every target. M2.2 sets those charges, and M3.2
     enforces the memory limit.
   - On 2026-11-29 the agent put three budgets to the owner: 160 bytes per byte, from changes to
@@ -2086,7 +2086,7 @@ it is `Proposed`, and no code may depend on it.
     Linux development machine, so 16 MB takes at most 2.75 GiB. M1.11 meets it for every input it
     measured, and records the measurements in [`specs/syntax.md`](specs/syntax.md#limits).
   - A state's memory limit counts that memory by fixed charges, as ADR-0021 counts the heap.
-    `lunaferra-syntax` charges a fixed amount for each element of each list it reads a source
+    `lunite-syntax` charges a fixed amount for each element of each list it reads a source
     into, with each list sized by its own growth rule, against a budget of bytes in `Limits`, and
     refuses a source with an error of its own when a charge would pass the budget. The VM passes
     the bytes its state has left, and reports the refusal as its memory limit error.
@@ -2130,7 +2130,7 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** a source is found that reads past 176 bytes per byte, or a host can't load a
   source it needs because its memory limit refuses the reading.
 
-## ADR-0043 — Hash strings with SipHash-1-3 of Lunaferra's own, and count intern table probes
+## ADR-0043 — Hash strings with SipHash-1-3 of Lunite's own, and count intern table probes
 
 - **Status:** Accepted
 - **Date:** 2026-11-30
@@ -2157,14 +2157,14 @@ it is `Proposed`, and no code may depend on it.
   - Interning probes a hash table keyed by the same hash. Under a seed a script knows, the script
     can make many short strings fall on one walk of that table, as ADR-0020 says it can for a Lua
     table, but ADR-0020 counts probe steps only for tables.
-  - On 2026-11-30 the agent put four hashes to the owner: SipHash-1-3 of Lunaferra's own, whose
+  - On 2026-11-30 the agent put four hashes to the owner: SipHash-1-3 of Lunite's own, whose
     rounds run as SipHash-2-4 in tests against the standard library's; the same code running
     SipHash-2-4 in production; the standard library's deprecated `SipHasher`; and PUC-Rio Lua's
     seeded shift-and-add hash. It also asked whether the intern table's probe steps should count
     as work units, as a table's do.
 - **Decision** (the owner chose the first hash, and to count intern probes in M2.4, on
   2026-11-30):
-  - Strings hash with SipHash-1-3, written in `lunaferra-vm`. A state's 64-bit seed expands into
+  - Strings hash with SipHash-1-3, written in `lunite-vm`. A state's 64-bit seed expands into
     SipHash's 128-bit key as the first two outputs of SplitMix64 started from the seed. Tests run
     the same code as SipHash-2-4 against the standard library's `SipHasher` and the SipHash paper's
     test vector, check SipHash-1-3 against the hashes CPython 3.12 gives, and pin the hashes of a
@@ -2185,7 +2185,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: how SipHash-1-3's speed compares with PUC-Rio's hash isn't measured yet.
   - Follow-up: M2.4 counts the intern table's probe steps with a table's; M3.2 enforces the limit
     on both and tests it against crafted strings; M3.16 passes a host's seed through; M5.1's
-    benchmark scripts, which time Lunaferra against PUC-Rio, show what the hash costs in scripts
+    benchmark scripts, which time Lunite against PUC-Rio, show what the hash costs in scripts
     that make strings.
 - **Alternatives considered:**
   - SipHash-2-4 of the project's own: every hash in production checked directly against the
@@ -2212,9 +2212,9 @@ it is `Proposed`, and no code may depend on it.
     neither record answers.
   - ADR-0026 says a `global` or `nonlocal` declaration "must come before the function's first use
     of the name". It doesn't say whether a use inside a nested function counts. Python, whose
-    `global` and `nonlocal` Lunaferra follows, counts only the function's own body.
+    `global` and `nonlocal` Lunite follows, counts only the function's own body.
   - Lua 5.5 allows a second declaration of a name that says otherwise, such as `global x` and then
-    `global x <const>`, because its declarations last to the end of their block. Lunaferra's reach
+    `global x <const>`, because its declarations last to the end of their block. Lunite's reach
     the whole function, so two that disagree can't both hold. Nor does either record say what a
     `nonlocal` declaration names when an enclosing function declares the name `global`.
   - ADR-0026 says `global *` "restores Lua's rule for porting", without saying what an assignment
@@ -2229,14 +2229,14 @@ it is `Proposed`, and no code may depend on it.
     (ADR-0018: a deterministic loop collector on top of reference counting).
   - On 2026-11-30 the agent asked the owner three questions, which the owner answered then: what
     M2.5 ships as the compiler's first public API, since no code generator exists until M2.6; the
-    wording of the two errors Lunaferra's scoping adds; and how the compiler finds the line PUC-Rio
+    wording of the two errors Lunite's scoping adds; and how the compiler finds the line PUC-Rio
     names for an assignment to a `<const>` variable, and the token its limit errors quote.
 - **Decision** (the owner chose the first answer to each of the three questions on 2026-11-30, and
   accepted the rest, the agent's proposal, on 2026-12-01):
   - The compiler's first public API is `resolve`, which gives a `Resolution`: what each name means,
     each function's function-wide locals, and each function's upvalues. The code generator of M2.6
     and M2.7 reads it. `resolve` takes the source and its tokens as well as the compact tree.
-  - Lunaferra's two scoping errors read `no enclosing variable for nonlocal 'x'` and
+  - Lunite's two scoping errors read `no enclosing variable for nonlocal 'x'` and
     `global 'x' declared after its use on line N` (or `nonlocal ...`), in the style of PUC-Rio's
     `label 'x' already defined on line N`.
   - A declaration is an error after any appearance of its name as a variable in the function's own
@@ -2265,7 +2265,7 @@ it is `Proposed`, and no code may depend on it.
   - Good: a ported chunk under `global *` assigns the locals it assigned in Lua 5.5.
   - Good: `SELF` never changes what a script computes, and a self-recursive function and the
     closures inside it make no loop.
-  - Good: the errors Lunaferra shares with Lua 5.5 give PUC-Rio's message and line, which the
+  - Good: the errors Lunite shares with Lua 5.5 give PUC-Rio's message and line, which the
     tokens make possible for the limit errors that quote the next token.
   - Bad: `global x` then `global x <const>`, which Lua 5.5 accepts, is a compile error.
   - Bad: a `function f()` in a loop keeps an upvalue for `f`, so its closure refers to itself and
@@ -2422,7 +2422,7 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - M2.9 builds the operators, truth, `in`, `is`, and number-to-string conversion
     ([`specs/language.md`](specs/language.md#meanings), [`specs/vm.md`](specs/vm.md#the-interpreter)).
-    Its `Verify` line runs `cargo test -p lunaferra --test conformance`, the runner that M2.14
+    Its `Verify` line runs `cargo test -p lunite --test conformance`, the runner that M2.14
     builds, and its scripts print with `print`, which M2.13 builds. M2.14 depends on M2.13, and
     M2.13 on M2.11, M2.10, and M2.9, so M2.9 can't run its own `Verify` line. M1.6 and M2.4 met the
     same problem by checking their scripts in their own crate's tests until M2.14.
@@ -2433,12 +2433,12 @@ it is `Proposed`, and no code may depend on it.
     a function, or a native function prints an object ID (ADR-0019: objects print as IDs, never
     addresses), which M2.13 assigns, or calls `__tostring`, which M2.10 builds.
   - [`specs/math.md`](specs/math.md#accuracy-and-method) says the VM decides which of
-    `lunaferra_math::pow`'s results raise an error, such as zero raised to a negative power, while
+    `lunite_math::pow`'s results raise an error, such as zero raised to a negative power, while
     [`specs/language.md`](specs/language.md#meanings) names division-by-zero errors only for `/`,
     `//`, and `%`. Python raises an error for `0.0 ** -1` and for a finite `**` whose result
     overflows; PUC-Rio Lua 5.5.1 gives `inf` for both.
   - ADR-0023 (Python's operators) asks M2.9 to record the operators' messages. On 2026-12-01, PUC-Rio
-    Lua 5.5.1 gave these for errors that Lunaferra shares with it: `attempt to perform arithmetic on
+    Lua 5.5.1 gave these for errors that Lunite shares with it: `attempt to perform arithmetic on
     a nil value`; `attempt to add a 'string' with a 'number'` for `"abc" + 1`, from its string
     library; `attempt to divide by zero` for an integer `1 // 0`; `attempt to perform 'n%0'` for an
     integer `1 % 0`; `number has no integer representation` for `3.5 | 1`; and `attempt to compare
@@ -2453,7 +2453,7 @@ it is `Proposed`, and no code may depend on it.
     written from the spec. A test in `crates/vm/tests/` compiles each script and runs it through
     `Vm`, with a `print` of the test's own that writes `nil`, booleans, numbers, and strings, and
     compares what it prints with the `.out` file byte for byte. M2.9's `Verify` line becomes
-    `cargo test -p lunaferra-vm --locked`, and M2.14's runner takes the scripts over.
+    `cargo test -p lunite-vm --locked`, and M2.14's runner takes the scripts over.
   - **Each part that needs a later task moves to it.** M2.9 builds truth for every value without a
     metatable, which is every value until M2.10, and `JOIN` and `REPR` for `nil`, booleans,
     numbers, and strings. `__bool` moves to M2.10, `FORMAT` to M3.4, and `JOIN` and `REPR` of every
@@ -2461,10 +2461,10 @@ it is `Proposed`, and no code may depend on it.
     that kind. The question offered M2.13 as the task that removes it, but `FORMAT` moves to M3.4,
     which comes after M2.13.
   - **`**` keeps the results of IEEE 754.** No pair of numbers makes `**` raise an error: `0 ** -1`
-    and `10.0 ** 400` are both `inf`, as `lunaferra_math::pow` gives them by Annex F of the C
+    and `10.0 ** 400` are both `inf`, as `lunite_math::pow` gives them by Annex F of the C
     standard, and as PUC-Rio Lua 5.5.1 gives them.
   - **The operators' messages.** An error that Lua 5.5 also raises keeps PUC-Rio Lua 5.5.1's
-    message, and the errors Lunaferra adds follow its style:
+    message, and the errors Lunite adds follow its style:
 
     | Expression | Message |
     | :- | :- |
@@ -2519,7 +2519,7 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - M2.10 builds metatables, metamethods, finalizers, and weak tables
     ([`specs/vm.md`](specs/vm.md#metamethods), [`specs/memory.md`](specs/memory.md)). Its `Verify`
-    line runs `cargo test -p lunaferra --test conformance`, the runner that M2.14 builds after it,
+    line runs `cargo test -p lunite --test conformance`, the runner that M2.14 builds after it,
     and its scripts need `print`, `setmetatable`, `collectgarbage`, and `pcall`, which M2.13 and
     M2.11 build. M2.9 met the same problem, and ADR-0047 (M2.9's scripts checked in the VM's tests)
     ran its scripts in `crates/vm/tests/scripts.rs` with a `print` of the test's own.
@@ -2534,7 +2534,7 @@ it is `Proposed`, and no code may depend on it.
     to a table.
   - An error in a finalizer becomes a warning in Lua 5.5, which PUC-Rio Lua 5.5.1's `luaE_warnerror`
     words as `error in __gc (` and the error's message and `)`, and sends to the host's warning
-    function. The standalone `lua` drops warnings until a script calls `warn("@on")`. Lunaferra had
+    function. The standalone `lua` drops warnings until a script calls `warn("@on")`. Lunite had
     no warning system, and the memory spec has a state's finalizers run when the state is dropped,
     when nothing else of the state can reach the host.
   - On 2026-12-02 the agent asked the owner four questions: how M2.10 checks its scripts, which
@@ -2546,7 +2546,7 @@ it is `Proposed`, and no code may depend on it.
     `rawlen`, and a `collectgarbage` that does nothing but let the safe point after its call run the
     pending finalizers. The scripts call no `pcall`, so Rust tests in `crates/vm/tests/` check the
     errors that metamethods raise, and M2.11's `tests/conformance/errors.lua` prints them. M2.10's
-    `Verify` line becomes `cargo test -p lunaferra-vm --locked`, and M2.14's runner takes the scripts
+    `Verify` line becomes `cargo test -p lunite-vm --locked`, and M2.14's runner takes the scripts
     over.
   - **M2.10 builds the events the VM reads.** These are the arithmetic and bitwise events,
     `__len`, `__eq`, `__lt`, `__le`, `__index`, `__newindex`, `__call`, `__close` when a block, a
@@ -2582,7 +2582,7 @@ it is `Proposed`, and no code may depend on it.
   - Follow-up: M2.11 calls `__close` with the error object when an error leaves a block; M2.13
     builds `tostring` with `__tostring` and `__name`, `getmetatable` and `setmetatable` with
     `__metatable`, `pairs` with `__pairs`, and `warn` on the sink; M3.1 gives the sink to hosts
-    through `lunaferra`; M2.14's runner runs the scripts.
+    through `lunite`; M2.14's runner runs the scripts.
 - **Alternatives considered:**
   - For the checks, leaving M2.10 unticked until M2.14's runner runs its scripts, which blocks every
     later task of M2.
@@ -2601,7 +2601,7 @@ it is `Proposed`, and no code may depend on it.
 - **Date:** 2026-12-02
 - **Context:**
   - M2.17 builds the loop collector ([`specs/memory.md`](specs/memory.md#the-loop-collector)). Its
-    `Verify` line runs `cargo test -p lunaferra --test conformance`, the runner that M2.14 builds,
+    `Verify` line runs `cargo test -p lunite --test conformance`, the runner that M2.14 builds,
     and M2.14 depends on M2.17, so the line can't pass before M2.17 is ticked. Its scripts need
     `collectgarbage`, which M2.13 builds, and it asks the runner to compare each script's collection
     log with a stored one. M2.9 and M2.10 met the same problem, and ADR-0047 and ADR-0048 (their
@@ -2626,8 +2626,8 @@ it is `Proposed`, and no code may depend on it.
     function, with its argument checks. The VM records collection logs. The logs of the conformance
     scripts the VM's tests run are stored in `tests/conformance/logs/`, each script runs twice with
     seed 0, and both runs must match the stored log; running the tests with
-    `LUNAFERRA_RECORD_LOGS=1` writes the logs again. M2.17's `Verify` line becomes
-    `cargo test -p lunaferra-vm --locked`, and M2.14's runner takes the scripts and logs over and
+    `LUNITE_RECORD_LOGS=1` writes the logs again. M2.17's `Verify` line becomes
+    `cargo test -p lunite-vm --locked`, and M2.14's runner takes the scripts and logs over and
     stores the logs of the other conformance scripts.
   - **Finalized objects follow §2.5.4, whatever queued them.** Before a finalizer runs, its object
     and every object only finalized objects reach leave every table of weak values; they leave
@@ -2657,7 +2657,7 @@ it is `Proposed`, and no code may depend on it.
 - **Alternatives considered:**
   - For the checks, moving the stored logs and their comparison to M2.14, which leaves the counted
     bytes unguarded until then.
-  - For §2.5.4, keeping Lunaferra's rule, so a finalized object stays in weak keys and values until
+  - For §2.5.4, keeping Lunite's rule, so a finalized object stays in weak keys and values until
     it is freed, as a new intended difference; or PUC-Rio's rule only for the objects a collection
     queues.
   - For the lists, not counting them, as the compiler's working memory isn't counted, which leaves
@@ -2761,7 +2761,7 @@ it is `Proposed`, and no code may depend on it.
   - M2.11 builds errors as values, `pcall` and `xpcall`, `__close` when an error closes a variable,
     and the variable descriptions of PUC-Rio Lua 5.5.1's runtime messages, such as `(global 'x')`
     ([`specs/vm.md`](specs/vm.md#errors)). Its `Verify` line runs
-    `cargo test -p lunaferra --test conformance`, the runner that M2.14 builds after it, and its
+    `cargo test -p lunite --test conformance`, the runner that M2.14 builds after it, and its
     script needs `pcall`, `error`, and `print`, which M2.13 builds. ADR-0047 to ADR-0050 met the
     same problem for M2.9, M2.10, M2.17, and M2.18 by running their scripts in
     `crates/vm/tests/scripts.rs`.
@@ -2769,12 +2769,12 @@ it is `Proposed`, and no code may depend on it.
     function. The interpreter runs Lua calls and metamethods in one loop, without recursion in
     Rust, and the coroutine spec says a coroutine may yield across `pcall` and `xpcall` (M2.12).
     PUC-Rio's `lua_pcallk` takes a continuation for the same reason.
-  - `lunaferra_vm::Error` holds a kind for each runtime error, which the VM's tests match on and
+  - `lunite_vm::Error` holds a kind for each runtime error, which the VM's tests match on and
     which M2.20's hints need (ADR-0029: runtime errors with a source line, a caret, and a hint). In
     PUC-Rio every error is a Lua value, and a runtime error is the string of its message, with
     `chunk:line:` before it and the variable's description after it.
   - The sandbox spec says `pcall` can't catch a limit error, which M3.2 builds. `Error` also has
-    internal errors, `StaleHandle` and `InvalidCode`, which only a bug in Lunaferra or code that
+    internal errors, `StaleHandle` and `InvalidCode`, which only a bug in Lunite or code that
     breaks the bytecode's rules raises.
   - PUC-Rio Lua 5.5.1's source and its `lua`, read and run on 2026-12-02, gave the behavior the VM
     follows: a message handler runs where the error was raised, before any frame is left; an
@@ -2792,7 +2792,7 @@ it is `Proposed`, and no code may depend on it.
     `tests/conformance/errors.lua` with test-written `pcall`, `xpcall`, `error`, and the base
     functions the earlier scripts use, compares what it prints with its twin's recorded output, and
     checks its stored collection log. M2.11's `Verify` line becomes
-    `cargo test -p lunaferra-vm --locked`, and M2.14's runner takes the script over.
+    `cargo test -p lunite-vm --locked`, and M2.14's runner takes the script over.
   - **A protected call is a frame of the one loop.** A native function can end its call by handing
     the VM a protected call of the values it pushed, with an optional message handler. The VM runs
     the callee as a frame of its loop, and an error unwinds only to the innermost protected call:
@@ -2814,7 +2814,7 @@ it is `Proposed`, and no code may depend on it.
   - **`pcall` catches all but internal errors.** `pcall` and `xpcall` catch every runtime error,
     every error value, and `Error::OutOfMemory`, which becomes `not enough memory`. `StaleHandle`
     and `InvalidCode` pass through every protected call to the host, as M3.2's limit errors will.
-  - The agent chose the rest, as PUC-Rio does it where Lua 5.5 has the same behavior: Lunaferra's
+  - The agent chose the rest, as PUC-Rio does it where Lua 5.5 has the same behavior: Lunite's
     own errors whose messages end with the type of an operand, such as
     `attempt to test membership in a number value`, name the operand's variable as PUC-Rio's type
     errors do; a message handler that isn't callable counts toward the 220 nested calls like one
@@ -2830,7 +2830,7 @@ it is `Proposed`, and no code may depend on it.
     M2.12 can let a coroutine yield across a protected call without rebuilding it.
   - Good: a host, a test, and M2.20 match on an error's kind and read its position from fields,
     never from a message's text, and no message string is made for an error that reaches the host.
-  - Good: a script can't hide a bug in Lunaferra, or in hand-built bytecode, from the host.
+  - Good: a script can't hide a bug in Lunite, or in hand-built bytecode, from the host.
   - Bad: the VM keeps a list of protected calls, which an error and a return must keep in step with
     the frames, and three more kinds of frame return.
   - Bad: `Error` holds a Lua value, so it is no longer `Eq`, and a host that drops an
@@ -2840,7 +2840,7 @@ it is `Proposed`, and no code may depend on it.
   - Follow-up: M2.12 lets a coroutine yield across a protected call; M2.13 builds `pcall`, `xpcall`,
     `error`, `assert`, and the argument errors on this API, and adds plain calls from natives if
     `assert` and `tostring` need them; M2.14's runner runs `errors.lua`; M2.20 adds the span and
-    the hints to `Error::Runtime`; M3.1's `lunaferra::Error` carries the kind and the Lua value;
+    the hints to `Error::Runtime`; M3.1's `lunite::Error` carries the kind and the Lua value;
     M3.2 makes the limit errors pass through protected calls.
 - **Alternatives considered:**
   - For the checks, leaving M2.11 unticked until M2.14's runner runs its script, which blocks every
@@ -2859,7 +2859,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Context:**
-  - On 2026-12-02 the owner asked to publish Lunaferra's crates on crates.io at version 0.1.0, even
+  - On 2026-12-02 the owner asked to publish Lunite's crates on crates.io at version 0.1.0, even
     the ones that hold no code, to reserve their names before someone else takes them. The owner
     also asked that a pushed tag start the publishing, and that `make release VERSION=v0.1.0` push
     the tag, as in the owner's Nadir project. crates.io gives a name to whoever publishes it
@@ -2869,11 +2869,11 @@ it is `Proposed`, and no code may depend on it.
     first publication: M12.1 the release document, M12.2 the READMEs and docs.rs settings, and
     M12.4 a workflow that runs dry runs on each tag without a token, while the owner publishes by
     hand.
-  - `lunaferra-toml` and `lunaferra-package` weren't in the workspace: M14.9 and M14.1 add them
+  - `lunite-toml` and `lunite-package` weren't in the workspace: M14.9 and M14.1 add them
     once ADR-0038 (packages and modules, as Cargo has them) is accepted, and it is still proposed.
   - `rust.md` counts every published crate as public API, and `commits.md` makes a break in that
     API a breaking change, with a `BREAKING CHANGE:` trailer and a decision record. Six crates hold
-    code: `lunaferra-syntax`, `-bytecode`, `-math`, `-compiler`, `-vm`, and `-cli`.
+    code: `lunite-syntax`, `-bytecode`, `-math`, `-compiler`, `-vm`, and `-cli`.
   - crates.io never takes the same version of a crate twice: a published version can't be changed,
     only yanked, which keeps new lock files from choosing it. It lets an account publish 5 new
     crates at once, and then one every 10 minutes.
@@ -2881,10 +2881,10 @@ it is `Proposed`, and no code may depend on it.
     organizations, so the usual publishing actions are out.
 - **Decision** (the user chose the first option of each of three questions on 2026-12-02):
   - Every member of the workspace has the workspace's version, 0.1.0 now, and the 19 crates that
-    the crate map marks for crates.io are published at it. The test tools, `lunaferra-testkit`,
-    `lunaferra-fuzz`, `lunaferra-webtest`, and `xtask`, set `publish = false`, as the crate map
+    the crate map marks for crates.io are published at it. The test tools, `lunite-testkit`,
+    `lunite-fuzz`, `lunite-webtest`, and `xtask`, set `publish = false`, as the crate map
     keeps them off crates.io.
-  - `lunaferra-toml` and `lunaferra-package` join the workspace now with only their crate docs, so
+  - `lunite-toml` and `lunite-package` join the workspace now with only their crate docs, so
     their names are reserved too. M14.9 and M14.1 still build them once ADR-0038 is accepted.
   - Version 0.1.x only reserves the names. Each crate goes up with the code it holds at the tag,
     but for `rust.md` and `commits.md` its API counts as published only from M12's first release.
@@ -2914,7 +2914,7 @@ it is `Proposed`, and no code may depend on it.
     carrying its text. The six crates with code put an unfinished API on crates.io, which a user
     could depend on, and 0.1.0 can only be yanked, never changed.
   - Bad: the first run waits about 140 minutes, for crates.io's limit on new crates.
-  - Bad: `lunaferra-toml` and `lunaferra-package` exist before ADR-0038 is accepted. If the owner
+  - Bad: `lunite-toml` and `lunite-package` exist before ADR-0038 is accepted. If the owner
     rejects it, their names stay reserved with nothing to fill them.
   - Follow-up: the owner sets up the token and the environment and pushes the tag, as
     `docs/05-release.md` describes. M12.1 completes `docs/05-release.md`; M12.2 adds the READMEs,
@@ -2925,7 +2925,7 @@ it is `Proposed`, and no code may depend on it.
     depend on that machine's state, and the owner asked for a tag to start it.
   - Publishing packages the workflow makes, holding only a notice: no unfinished API on crates.io,
     but the workflow would serve this release alone, and M12 would build another.
-  - Waiting for M14 to add `lunaferra-toml` and `lunaferra-package`: keeps the plan as written, but
+  - Waiting for M14 to add `lunite-toml` and `lunite-package`: keeps the plan as written, but
     leaves two names open.
   - Publishing the test tools too: reserves three more names, but puts crates on crates.io that the
     crate map keeps off it.
@@ -3063,19 +3063,19 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - M2.13 builds the base library of [`specs/stdlib.md`](specs/stdlib.md#libraries), object IDs
     ([`specs/memory.md`](specs/memory.md#object-ids)), and their scripts. Its `Verify` line runs
-    `cargo test -p lunaferra --test conformance`, the runner that M2.14 builds, and M2.14 depends on
+    `cargo test -p lunite --test conformance`, the runner that M2.14 builds, and M2.14 depends on
     M2.13, so the runner can't exist first. ADR-0047 to ADR-0051 met the same problem for M2.9,
     M2.10, M2.17, M2.18, and M2.11 by running their scripts in `crates/vm/tests/scripts.rs`.
   - `load` compiles source text, with PUC-Rio Lua 5.5.1's message for the first syntax error,
-    which `lunaferra-syntax` gives (M1.6) and `tests/conformance/syntax_errors.lua` prints. The
-    crate map gives `lunaferra-stdlib` only `lunaferra-vm` and `lunaferra-math`, and plans a
-    dependency of `lunaferra-vm` on `lunaferra-compiler`, drawn dashed, which no task had built.
+    which `lunite-syntax` gives (M1.6) and `tests/conformance/syntax_errors.lua` prints. The
+    crate map gives `lunite-stdlib` only `lunite-vm` and `lunite-math`, and plans a
+    dependency of `lunite-vm` on `lunite-compiler`, drawn dashed, which no task had built.
   - `dofile` and `loadfile` read files. The sandbox spec gives them only to a state granted file
     access, whose policies M3.9 builds.
   - PUC-Rio's `pairs` calls `__pairs` with `lua_callk`, so a coroutine can yield inside it. A
     native function calls Lua only by a plain call, inside which a yield raises
     `attempt to yield across a C-call boundary` (ADR-0053: plain calls from native functions).
-    PUC-Rio's `tostring`, `ipairs`, and `assert` call `__tostring`, `__index`, and Lunaferra's
+    PUC-Rio's `tostring`, `ipairs`, and `assert` call `__tostring`, `__index`, and Lunite's
     `__bool` through `lua_call`, where a yield raises the same error, so `pairs` is the one base
     function where a plain call differs.
   - PUC-Rio Lua 5.5.1's `lbaselib.c` and `lauxlib.c`, read on 2026-12-03, and its `lua`, run the
@@ -3091,10 +3091,10 @@ it is `Proposed`, and no code may depend on it.
     `tests/conformance/base.lua`, `tests/extensions/object_ids.lua`, and
     `tests/extensions/positions.lua` with the base library, compares what each prints with its
     `.out` file, and checks `base.lua`'s stored collection log. M2.13's `Verify` line becomes
-    `cargo test -p lunaferra-vm -p lunaferra-stdlib --locked`, and M2.14's runner takes the scripts
+    `cargo test -p lunite-vm -p lunite-stdlib --locked`, and M2.14's runner takes the scripts
     over.
-  - **The VM compiles `load`'s text.** `lunaferra-vm` depends on `lunaferra-compiler`, as the crate
-    map plans, and on `lunaferra-syntax`, and loads a chunk of source text into a function with a
+  - **The VM compiles `load`'s text.** `lunite-vm` depends on `lunite-compiler`, as the crate
+    map plans, and on `lunite-syntax`, and loads a chunk of source text into a function with a
     chosen `_ENV`, or gives PUC-Rio's message for its first error. Base `load` calls it, and
     M2.14's `Lua::load` will.
   - **`dofile` and `loadfile` move to M3.9,** which builds them under the file access policy. M2.13
@@ -3151,7 +3151,7 @@ it is `Proposed`, and no code may depend on it.
     `crates/vm/tests/scripts.rs` don't change.
   - Bad: a coroutine can't yield inside `__pairs`. A host function that yields (M3.22) can't be
     called from one.
-  - Bad: `lunaferra-vm` now builds the parser and the compiler, which a host that loads only
+  - Bad: `lunite-vm` now builds the parser and the compiler, which a host that loads only
     precompiled chunks (M3.12) doesn't need.
   - Bad: the loop collector's table holds at most 2^31 − 2 entries, half what it held, which still
     needs more memory than any state has.
@@ -3162,7 +3162,7 @@ it is `Proposed`, and no code may depend on it.
 - **Alternatives considered:**
   - For the checks, leaving M2.13 unticked until M2.14's runner, which M2.14's dependence on M2.13
     rules out.
-  - For `load`, a `lunaferra-stdlib` that depends on the compiler, which leaves the VM's planned
+  - For `load`, a `lunite-stdlib` that depends on the compiler, which leaves the VM's planned
     dependency unbuilt and puts the limits of a source apart from the state's; or a compile hook
     that the host installs, one more API that every state must wire up.
   - For `dofile` and `loadfile`, reading files now with no policy, which M3.9 and M3.13 would
@@ -3177,12 +3177,12 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0055 — Run every script through the embedding API with the real base library, build `set` ahead of M3.15, give hosts the collection log, and write warnings into the runner's output as `lua -W` does
 
-- **Status:** Accepted; ADR-0057 adds `Chunk::args` to the minimal API, for `lunaferra run`, and
+- **Status:** Accepted; ADR-0057 adds `Chunk::args` to the minimal API, for `lunite run`, and
   ADR-0063 makes `set` the `set` library's table, which builds a set when called
 - **Date:** 2026-12-03
 - **Context:**
   - M2.14 builds a minimal embedding API and the conformance runner,
-    `crates/lunaferra/tests/conformance.rs`, as [`04-quality.md`](04-quality.md#conformance-scripts)
+    `crates/lunite/tests/conformance.rs`, as [`04-quality.md`](04-quality.md#conformance-scripts)
     describes. Until it existed, ADR-0047 to ADR-0051 (M2.9's to M2.11's scripts checked in the VM's
     tests) ran their scripts in `crates/vm/tests/scripts.rs`, with base functions written in the
     test, and ADR-0054 ran M2.13's in `crates/stdlib/tests/scripts.rs`, with the base library. The
@@ -3191,7 +3191,7 @@ it is `Proposed`, and no code may depend on it.
   - On 2026-12-03 every script in `tests/conformance/` and `tests/extensions/`, run with the base
     library, printed its recorded or written output but two: `tests/extensions/collections.lua`
     and `tests/extensions/truth.lua` call `set`, a base function that M3.15 builds, and stopped
-    with `attempt to call a nil value (global 'set')`. Lunaferra has no literal for a set, so
+    with `attempt to call a nil value (global 'set')`. Lunite has no literal for a set, so
     `set` is the only way to make one
     ([`specs/language.md`](specs/language.md#lists-tuples-and-sets-adr-0025)).
   - The runner compares each script's collection log, which only the VM records
@@ -3214,8 +3214,8 @@ it is `Proposed`, and no code may depend on it.
     library and records the logs of all ten conformance scripts again, so the six stored logs change
     once, by the bytes of the base library's setup and the collections those bytes move.
   - **Hosts can read the collection log.** `Lua::record_collections` starts it and
-    `Lua::collections` returns it, and `lunaferra` re-exports `lunaferra_vm::Collection` and
-    `lunaferra_vm::Collectable`, so a host can check that its scripts run deterministically too.
+    `Lua::collections` returns it, and `lunite` re-exports `lunite_vm::Collection` and
+    `lunite_vm::Collectable`, so a host can check that its scripts run deterministically too.
   - **Warnings go into the runner's output as `lua -W` writes them,** to standard error there:
     `Lua warning: `, the warning, and a line feed. A warning of `@on` or `@off` turns them on or
     off, any other that starts with `@` is ignored, and they start on. Every `.out` file keeps its
@@ -3257,7 +3257,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: `set` comes before the library of its methods, so M3.15 must keep what it does, or change
     it with a record of its own.
   - Bad: the API carries a log that exists mostly for tests, and its memory isn't counted.
-  - Bad: a conformance script whose twin raises a warning prints it on Lunaferra but not on `lua`
+  - Bad: a conformance script whose twin raises a warning prints it on Lunite but not on `lua`
     without `-W`. None does today; such a script would call `warn("@off")` first.
   - Bad: deleting the two files of script tests removes the test-written base functions that had
     checked the VM apart from the library, so a bug shared by the VM and the library shows only as
@@ -3266,7 +3266,7 @@ it is `Proposed`, and no code may depend on it.
     `crates/vm/tests/collector.rs`.
   - Follow-up: M3.15 builds `list`, `tuple`, the collection libraries, and `tostring` of a
     collection; M3.1 builds handles, `IntoLua`, more of `FromLua`, and errors with their kinds;
-    M2.15's `lunaferra run` writes warnings to standard error, as `lua` does.
+    M2.15's `lunite run` writes warnings to standard error, as `lua` does.
 - **Alternatives considered:**
   - For `set`, leaving the two scripts in `crates/vm/tests/scripts.rs`, with its own `set`, until
     M3.15, and having the runner skip them by name.
@@ -3285,7 +3285,7 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - M2.20 builds what ADR-0029 (runtime errors with their source line, a caret, and a hint)
     decided: each instruction's span in the debug information, and the span and a hint beside an
-    unchanged message in `lunaferra::Error`. ADR-0029 left three things open.
+    unchanged message in `lunite::Error`. ADR-0029 left three things open.
   - **Which span.** A call's instruction comes from the whole call, `pirnt("hi")`, but M2.21's
     `Accept` line wants carets under `pirnt` alone. The message names a value, `a nil value (global
     'pirnt')`, and the VM already finds the instruction that put that value in its register, to
@@ -3294,10 +3294,10 @@ it is `Proposed`, and no code may depend on it.
     host, but by the time `Vm::call` returns, it has left the error's frames and released their
     values. A field's or a method's "did you mean" needs the keys of the table the name was read
     from, `nonlocal` needs the locals of the enclosing function, and a list's length needs the list.
-  - **The API's shape.** `lunaferra::Error::Runtime` held only the message's bytes (ADR-0055: the
+  - **The API's shape.** `lunite::Error::Runtime` held only the message's bytes (ADR-0055: the
     minimal API), and M3.1 gives errors their kinds.
   - On 2026-12-03 the agent asked the owner three questions: where an error's span points, when the
-    VM gathers a hint's data, and how `lunaferra::Error` carries the span and the hint.
+    VM gathers a hint's data, and how `lunite::Error` carries the span and the hint.
 - **Decision** (the owner chose the first answer to each of the three questions on 2026-12-03):
   - **The span is the value at fault's.** An error whose message names a value that an instruction
     read, such as a global, a field, a method, an upvalue, or a local that a `MOVE` copied, gets
@@ -3310,7 +3310,7 @@ it is `Proposed`, and no code may depend on it.
     the VM reads what the hint needs from the failing frame at once, before any frame is left,
     while the frame still holds every value. An error that `pcall` catches costs only that test,
     and no object lives longer.
-  - **`lunaferra::Error::Runtime` holds a `RuntimeError`,** a `#[non_exhaustive]` struct with the
+  - **`lunite::Error::Runtime` holds a `RuntimeError`,** a `#[non_exhaustive]` struct with the
     `message` as before, its `location`, if any, and its `hint`, if any. A `Location` holds the
     chunk's name as the host gave it, the line, and the byte offsets in the chunk's source where
     the span starts and ends. `Display` still writes the message alone.
@@ -3320,8 +3320,8 @@ it is `Proposed`, and no code may depend on it.
     [`specs/compiler.md`](specs/compiler.md#spans) lists. A span counts 8 bytes in a prototype's
     charge, as M2.8 set it, so the ten stored collection logs change once: each counts 8 more
     bytes for each instruction, and a scheduled collection that frees nothing may move or go.
-  - **The hints**, each worked out by `lunaferra-vm` and written by the `Display` of
-    `lunaferra_vm::Hint`:
+  - **The hints**, each worked out by `lunite-vm` and written by the `Display` of
+    `lunite_vm::Hint`:
     - **Did you mean.** For a message that names a global, a field, or a method whose value is
       `nil`, the closest name among the string keys of the table it was read from and of the
       tables that table's `__index` fields lead to, at most 100 tables, each once, and for a
@@ -3359,7 +3359,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a hint reads the frame as it is when the error is raised, so a closure that changed the
     indexed table's local between the read and the error would make it look in the new table.
   - Bad: every test that compared `Error::Runtime` with a message now compares the message field.
-  - Follow-up: M2.21 prints the location and the hint in `lunaferra run`; M10.3 shows them in the
+  - Follow-up: M2.21 prints the location and the hint in `lunite run`; M10.3 shows them in the
     debugger; M3.1 adds the kind and the Lua value.
 - **Alternatives considered:**
   - For the span, always the span of the instruction that raised the error: one rule, but the
@@ -3378,7 +3378,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-03
 - **Context:**
-  - M2.15 builds `lunaferra run <script> [args...]`, "with the `arg` table set as PUC-Rio's `lua`
+  - M2.15 builds `lunite run <script> [args...]`, "with the `arg` table set as PUC-Rio's `lua`
     sets it". PUC-Rio's `lua.c` sets the global `arg` to a table that holds each command-line
     argument at its position less the script's (`createargtable`), and calls the script with the
     arguments after it as `...` (`pushargs`). It reads the script with `luaL_loadfilex`, which skips
@@ -3398,7 +3398,7 @@ it is `Proposed`, and no code may depend on it.
     them, and the API releases each string it made for them once the call ends.
   - **`run` builds `arg` with a chunk of its own,** which gets the script's position and every
     command-line argument, the program's name first, as `...`, stores each argument at its position
-    less the script's, and sets the global with `global arg = t`. So `lunaferra run -W main.lua a`
+    less the script's, and sets the global with `global arg = t`. So `lunite run -W main.lua a`
     puts the program's name at `arg[-3]`, `run` at `arg[-2]`, `-W` at `arg[-1]`, `main.lua` at
     `arg[0]`, and `a` at `arg[1]`, as `lua -W main.lua a` fills `arg[-2]` to `arg[1]` (ADR-0024:
     `arg` keeps Lua's layout). Each argument is a string of the bytes the operating system gives:
@@ -3412,18 +3412,18 @@ it is `Proposed`, and no code may depend on it.
     do.
   - **Output.** What the script prints goes to standard output, which writes each line once it
     ends, so each `print` shows at once, as `lua` flushes after each. A write that fails, such as to
-    a pipe whose reader has closed, ends the binary at once with `lunaferra: cannot write the
+    a pipe whose reader has closed, ends the binary at once with `lunite: cannot write the
     output:`, the reason, and status 2, as `SIGPIPE` ends `lua`; the finalizers still waiting don't
     run.
   - **Warnings** start off and go to standard error, as `lua` writes them: `-W` turns them on, and
     the warnings `@on` and `@off` turn them on and off (ADR-0048: warnings go to a sink the host
     sets).
-  - **Errors.** A script that doesn't compile or raises an error ends with `lunaferra:` and the
+  - **Errors.** A script that doesn't compile or raises an error ends with `lunite:` and the
     message on standard error, as `lua` writes it without its traceback, and status 1. M2.21 adds
     the source line, the carets, and the hint.
   - **The options** come before the script, and every argument after the script goes to it, as in
     `lua`. After `--`, the next argument is the script. A lone `-` names a file, not standard input,
-    as everywhere in `lunaferra`, where `lua` reads standard input for it.
+    as everywhere in `lunite`, where `lua` reads standard input for it.
 - **Consequences:**
   - Good: `arg` and `...` hold what `lua` gives them, so a ported script that reads either prints
     what it printed on `lua`.
@@ -3436,7 +3436,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: the bytes of a message that aren't valid UTF-8 show as U+FFFD on standard error, where
     `lua` writes them as they are.
   - Follow-up: M2.21 prints runtime errors in the text format; M3.14 adds `-e`, `-l`, and
-    `LUNAFERRA_INIT`, which run before the script, so `run` then reads the script's arguments back
+    `LUNITE_INIT`, which run before the script, so `run` then reads the script's arguments back
     from the global `arg`, as `lua`'s `pushargs` does; M3.20 gives `run` `Options::trusted()`.
 - **Alternatives considered:**
   - `Chunk::args` and a method that sets a global to a table of strings at integer keys, so that
@@ -3461,7 +3461,7 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - M3.1 builds the full embedding API, and its `Decide first` line asks whether `Lua` implements
     `Send`, so a host can move a state to another thread between calls
-    ([`specs/lunaferra.md`](specs/lunaferra.md)). A type is `Send` only when every field is, so a
+    ([`specs/lunite.md`](specs/lunite.md)). A type is `Send` only when every field is, so a
     `Send` state needs every Rust function, userdata, and sink it holds to be `Send` too.
   - ADR-0034 (handles with no lifetime, checked against their state) builds every handle on the
     standard library's `Rc` and `Weak`, which aren't `Send`. `unsafe` is forbidden outside the JIT
@@ -3486,7 +3486,7 @@ it is `Proposed`, and no code may depend on it.
     [`01-architecture.md`](01-architecture.md#threads) says.
   - **`Limits`, the limits in `Options`, and `Lua::set_limits` move to M3.2,** which builds them
     with the checks that enforce them.
-  - **Userdata becomes M3.26 (lunaferra: userdata),** listed after M3.1 and before M3.21,
+  - **Userdata becomes M3.26 (lunite: userdata),** listed after M3.1 and before M3.21,
     whose `Api` registers userdata types. M3.1 builds the rest of its `Do` line: handles, `IntoLua`
     and `FromLua`, Rust functions, the registry, `Lua::collect`, the loop collector's options and
     the hash seed, and errors with their kinds.
@@ -3528,7 +3528,7 @@ it is `Proposed`, and no code may depend on it.
   - ADR-0021 (instructions are limited per call, a collection's finalizers included) already holds
     a stopped collection's remaining finalizers for the next collection, so they never run in an
     unrelated call. It leaves open under what limit the finalizers that run when a state is dropped
-    run. `Drop` for `lunaferra_vm::Vm` runs them all to their end, as PUC-Rio's `lua_close` does, so
+    run. `Drop` for `lunite_vm::Vm` runs them all to their end, as PUC-Rio's `lua_close` does, so
     a finalizer that loops forever hangs the host.
   - The sandbox spec lists call depth as a limit with PUC-Rio Lua 5.5.1's values, 1,000,000 stack
     slots and 200 nested calls of metamethods, finalizers, and native functions, which the VM
@@ -3589,7 +3589,7 @@ it is `Proposed`, and no code may depend on it.
     `upper`, apart from `dump`, `format`, `pack`, `packsize`, and `unpack`, which M3.12, M3.4, and
     M3.5 build, and the pattern matching of §6.4.1 of the Lua 5.5 manual.
   - PUC-Rio Lua 5.5.1's `string.gmatch` returns a C closure whose upvalues hold the subject, the
-    pattern, and where the next search starts. A Lunaferra native function holds no Lua value:
+    pattern, and where the next search starts. A Lunite native function holds no Lua value:
     `Heap::create_native` takes a Rust function, and `Heap::create_native_closure` a Rust closure,
     whose captures the VM can't count, release, or trace for the loop collector. The memory spec
     already lists native functions among the objects that can be in a loop, "with its captured
@@ -3668,13 +3668,13 @@ it is `Proposed`, and no code may depend on it.
     details). The standard library spec's invariant 7 says `format` gives the string Python gives
     for a number or a string of the same value.
   - Python's strings hold code points, and its width, precision, and fill count them, so
-    `format("é", "<3")` gives `é` and two spaces. A Lunaferra string holds bytes, as a Lua string
+    `format("é", "<3")` gives `é` and two spaces. A Lunite string holds bytes, as a Lua string
     does: `#s` and `string.format("%3s")` count bytes, so the same spec counting bytes would give
     one space, and a fill such as `★`, three bytes in UTF-8, would not parse as one character.
   - The standard library spec leaves the messages of a bad spec for M3.4 to record. CPython 3.12
     words them as sentences with capitals and, for some, a final period, such as
     `Unknown format code 'd' for object of type 'float'` and `Cannot specify ',' with 's'.`, while
-    every Lunaferra message is lowercase with no final period, as PUC-Rio's are.
+    every Lunite message is lowercase with no final period, as PUC-Rio's are.
   - The compiler writes an f-string's plain fields, those with no `!r` and no spec, when the
     f-string's `JOIN` joins its parts, and a field with `!r` or a spec when it is evaluated. So in
     `f"{t} {u!r}"`, `u`'s `__tostring` runs, and `u` takes its object ID, before `t`'s, and in
@@ -3688,11 +3688,11 @@ it is `Proposed`, and no code may depend on it.
     string after that many characters, never inside one. `string.format` keeps C's rules and counts
     bytes.
   - **Spec errors use Python's words, lowercased.** Each message is CPython 3.12's, with a
-    lowercase first letter, no final period, and Lunaferra's type names, `integer`, `float`, and
+    lowercase first letter, no final period, and Lunite's type names, `integer`, `float`, and
     `string`, so `format(1.5, "d")` raises `unknown format code 'd' for object of type 'float'`. A
     spec on a value that isn't a number or a string and has no `__format` raises
-    `attempt to format a table value`, in the words of Lunaferra's other `attempt to` errors, where
-    Python's names a method Lunaferra doesn't have.
+    `attempt to format a table value`, in the words of Lunite's other `attempt to` errors, where
+    Python's names a method Lunite doesn't have.
   - **Each field is written when it is evaluated.** The compiler adds a `JOIN` of one register
     after each plain field that another field follows, so every field becomes text before the next
     is evaluated, as in Python. A `JOIN` of one string leaves it as it is. The last field needs no
@@ -3712,7 +3712,7 @@ it is `Proposed`, and no code may depend on it.
 - **Alternatives considered:**
   - Counting bytes, as Lua's strings do: one rule for both kinds of format, but Python's results
     hold only for ASCII text, and a fill that isn't ASCII needs a rule of its own.
-  - CPython's messages exactly: easier to compare with Python, but unlike every other Lunaferra
+  - CPython's messages exactly: easier to compare with Python, but unlike every other Lunite
     message.
   - Writing plain fields at the `JOIN`, as the compiler did: no extra instruction, but the order
     of metamethods and side effects differs from Python's whenever a later field has `!r`, a spec,
@@ -3737,9 +3737,9 @@ it is `Proposed`, and no code may depend on it.
     whose smaller side holds fewer than 1/128 as many elements as its larger side, it picks later
     pivots at random, from `luaL_makeseed`, which mixes the current time and a stack address. Its
     order of equal elements in such arrays therefore changes from run to run. ADR-0028 has
-    Lunaferra give the same results on every target, and `#` already takes the random bits
+    Lunite give the same results on every target, and `#` already takes the random bits
     PUC-Rio takes from its state's seed from the heap's seed (ADR-0043: SipHash-1-3 of
-    Lunaferra's own).
+    Lunite's own).
   - The sandbox spec counts `table.concat`'s bytes as work units, and no other table function's
     work. `table.move` over a range of absent keys, such as `table.move({}, 0, 2^40, 0)`, loops once
     for each key inside one instruction, so the standard library spec's invariant 2, that every
@@ -3754,7 +3754,7 @@ it is `Proposed`, and no code may depend on it.
     raises `position out of bounds`, negative ones included. Python's negative indexes are left to
     lists, whose library M3.15 builds.
   - **`table.sort` takes its random pivots from the state's seed.** Wherever PUC-Rio's `sort` calls
-    `luaL_makeseed`, Lunaferra's takes the low 32 bits of the next output of a SplitMix64 stream
+    `luaL_makeseed`, Lunite's takes the low 32 bits of the next output of a SplitMix64 stream
     that the heap starts from its seed, after the three outputs that make the hash key and the
     bits of `#`.
   - **The table functions count each element they touch.** One work unit for each element that
@@ -3820,10 +3820,10 @@ it is `Proposed`, and no code may depend on it.
     equal keep their order. `table.sort` is PUC-Rio Lua 5.5.1's quicksort, which isn't
     (ADR-0062: `table.sort` follows PUC-Rio's algorithm).
   - CPython writes the missing value into some messages, through its `repr`: `3 is not in list`
-    for `list.index`, and `KeyError: 3` for `set.remove`. Lunaferra writes a table's text through
+    for `list.index`, and `KeyError: 3` for `set.remove`. Lunite writes a table's text through
     its `__tostring`, which can run any Lua code and raise an error of its own. Its other messages
     for collections are Python's (ADR-0050: Python's messages for collections), and its spec errors
-    are CPython 3.12's, lowercased, with Lunaferra's type names (ADR-0061).
+    are CPython 3.12's, lowercased, with Lunite's type names (ADR-0061).
   - `ipairs` reads `t[0]`, `t[1]`, and so on to the first `nil`, through `__index` (ADR-0054:
     M2.13's choices), and `pairs` gives `next`, which takes tables only. A list can hold `nil`, and
     `for v in xs` visits each of its elements, `nil` included.
@@ -3910,7 +3910,7 @@ it is `Proposed`, and no code may depend on it.
     library.
   - PUC-Rio Lua 5.5.1 seeds the generator when it opens the library, and on `math.randomseed()`
     without arguments, from `luaL_makeseed`, which mixes the time and an address, and `randomseed`
-    returns the two integers it seeded with. A Lunaferra state's seed comes from the standard
+    returns the two integers it seeded with. A Lunite state's seed comes from the standard
     library's `RandomState` by default, or from `Options::hash_seed`, which a host sets so that runs
     repeat exactly. The state's SipHash-1-3 key and `table.sort`'s pivot bits are outputs of a
     SplitMix64 stream started from that seed (ADR-0043: strings hash with SipHash-1-3; ADR-0062:
@@ -3998,7 +3998,7 @@ it is `Proposed`, and no code may depend on it.
     When the resume fails, it closes the coroutine with `lua_closethread` if an error ended it,
     and raises the error, or the last error of the close's `__close` calls. Before a string it
     adds the position of the function's caller, `luaL_where(L, 1)`, unless the status is
-    `LUA_ERRMEM`, a memory error. A Lunaferra native function ends its call with a request to
+    `LUA_ERRMEM`, a memory error. A Lunite native function ends its call with a request to
     resume (ADR-0053) and doesn't run again when the coroutine yields, returns, or fails, so it
     can't close the coroutine or raise its error itself.
   - `coroutine.isyieldable(co)` gives `lua_isyieldable(co)`: whether the thread counts no calls
@@ -4065,7 +4065,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-07
 - **Context:**
-  - M3.22 (lunaferra: host functions that yield, and tasks) builds ADR-0037 (scripts that wait on
+  - M3.22 (lunite: host functions that yield, and tasks) builds ADR-0037 (scripts that wait on
     the host, and a budget that pauses a script instead of stopping it). ADR-0037 names `Yield`,
     `Lua::spawn`, `Task::resume`, `Poll`, and `pause_on_limit`, and leaves open their signatures,
     which errors a resume returns and which it gives as `Poll::Failed`, when a dropped task's
@@ -4152,7 +4152,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-07
 - **Context:**
-  - M3.16 (lunaferra: a clock and a hash seed from the host) builds what ADR-0028 (the targets,
+  - M3.16 (lunite: a clock and a hash seed from the host) builds what ADR-0028 (the targets,
     host services, math, and tests of the six platforms) asks of a browser's host:
     `Options::clock`, which gives a state its wall clock and its processor clock, and a fixed seed
     for a state given no `hash_seed` on `wasm32-unknown-unknown`, where the standard library has
@@ -4171,7 +4171,7 @@ it is `Proposed`, and no code may depend on it.
     `os.date`, and `os.difftime` on the clock. The check that `os.time` is absent on the web without
     a clock and gives the host's time with one moves to M3.9, which also decides how `os.date` and
     `os.time` with a table find the local time zone.
-  - **A trait.** `lunaferra_vm::Clock`, which `lunaferra` re-exports, has two methods:
+  - **A trait.** `lunite_vm::Clock`, which `lunite` re-exports, has two methods:
     `time(&self) -> i64`, the whole seconds since the Unix epoch, rounded down, as C's `time` gives
     them, and `processor_time(&self) -> Duration`, of which only the difference between two readings
     has a meaning, as with C's `clock`. A state holds its clock as an `Rc<dyn Clock>`, so
@@ -4235,19 +4235,19 @@ it is `Proposed`, and no code may depend on it.
     policies and keeps the rest of `os` off by default, but the switches that grant libraries come
     with M3.13's allowlist, which depends on M3.9's dependents.
   - PUC-Rio Lua 5.5.1's `io.stdin`, `io.stdout`, and `io.stderr` are the process's C streams. A
-    `lunaferra` state sends `print` to the host's output sink, which drops it when the host sets
+    `lunite` state sends `print` to the host's output sink, which drops it when the host sets
     none, and the conformance runner checks what a script prints through that sink.
   - ADR-0067 (the host's clock as a `Clock` trait) left M3.9 to decide how `os.date` and `os.time`
     with a table find the local time zone. Rust's standard library has no time zones, and reading
     the system's needs a reader of TZif files and POSIX `TZ` rules on Linux and macOS, and system
     calls that take `unsafe` on Windows.
-  - The task spans `lunaferra-vm`, which raises the error of `os.exit`, `lunaferra-stdlib`,
-    `lunaferra`, and `lunaferra-cli`, whose spec says `lunaferra run` passes on the status of
+  - The task spans `lunite-vm`, which raises the error of `os.exit`, `lunite-stdlib`,
+    `lunite`, and `lunite-cli`, whose spec says `lunite run` passes on the status of
     `os.exit(n)`.
   - On 2026-12-08 the agent asked the owner four questions, each with a recommended option.
 - **Decision** (the owner chose the recommended option for each of the four questions on
   2026-12-08):
-  - **Granting.** Until M3.13, two options of `lunaferra::Options` grant the libraries that are off
+  - **Granting.** Until M3.13, two options of `lunite::Options` grant the libraries that are off
     by default. `Options::file_access(FileAccess)` grants `io`, `dofile`, and `loadfile` under one
     of four policies: `FileAccess::NoFiles`, `ReadOnly(dir)`, `ReadWrite(dir)`, or `Unrestricted`.
     `Options::os(Os::All)` grants the rest of `os`, whose `remove`, `rename`, and `tmpname` follow
@@ -4257,20 +4257,20 @@ it is `Proposed`, and no code may depend on it.
     uses, `io.stderr` writes to a new error sink, and `io.stdin` reads from a new input source,
     which the host sets with `Lua::set_error_sink` and `Lua::set_input_source`. Without a sink,
     what goes to it is dropped, and without an input source, a read finds the end of the file.
-    `lunaferra run` connects all three to the process's streams.
+    `lunite run` connects all three to the process's streams.
   - **Local time from the clock.** `Clock` gains `zone(time)`, with a default body that gives UTC:
     a `Zone` with the offset from UTC in seconds, whether daylight saving time is on, and the
     zone's name, which `%Z` writes. `SystemClock` keeps the default, so local time is UTC unless a
     host's clock gives another zone, an intended difference from PUC-Rio that the stdlib spec
     lists.
   - **One task, with the command-line tool.** M3.9 builds everything its `Do` lines list, and
-    `lunaferra run` grants unrestricted file access and the rest of `os`, and exits with the status
+    `lunite run` grants unrestricted file access and the rest of `os`, and exits with the status
     of `os.exit`.
   - The agent chose the rest the same day, as the conventional options or as PUC-Rio does:
     - **`os.exit`** raises the VM's `Error::Exit`, with the status and whether to close the state.
       No protected call catches it, and it stops the call as a limit does (ADR-0059: no Lua code
       runs after a limit stops a call): no `__close` or message handler runs, and the finalizers
-      wait for the next collection. The host gets `lunaferra::Error::Exit`. `lunaferra run` drops
+      wait for the next collection. The host gets `lunite::Error::Exit`. `lunite run` drops
       the state first, which runs its finalizers, only when the script asked to close it, as
       `lua_close` runs them in PUC-Rio. Before it raises the error, `os.exit` writes what the
       buffer of each file the state's scripts opened holds, as C's `exit` flushes every stream, so
@@ -4343,8 +4343,8 @@ it is `Proposed`, and no code may depend on it.
     after the handler up two slots, to make room for `true` and the function.
   - The copy holds every argument twice, so a protected call takes about half the arguments the
     stack has room for. Measured on 2026-12-09 on x86-64 Linux with the debug build of the
-    `lunaferra` binary and PUC-Rio's `lua`, `pcall(select, "#", table.unpack(t))` returned `true`
-    and the count for up to 499,994 values in `t` in Lunaferra, and 999,965 in PUC-Rio, and one
+    `lunite` binary and PUC-Rio's `lua`, `pcall(select, "#", table.unpack(t))` returned `true`
+    and the count for up to 499,994 values in `t` in Lunite, and 999,965 in PUC-Rio, and one
     value more made each return `false` and `stack overflow`. From 499,996 values on, the copy
     itself overflowed the stack before the protected call began, so that `pcall` didn't catch the
     error, and only a protected call around it did.
@@ -4398,19 +4398,19 @@ it is `Proposed`, and no code may depend on it.
     then (ADR-0068: interim options that grant `io` and the rest of `os`).
   - PUC-Rio Lua 5.5.1's `package.path` comes from `LUA_PATH_5_5` or `LUA_PATH`, or else from
     `/usr/local/share/lua/5.5/?.lua;/usr/local/share/lua/5.5/?/init.lua;/usr/local/lib/lua/5.5/?.lua;/usr/local/lib/lua/5.5/?/init.lua;./?.lua;./?/init.lua`
-    on Linux. Those folders hold Lua 5.5 modules, which Lunaferra can't run (ADR-0023: a language
-    of its own), and the command-line spec says `lunaferra` reads no environment variable but its
+    on Linux. Those folders hold Lua 5.5 modules, which Lunite can't run (ADR-0023: a language
+    of its own), and the command-line spec says `lunite` reads no environment variable but its
     own, as it reads no `LUA_INIT` (ADR-0024).
   - On 2026-12-09 the agent asked the owner two questions, each with a recommended option.
 - **Decision** (the owner chose the recommended option for both questions on 2026-12-09):
-  - **A loader trait.** `lunaferra_stdlib::Loader`, which `lunaferra` re-exports, has one method,
+  - **A loader trait.** `lunite_stdlib::Loader`, which `lunite` re-exports, has one method,
     `open(&self, path: &[u8]) -> io::Result<Box<dyn Read>>`, which opens the file a template of
     `package.path` names, as PUC-Rio's `fopen` does. `FileAccess` implements it under its policy,
     and a path that the policy refuses fails to open, so the searcher reads it as a missing file. A
     web host implements it over sources it holds. Until M3.13, `Options::package(loader)` grants
     `package` and `require`, as `Options::file_access` grants `io`; M3.13 moves the switch into
     `Libraries`.
-  - **The default path** is `./?.lua;./?/init.lua` on every target, so Lunaferra looks for its own
+  - **The default path** is `./?.lua;./?/init.lua` on every target, so Lunite looks for its own
     modules only, in the current folder, or a directory policy's folder. No environment variable
     changes it, and a script or the host sets `package.path` for more.
   - The agent chose the rest the same day, as PUC-Rio's `loadlib.c` does or as the conventional
@@ -4461,7 +4461,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-09
 - **Context:**
-  - M3.23 (lunaferra: modules a host adds for `require`) builds what ADR-0036 decided:
+  - M3.23 (lunite: modules a host adds for `require`) builds what ADR-0036 decided:
     `Lua::add_module`, `Lua::add_source_module`, and `require` in every state, which finds the
     host's modules first and raises `module 'x' not found` with a hint that names the closest
     module the host added (ADR-0029: runtime errors with a hint). ADR-0036 left two things open,
@@ -4487,7 +4487,7 @@ it is `Proposed`, and no code may depend on it.
     finds the host's modules alone, so `require("string")` isn't found. With it, `package.loaded`
     holds only what `package`'s searchers load, and a script can't replace or unload a host's
     module.
-  - **An error kind that carries the hint.** `lunaferra_vm::Error::ModuleNotFound` holds the name
+  - **An error kind that carries the hint.** `lunite_vm::Error::ModuleNotFound` holds the name
     and, in a state with `package`, what its searchers said. When no protected call, coroutine, or
     finalizer of the script can catch the error, so that only the host sees it, `require` raises
     this kind inside `Error::Runtime`, with its caller's chunk and line and the hint "did you mean
@@ -4495,7 +4495,7 @@ it is `Proposed`, and no code may depend on it.
     value, as before. Either way a script sees the same message, and a host can match the kind with
     `RuntimeError::kind`.
   - The agent chose the rest the same day:
-    - **Every state has `require`.** `lunaferra_stdlib::open_require` puts it in a state without
+    - **Every state has `require`.** `lunite_stdlib::open_require` puts it in a state without
       `package`, and `open_package` puts in the one that reads `package` too.
     - **One table in the registry, `_HOST_MODULES`, made by the first module the host adds,** so a
       state without host modules holds no more bytes than before and the logs stay as they are. It
@@ -4538,7 +4538,7 @@ it is `Proposed`, and no code may depend on it.
     would change.
   - A way for any native function to raise an error value with a hint: more general, but every
     place the VM handles an error value would have to carry the hint.
-  - The `lunaferra` crate adding the hint to any error whose message reads
+  - The `lunite` crate adding the hint to any error whose message reads
     `module '...' not found`: no VM change, but a script's own `error` with that text would get one.
 - **Revisit when:** a host asks to read or clear its modules' cache, or scripts need
   `require("string")` without `package`.
@@ -4548,7 +4548,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted; ADR-0074 replaces `Options::debug` with `Libraries::DEBUG`
 - **Date:** 2026-12-10
 - **Context:**
-  - M3.11 (stdlib: the `debug` library) builds §6.10 of the Lua 5.5 manual on Lunaferra's frames,
+  - M3.11 (stdlib: the `debug` library) builds §6.10 of the Lua 5.5 manual on Lunite's frames,
     with locals and upvalues numbered from 0 (ADR-0024: what Python's operators and 0-based indexes
     leave open) and `debug.upvalueid` returning an integer (ADR-0019: object IDs, never memory
     addresses).
@@ -4560,7 +4560,7 @@ it is `Proposed`, and no code may depend on it.
     one lives in the interpreter's loop, not in the list of suspended frames.
   - `debug.sethook` and `debug.gethook` need the VM to call a hook on each call, each return, each
     new line, and every n instructions, which [`specs/vm.md`](specs/vm.md#debug-hooks) describes and
-    M10.1's debugger builds on. They reach the bytecode, compiler, VM, stdlib, `lunaferra`, and cli
+    M10.1's debugger builds on. They reach the bytecode, compiler, VM, stdlib, `lunite`, and cli
     crates, more than the task names.
   - The sandbox spec keeps `debug` off by default, because it reads and changes any local and
     upvalue. M3.13 builds the allowlist of libraries, and until then each library a host grants
@@ -4574,7 +4574,7 @@ it is `Proposed`, and no code may depend on it.
     PUC-Rio's `hookf` calls it with `lua_call`, so a hook can't yield, and no hook runs inside a
     hook in the same thread.
   - **`Options::debug()`** grants `debug` until M3.13 moves the switch into `Libraries`.
-    `lunaferra run` and the conformance runner grant it, as `lua` has it.
+    `lunite run` and the conformance runner grant it, as `lua` has it.
   - **The host is the main thread's last level.** Below the first function the host called, the
     main thread has one level for the host, a native one with no function, which a traceback shows
     as `[C]: in ?`, as `lua`'s `pmain`. A coroutine has none.
@@ -4595,7 +4595,7 @@ it is `Proposed`, and no code may depend on it.
       count, as PUC-Rio's does with a coroutine that its table of hooks has no entry for. The VM
       keeps the hook function in the thread, where PUC-Rio keeps it in the registry's `_HOOKKEY`,
       so `debug.getregistry()` holds no `_HOOKKEY`: an intended difference.
-    - **The count hook counts Lunaferra's instructions,** which differ from PUC-Rio's where Lunaferra
+    - **The count hook counts Lunite's instructions,** which differ from PUC-Rio's where Lunite
       adds an instruction, such as `UNASSIGN` and `CHECKASSIGNED` for function-wide locals or
       `LOADSELF` for a function that calls itself, so a count can differ where the code does.
     - **A local's number counts the active locals from 0,** in the order the debug information
@@ -4638,7 +4638,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a hook can't yield, where PUC-Rio's C hooks can, and no host sets a hook of its own until
     M10.1.
   - Bad: the intended differences above: no `_HOOKKEY`, a number as `traceback`'s message, and
-    counts of instructions where Lunaferra's code differs.
+    counts of instructions where Lunite's code differs.
   - Follow-up: M3.13 moves `Options::debug` into `Libraries`; M3.12's chunk format carries the two
     new line fields; M5.7 runs a function with hooks interpreted; M10.1 builds its debugger on the
     hooks.
@@ -4662,11 +4662,11 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - M3.12 (bytecode: precompiled chunks and the verifier) builds the chunk format of
     [`specs/bytecode.md`](specs/bytecode.md#chunk-format), `string.dump`, binary `load`, the
-    verifier, and the `chunk` fuzz target. ADR-0010 (Lunaferra's own register bytecode, with every
+    verifier, and the `chunk` fuzz target. ADR-0010 (Lunite's own register bytecode, with every
     precompiled chunk verified) and ADR-0014 (the VM is the sandbox) keep precompiled chunks off
     unless the host turns them on, and M3.13, which builds the allowlist of libraries, depends on
     this task, so a host needs a switch before the allowlist exists.
-  - The task reaches the bytecode, VM, standard library, `lunaferra`, cli, compiler, and fuzz
+  - The task reaches the bytecode, VM, standard library, `lunite`, cli, compiler, and fuzz
     crates, because the `Do` line names `string.dump`, binary `load`, and a fuzz target.
   - `DebugInfo::source` held each prototype's copy of the chunk's name as a `Box<[u8]>`. A chunk
     that writes the name once would make its reader copy the name into every prototype, and
@@ -4686,7 +4686,7 @@ it is `Proposed`, and no code may depend on it.
     the switch into `Libraries`: `load`, `loadfile`, and `dofile` with a mode that allows `b`, a
     binary module file that `require`'s Lua searcher finds, and `string.dump`, which a state
     without the switch doesn't have. Without it, `load` keeps giving
-    `attempt to load a binary chunk (mode is 't')`, its mode without `b` (ADR-0054). `lunaferra run`
+    `attempt to load a binary chunk (mode is 't')`, its mode without `b` (ADR-0054). `lunite run`
     and the conformance runner grant it, as `lua` has it.
   - **A host's chunk is text unless the host asks.** `Chunk::mode` takes a `ChunkMode`: `Text`, the
     default, `Binary`, or `TextOrBinary`. A host that asks for a binary chunk gets one whatever
@@ -4702,7 +4702,7 @@ it is `Proposed`, and no code may depend on it.
     copy among a chunk's prototypes instead of copying it into each. The memory charges stay as
     they are, one byte for each byte of the name in each prototype, so no collection log changes.
   - The agent chose the rest the same day:
-    - **The format.** After `\x1bLunaferra` and the format version, 1, each prototype is written
+    - **The format.** After `\x1bLunite` and the format version, 1, each prototype is written
       depth first: whether its name is its parent's or its own, then its lines, parameters, flags,
       frame, code, constants, upvalues, debug information, and hints, and last its children. Each
       count and length is an unsigned LEB128 number (seven bits a byte, lowest first), each word of
@@ -4730,7 +4730,7 @@ it is `Proposed`, and no code may depend on it.
     - **Errors read as PUC-Rio's do:** `name: bad binary format (why)`, where the name is the
       chunk's name past its `@` or `=`, or `binary string` for a name that starts with the byte 27,
       and `why` is `not a binary chunk`, `version mismatch`, `truncated chunk`, or, for what is
-      Lunaferra's own, the byte and what is wrong there, or the function, the instruction, and the
+      Lunite's own, the byte and what is wrong there, or the function, the instruction, and the
       rule the verifier found broken. `string.dump` of a native function raises
       `unable to dump given function`, and counts a work unit for each byte it writes.
 - **Consequences:**
@@ -4738,7 +4738,7 @@ it is `Proposed`, and no code may depend on it.
     reading one takes at most 64 bytes of memory per byte, within the state's memory limit.
   - Good: a long chunk name is stored once per chunk in memory and in a dump.
   - Good: a stripped function's errors and `debug.getinfo` read as PUC-Rio's.
-  - Bad: `DebugInfo::source` changes type, a change to `lunaferra-bytecode`'s public API, which
+  - Bad: `DebugInfo::source` changes type, a change to `lunite-bytecode`'s public API, which
     version 0.1.x doesn't count as a break (ADR-0052), and `Prototype` stays `Send` and `Sync`
     only because the name is in an `Arc`, not an `Rc`.
   - Bad: the verifier repeats checks that the compiler's tests and the `compiler` fuzz target also
@@ -4780,9 +4780,9 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted; ADR-0075 lets `Options::trusted()` reach every file
 - **Date:** 2026-12-11
 - **Context:**
-  - M3.13 (lunaferra: the library allowlist) builds the library selection of
+  - M3.13 (lunite: the library allowlist) builds the library selection of
     [`specs/sandbox.md`](specs/sandbox.md#libraries), with `Libraries::SAFE`, the libraries on by
-    default, and `Libraries::ALL`, every library, which `lunaferra run` uses. ADR-0014 (the VM is
+    default, and `Libraries::ALL`, every library, which `lunite run` uses. ADR-0014 (the VM is
     the sandbox) has a host pick each state's libraries from an allowlist, and no document said
     what type `Libraries` is.
   - Five interim options grant the libraries that are off by default: `Options::file_access` and
@@ -4796,7 +4796,7 @@ it is `Proposed`, and no code may depend on it.
     one bit for each library, base included, so a C host can open any set of them.
   - On 2026-12-11 the agent asked the owner two questions, each with a recommended option.
 - **Decision** (the owner chose the recommended option for both questions on 2026-12-11):
-  - **A set of flags.** `lunaferra::Libraries` is a set of flags that `|` combines and `-` takes
+  - **A set of flags.** `lunite::Libraries` is a set of flags that `|` combines and `-` takes
     apart, with a constant for each library and three sets: `Libraries::NONE`, `SAFE`, and `ALL`.
     Each is a constant, so a host can name its own set in a `const`. `Options::libraries` sets a
     state's, `SAFE` by default.
@@ -4820,8 +4820,8 @@ it is `Proposed`, and no code may depend on it.
       `BINARY_CHUNKS`. `SAFE` holds `BASE` to `OS_TIME`, and `ALL` all 15. No two flags grant the
       same function, so the set a host names is the set it gets; a state has the `os` table when
       either `os` flag is granted, and `string.dump` when `STRING` and `BINARY_CHUNKS` are.
-    - **`lunaferra_stdlib::Os` gains `System`**, the rest of `os` without its time functions, so
-      `open_os` opens what each pair of `os` flags grants. `lunaferra` no longer re-exports `Os`,
+    - **`lunite_stdlib::Os` gains `System`**, the rest of `os` without its time functions, so
+      `open_os` opens what each pair of `os` flags grants. `lunite` no longer re-exports `Os`,
       since a host names the flags instead.
     - **The interim options go.** `Options` loses `os`, `package`, `debug`, and `binary_chunks`,
       `Options::file_access` takes a `FileAccess` where it took an `Option<FileAccess>`, and
@@ -4829,7 +4829,7 @@ it is `Proposed`, and no code may depend on it.
       (ADR-0052).
     - **The libraries open in the order they did:** base, `string`, `table`, `list`, `tuple`,
       `set`, `math`, `utf8`, `coroutine`, `os`, `io`, `package` or `require` alone, and `debug`, so
-      a state that `lunaferra run` or the conformance runner makes holds the same objects as
+      a state that `lunite run` or the conformance runner makes holds the same objects as
       before.
 - **Consequences:**
   - Good: a host names a state's libraries in one value, such as `Libraries::SAFE | Libraries::IO`,
@@ -4842,7 +4842,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a state without `BASE` has no `print` or `pcall`, and one without `STRING` has strings
     without methods; the host chooses that.
   - Bad: `Options` changes for every host that used an interim option.
-  - Follow-up: M3.14's `lunaferra run --sandbox` gives `Libraries::SAFE`; M3.20's
+  - Follow-up: M3.14's `lunite run --sandbox` gives `Libraries::SAFE`; M3.20's
     `Options::trusted()` grants `Libraries::ALL` and decides which files it reaches; M14.5's
     package tests run in a `SAFE` state.
 - **Alternatives considered:**
@@ -4854,8 +4854,8 @@ it is `Proposed`, and no code may depend on it.
     no host could drop `coroutine` or the time functions. The owner chose a flag for each.
   - One `OS` flag for the whole library beside `OS_TIME`: a familiar name, but `ALL - OS_TIME`
     would keep the time functions.
-  - `Libraries` in `lunaferra-stdlib`, beside `open_os`: the fuzz targets could use it, but they
-    open each library themselves, and hosts reach it through `lunaferra`.
+  - `Libraries` in `lunite-stdlib`, beside `open_os`: the fuzz targets could use it, but they
+    open each library themselves, and hosts reach it through `lunite`.
 - **Revisit when:** a host needs two policies for two libraries, such as `io` in one folder and
   `os.remove` in another, or a library is split into parts a host grants apart.
 
@@ -4867,14 +4867,14 @@ it is `Proposed`, and no code may depend on it.
   - ADR-0030 (finite limits by default) gives `Options::default()` 256 MB of memory, 1,000,000,000
     instructions for each call from the host, and 16 MB of source for one chunk. It adds
     `Options::trusted()`, which grants every library and sets no limits, and `Limits::none()`, and
-    has each limit error name the setting that raises it. M3.20 (lunaferra: finite limits by
+    has each limit error name the setting that raises it. M3.20 (lunite: finite limits by
     default) builds it.
   - ADR-0074 (libraries granted with a set of flags, beside one file access policy and a loader)
     made granting `IO`, `OS_SYSTEM`, and `PACKAGE` and choosing the files they reach two settings,
     so `Libraries::ALL` alone reaches no file, and left M3.20 to decide which files
-    `Options::trusted()` reaches. `lunaferra run` grants `Libraries::ALL` with
+    `Options::trusted()` reaches. `lunite run` grants `Libraries::ALL` with
     `FileAccess::Unrestricted`, as PUC-Rio Lua 5.5.1's `lua` reaches every file.
-  - `lunaferra::Limits` is `lunaferra_vm::Limits`, re-exported. Its `Limits::default()` set no
+  - `lunite::Limits` is `lunite_vm::Limits`, re-exported. Its `Limits::default()` set no
     memory or instruction limit, and a new heap started with the same limits, so every helper in
     the VM's and the standard library's tests that resets a state's limits calls
     `Limits::default()`.
@@ -4888,17 +4888,17 @@ it is `Proposed`, and no code may depend on it.
 - **Decision** (the owner chose `FileAccess::Unrestricted` on 2026-12-11):
   - **A trusted state reaches every file.** `Options::trusted()` is `Options::default()` with
     `Libraries::ALL`, `Limits::none()`, and `FileAccess::Unrestricted`: every library, no memory or
-    instruction limit, sources up to the 4,294,967,294 bytes `lunaferra-syntax` reads, and every
+    instruction limit, sources up to the 4,294,967,294 bytes `lunite-syntax` reads, and every
     file, command, and temporary file the process may reach, as `lua` has them. A host that only
-    wants the limits off sets `Limits::none()` and keeps `NoFiles`. `lunaferra run` uses
+    wants the limits off sets `Limits::none()` and keeps `NoFiles`. `lunite run` uses
     `Options::trusted()`.
   - The agent chose the rest the same day:
     - **`Limits::default()` holds the finite defaults**: 268,435,456 bytes of memory,
       1,000,000,000 instructions and work units for each call from the host, and sources of
-      16,777,216 bytes. A new heap starts from them, so a `lunaferra_vm::Vm` is bounded as a `Lua`
+      16,777,216 bytes. A new heap starts from them, so a `lunite_vm::Vm` is bounded as a `Lua`
       is, and `Options::default()` holds them because its `limits` field is a `Limits::default()`.
-      `Limits::none()` holds no memory or instruction limit, and `lunaferra_syntax::MAX_SOURCE_LEN`
-      as its source length, the one `lunaferra_syntax::Limits::trusted()` has.
+      `Limits::none()` holds no memory or instruction limit, and `lunite_syntax::MAX_SOURCE_LEN`
+      as its source length, the one `lunite_syntax::Limits::trusted()` has.
     - **A limit's error names its setting** after its message, as the builder method of `Limits`
       that raises it: `memory limit of 268435456 bytes reached (Limits::memory)`,
       `instruction limit of 1000000000 reached in one call (Limits::instructions)`, and for a source
@@ -4912,7 +4912,7 @@ it is `Proposed`, and no code may depend on it.
       endlessly growing table) takes most of the instruction budget with `string.rep` before
       `while true do end`, so that the loop reaches the default limit in a fraction of a second.
 - **Consequences:**
-  - Good: a host that sets nothing gets a bounded state, through `lunaferra` or `lunaferra-vm`, and
+  - Good: a host that sets nothing gets a bounded state, through `lunite` or `lunite-vm`, and
     a limit's error tells it which setting to raise.
   - Good: a host that runs only its own scripts makes its state with one call, and its scripts get
     what `lua` gives them.
@@ -4924,7 +4924,7 @@ it is `Proposed`, and no code may depend on it.
     host, since no protected call catches them.
   - Bad: the VM's and the standard library's test helpers change from `Limits::default()` to
     `Limits::none()` wherever they mean no limit.
-  - Follow-up: M3.14's `lunaferra run --sandbox` uses the defaults with the standard streams, as
+  - Follow-up: M3.14's `lunite run --sandbox` uses the defaults with the standard streams, as
     ADR-0030 has it; M5.1's benchmarks check that no benchmark script reaches a default limit.
 - **Alternatives considered:**
   - `FileAccess::NoFiles` in `Options::trusted()`: keeps ADR-0074's two settings, but a host that
@@ -4932,8 +4932,8 @@ it is `Proposed`, and no code may depend on it.
     chose `Unrestricted`.
   - A new heap with no limits, and only `Options::default()` finite: the VM's test helpers would
     keep `Limits::default()`, but a heap would start from limits that `Limits::default()` doesn't
-    hold, and a host of `lunaferra-vm` alone would run unbounded.
-  - The setting in a field of `lunaferra::Limit` instead of the text: a host's code could read it,
+    hold, and a host of `lunite-vm` alone would run unbounded.
+  - The setting in a field of `lunite::Limit` instead of the text: a host's code could read it,
     but `Limit` already names the limit, and the text is what a person reads in a log.
   - `while true do end` alone in the test of invariant 9: the plainest script, but about 6 minutes
     of a test build's time.
@@ -4946,10 +4946,10 @@ it is `Proposed`, and no code may depend on it.
 - **Date:** 2026-12-13
 - **Context:**
   - ADR-0028 (the targets, host services, math, and tests of the six platforms) has a harness of
-    Lunaferra's own run the conformance and extension scripts, the saved fuzz inputs, and the
-    stored collection logs in a browser, through `lunaferra`'s API, since Rust's test harness
+    Lunite's own run the conformance and extension scripts, the saved fuzz inputs, and the
+    stored collection logs in a browser, through `lunite`'s API, since Rust's test harness
     can't run there. M3.17 (test runners for Android, iOS, and the web) builds it, with its test
-    module in `lunaferra-webtest`.
+    module in `lunite-webtest`.
   - Every crate forbids `unsafe` (ADR-0013, still proposed, would allow it only in the JIT). A
     WebAssembly module usually hands data to its page through a function it exports with
     `#[unsafe(no_mangle)]`, or one it imports through an `unsafe extern` block, and on Rust 1.100.0
@@ -4969,7 +4969,7 @@ it is `Proposed`, and no code may depend on it.
   - On 2026-12-13 the agent asked the owner how the module should hand its results to the page,
     and what the web run should do with the three scripts that open files.
 - **Decision** (the owner chose the first option of each on 2026-12-13):
-  - **The module reports through `main`.** The binary of `lunaferra-webtest`, built for
+  - **The module reports through `main`.** The binary of `lunite-webtest`, built for
     `wasm32-unknown-unknown`, exports only `main`. Each call returns the next byte of its report
     as the exit status, and 0 after the report's end, a byte the report never holds. The page,
     `xtask/webtest/page.html`, calls `main` until it returns 0, and posts each line to the server
@@ -5009,7 +5009,7 @@ it is `Proposed`, and no code may depend on it.
 - **Alternatives considered:**
   - An exported function with `#[unsafe(no_mangle)]`, or a function imported from the page: the
     usual way, and one call for each result, but it needs a decision record that lets
-    `lunaferra-webtest` use `unsafe`.
+    `lunite-webtest` use `unsafe`.
   - The whole report in the module's memory, with `main` returning its address: still needs a
     second export, for its length or to free it.
   - A file system in memory for the three scripts: they would run, but `FileAccess` would need a
@@ -5069,7 +5069,7 @@ it is `Proposed`, and no code may depend on it.
   - Running them translated on each pull request, as a required job: every pull request would
     wait about an hour, the job would need a limit of 60 minutes, the fuzzer's tests would run one
     at a time, and one test's limit would rise from 100 ms to 1,000 ms; the job would test
-    Google's translator along with Lunaferra.
+    Google's translator along with Lunite.
   - Running them translated in a nightly workflow: pull requests wouldn't wait, but a break would
     show up the next night instead of on its pull request, with the same changes to the tests.
   - An AArch64 emulator on an AArch64 runner, without KVM: every instruction imitated in software.
@@ -5078,20 +5078,20 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** GitHub's hosted AArch64 runners give KVM, or a fault that only
   `aarch64-linux-android` shows reaches a device run before a release.
 
-## ADR-0078 — Pass on the low 8 bits of `os.exit`'s status on every system, so that `lunaferra` returns from `main`
+## ADR-0078 — Pass on the low 8 bits of `os.exit`'s status on every system, so that `lunite` returns from `main`
 
 - **Status:** Accepted
 - **Date:** 2026-12-14
 - **Context:**
-  - ADR-0068 (`lunaferra run` grants every file and the rest of `os`, and exits with the status of
-    `os.exit`) has `lunaferra` end with the status that a script gives `os.exit(n)`. Until now, the
+  - ADR-0068 (`lunite run` grants every file and the rest of `os`, and exits with the status of
+    `os.exit`) has `lunite` end with the status that a script gives `os.exit(n)`. Until now, the
     binary ended through `std::process::exit(n)`, so Unix kept the low 8 bits of n, as it keeps
     those of C's `exit`, and Windows kept all 32 bits, as PUC-Rio's `lua` does there.
   - M3.18 (CI on every target) measures coverage on Windows. In CI run 49362968692, on
-    2026-12-14, Windows coverage counted none of the lines that only the `lunaferra` binary runs,
+    2026-12-14, Windows coverage counted none of the lines that only the `lunite` binary runs,
     its `main` included. On Windows, Rust 1.100.0's `std::process::exit` flushes standard output
     and calls `ExitProcess`, which runs none of the functions registered with C's `atexit`. LLVM's
-    profile runtime writes a coverage build's profile from one of them, so no `lunaferra` process
+    profile runtime writes a coverage build's profile from one of them, so no `lunite` process
     wrote a profile. A `main` that returns ends the process through the C runtime's `exit`, which
     runs them, as the C library's `exit` does on Unix, where `std::process::exit` calls it.
   - `main` returns its status as a `std::process::ExitCode`, which stable Rust builds only from a
@@ -5100,18 +5100,18 @@ it is `Proposed`, and no code may depend on it.
     forbids in every crate; ADR-0013, still proposed, would allow it only in the JIT.
   - On 2026-12-14 the agent asked the owner what `os.exit(n)` with n outside 0–255 should give on
     Windows.
-- **Decision** (the owner chose the first option on 2026-12-14): `lunaferra` returns from `main`
+- **Decision** (the owner chose the first option on 2026-12-14): `lunite` returns from `main`
   with an `ExitCode` that holds the low 8 bits of its status, on every system. `os.exit(263)` gives
   7, and `os.exit(-1)` gives 255, on Windows as on Unix. The statuses 0, 1, and 2 don't change.
 - **Consequences:**
-  - Good: a coverage build of `lunaferra` writes its profile on Windows, so Windows coverage counts
+  - Good: a coverage build of `lunite` writes its profile on Windows, so Windows coverage counts
     the code that the binary runs.
   - Good: the binary gives the same status for the same script on every system, and one test
     checks it on each.
   - Bad: on Windows, a status above 255 or below 0 differs from the one PUC-Rio's `lua` gives
     there. This is a new intended difference from PUC-Rio Lua 5.5.1, and a breaking change for a
     script on Windows that passes such a status.
-  - Follow-up: when standard output can't be written, `lunaferra run` and the prompt ended the
+  - Follow-up: when standard output can't be written, `lunite run` and the prompt ended the
     binary with `std::process::exit` from inside the output sink, which Windows coverage couldn't
     count either. ADR-0079 (an output sink may stop the script) has the binary return from `main`
     then too.
@@ -5120,7 +5120,7 @@ it is `Proposed`, and no code may depend on it.
     coverage run could count that branch on Windows, so it would need a coverage exclusion. The
     project has none, and `cargo xtask coverage` can't express one.
   - `ExitCodeExt::from_raw`: unstable, and the toolchain is stable Rust 1.100.0.
-  - Calling C's `exit` directly: needs `unsafe` in `lunaferra-cli`.
+  - Calling C's `exit` directly: needs `unsafe` in `lunite-cli`.
 - **Revisit when:** a stable Rust release with `ExitCodeExt::from_raw` becomes the pinned
   toolchain.
 
@@ -5131,11 +5131,11 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - ADR-0068 (the standard streams go through the host) sends what a script writes to standard
     output through the host's output sink, a closure that `Vm::set_output_sink` and
-    `Lua::set_output_sink` set and that returned nothing. When `lunaferra`'s sink couldn't write
+    `Lua::set_output_sink` set and that returned nothing. When `lunite`'s sink couldn't write
     standard output, such as to a pipe whose reader has closed, it ended the process with
     `std::process::exit` from inside the sink, as the signal `SIGPIPE` ends `lua`: a script that
     went on would print to no one, or loop forever.
-  - ADR-0078 (the low 8 bits of `os.exit`'s status) has `lunaferra` return from `main`, so that a
+  - ADR-0078 (the low 8 bits of `os.exit`'s status) has `lunite` return from `main`, so that a
     coverage build writes its profile on Windows, where `std::process::exit` skips the C runtime's
     `atexit` functions. The exit from the sink was the last call of `std::process::exit`, and the
     embedding API had no way to stop a running script from a sink, so Windows coverage couldn't
@@ -5150,11 +5150,11 @@ it is `Proposed`, and no code may depend on it.
   coroutine, metamethod, or finalizer catches it, no message handler or `__close` runs for it, and
   the state takes another call afterward. `print` and the writes to `io.stdout` stop at the piece
   the sink broke on, and `NativeCall::write_output` returns the error for a native function to
-  return. `lunaferra` keeps the error of the write that failed, stops the script, forgets the state
+  return. `lunite` keeps the error of the write that failed, stops the script, forgets the state
   without running its finalizers, as after `os.exit`, and reports
-  `lunaferra: cannot write the output:` and the error with status 2 as `main` returns.
+  `lunite: cannot write the output:` and the error with status 2 as `main` returns.
 - **Consequences:**
-  - Good: `lunaferra` calls `std::process::exit` nowhere, so Windows coverage counts every line
+  - Good: `lunite` calls `std::process::exit` nowhere, so Windows coverage counts every line
     that the binary runs.
   - Good: a host can stop a script whose output has nowhere to go, such as a server's whose client
     has disconnected, without a limit.
@@ -5164,9 +5164,9 @@ it is `Proposed`, and no code may depend on it.
     breaks.
   - Bad: a finalizer that runs as the state is dropped, after the script ended, and whose write
     the sink stops, becomes the warning `error in __gc (the host stopped the script)`, as one that
-    `os.exit` stops does. `lunaferra` shows it before its report when warnings are on.
+    `os.exit` stops does. `lunite` shows it before its report when warnings are on.
   - Only the output sink stops a script. The error sink and the warning sink return nothing, since
-    `lunaferra` loses what it can't write to standard error, as C's `stderr` loses it.
+    `lunite` loses what it can't write to standard error, as C's `stderr` loses it.
 - **Alternatives considered:**
   - A stop handle that any callback of the host sets and the VM checks after each one returns: no
     sink changes its type, but the VM would check a flag after every call into the host.
@@ -5175,3 +5175,59 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** a host needs to stop a script from somewhere other than its output sink, such
   as its error sink or a timer, which a stop handle or an interrupt at the next instruction would
   serve.
+
+## ADR-0080 — Rename the project Lunite, with its crates, its binary, and the signature of its chunks
+
+- **Status:** Accepted
+- **Date:** 2026-12-21
+- **Context:**
+  - Until 2026-12-21 the project was named Lunaferra. Its crates were `lunaferra` and
+    `lunaferra-<part>`, its binary was `lunaferra`, and its environment variables started with
+    `LUNAFERRA_`. Its repository on GitHub is now `jabbott-iii/Lunite`.
+  - The tag `v0.1.0` published the 19 crates that the crate map marks for crates.io under those
+    names (ADR-0052: publish every crate at 0.1.0 from a version tag, to reserve its name). Later
+    on 2026-12-21, crates.io's API answered 404 for each of the 19 old names and each of the 19
+    new ones, so it holds none of them.
+  - The name was also part of the format of precompiled chunks: every chunk started with the byte
+    27 and the 9 bytes of the name (ADR-0073: precompiled chunks, verified as they are read).
+  - Test scripts and tests used the name as sample text, such as `("Lunaferra"):sub(0, 4)`.
+- **Decision** (the owner's, on 2026-12-21: the project is renamed Lunite, and every mention of
+  the old name, crate names included, changes to the new one):
+  - The project, its language, and its tools are Lunite. The crates are `lunite` and
+    `lunite-<part>`, in `crates/lunite` and the folders they had; the binary is `lunite`; the
+    spec of the embedding API is `docs/specs/lunite.md`; the planned package files are
+    `Lunite.toml` and `Lunite.lock`; and each environment variable starts with `LUNITE_`, such as
+    `LUNITE_INIT`.
+  - The agent chose the rest:
+    - A chunk starts with `\x1bLunite`, 7 bytes, so every field after it sits 3 bytes earlier.
+      The format's version stays 1: a chunk with the old signature isn't a chunk at all, and the
+      reader refuses it with `not a binary chunk`.
+    - The chunks of the fuzzer's corpus and its saved input for the `chunk` target start with the
+      new signature. The fuzzer names each saved input by the FNV-1a hash (a fast hash that isn't
+      meant for security) of its bytes, so the saved input's file takes the hash of its new bytes.
+    - The tests that used the old name as sample text use `Lunite`, with their positions moved to
+      fit a string of 6 bytes, and each still checks the edge it checked before, such as a start
+      at `-#s`.
+    - PUC-Rio Lua 5.5.1 isn't on this machine, so the lines of
+      `tests/conformance/reference/string.out` that the new sample changes were written by hand
+      from what `upper`, `lower`, `reverse`, `sub`, `byte`, and `char` give for it.
+    - The stored collection logs of `os.lua` and `string.lua` were recorded again. Each count of
+      bytes is 3 lower, because each script interns one string that is 3 bytes shorter.
+  - This record is the one place where the old name stays, so that a reader can find what it
+    meant.
+- **Consequences:**
+  - Good: the crates, the binary, the documents, and the repository have one name.
+  - Bad: no release holds the `lunite-*` names on crates.io, so anyone can take them until one
+    publishes them. The tag `v0.1.0` exists, so that release must carry another version, such as
+    0.1.1, because `make release` refuses a tag that the remote has.
+  - Bad: a chunk that an earlier build dumped doesn't load, and the binary no longer reads
+    `LUNAFERRA_INIT`. Version 0.1.x only reserves names (ADR-0052), so no published API breaks.
+  - Follow-up: the owner decides when a release publishes the `lunite-*` crates. Someone with
+    PUC-Rio Lua 5.5.1 runs `cargo xtask record` and checks that `string.out` doesn't change.
+- **Alternatives considered:**
+  - Keeping the old name in the chunk signature: no change to the format, but every chunk would
+    start with the old name, and the owner asked for every mention to change.
+  - Raising the format's version to 2: not needed, since the new signature alone refuses an old
+    chunk.
+  - Keeping the old sample text in the tests: fewer changed lines, but it is a mention too.
+- **Revisit when:** a release publishes the `lunite-*` crates on crates.io.

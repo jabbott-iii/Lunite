@@ -1,4 +1,4 @@
-//! A generator of valid TOML 1.0.0 documents, which the tests of `lunaferra-toml` and the fuzzer
+//! A generator of valid TOML 1.0.0 documents, which the tests of `lunite-toml` and the fuzzer
 //! share. It writes every kind of key, value, header, comment, and line ending of the grammar, as
 //! [TOML 1.0.0] gives them, under a depth limit of three that each section, table made by
 //! dotted keys, array, and inline table counts against.
@@ -57,7 +57,7 @@ const SPECIAL_FLOATS: [&str; 6] = ["inf", "+inf", "-inf", "nan", "+nan", "-nan"]
 /// # Examples
 ///
 /// ```
-/// use lunaferra_testkit::{Source, generate_toml};
+/// use lunite_testkit::{Source, generate_toml};
 ///
 /// // A seed writes the same document every time.
 /// let document = generate_toml(&mut Source::from_seed(7));

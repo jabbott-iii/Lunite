@@ -18,13 +18,13 @@ use crate::Datetime;
 /// # Examples
 ///
 /// ```
-/// use lunaferra_toml::{Limits, Toml, parse};
+/// use lunite_toml::{Limits, Toml, parse};
 ///
 /// let table = parse(b"port = 0x1F90\nhosts = ['a', 'b']\n", &Limits::default())?;
 /// assert_eq!(table.get("port").map(|item| &item.value), Some(&Toml::Integer(8080)));
 /// let hosts = table.get("hosts").and_then(|item| item.value.as_array()).unwrap_or_default();
 /// assert_eq!(hosts.iter().filter_map(|item| item.value.as_str()).collect::<Vec<_>>(), ["a", "b"]);
-/// # Ok::<(), lunaferra_toml::Error>(())
+/// # Ok::<(), lunite_toml::Error>(())
 /// ```
 #[derive(Clone, Debug)]
 pub enum Toml {
@@ -249,7 +249,7 @@ impl From<Toml> for Item {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_toml::{Table, Toml};
+/// use lunite_toml::{Table, Toml};
 ///
 /// let mut table = Table::new();
 /// table.insert("name", Toml::from("game"));

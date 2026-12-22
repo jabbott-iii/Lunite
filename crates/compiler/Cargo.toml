@@ -1,19 +1,19 @@
 [package]
-name = "lunaferra-compiler"
+name = "lunite-compiler"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The compiler of Lunaferra, a scripting language derived from Lua 5.5, from syntax trees to register bytecode."
+description = "The compiler of Lunite, a scripting language derived from Lua 5.5, from syntax trees to register bytecode."
 
 [dependencies]
-lunaferra-bytecode.workspace = true
-lunaferra-math.workspace = true
-lunaferra-syntax.workspace = true
+lunite-bytecode.workspace = true
+lunite-math.workspace = true
+lunite-syntax.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-lunaferra-testkit.workspace = true
+lunite-testkit.workspace = true

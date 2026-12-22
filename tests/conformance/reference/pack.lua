@@ -5,7 +5,7 @@
 -- joins strings with `..` where the script joins them with `+`. `cargo xtask record` runs this
 -- script on PUC-Rio Lua 5.5.1 and saves what it prints to pack.out.
 --
--- Lua 5.5's escapes and numerals mean what they mean in Lunaferra, so the bytes of every string and
+-- Lua 5.5's escapes and numerals mean what they mean in Lunite, so the bytes of every string and
 -- the value of every number match the script's. The comments above each group of calls are the
 -- script's, word for word, and say what the group checks.
 

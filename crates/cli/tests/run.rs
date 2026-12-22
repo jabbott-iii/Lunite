@@ -1,11 +1,11 @@
-//! Runs `lunaferra run` the way a user would, on real scripts, and checks what it prints, what it
+//! Runs `lunite run` the way a user would, on real scripts, and checks what it prints, what it
 //! writes to standard error, and the status it exits with: 0 for a script that ran to its end, 1
 //! for one that didn't compile or raised an error, and 2 for a script it can't read or output it
 //! can't write.
 //!
 //! The binary pass of the conformance runner is here too: every script in `tests/conformance/`
 //! runs through the binary and must print what PUC-Rio Lua 5.5.1 printed for its twin, as
-//! `docs/04-quality.md` describes. The runner itself, `crates/lunaferra/tests/conformance.rs`,
+//! `docs/04-quality.md` describes. The runner itself, `crates/lunite/tests/conformance.rs`,
 //! runs the scripts through the embedding API.
 //!
 //! Every test starts its processes, and closes the reading end of a pipe, under one lock,
@@ -49,14 +49,14 @@ fn lock_spawning() -> MutexGuard<'static, ()> {
 }
 
 /// A command that runs the binary with `args` in `folder`, with no input, and without the
-/// `LUNAFERRA_INIT` of the environment the tests run in.
-fn lunaferra(folder: &Path, args: &[&OsStr]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lunaferra"));
+/// `LUNITE_INIT` of the environment the tests run in.
+fn lunite(folder: &Path, args: &[&OsStr]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lunite"));
     command
         .args(args)
         .current_dir(folder)
         .env_remove("RUST_BACKTRACE")
-        .env_remove("LUNAFERRA_INIT")
+        .env_remove("LUNITE_INIT")
         .stdin(Stdio::null());
     command
 }
@@ -67,17 +67,17 @@ fn spawn(command: &mut Command) -> Child {
     command.spawn().expect("the binary runs")
 }
 
-/// Runs `lunaferra run` with `args` in `folder`, and returns what it printed and its status.
+/// Runs `lunite run` with `args` in `folder`, and returns what it printed and its status.
 fn run_in(folder: &Path, args: &[&str]) -> Output {
     run_with_vars(folder, args, &[])
 }
 
-/// Runs `lunaferra run` with `args` in `folder`, with the environment variables `vars` set, and
+/// Runs `lunite run` with `args` in `folder`, with the environment variables `vars` set, and
 /// returns what it printed and its status.
 fn run_with_vars(folder: &Path, args: &[&str], vars: &[(&str, &str)]) -> Output {
     let mut args: Vec<&OsStr> = args.iter().map(OsStr::new).collect();
     args.insert(0, OsStr::new("run"));
-    let mut command = lunaferra(folder, &args);
+    let mut command = lunite(folder, &args);
     for (name, value) in vars {
         command.env(name, value);
     }
@@ -195,7 +195,7 @@ fn sets_arg_as_lua_sets_it() {
         stdout(&output),
         format!(
             "-4\t{}\n-3\trun\n-2\t-W\n-1\t--\n0\tscript.lua\n1\ta\n2\t--help\n3\t\n4\n",
-            env!("CARGO_BIN_EXE_lunaferra")
+            env!("CARGO_BIN_EXE_lunite")
         )
     );
     assert_eq!(stderr(&output), "");
@@ -220,7 +220,7 @@ fn passes_arguments_that_are_not_utf8_as_their_bytes() {
     let folder = script("bytes", "print(arg[1], ...)\n");
     let byte = OsStr::from_bytes(b"caf\xe9");
     let output = spawn(
-        lunaferra(
+        lunite(
             &folder,
             &[OsStr::new("run"), OsStr::new("script.lua"), byte],
         )
@@ -240,7 +240,7 @@ fn names_the_script_as_the_command_line_does() {
     fs::rename(folder.join("script.lua"), folder.join("inner/script.lua"))
         .expect("the script can be moved");
     let output = run_in(&folder, &["inner/script.lua"]);
-    assert_eq!(stderr(&output), "lunaferra: inner/script.lua:1: stop\n");
+    assert_eq!(stderr(&output), "lunite: inner/script.lua:1: stop\n");
     assert_eq!(output.status.code(), Some(1));
 }
 
@@ -248,11 +248,11 @@ fn names_the_script_as_the_command_line_does() {
 fn skips_a_first_line_that_starts_with_a_hash_and_keeps_line_numbers() {
     let folder = script(
         "hash-line",
-        "#!/usr/bin/env lunaferra run\nprint('ran')\nerror('on line 3')\n",
+        "#!/usr/bin/env lunite run\nprint('ran')\nerror('on line 3')\n",
     );
     let output = run_in(&folder, &["script.lua"]);
     assert_eq!(stdout(&output), "ran\n");
-    assert_eq!(stderr(&output), "lunaferra: script.lua:3: on line 3\n");
+    assert_eq!(stderr(&output), "lunite: script.lua:3: on line 3\n");
     assert_eq!(output.status.code(), Some(1));
 }
 
@@ -261,13 +261,13 @@ fn skips_a_byte_order_mark() {
     let folder = script("mark", b"\xEF\xBB\xBFprint('ran')\nerror('on line 2')\n");
     let output = run_in(&folder, &["script.lua"]);
     assert_eq!(stdout(&output), "ran\n");
-    assert_eq!(stderr(&output), "lunaferra: script.lua:2: on line 2\n");
+    assert_eq!(stderr(&output), "lunite: script.lua:2: on line 2\n");
     let folder = script(
         "mark-and-hash-line",
         b"\xEF\xBB\xBF# a comment\nerror('two')\n",
     );
     let output = run_in(&folder, &["script.lua"]);
-    assert_eq!(stderr(&output), "lunaferra: script.lua:2: two\n");
+    assert_eq!(stderr(&output), "lunite: script.lua:2: two\n");
 }
 
 #[test]
@@ -281,7 +281,7 @@ fn runs_a_precompiled_script_with_no_source_line_in_its_errors() {
          end \
          save('compiled.luac', string.dump(load(\"print('compiled', ...)\\nlocal t = nil\\n\
          print(t.x)\", '@compiled.luac'))) \
-         save('hashed.luac', '#!/usr/bin/env lunaferra run\\n', \
+         save('hashed.luac', '#!/usr/bin/env lunite run\\n', \
            string.dump(load(\"print('hashed', ...)\", '=hashed')))",
     );
     let output = run_in(&folder, &["script.lua"]);
@@ -290,7 +290,7 @@ fn runs_a_precompiled_script_with_no_source_line_in_its_errors() {
     assert_eq!(stdout(&output), "compiled\ta\tb\n");
     assert_eq!(
         stderr(&output),
-        "lunaferra: compiled.luac:3: attempt to index a nil value (local 't')\n"
+        "lunite: compiled.luac:3: attempt to index a nil value (local 't')\n"
     );
     assert_eq!(output.status.code(), Some(1));
     let output = run_in(&folder, &["hashed.luac", "c"]);
@@ -304,7 +304,7 @@ fn reads_a_hash_after_the_first_byte_as_code() {
     let output = run_in(&folder, &["script.lua"]);
     assert_eq!(
         stderr(&output),
-        "lunaferra: script.lua:1: unexpected symbol near '#'\n"
+        "lunite: script.lua:1: unexpected symbol near '#'\n"
     );
     assert_eq!(output.status.code(), Some(1));
 }
@@ -319,7 +319,7 @@ fn prints_a_runtime_error_after_the_output_and_exits_with_status_1() {
     assert_eq!(stdout(&output), "before\n");
     assert_eq!(
         stderr(&output),
-        "lunaferra: script.lua:3: attempt to index a nil value (local 't')\n \
+        "lunite: script.lua:3: attempt to index a nil value (local 't')\n \
          --> script.lua:3:7\n\
          3 | print(t.x)\n  \
            |       ^^^\n"
@@ -334,7 +334,7 @@ fn points_at_a_misspelled_name_with_carets_and_a_hint() {
     assert_eq!(stdout(&output), "before\n");
     assert_eq!(
         stderr(&output),
-        "lunaferra: script.lua:2: attempt to call a nil value (global 'pirnt')\n \
+        "lunite: script.lua:2: attempt to call a nil value (global 'pirnt')\n \
          --> script.lua:2:1\n\
          2 | pirnt(\"hi\")\n  \
            | ^^^^^\n  \
@@ -351,7 +351,7 @@ fn points_at_an_operand_on_a_line_after_the_message_s() {
     let output = run_in(&folder, &["script.lua"]);
     assert_eq!(
         stderr(&output),
-        "lunaferra: script.lua:2: attempt to perform arithmetic on a nil value (global 'bb')\n \
+        "lunite: script.lua:2: attempt to perform arithmetic on a nil value (global 'bb')\n \
          --> script.lua:3:5\n\
          3 |     bb\n  \
            |     ^^\n"
@@ -366,7 +366,7 @@ fn shows_the_hint_of_an_error_in_a_loaded_chunk_without_a_source_line() {
     let output = run_in(&folder, &["script.lua"]);
     assert_eq!(
         stderr(&output),
-        "lunaferra: [string \"pirnt(1)\"]:1: attempt to call a nil value (global 'pirnt')\n  \
+        "lunite: [string \"pirnt(1)\"]:1: attempt to call a nil value (global 'pirnt')\n  \
          = hint: did you mean `print`?\n"
     );
     assert_eq!(output.status.code(), Some(1));
@@ -377,12 +377,12 @@ fn counts_lines_and_columns_of_the_code_after_a_mark_and_a_first_line() {
     // The `\r` in the first line ends no line, as in `lua`, and a byte order mark takes no column.
     let folder = script(
         "mark-hash-line-place",
-        b"\xEF\xBB\xBF#!/usr/bin/env lunaferra\r\n\tlocal l = [1, 2]\n\treturn l[5]\n",
+        b"\xEF\xBB\xBF#!/usr/bin/env lunite\r\n\tlocal l = [1, 2]\n\treturn l[5]\n",
     );
     let output = run_in(&folder, &["script.lua"]);
     assert_eq!(
         stderr(&output),
-        "lunaferra: script.lua:3: list index out of range\n \
+        "lunite: script.lua:3: list index out of range\n \
          --> script.lua:3:9\n\
          3 | \treturn l[5]\n  \
            | \t       ^^^^\n  \
@@ -392,7 +392,7 @@ fn counts_lines_and_columns_of_the_code_after_a_mark_and_a_first_line() {
     let output = run_in(&folder, &["script.lua"]);
     assert_eq!(
         stderr(&output),
-        "lunaferra: script.lua:1: attempt to call a nil value (global 'pirnt')\n \
+        "lunite: script.lua:1: attempt to call a nil value (global 'pirnt')\n \
          --> script.lua:1:1\n\
          1 | pirnt(1)\n  \
            | ^^^^^\n  \
@@ -413,7 +413,7 @@ fn names_a_long_path_whole_in_the_place_where_the_message_cuts_it() {
     assert_eq!(
         stderr(&output),
         format!(
-            "lunaferra: ...{}:1: attempt to call a nil value (global 'pirnt')\n \
+            "lunite: ...{}:1: attempt to call a nil value (global 'pirnt')\n \
              --> {path}:1:1\n\
              1 | pirnt(1)\n  \
                | ^^^^^\n  \
@@ -435,7 +435,7 @@ fn escapes_and_cuts_a_hostile_source_line_in_a_runtime_error() {
     assert_eq!(
         stderr(&output),
         format!(
-            "lunaferra: script.lua:1: attempt to add a 'nil' with a 'string'\n \
+            "lunite: script.lua:1: attempt to add a 'nil' with a 'string'\n \
              --> script.lua:1:5\n\
              1 | x = nil + \"\\u{{1b}}[2J\" + {}...\n  \
                |     ^^^^^^^^^^^^^^^^^\n",
@@ -448,10 +448,7 @@ fn escapes_and_cuts_a_hostile_source_line_in_a_runtime_error() {
 fn prints_an_error_value_as_lua_writes_it() {
     let folder = script("error-value", "error({})\n");
     let output = run_in(&folder, &["script.lua"]);
-    assert_eq!(
-        stderr(&output),
-        "lunaferra: (error object is a table value)\n"
-    );
+    assert_eq!(stderr(&output), "lunite: (error object is a table value)\n");
     assert_eq!(output.status.code(), Some(1));
 }
 
@@ -462,7 +459,7 @@ fn prints_a_syntax_error_and_exits_with_status_1() {
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        "lunaferra: script.lua:2: unexpected symbol near '='\n"
+        "lunite: script.lua:2: unexpected symbol near '='\n"
     );
     assert_eq!(output.status.code(), Some(1));
 }
@@ -522,7 +519,7 @@ fn exits_with_status_2_for_a_script_that_does_not_exist() {
     assert_eq!(
         stderr(&output),
         format!(
-            "lunaferra: cannot read 'missing.lua': {}\n",
+            "lunite: cannot read 'missing.lua': {}\n",
             read_error(&folder.join("missing.lua"))
         )
     );
@@ -537,7 +534,7 @@ fn exits_with_status_2_for_a_folder() {
     assert_eq!(
         stderr(&output),
         format!(
-            "lunaferra: cannot read 'inner': {}\n",
+            "lunite: cannot read 'inner': {}\n",
             read_error(&folder.join("inner"))
         )
     );
@@ -560,7 +557,7 @@ fn runs_a_script_of_16_mb_and_refuses_one_a_byte_longer() {
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        "lunaferra: cannot read 'script.lua': the file is longer than the limit of 16777216 \
+        "lunite: cannot read 'script.lua': the file is longer than the limit of 16777216 \
          bytes\n"
     );
     assert_eq!(output.status.code(), Some(2));
@@ -576,7 +573,7 @@ fn shows_each_line_as_the_script_prints_it() {
         "print('first')\nfor i = 0, 20000000 do end\nprint('last')\n",
     );
     let mut child = spawn(
-        lunaferra(&folder, &[OsStr::new("run"), OsStr::new("script.lua")])
+        lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lua")])
             .stdout(Stdio::piped())
             .stderr(Stdio::null()),
     );
@@ -605,7 +602,7 @@ fn stops_with_status_2_when_the_output_cannot_be_written() {
         let _spawning = lock_spawning();
         let (reader, writer) = io::pipe().expect("a pipe can be made");
         drop(reader);
-        lunaferra(&folder, &[OsStr::new("run"), OsStr::new("script.lua")])
+        lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lua")])
             .stdout(writer)
             .stderr(Stdio::piped())
             .spawn()
@@ -614,10 +611,7 @@ fn stops_with_status_2_when_the_output_cannot_be_written() {
     let output = child.wait_with_output().expect("the binary runs");
     assert_eq!(
         stderr(&output),
-        format!(
-            "lunaferra: cannot write the output: {}\n",
-            closed_pipe_error()
-        )
+        format!("lunite: cannot write the output: {}\n", closed_pipe_error())
     );
     assert_eq!(output.status.code(), Some(2));
 }
@@ -635,7 +629,7 @@ fn stops_with_status_2_when_a_finalizer_at_the_end_cannot_write() {
         let _spawning = lock_spawning();
         let (reader, writer) = io::pipe().expect("a pipe can be made");
         drop(reader);
-        lunaferra(&folder, &[OsStr::new("run"), OsStr::new("script.lua")])
+        lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lua")])
             .stdout(writer)
             .stderr(Stdio::piped())
             .spawn()
@@ -644,18 +638,15 @@ fn stops_with_status_2_when_a_finalizer_at_the_end_cannot_write() {
     let output = child.wait_with_output().expect("the binary runs");
     assert_eq!(
         stderr(&output),
-        format!(
-            "lunaferra: cannot write the output: {}\n",
-            closed_pipe_error()
-        )
+        format!("lunite: cannot write the output: {}\n", closed_pipe_error())
     );
     assert_eq!(output.status.code(), Some(2));
 }
 
-/// Runs `lunaferra run script.lua` in `folder`, with `input` as its standard input and the
+/// Runs `lunite run script.lua` in `folder`, with `input` as its standard input and the
 /// environment variables `vars` set, and returns what it printed and its status.
 fn run_with(folder: &Path, input: &[u8], vars: &[(&str, &Path)]) -> Output {
-    let mut command = lunaferra(folder, &[OsStr::new("run"), OsStr::new("script.lua")]);
+    let mut command = lunite(folder, &[OsStr::new("run"), OsStr::new("script.lua")]);
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -942,7 +933,7 @@ fn runs_e_without_a_script_and_puts_the_program_s_name_at_arg_0() {
         (
             format!(
                 "-1\tnil\n0\t{}\n1\trun\n2\t-W\n3\t-e\n4\t{code}\n5\t--\n\n",
-                env!("CARGO_BIN_EXE_lunaferra")
+                env!("CARGO_BIN_EXE_lunite")
             )
             .as_str(),
             "",
@@ -978,7 +969,7 @@ fn reports_a_module_that_l_cannot_find_with_no_place_and_runs_no_script() {
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "",
-            "lunaferra: module 'missing' not found:\n\tno field package.preload['missing']\n\t\
+            "lunite: module 'missing' not found:\n\tno field package.preload['missing']\n\t\
              no file './missing.lua'\n\tno file './missing/init.lua'\n",
             Some(1)
         )
@@ -1000,7 +991,7 @@ fn reports_a_require_that_holds_no_function_as_lua_does() {
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
-        ("", "lunaferra: attempt to call a nil value\n", Some(1))
+        ("", "lunite: attempt to call a nil value\n", Some(1))
     );
 }
 
@@ -1022,7 +1013,7 @@ fn stores_the_module_of_l_through_the_global_table_s_metamethods() {
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "loading\tmod\t./mod.lua\n",
-            "lunaferra: no global mod\n",
+            "lunite: no global mod\n",
             Some(1)
         )
     );
@@ -1039,7 +1030,7 @@ fn reports_an_error_in_e_without_a_source_line_and_runs_no_script() {
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "before\n",
-            "lunaferra: (command line):1: attempt to index a nil value (global 't')\n",
+            "lunite: (command line):1: attempt to index a nil value (global 't')\n",
             Some(1)
         )
     );
@@ -1048,7 +1039,7 @@ fn reports_an_error_in_e_without_a_source_line_and_runs_no_script() {
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "",
-            "lunaferra: (command line):1: unexpected symbol near '='\n",
+            "lunite: (command line):1: unexpected symbol near '='\n",
             Some(1)
         )
     );
@@ -1108,7 +1099,7 @@ fn refuses_an_arg_that_is_not_a_table_or_whose_length_is_not_an_integer_in_range
         let output = run_in(&folder, &["-e", code, "script.lua"]);
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),
-            ("", format!("lunaferra: {message}\n").as_str(), Some(1)),
+            ("", format!("lunite: {message}\n").as_str(), Some(1)),
             "{code}"
         );
     }
@@ -1132,7 +1123,7 @@ fn gives_the_script_as_many_arguments_as_fit_the_stack_with_its_registers() {
     let overflow = || {
         (
             String::new(),
-            String::from("lunaferra: stack overflow\n"),
+            String::from("lunite: stack overflow\n"),
             Some(1),
         )
     };
@@ -1165,7 +1156,7 @@ fn reads_the_script_once_e_and_l_have_run() {
         (
             "first\n",
             format!(
-                "lunaferra: cannot read 'missing.lua': {}\n",
+                "lunite: cannot read 'missing.lua': {}\n",
                 read_error(&folder.join("missing.lua"))
             )
             .as_str(),
@@ -1187,7 +1178,7 @@ fn turns_warnings_off_before_the_options_and_on_at_w_in_order() {
             "warn('after')",
             "script.lua",
         ],
-        &[("LUNAFERRA_INIT", "warn('@on') warn('init')")],
+        &[("LUNITE_INIT", "warn('@on') warn('init')")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
@@ -1200,12 +1191,12 @@ fn turns_warnings_off_before_the_options_and_on_at_w_in_order() {
 }
 
 #[test]
-fn runs_the_code_of_lunaferra_init_after_setting_arg_and_before_the_options() {
+fn runs_the_code_of_lunite_init_after_setting_arg_and_before_the_options() {
     let folder = script("init", "print('script', a)\n");
     let output = run_with_vars(
         &folder,
         &["-e", "print('option', a)", "script.lua"],
-        &[("LUNAFERRA_INIT", "global a = arg[0] print('init', a)")],
+        &[("LUNITE_INIT", "global a = arg[0] print('init', a)")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
@@ -1218,48 +1209,44 @@ fn runs_the_code_of_lunaferra_init_after_setting_arg_and_before_the_options() {
     let output = run_with_vars(
         &folder,
         &["-e", "print('option')", "script.lua"],
-        &[("LUNAFERRA_INIT", "error('stop')")],
+        &[("LUNITE_INIT", "error('stop')")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
-        ("", "lunaferra: LUNAFERRA_INIT:1: stop\n", Some(1))
+        ("", "lunite: LUNITE_INIT:1: stop\n", Some(1))
     );
 }
 
 #[test]
-fn runs_the_file_that_lunaferra_init_names_after_an_at_sign() {
+fn runs_the_file_that_lunite_init_names_after_an_at_sign() {
     let folder = script("init-file", "print('script')\n");
     fs::write(
         folder.join("init.lua"),
-        "#!/usr/bin/env lunaferra run\nprint('init file', ...)\n",
+        "#!/usr/bin/env lunite run\nprint('init file', ...)\n",
     )
     .expect("the file can be written");
     fs::write(folder.join("failing.lua"), "\nerror('stop')\n").expect("the file can be written");
-    let output = run_with_vars(&folder, &["script.lua"], &[("LUNAFERRA_INIT", "@init.lua")]);
+    let output = run_with_vars(&folder, &["script.lua"], &[("LUNITE_INIT", "@init.lua")]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         ("init file\nscript\n", "", Some(0))
     );
-    let output = run_with_vars(
-        &folder,
-        &["script.lua"],
-        &[("LUNAFERRA_INIT", "@failing.lua")],
-    );
+    let output = run_with_vars(&folder, &["script.lua"], &[("LUNITE_INIT", "@failing.lua")]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
-        ("", "lunaferra: failing.lua:2: stop\n", Some(1))
+        ("", "lunite: failing.lua:2: stop\n", Some(1))
     );
     let output = run_with_vars(
         &folder,
         &["-e", "print('option')", "script.lua"],
-        &[("LUNAFERRA_INIT", "@missing.lua")],
+        &[("LUNITE_INIT", "@missing.lua")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "",
             format!(
-                "lunaferra: cannot read 'missing.lua': {}\n",
+                "lunite: cannot read 'missing.lua': {}\n",
                 read_error(&folder.join("missing.lua"))
             )
             .as_str(),
@@ -1295,13 +1282,13 @@ fn refuses_io_open_with_sandbox() {
     let output = run_with_vars(
         &folder,
         &["--sandbox", "script.lua"],
-        &[("LUNAFERRA_INIT", "print('init', io)")],
+        &[("LUNITE_INIT", "print('init', io)")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "init\tnil\nscript\tnil\tnil\tnil\tnil\tnil\tnil\ttrue\n",
-            "lunaferra: script.lua:2: attempt to index a nil value (global 'io')\n \
+            "lunite: script.lua:2: attempt to index a nil value (global 'io')\n \
              --> script.lua:2:1\n2 | io.open('x.txt', 'w')\n  | ^^\n",
             Some(1)
         )
@@ -1331,7 +1318,7 @@ fn stops_a_script_at_each_default_limit_with_sandbox() {
         let output = run_in(&folder, &["--sandbox", "script.lua"]);
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),
-            ("", format!("lunaferra: {message}\n").as_str(), Some(1)),
+            ("", format!("lunite: {message}\n").as_str(), Some(1)),
             "{code}"
         );
     }
@@ -1344,12 +1331,12 @@ fn finds_no_module_file_for_l_with_sandbox() {
     let output = run_in(&folder, &["--sandbox", "-l", "mod", "script.lua"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
-        ("", "lunaferra: module 'mod' not found\n", Some(1))
+        ("", "lunite: module 'mod' not found\n", Some(1))
     );
 }
 
 #[test]
-fn reads_a_script_and_the_file_of_lunaferra_init_as_text_only_with_sandbox() {
+fn reads_a_script_and_the_file_of_lunite_init_as_text_only_with_sandbox() {
     let folder = script(
         "sandbox-binary",
         "local file = io.open('compiled.luac', 'wb') \
@@ -1360,13 +1347,13 @@ fn reads_a_script_and_the_file_of_lunaferra_init_as_text_only_with_sandbox() {
     let output = run_with_vars(
         &folder,
         &["compiled.luac", "a"],
-        &[("LUNAFERRA_INIT", "@compiled.luac")],
+        &[("LUNITE_INIT", "@compiled.luac")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         ("compiled\ncompiled\ta\n", "", Some(0))
     );
-    let refused = "lunaferra: attempt to load a binary chunk (mode is 't')\n";
+    let refused = "lunite: attempt to load a binary chunk (mode is 't')\n";
     let output = run_in(&folder, &["--sandbox", "compiled.luac"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
@@ -1375,7 +1362,7 @@ fn reads_a_script_and_the_file_of_lunaferra_init_as_text_only_with_sandbox() {
     let output = run_with_vars(
         &folder,
         &["--sandbox", "-e", "print('option')"],
-        &[("LUNAFERRA_INIT", "@compiled.luac")],
+        &[("LUNITE_INIT", "@compiled.luac")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
@@ -1415,7 +1402,7 @@ fn reads_require_arg_and_the_length_of_arg_with_their_metamethods() {
         let output = run_in(&folder, &args);
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),
-            ("", format!("lunaferra: {message}\n").as_str(), Some(1)),
+            ("", format!("lunite: {message}\n").as_str(), Some(1)),
             "{args:?}"
         );
     }

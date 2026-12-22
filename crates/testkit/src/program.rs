@@ -1,5 +1,5 @@
-//! A generator of valid Lunaferra programs, which the property tests of `lunaferra-syntax` and the
-//! fuzzer share. It writes Lua 5.5's statements and every expression of Lunaferra's grammar, as the
+//! A generator of valid Lunite programs, which the property tests of `lunite-syntax` and the
+//! fuzzer share. It writes Lua 5.5's statements and every expression of Lunite's grammar, as the
 //! [syntax spec] and the [language spec] give them, under a depth limit of three that each nested
 //! block and each nested expression counts against.
 //!
@@ -8,8 +8,8 @@
 //! expression lands where the grammar forbids one, and it opens each index with `[ `, because `[[`
 //! always starts a long string.
 //!
-//! [syntax spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/syntax.md
-//! [language spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/language.md
+//! [syntax spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/syntax.md
+//! [language spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/language.md
 
 use crate::Source;
 
@@ -31,7 +31,7 @@ struct Scope {
     vararg: bool,
 }
 
-/// Generates a valid Lunaferra program of Lua 5.5's statements and of every expression, from the
+/// Generates a valid Lunite program of Lua 5.5's statements and of every expression, from the
 /// choices of `source`.
 ///
 /// Each loop goes on, and each optional part is added, only for a choice of 1, so that a choice
@@ -41,7 +41,7 @@ struct Scope {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_testkit::{Source, generate_program};
+/// use lunite_testkit::{Source, generate_program};
 ///
 /// // A seed writes the same program every time.
 /// let program = generate_program(&mut Source::from_seed(7));

@@ -6,8 +6,8 @@
 -- PUC-Rio Lua 5.5.1 from this folder under `TZ=UTC` and saves what it prints to io.out. The
 -- comments above each group of calls are the script's, word for word, and say what the group
 -- checks. Like the script, it prints a file's type, never its text, which holds an address in
--- PUC-Rio and an object ID in Lunaferra (ADR-0019), passes no float where an integer goes and no
--- number where a name goes, which Lunaferra refuses (ADR-0023, ADR-0024), names its files by names
+-- PUC-Rio and an object ID in Lunite (ADR-0019), passes no float where an integer goes and no
+-- number where a name goes, which Lunite refuses (ADR-0023, ADR-0024), names its files by names
 -- alone, and removes them at its end. It seeks between a read and a write, which C requires, and
 -- runs with an empty standard input.
 --

@@ -1,6 +1,6 @@
-# Subsystem: `lunaferra-math`
+# Subsystem: `lunite-math`
 
-`lunaferra-math` computes the floating-point functions that IEEE 754, the floating-point standard,
+`lunite-math` computes the floating-point functions that IEEE 754, the floating-point standard,
 doesn't define exactly, such as sine, the exponential, the logarithm, and float powers. It uses
 only the operations IEEE 754 does define exactly, so it gives the same bits on every target
 (ADR-0027: six platforms, and the same results on each). The compiler's constant folding, the
@@ -8,7 +8,7 @@ VM's `**`, the JIT, and the `math` library all call it, so a value never depends
 computed it. Its accuracy and its place as a crate of its own come from ADR-0028. Built in M2.19
 as described here.
 
-## Why a math library of Lunaferra's own
+## Why a math library of Lunite's own
 
 Rust's `f64::sin`, `f64::exp`, `f64::powf`, and their kin call each platform's math library:
 glibc on Linux, Microsoft's on Windows, Apple's on macOS and iOS, Bionic on Android, and a
@@ -44,7 +44,7 @@ Two of them follow Lua 5.5's own code where it differs from a plain call to the 
 `math.ldexp` need no entry: IEEE 754 defines each of them exactly, so the VM and the library compute
 them directly. `math.ldexp` multiplies by powers of two, as musl's `scalbn` does, so a result among
 the subnormal numbers rounds once, and `math.deg` and `math.rad` are one multiplication each, which
-IEEE 754 rounds exactly too. Since M3.7, the `math` library of `lunaferra-stdlib` calls each
+IEEE 754 rounds exactly too. Since M3.7, the `math` library of `lunite-stdlib` calls each
 function in the table above for its Lua names ([`stdlib.md`](stdlib.md#libraries)).
 
 ## Accuracy and method
@@ -109,7 +109,7 @@ than about 0.55.
 - Invariants 1 and 2: `crates/math/tests/stored.rs` checks `crates/math/tests/stored.txt`, which the
   test compiles in, so it runs the same way on a device or in a simulator. Each line of the file
   holds a function, its inputs, the exact result to 40 significant digits, and the bits of
-  Lunaferra's result, as the file's header describes. The inputs include zeros, subnormal numbers,
+  Lunite's result, as the file's header describes. The inputs include zeros, subnormal numbers,
   the largest floats, `inf`, `nan`, and the inputs near which each function's result changes
   fastest, and a test fails if any function lacks one of these kinds. The test compares the
   stored exact value with the floats on either side of it exactly, with integer arithmetic. A

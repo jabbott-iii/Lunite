@@ -2,7 +2,7 @@
 //! one thing, and checks that [`verify`] and [`read_chunk`] refuse it for that rule and no other,
 //! with the message a user sees (invariant 3 of the bytecode spec).
 
-use lunaferra_bytecode::{
+use lunite_bytecode::{
     ByteRange, ChunkError, Constant, Detail, Error, HintType, I24, Instruction, LocalVar, Opcode,
     Prototype, Rule, TypeHint, U24, UpvalueDesc, VerifyError, read_chunk, verify, write_chunk,
 };

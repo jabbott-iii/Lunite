@@ -6,9 +6,9 @@
 //! any bits, NaNs among them for `d` and `n`, and unpacks each from the start of the string, from a
 //! position after 16 other bytes, or from a negative position.
 
-use lunaferra_stdlib::{open_base, open_string};
-use lunaferra_testkit::{Config, Source};
-use lunaferra_vm::{Arenas, Value, Vm};
+use lunite_stdlib::{open_base, open_string};
+use lunite_testkit::{Config, Source};
+use lunite_vm::{Arenas, Value, Vm};
 
 /// A field of a format and the value it packs.
 #[derive(Clone, Debug, PartialEq)]

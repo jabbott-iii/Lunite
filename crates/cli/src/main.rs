@@ -1,22 +1,22 @@
-//! `lunaferra-cli` builds `lunaferra`, the command that runs Lunaferra scripts, and will check,
+//! `lunite-cli` builds `lunite`, the command that runs Lunite scripts, and will check,
 //! lint, format, and scan them and start the editor servers, as the [command-line spec] describes.
-//! Its commands so far are `lunaferra run`, which runs a script as PUC-Rio's `lua` runs one,
-//! `lunaferra parse`, which reports the syntax errors of a file and prints its lossless tree, and
-//! `lunaferra` with no command, which starts an interactive prompt; the [roadmap] adds each later
+//! Its commands so far are `lunite run`, which runs a script as PUC-Rio's `lua` runs one,
+//! `lunite parse`, which reports the syntax errors of a file and prints its lossless tree, and
+//! `lunite` with no command, which starts an interactive prompt; the [roadmap] adds each later
 //! command with its milestone.
 //!
 //! It reads its own arguments, with no third-party parser (ADR-0002, which rules out third-party
-//! code), and it is the only Lunaferra crate that writes to standard output and standard error.
-//! Running a script is the embedding API's, `lunaferra`, and parsing is `lunaferra-syntax`'s.
+//! code), and it is the only Lunite crate that writes to standard output and standard error.
+//! Running a script is the embedding API's, `lunite`, and parsing is `lunite-syntax`'s.
 //!
 //! # The parts
 //!
 //! - [`args`] reads the command line into a command, or into the usage error that says what is
 //!   wrong with it, and holds the help text.
-//! - [`run`] runs `lunaferra run`.
-//! - [`prompt`] runs `lunaferra` without a command: the interactive prompt, or standard input as a
+//! - [`run`] runs `lunite run`.
+//! - [`prompt`] runs `lunite` without a command: the interactive prompt, or standard input as a
 //!   script.
-//! - [`parse`] runs `lunaferra parse`.
+//! - [`parse`] runs `lunite parse`.
 //! - [`text`] writes a diagnostic, and what follows a runtime error's message, in the text format,
 //!   for people.
 //! - [`tree`] writes the lossless tree, one line for each node, token, and piece of trivia.
@@ -30,8 +30,8 @@
 //! script raised one, 2 for a usage error, a file that couldn't be read, or output that couldn't
 //! be written, and the low 8 bits of the status a script gave `os.exit`.
 //!
-//! [command-line spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/cli.md
-//! [roadmap]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/roadmap.md
+//! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md
+//! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
 mod args;
 mod parse;
@@ -63,7 +63,7 @@ fn main() -> ExitCode {
 
 /// The status the binary exits with, as the [command-line spec's table] gives them.
 ///
-/// [command-line spec's table]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/cli.md#exit-status
+/// [command-line spec's table]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md#exit-status
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Status {
     /// 0: the command did what it was asked, and found no error in the source.
@@ -134,7 +134,7 @@ fn run(program: &OsStr, args: &[OsString], out: &mut impl Write, err: &mut impl 
         Err(error) => {
             // Standard error is the last place to report a failure, so a failure to write this
             // there too goes unreported, and the status alone tells of it.
-            let _ = writeln!(err, "lunaferra: cannot write the output: {error}");
+            let _ = writeln!(err, "lunite: cannot write the output: {error}");
             Status::Trouble
         }
     }
@@ -158,7 +158,7 @@ fn command(program: &OsStr, args: &[OsString], out: &mut impl Write) -> io::Resu
         Ok(Command::Run(script)) => run::run(program, &script),
         Ok(Command::Prompt(prompt)) => prompt::run(program, &prompt, io::stdin().is_terminal()),
         Ok(Command::Parse { path, tree }) => parse::run(&path, tree, out),
-        Err(usage) => Ok(Report::trouble(format!("lunaferra: {usage}\n\n{USAGE}"))),
+        Err(usage) => Ok(Report::trouble(format!("lunite: {usage}\n\n{USAGE}"))),
     }
 }
 
@@ -175,7 +175,7 @@ mod tests {
         let args: Vec<OsString> = args.iter().map(OsString::from).collect();
         let mut out = Vec::new();
         let mut err = Vec::new();
-        let status = run(OsStr::new("lunaferra"), &args, &mut out, &mut err);
+        let status = run(OsStr::new("lunite"), &args, &mut out, &mut err);
         (
             status,
             String::from_utf8(out).unwrap(),
@@ -212,7 +212,7 @@ mod tests {
             (
                 Status::Trouble,
                 String::new(),
-                format!("lunaferra: no script to run\n\n{USAGE}")
+                format!("lunite: no script to run\n\n{USAGE}")
             )
         );
     }
@@ -223,7 +223,7 @@ mod tests {
         let mut full: &mut [u8] = &mut [];
         let mut err = Vec::new();
         let status = run(
-            OsStr::new("lunaferra"),
+            OsStr::new("lunite"),
             &[OsString::from("--help")],
             &mut full,
             &mut err,
@@ -231,7 +231,7 @@ mod tests {
         assert_eq!(status, Status::Trouble);
         assert_eq!(
             String::from_utf8(err).unwrap(),
-            "lunaferra: cannot write the output: failed to write whole buffer\n"
+            "lunite: cannot write the output: failed to write whole buffer\n"
         );
     }
 
@@ -241,7 +241,7 @@ mod tests {
         let mut buffer = [0; 8];
         let mut err: &mut [u8] = &mut buffer;
         let status = run(
-            OsStr::new("lunaferra"),
+            OsStr::new("lunite"),
             &[OsString::from("start")],
             &mut out,
             &mut err,
@@ -249,6 +249,6 @@ mod tests {
         assert_eq!(status, Status::Trouble);
         assert_eq!(out, b"");
         // The usage error fills the buffer, and the report that the write failed finds no room.
-        assert_eq!(&buffer, b"lunaferr");
+        assert_eq!(&buffer, b"lunite: ");
     }
 }

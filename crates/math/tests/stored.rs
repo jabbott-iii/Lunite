@@ -37,7 +37,7 @@ struct Case<'a> {
     inputs: Vec<f64>,
     /// The exact result, as the file writes it.
     exact: &'a str,
-    /// The bits of Lunaferra's result.
+    /// The bits of Lunite's result.
     bits: u64,
 }
 
@@ -92,19 +92,19 @@ fn cases() -> Vec<Case<'static>> {
 /// Calls the function a case names on its inputs.
 fn call(function: &str, inputs: &[f64]) -> f64 {
     match (function, inputs) {
-        ("sin", [x]) => lunaferra_math::sin(*x),
-        ("cos", [x]) => lunaferra_math::cos(*x),
-        ("tan", [x]) => lunaferra_math::tan(*x),
-        ("asin", [x]) => lunaferra_math::asin(*x),
-        ("acos", [x]) => lunaferra_math::acos(*x),
-        ("atan", [x]) => lunaferra_math::atan(*x),
-        ("atan2", [y, x]) => lunaferra_math::atan2(*y, *x),
-        ("exp", [x]) => lunaferra_math::exp(*x),
-        ("log", [x]) => lunaferra_math::log(*x),
-        ("log2", [x]) => lunaferra_math::log2(*x),
-        ("log10", [x]) => lunaferra_math::log10(*x),
-        ("log_base", [x, base]) => lunaferra_math::log_base(*x, *base),
-        ("pow", [x, y]) => lunaferra_math::pow(*x, *y),
+        ("sin", [x]) => lunite_math::sin(*x),
+        ("cos", [x]) => lunite_math::cos(*x),
+        ("tan", [x]) => lunite_math::tan(*x),
+        ("asin", [x]) => lunite_math::asin(*x),
+        ("acos", [x]) => lunite_math::acos(*x),
+        ("atan", [x]) => lunite_math::atan(*x),
+        ("atan2", [y, x]) => lunite_math::atan2(*y, *x),
+        ("exp", [x]) => lunite_math::exp(*x),
+        ("log", [x]) => lunite_math::log(*x),
+        ("log2", [x]) => lunite_math::log2(*x),
+        ("log10", [x]) => lunite_math::log10(*x),
+        ("log_base", [x, base]) => lunite_math::log_base(*x, *base),
+        ("pow", [x, y]) => lunite_math::pow(*x, *y),
         _ => panic!("no function {function} of {} inputs", inputs.len()),
     }
 }

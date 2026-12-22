@@ -2,14 +2,14 @@
 //! conformance script can make, since Lua 5.5 has no collections: each function's outcomes and
 //! errors, the constructors that a call of each library runs, the work units each function counts
 //! and the memory it makes room for under the limits a host sets, and the references each releases.
-//! Each runs Lunaferra source in a state with the base, string, list, tuple, and set libraries,
+//! Each runs Lunite source in a state with the base, string, list, tuple, and set libraries,
 //! through `Vm::load_text`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lunaferra_stdlib::{open_base, open_list, open_set, open_string, open_tuple};
-use lunaferra_vm::{Arenas, Error, Limits, Value, Vm};
+use lunite_stdlib::{open_base, open_list, open_set, open_string, open_tuple};
+use lunite_vm::{Arenas, Error, Limits, Value, Vm};
 
 /// A state with the base, string, list, tuple, and set libraries, and what it printed.
 struct State {

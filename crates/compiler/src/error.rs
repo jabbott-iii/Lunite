@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use lunaferra_syntax::{Near, Span};
+use lunite_syntax::{Near, Span};
 
 /// A mistake that the compiler finds in a source with no syntax error, such as an assignment to a
 /// `<const>` variable.
@@ -19,11 +19,11 @@ pub struct Error {
     /// upvalue is one too many, or the label's name in a label or a `goto`; or the token a limit's
     /// error is near.
     pub span: Span,
-    /// The line that the message names, which for an error Lunaferra shares with Lua 5.5 is the
+    /// The line that the message names, which for an error Lunite shares with Lua 5.5 is the
     /// line PUC-Rio Lua 5.5.1 names. For an error found once the names are known, that is the
     /// line where the last token its parser used ends, such as the name of a `<const>` variable
     /// assigned to, or the last token of the block where a `goto`'s label is looked for; for a
-    /// limit, the line where the token after it ends, which the message is near. Lunaferra's own
+    /// limit, the line where the token after it ends, which the message is near. Lunite's own
     /// errors name the line of the declaration at fault.
     pub line: u32,
     /// What the message says the error is near, as PUC-Rio writes its limit errors, or `None` for
@@ -144,10 +144,10 @@ impl std::error::Error for Error {}
 /// The kinds of [`Error`], each with the words of its message.
 ///
 /// Eight kinds come from PUC-Rio Lua 5.5.1's parser and code generator, `lparser.c` and
-/// `lcode.c`, with the same words. Two report Lunaferra's own scoping rules, which the [language
+/// `lcode.c`, with the same words. Two report Lunite's own scoping rules, which the [language
 /// spec] gives, in words modeled on PUC-Rio's, and one a tree that no source parses to.
 ///
-/// [language spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/language.md#scoping-adr-0025
+/// [language spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/language.md#scoping-adr-0025
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ErrorKind {
@@ -159,14 +159,14 @@ pub enum ErrorKind {
         name: Vec<u8>,
     },
     /// `no enclosing variable for nonlocal 'x'`: a `nonlocal` declaration whose name no enclosing
-    /// function has a variable for. Lunaferra's own.
+    /// function has a variable for. Lunite's own.
     NoEnclosingVariable {
         /// The name the declaration names.
         name: Vec<u8>,
     },
     /// `global 'x' declared after its use on line N`, or `nonlocal ...`: a declaration that comes
     /// after its function's first use of the name, or after an earlier declaration of the name
-    /// that says otherwise. Lunaferra's own.
+    /// that says otherwise. Lunite's own.
     DeclaredAfterUse {
         /// Which declaration it is.
         declaration: Declaration,
@@ -239,7 +239,7 @@ pub enum ErrorKind {
 
 /// What a function has too many of, in an [`ErrorKind::TooMany`].
 ///
-/// PUC-Rio Lua 5.5.1 sets the first four limits, and the message gives its words. Lunaferra's
+/// PUC-Rio Lua 5.5.1 sets the first four limits, and the message gives its words. Lunite's
 /// instructions set the other three, which are higher than any source that PUC-Rio can compile
 /// reaches.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]

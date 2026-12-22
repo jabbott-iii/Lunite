@@ -1,6 +1,6 @@
 # Subsystem: `memory`
 
-This spec is the contract for how Lunaferra stores and frees Lua values. Every value is reference
+This spec is the contract for how Lunite stores and frees Lua values. Every value is reference
 counted and freed when its count reaches zero. A deterministic loop collector frees the values that
 only reference loops keep alive, at points the program itself fixes (ADR-0018: reference counting
 plus a loop collector run by allocation count and on request). Values live in per-state arenas and
@@ -8,8 +8,8 @@ are reached through generational handles, so the heap is safe Rust and a countin
 freed memory (ADR-0011: the heap is safe Rust, with generational handles). Bytes are counted by
 fixed charges, so collections fall at the same points on every target, and each collection's
 finalizers run in the call that ran it (ADR-0021: instructions are limited per call, a collection's
-finalizers included, and bytes are counted alike on every target). `lunaferra-vm` implements it:
-the counted heap in M2.2, and the loop collector in M2.17. `lunaferra-jit` and `lunaferra-stdlib`
+finalizers included, and bytes are counted alike on every target). `lunite-vm` implements it:
+the counted heap in M2.2, and the loop collector in M2.17. `lunite-jit` and `lunite-stdlib`
 follow its rules.
 
 ## Why reference counting with a loop collector
@@ -17,7 +17,7 @@ follow its rules.
 A tracing garbage collector, such as PUC-Rio Lua's, finds every value still reachable from the
 program and frees the rest, so it frees loops, but nothing is freed until it runs, and the VM must
 tell it about every store. Reference counting frees each value at a known point, the way Rust's
-`Rc` does, but can't free a loop of values that refer to each other. Lunaferra uses both: counting
+`Rc` does, but can't free a loop of values that refer to each other. Lunite uses both: counting
 frees most values at once, and a collector that looks only at suspected loops frees the rest.
 
 Both run at points the program fixes, never on a timer or another thread. The same run therefore
@@ -44,7 +44,7 @@ list of dying ones, whose objects' counts have reached zero and wait to be freed
 | Threads | A coroutine's stack and frames | Yes |
 | Classes and instances | A class's methods and field layout, and an instance's fields (ADR-0007) | Yes |
 
-Built in M2.2 as `lunaferra_vm::Arena`, with this slot and handle. M2.10 keeps the mark for
+Built in M2.2 as `lunite_vm::Arena`, with this slot and handle. M2.10 keeps the mark for
 finalization in `link`, which a live slot doesn't otherwise use: while an object is marked, its
 `link` is the position, plus one, of its entry in the heap's list of marks. M2.17 added the loop
 collector's field, `collector`, which takes the 4 bytes of padding that every kind of object's slot
@@ -105,11 +105,11 @@ enum Value {
 }
 ```
 
-A `Value` is 16 bytes, the same size as PUC-Rio's. Lunaferra has no light userdata, because it has
+A `Value` is 16 bytes, the same size as PUC-Rio's. Lunite has no light userdata, because it has
 no C API (ADR-0017). Classes and instances appear as variants of their own once ADR-0007 settles
 how `type` reports them.
 
-Built in M2.3 as `lunaferra_vm::Value`, with `Nil`, `Boolean`, `Integer`, `Float`, and `String`,
+Built in M2.3 as `lunite_vm::Value`, with `Nil`, `Boolean`, `Integer`, `Float`, and `String`,
 and M2.4 added `Table`. M2.8 added `Function`, for a Lua closure; `Native`, for a native function,
 which has an arena of its own, so a handle alone doesn't say which arena it names; and
 `Unassigned`, the mark that `UNASSIGN` puts in the register of a function-wide local that no
@@ -119,13 +119,13 @@ no object. M2.18 added `List`, `Tuple`, and `Set`; a list and a tuple name slots
 M2.12 added `Thread`, a coroutine (ADR-0053: coroutines as states the one loop switches between).
 M3.26 added `Userdata`, which holds a host's Rust value.
 Each later task adds the variant of the object it builds, so the enum is `#[non_exhaustive]` until
-the last one joins. `lunaferra_vm::Heap` implements `Arenas` with
+the last one joins. `lunite_vm::Heap` implements `Arenas` with
 `Value` as its counted reference.
 
 ## Object IDs
 
 Lua code never sees a handle or an address. Wherever PUC-Rio would show an object's address,
-Lunaferra shows the object's ID instead (ADR-0019: objects print as IDs, never addresses).
+Lunite shows the object's ID instead (ADR-0019: objects print as IDs, never addresses).
 
 - An object has no ID until `tostring`, `string.format("%p")`, `debug.upvalueid`, or the debugger
   asks for one. Then the state's counter, which starts at 1, gives it the next number.
@@ -154,7 +154,7 @@ Every place that holds a `Value` holds a counted reference:
 - each upvalue cell, closure, and metatable link;
 - the registry, the string metatable, and the loaded-module table;
 - each value the host or a native function holds through the embedding API
-  ([`lunaferra.md`](lunaferra.md)).
+  ([`lunite.md`](lunite.md)).
 
 Copying a value into one of these increments its count, and overwriting or dropping one decrements
 it. The string intern table names its strings without counting them: a short string leaves it when
@@ -190,7 +190,7 @@ fixed order, and from each arena the object that died last, so every run frees t
 the same order. A dying object keeps its slot and its charge until the loop takes it, but a handle
 to it is already stale.
 
-`lunaferra_vm::Heap` takes from its arenas in the order of the table in "Objects and arenas":
+`lunite_vm::Heap` takes from its arenas in the order of the table in "Objects and arenas":
 strings, prototypes, tables, lists and tuples, sets, closures, native functions, upvalue cells,
 userdata, then threads (M2.4, M2.8, M2.12, M2.18, M3.26). A freed table decrements its metatable,
 each value it held, and the key of each entry it hadn't deleted, apart from the weak ones it never
@@ -203,7 +203,7 @@ fails, and returns the first error.
 
 ### Finalizers
 
-Lunaferra runs pending finalizers at safe points: after the current instruction finishes, before a
+Lunite runs pending finalizers at safe points: after the current instruction finishes, before a
 call returns to the host, and when a script calls `collectgarbage`. Objects freed by counting are
 finalized in the order they reached zero, and objects freed by one loop collection in the reverse
 of the order they were marked, as PUC-Rio does. A finalizer never runs in the middle of an
@@ -305,7 +305,7 @@ resolution settled).
 ## The loop collector
 
 Values that refer to each other in a loop keep each other's counts above zero after the program
-drops its last reference to the loop. Common sources are `Class.__index = Class` without Lunaferra's
+drops its last reference to the loop. Common sources are `Class.__index = Class` without Lunite's
 class syntax, trees whose children point to their parents, doubly linked lists, a coroutine whose
 function refers to the coroutine, and local functions that call each other. The loop collector
 frees them by trial deletion, the synchronous algorithm of Bacon and Rajan's "Concurrent Cycle
@@ -343,7 +343,7 @@ Built in M2.17 as `Heap::collect` in `crates/vm/src/collector.rs`, as described 
 settled what the design left open:
 
 - **Which objects.** Tables, lists, tuples, sets, Lua functions, native functions, the cells of
-  captured locals, and threads can be in a loop, as `lunaferra_vm::Collectable` names them; a
+  captured locals, and threads can be in a loop, as `lunite_vm::Collectable` names them; a
   native function refers to the values it holds, since M3.3 (ADR-0060: native functions hold
   values), and can be an ephemeron key. A list or a tuple refers to its values, and a set
   to its members, and a tuple, which never changes, is in a loop only through a list or a table
@@ -391,7 +391,7 @@ The collector runs only at safe points, and only in these cases:
 - **By allocation count:** when the bytes the state has allocated since the last collection pass
   `pause` percent of the bytes in use right after it. `pause` is 100 by default, so the collector
   runs once the program has allocated as much again as it held. The host sets it in
-  `lunaferra::Options`, and a script with `collectgarbage("param", "pause", n)`.
+  `lunite::Options`, and a script with `collectgarbage("param", "pause", n)`.
 - **On request:** when a script calls `collectgarbage()` or `collectgarbage("step")`, or the host
   calls `Lua::collect`.
 - **Before a memory error:** when an allocation would fail or pass the host's limit, the VM runs
@@ -414,7 +414,7 @@ it after each instruction, before it runs the finalizers that wait, so a schedul
 finalizers run at the same safe point. No scheduled collection runs while a finalizer does.
 `Heap::set_automatic`, `Heap::set_collector_param` with `CollectorParam::Pause`, and `Vm::collect`
 are the operations behind the first two cases, which M2.13's `collectgarbage` and M3.1's
-`lunaferra::Options` and `Lua::collect` give scripts and hosts.
+`lunite::Options` and `Lua::collect` give scripts and hosts.
 
 ### Determinism
 
@@ -439,7 +439,7 @@ freed and finalized in the same order.
   order make the same in every run (ADR-0020).
 - In tests, the VM can record a collection log: each collection's position in the instruction
   count, the counted bytes before and after it, and the handles it freed, in order. Built in M2.17:
-  `Heap::record_collections` starts it, `Heap::collections` returns each `lunaferra_vm::Collection`,
+  `Heap::record_collections` starts it, `Heap::collections` returns each `lunite_vm::Collection`,
   and a collection's text is one line, such as
   `instruction 152: 9400 -> 8200 bytes, freed table 12.0 table 13.0`, where each object is its
   kind, its slot, and its generation. The position is the number of instructions the interpreter
@@ -507,7 +507,7 @@ allocator:
 - An object counts its kind's charge, which covers its slot, from its allocation until it is freed.
 - A buffer counts its capacity times a charge for each element: 16 bytes, the size of a `Value`, for
   each slot of a table's array part or a thread's stack, and 1 for each byte of a string.
-- Lunaferra sizes each buffer by its own growth rules and reserves exactly that capacity with
+- Lunite sizes each buffer by its own growth rules and reserves exactly that capacity with
   `try_reserve_exact`, so a failed allocation returns an error instead of aborting the process.
 - The tables that index objects, such as the string intern table and the object-ID side table,
   charge a fixed amount for each entry.
@@ -525,7 +525,7 @@ arena keeps for reuse. After the collection that runs before a memory error:
 
 ### Charges and growth
 
-Built in M2.2: `lunaferra_vm::Meter` holds the count, and these rules hold for every kind of object
+Built in M2.2: `lunite_vm::Meter` holds the count, and these rules hold for every kind of object
 and every buffer.
 
 - An object's charge is `Object::CHARGE`, a fixed number of bytes for its kind, the same on every
@@ -592,7 +592,7 @@ of two of nodes, and every node counts, free or not.
 
 ## `collectgarbage`
 
-| Option | Lunaferra's behavior |
+| Option | Lunite's behavior |
 | :- | :- |
 | `"collect"` (the default) | Runs pending finalizers, a full loop collection, and the finalizers it queued; returns `0` |
 | `"count"` | Returns the bytes in use divided by 1,024, as a float |
@@ -616,7 +616,7 @@ Lua 5.5.1's does; M2.13 built it so. A heap starts in the `"incremental"` mode, 
 library does; the standalone `lua` switches to `"generational"` when it starts. The parameters
 start at PUC-Rio Lua 5.5.1's values, 20 for `"minormul"`, 50 for `"majorminor"`, 70 for
 `"minormajor"`, and 200 for `"stepmul"`, apart from `"pause"`, which is 100, and `"stepsize"`,
-which is 20,800, 200 tables of Lunaferra's charge, where PUC-Rio's is 200 of its own `Table`, whose
+which is 20,800, 200 tables of Lunite's charge, where PUC-Rio's is 200 of its own `Table`, whose
 size depends on the target. Each is stored as given, where PUC-Rio rounds it to a byte of its own
 floating-point encoding.
 
@@ -626,7 +626,7 @@ Dropping a state runs every pending finalizer, then the finalizers of every obje
 in the reverse of the order they were marked, as `lua_close` does. It then drops the arenas, which
 frees every value left.
 
-Built in M2.10 as `Drop` for `lunaferra_vm::Vm`: a marked object that something still holds is
+Built in M2.10 as `Drop` for `lunite_vm::Vm`: a marked object that something still holds is
 queued with a counted reference of its own, and no `setmetatable` marks an object from then on, as
 PUC-Rio's `GCSTPCLS` stops it. A finalizer's warning still reaches the state's warning sink. A
 `Heap` dropped alone runs no finalizer, because only the interpreter calls Lua code. Since M3.2,
@@ -651,10 +651,10 @@ and the rest don't run; the arenas still free every object.
 9. A finalizer runs at most once each time its object is marked, and the finalizers of one
    collection run in the reverse of the order their objects were marked.
 10. A self-recursive local function makes no loop.
-11. `lunaferra-vm` contains no `unsafe` code.
+11. `lunite-vm` contains no `unsafe` code.
 12. No two objects in a state ever get the same ID, and no ID is reused after its object is
     freed.
-13. The counted bytes depend only on the allocations Lunaferra makes, so the same run gives the same
+13. The counted bytes depend only on the allocations Lunite makes, so the same run gives the same
     collection log, counted bytes included, on every target.
 14. Each charge is no smaller than `size_of` of the type it stands for.
 15. The finalizers one collection queues run only in the call that ran it, or at the start of a
@@ -665,7 +665,7 @@ and the rest don't run; the arenas still free every object.
 - Invariant 1: `crates/vm/tests/heap.rs` drops an arena that holds live objects, a dying one, and a
   loop, and checks that every object in it was dropped; safe Rust then frees the arena's own
   memory. A test allocator that counted the bytes themselves would need `unsafe`, which
-  `lunaferra-vm` forbids (invariant 11), so no test measures them.
+  `lunite-vm` forbids (invariant 11), so no test measures them.
 - Invariants 2 and 10: `crates/vm/tests/heap.rs` checks counts, frees, and counted bytes against a
   model of reference counting, over generated sequences of insertions, copies, and releases. Tests
   also read the heap's object count before and after creating and dropping values, including
@@ -680,7 +680,7 @@ and the rest don't run; the arenas still free every object.
   through tuples and sets, checks the collection log's names for each kind, and checks that a weak
   table lets go of lists and sets but keeps tuples. Since M3.26, `crates/vm/tests/userdata.rs`
   frees loops through a userdata's user values and its metatable, and
-  `crates/lunaferra/tests/userdata.rs` frees one that the host dropped with `Lua::collect`.
+  `crates/lunite/tests/userdata.rs` frees one that the host dropped with `Lua::collect`.
 - Invariant 4: a property test builds random graphs of tables, holds random parts from registers,
   the registry, and the host, collects, and checks that exactly the unreachable objects are gone.
   Built in M2.17 in `crates/vm/tests/collector.rs`, with tables of every weak mode: one collection
@@ -699,7 +699,7 @@ and the rest don't run; the arenas still free every object.
   above is an object of 32 bytes, a sixth of a table with its array part.
 - Invariant 7: hostile-input tests allocate past limits of 0 bytes, 1 byte, and 1 MB, with and
   without garbage loops the emergency collection can free. Built in M3.2:
-  `crates/lunaferra/tests/hostile_sandbox.rs` runs scripts that allocate each kind of object
+  `crates/lunite/tests/hostile_sandbox.rs` runs scripts that allocate each kind of object
   without end under every limit from the bytes the state holds to 1,023 bytes more, finds the least
   limit a script runs within and checks that one byte less stops it, and runs 10,000 garbage loops
   within a limit of 64 KiB more than the state holds, which keeping them passes.
@@ -708,7 +708,7 @@ and the rest don't run; the arenas still free every object.
 - Invariant 8: the conformance runner records the collection log of each script twice with a fixed
   seed, and once with the JIT forced on, and compares them; the `differential` fuzz target does the
   same on generated programs (M5.8). Built in M2.14 without the JIT's run, which M5 adds:
-  `crates/lunaferra/tests/conformance.rs` runs every script twice with seed 0 and compares the two
+  `crates/lunite/tests/conformance.rs` runs every script twice with seed 0 and compares the two
   logs, which it reads through `Lua::collections` (ADR-0055).
 - Invariant 9: `tests/extensions/gc/` covers resurrection, re-marking, errors in finalizers, the
   order within a collection, and the order at state drop. Built in M2.10:
@@ -719,10 +719,10 @@ and the rest don't run; the arenas still free every object.
   and warnings, a table marked twice, the list of marks that drops what it no longer needs, and the
   order at state drop. `tests/extensions/gc/weak.lua` and `crates/vm/tests/metatables.rs` check
   weak tables of each mode, a mode set after `setmetatable`, and the removal of dead entries. Since
-  M3.26, `crates/vm/tests/userdata.rs` and `crates/lunaferra/tests/userdata.rs` check that a
+  M3.26, `crates/vm/tests/userdata.rs` and `crates/lunite/tests/userdata.rs` check that a
   userdata's finalizer runs once, whether counting or a collection finds it, or the state is
   dropped, and `crates/vm/tests/userdata.rs` that a weak table lets go of a userdata.
-- Invariant 11: the workspace lint `unsafe_code = "forbid"` applies to `lunaferra-vm`.
+- Invariant 11: the workspace lint `unsafe_code = "forbid"` applies to `lunite-vm`.
 - Invariant 12: a property test creates, names, and frees objects in generated orders, and
   checks that every ID it saw is distinct.
 - Invariant 13: `crates/vm/tests/heap.rs` checks that a fixed sequence of insertions and frees
@@ -733,9 +733,9 @@ and the rest don't run; the arenas still free every object.
   comparison (ADR-0049, ADR-0055).
 - Invariant 14: `Arena::new` checks each object's charge against its slot at compile time, and the
   `compile_fail` example in its docs shows a charge that is too small failing to build. A unit test
-  in `lunaferra-vm` compares each buffer element's charge with `size_of` of its type, and one in
+  in `lunite-vm` compares each buffer element's charge with `size_of` of its type, and one in
   `crates/vm/src/userdata.rs` a user value's.
-- Invariant 15: `crates/lunaferra/tests/hostile_sandbox.rs` stops a collection at its instruction
+- Invariant 15: `crates/lunite/tests/hostile_sandbox.rs` stops a collection at its instruction
   limit partway through its finalizers, and checks where the rest run
   ([`sandbox.md`](sandbox.md#tests)). Built in M3.2, with a dropped state whose finalizers a limit
   stops, and finalizers that count against the call they run in.

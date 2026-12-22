@@ -1,4 +1,4 @@
-//! Runs `lunaferra` without a command the way a user would, with its standard input piped: as the
+//! Runs `lunite` without a command the way a user would, with its standard input piped: as the
 //! interactive prompt with `-i`, and otherwise as a script read from standard input. Each test
 //! checks what the binary printed, what it wrote to standard error, and the status it exited with.
 //!
@@ -38,14 +38,14 @@ fn lock_spawning() -> MutexGuard<'static, ()> {
 }
 
 /// A command that runs the binary with `args` in `folder`, with its standard input piped, and
-/// without the `LUNAFERRA_INIT` of the environment the tests run in.
-fn lunaferra(folder: &Path, args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lunaferra"));
+/// without the `LUNITE_INIT` of the environment the tests run in.
+fn lunite(folder: &Path, args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lunite"));
     command
         .args(args)
         .current_dir(folder)
         .env_remove("RUST_BACKTRACE")
-        .env_remove("LUNAFERRA_INIT")
+        .env_remove("LUNITE_INIT")
         .stdin(Stdio::piped());
     command
 }
@@ -97,11 +97,11 @@ fn run_unread(command: &mut Command, input: &[u8]) -> Output {
 /// Runs the binary with `args` in a folder of the test's own, `name`, with `input` as its standard
 /// input, and returns what it printed and its status.
 fn run_in(name: &str, args: &[&str], input: &[u8]) -> Output {
-    run(&mut lunaferra(&folder(name), args), input)
+    run(&mut lunite(&folder(name), args), input)
 }
 
 /// What the prompt writes to standard error before its first prompt: the binary's version.
-const BANNER: &str = concat!("Lunaferra ", env!("CARGO_PKG_VERSION"), "\n");
+const BANNER: &str = concat!("Lunite ", env!("CARGO_PKG_VERSION"), "\n");
 
 /// What the prompt writes to standard error: the banner, then `errors`.
 fn at_prompt(errors: &str) -> String {
@@ -168,7 +168,7 @@ fn shows_an_error_in_piped_input_at_its_line_of_stdin() {
         ended(&output),
         (
             "1\n",
-            "lunaferra: stdin:3: attempt to index a nil value (local 't')\n\
+            "lunite: stdin:3: attempt to index a nil value (local 't')\n\
              \x20--> stdin:3:7\n\
              3 | print(t.x)\n\
              \x20 |       ^^^\n",
@@ -182,21 +182,13 @@ fn reports_a_syntax_error_in_piped_input() {
     let output = run_in("piped-syntax", &[], b"print(1)\nx = = 1\n");
     assert_eq!(
         ended(&output),
-        (
-            "",
-            "lunaferra: stdin:2: unexpected symbol near '='\n",
-            Some(1)
-        )
+        ("", "lunite: stdin:2: unexpected symbol near '='\n", Some(1))
     );
 }
 
 #[test]
 fn skips_a_first_line_that_starts_with_a_hash_in_piped_input() {
-    let output = run_in(
-        "piped-hash",
-        &[],
-        b"#!/usr/bin/env lunaferra\nprint('ran')\n",
-    );
+    let output = run_in("piped-hash", &[], b"#!/usr/bin/env lunite\nprint('ran')\n");
     assert_eq!(ended(&output), ("ran\n", "", Some(0)));
 }
 
@@ -204,18 +196,18 @@ fn skips_a_first_line_that_starts_with_a_hash_in_piped_input() {
 fn runs_a_piped_precompiled_chunk_and_refuses_one_with_sandbox() {
     let folder = folder("piped-binary");
     let dump = run(
-        &mut lunaferra(&folder, &[]),
+        &mut lunite(&folder, &[]),
         b"io.write(string.dump(load('print(\\'compiled\\')')))\n",
     );
     assert_eq!(ended(&dump).2, Some(0));
-    let output = run(&mut lunaferra(&folder, &[]), &dump.stdout);
+    let output = run(&mut lunite(&folder, &[]), &dump.stdout);
     assert_eq!(ended(&output), ("compiled\n", "", Some(0)));
-    let output = run(&mut lunaferra(&folder, &["--sandbox"]), &dump.stdout);
+    let output = run(&mut lunite(&folder, &["--sandbox"]), &dump.stdout);
     assert_eq!(
         ended(&output),
         (
             "",
-            "lunaferra: attempt to load a binary chunk (mode is 't')\n",
+            "lunite: attempt to load a binary chunk (mode is 't')\n",
             Some(1)
         )
     );
@@ -275,13 +267,13 @@ fn exits_with_the_status_that_os_exit_gives_in_piped_input() {
 }
 
 #[test]
-fn runs_lunaferra_init_before_the_prompt_and_the_piped_input() {
+fn runs_lunite_init_before_the_prompt_and_the_piped_input() {
     for (args, errors) in [
         (&["-i"][..], at_prompt(">>> >>> \n")),
         (&[][..], String::new()),
     ] {
         let output = run(
-            lunaferra(&folder("init"), args).env("LUNAFERRA_INIT", "global x = 41"),
+            lunite(&folder("init"), args).env("LUNITE_INIT", "global x = 41"),
             b"print(x + 1)\n",
         );
         assert_eq!(
@@ -293,20 +285,20 @@ fn runs_lunaferra_init_before_the_prompt_and_the_piped_input() {
 }
 
 #[test]
-fn stops_before_the_prompt_when_lunaferra_init_fails() {
+fn stops_before_the_prompt_when_lunite_init_fails() {
     let output = run_unread(
-        lunaferra(&folder("init-error"), &["-i"]).env("LUNAFERRA_INIT", "error('bad')"),
+        lunite(&folder("init-error"), &["-i"]).env("LUNITE_INIT", "error('bad')"),
         b"print('never')\n",
     );
     assert_eq!(
         ended(&output),
-        ("", "lunaferra: LUNAFERRA_INIT:1: bad\n", Some(1))
+        ("", "lunite: LUNITE_INIT:1: bad\n", Some(1))
     );
 }
 
 #[test]
 fn gives_the_prompt_and_piped_input_the_program_s_name_in_arg() {
-    let program = env!("CARGO_BIN_EXE_lunaferra");
+    let program = env!("CARGO_BIN_EXE_lunite");
     let code = b"print(arg[-1], arg[0], arg[1], arg[2], select('#', ...))\n";
     let output = run_in("arg-prompt", &["-i"], code);
     assert_eq!(
@@ -354,7 +346,7 @@ fn runs_piped_input_of_16_mb_and_refuses_input_a_byte_longer() {
         ended(&output),
         (
             "",
-            "lunaferra: cannot read standard input: the input is longer than the limit of \
+            "lunite: cannot read standard input: the input is longer than the limit of \
              16777216 bytes\n",
             Some(2)
         )
@@ -381,7 +373,7 @@ fn runs_a_chunk_of_16_mb_at_the_prompt_and_refuses_one_a_byte_longer() {
         (
             "",
             at_prompt(
-                ">>> lunaferra: cannot read standard input: the input is longer than the limit \
+                ">>> lunite: cannot read standard input: the input is longer than the limit \
                  of 16777216 bytes\n"
             )
             .as_str(),
@@ -399,7 +391,7 @@ fn reports_standard_input_that_cannot_be_read() {
         .and_then(|mut file| io::Read::read_to_end(&mut file, &mut Vec::new()))
         .expect_err("a folder can't be read");
     for (args, prompt) in [(&["-i"][..], at_prompt(">>> ")), (&[][..], String::new())] {
-        let mut command = lunaferra(&folder, args);
+        let mut command = lunite(&folder, args);
         let stdin = fs::File::open(&folder).expect("the folder opens");
         let output = {
             let _spawning = lock_spawning();
@@ -416,7 +408,7 @@ fn reports_standard_input_that_cannot_be_read() {
             ended(&output),
             (
                 "",
-                format!("{prompt}lunaferra: cannot read standard input: {read_error}\n").as_str(),
+                format!("{prompt}lunite: cannot read standard input: {read_error}\n").as_str(),
                 Some(2)
             ),
             "{args:?}"
@@ -435,7 +427,7 @@ fn stops_with_status_2_when_a_script_on_standard_input_cannot_write() {
         drop(script);
         let (reader, writer) = io::pipe().expect("a pipe can be made");
         drop(reader);
-        let child = lunaferra(&folder("closed-output-script"), &[])
+        let child = lunite(&folder("closed-output-script"), &[])
             .stdin(input)
             .stdout(writer)
             .stderr(Stdio::piped())
@@ -454,7 +446,7 @@ fn stops_with_status_2_when_a_script_on_standard_input_cannot_write() {
         ended(&output),
         (
             "",
-            format!("lunaferra: cannot write the output: {closed}\n").as_str(),
+            format!("lunite: cannot write the output: {closed}\n").as_str(),
             Some(2)
         )
     );
@@ -466,7 +458,7 @@ fn stops_with_status_2_when_the_prompt_cannot_write_a_value() {
         let _spawning = lock_spawning();
         let (reader, writer) = io::pipe().expect("a pipe can be made");
         drop(reader);
-        let child = lunaferra(&folder("closed-output"), &["-i"])
+        let child = lunite(&folder("closed-output"), &["-i"])
             .stdout(writer)
             .stderr(Stdio::piped())
             .spawn()
@@ -490,10 +482,7 @@ fn stops_with_status_2_when_the_prompt_cannot_write_a_value() {
         ended(&output),
         (
             "",
-            at_prompt(&format!(
-                ">>> lunaferra: cannot write the output: {closed}\n"
-            ))
-            .as_str(),
+            at_prompt(&format!(">>> lunite: cannot write the output: {closed}\n")).as_str(),
             Some(2)
         )
     );

@@ -1,8 +1,8 @@
-# Subsystem: `lunaferra-stdlib`
+# Subsystem: `lunite-stdlib`
 
-`lunaferra-stdlib` implements Lua 5.5's standard libraries, §6 of the manual: the base library,
+`lunite-stdlib` implements Lua 5.5's standard libraries, §6 of the manual: the base library,
 `coroutine`, `package`, `string`, `utf8`, `table`, `math`, `io`, `os`, and `debug`, and the `list`,
-`tuple`, and `set` libraries and f-string formatting that Lunaferra adds (ADR-0025: f-strings,
+`tuple`, and `set` libraries and f-string formatting that Lunite adds (ADR-0025: f-strings,
 locals by default, lists, tuples, and sets, and Python's truth). Positions count
 from 0, ranges stop before their end, and no argument converts between strings and numbers
 (ADR-0023: a language of its own, with Python's operators and 0-based indexes). Apart from those
@@ -23,7 +23,7 @@ reading of precompiled chunks.
 
 Scripts depend on exact output: the digits `string.format("%g", x)` prints, the matches a pattern
 finds, the order `table.sort` leaves equal elements in. Matching PUC-Rio means reproducing its
-behavior, which conformance scripts record. ADR-0002 (no third-party code) means Lunaferra writes
+behavior, which conformance scripts record. ADR-0002 (no third-party code) means Lunite writes
 each function itself instead of copying PUC-Rio's C. A task may read PUC-Rio's source to learn what
 it does, and its conformance scripts then prove the Rust version does the same.
 
@@ -66,7 +66,7 @@ counts its arguments from the one after `t`, and an error in `t` itself is
 `calling 'f' on bad self (message)`. A function that no call names, such as one that `pcall` calls,
 is named by its key in a table of the registry's `_LOADED`, after that table's own key and a `.`, as
 PUC-Rio's `pushglobalfuncname` finds it, without the `_G.` of the table of globals, or `?` when no
-table holds it. Lunaferra doesn't yet count the object that a `__call` metamethod adds before the
+table holds it. Lunite doesn't yet count the object that a `__call` metamethod adds before the
 arguments, which PUC-Rio's message calls `bad extra argument #1`.
 
 ## Positions and ranges
@@ -112,16 +112,16 @@ Pattern capture numbers, stack levels, line numbers, `file:seek` offsets, and th
 | Base | `print` writes through the host's output sink, each argument's text as soon as it is made, as PUC-Rio's does, and the sink drops it when the host set none; `warn` joins its arguments into one warning for the host's warning sink, control messages such as `@on` included, which the host decides on; `load` and `loadfile` accept mode `"t"`, and `"b"` only when the host allows precompiled chunks; `collectgarbage` follows [`memory.md`](memory.md#collectgarbage); `_VERSION` is `"Lua 5.5"`; `assert` tests truth as [`language.md`](language.md#truth-adr-0025) defines it; `type` also returns `"list"`, `"tuple"`, and `"set"`; `format` is new; and `list`, `tuple`, and `set` are libraries of their own, below |
 | `coroutine` | Every function in §6.2, including `close` and `isyieldable`; `running` gives the main thread as a thread value of its own (ADR-0065: the main thread's object, and `wrap`'s resumes) |
 | `package` | `require`, which exists in every state and finds the host's modules first (ADR-0036: modules a host adds for `require`), and, in a package, resolves each name in that package's namespaces (ADR-0038: packages and modules; [`package.md`](package.md#names-in-require)), `package.loaded`, `package.preload`, `package.path`, `package.searchpath`, and a Lua searcher that reads files through the host's loader; `package.loadlib` returns `nil` and an error message, and `package.cpath` has no searcher (ADR-0017) |
-| `string` | Patterns per §6.4.1, `format` with every conversion PUC-Rio supports, `pack`, `packsize`, and `unpack` with every format option, `dump` in Lunaferra's chunk format, and `join` (ADR-0026) |
+| `string` | Patterns per §6.4.1, `format` with every conversion PUC-Rio supports, `pack`, `packsize`, and `unpack` with every format option, `dump` in Lunite's chunk format, and `join` (ADR-0026) |
 | `utf8` | Every function, with Lua 5.5's `lax` argument, tested by Python's truth, and the end position from `utf8.offset` |
 | `table` | `create`, `concat`, `insert`, `move`, `pack`, `remove`, `sort`, and `unpack`; `sort` uses PUC-Rio's algorithm, so equal elements end up in the same order and `invalid order function for sorting` is raised in the same cases |
-| `math` | Every function IEEE 754 doesn't define exactly comes from `lunaferra-math`, with the same bits on every target (ADR-0027: six platforms, the same results everywhere); `math.random` uses xoshiro256**, seeded as PUC-Rio seeds it, so `math.randomseed(42)` gives the same sequence; the generator's first seed, and the seed that `math.randomseed()` takes without an argument, come from `Heap::make_seed`, a keyed hash of the state's seed (ADR-0064: seeds from the state's seed, `utf8.offset` from 0, and a work unit for each byte) |
+| `math` | Every function IEEE 754 doesn't define exactly comes from `lunite-math`, with the same bits on every target (ADR-0027: six platforms, the same results everywhere); `math.random` uses xoshiro256**, seeded as PUC-Rio seeds it, so `math.randomseed(42)` gives the same sequence; the generator's first seed, and the seed that `math.randomseed()` takes without an argument, come from `Heap::make_seed`, a keyed hash of the state's seed (ADR-0064: seeds from the state's seed, `utf8.offset` from 0, and a work unit for each byte) |
 | `io` | File handles as userdata with `__close` and `__gc`, shown by their IDs; opened only under the file access policy; the standard files go through the host's sinks and input source (ADR-0068) |
-| `os` | Time functions always, read through `NativeCall::clock` from the state's clock: the host's, or else the standard library's, whose processor clock for `os.clock` counts the wall time since the state was made, not the processor time its process used, and none on the web without the host's ([`lunaferra.md`](lunaferra.md#the-api); ADR-0067: the host's clock as a `Clock` trait); the rest only when granted; `os.exit` returns an exit error to the host |
-| `debug` | Every function in §6.10, working on Lunaferra's frames, locals, and upvalues, with locals, upvalues, and user values counted from 0; `upvalueid` returns an integer ID; hooks run as plain calls (ADR-0072: `debug` on a list of native calls in progress) |
+| `os` | Time functions always, read through `NativeCall::clock` from the state's clock: the host's, or else the standard library's, whose processor clock for `os.clock` counts the wall time since the state was made, not the processor time its process used, and none on the web without the host's ([`lunite.md`](lunite.md#the-api); ADR-0067: the host's clock as a `Clock` trait); the rest only when granted; `os.exit` returns an exit error to the host |
+| `debug` | Every function in §6.10, working on Lunite's frames, locals, and upvalues, with locals, upvalues, and user values counted from 0; `upvalueid` returns an integer ID; hooks run as plain calls (ADR-0072: `debug` on a list of native calls in progress) |
 | `list`, `tuple`, and `set` | The methods of [Lists, tuples, and sets](#lists-tuples-and-sets) |
 
-Built in M2.13 as `lunaferra_stdlib::open_base`, which puts the base library in a state, with every
+Built in M2.13 as `lunite_stdlib::open_base`, which puts the base library in a state, with every
 base function but `dofile` and `loadfile`, which M3.9 built into `open_io`, under the file access
 policy, as the paragraph on `io` and `os` below says (ADR-0054); M3.4 built `format`, as [Formatted strings](#formatted-strings) says. M2.14 built `set`
 in it ahead of M3.15 (ADR-0055: `set` built for the scripts that need it), and M3.15 moved it to
@@ -162,7 +162,7 @@ collection libraries). The code settled what the design left open:
   any other value. `rawlen` gives a collection's length, and `tostring` writes a collection as
   [Lists, tuples, and sets](#lists-tuples-and-sets) says.
 
-Built in M3.3 as `lunaferra_stdlib::open_string`, which puts the string library in a state with
+Built in M3.3 as `lunite_stdlib::open_string`, which puts the string library in a state with
 `string.byte` through `string.upper`, apart from `dump` and `join`. M3.4 added `format` in its
 place in PUC-Rio's order, as [Number formatting](#number-formatting) says, M3.5 added `pack`,
 `packsize`, and `unpack` after `upper`, as [Packing binary data](#packing-binary-data) says, M3.15
@@ -200,7 +200,7 @@ converts to a number (ADR-0023). The code settled what the design left open:
   upvalues' values, as PUC-Rio's does. It makes room under the memory limit for three times what
   the function's prototypes take, before it copies them and writes the chunk, and counts a work
   unit for each byte of the chunk. A state has `dump` only when its host grants precompiled
-  chunks with `Vm::set_binary_chunks`, which `lunaferra`'s `Libraries::BINARY_CHUNKS` sets since
+  chunks with `Vm::set_binary_chunks`, which `lunite`'s `Libraries::BINARY_CHUNKS` sets since
   M3.13 (ADR-0073, ADR-0074).
 - `gmatch`'s iteration function is a native function that keeps the subject, the pattern, where
   the next search starts, and where the last match ended in its values (ADR-0060). A `^` at the
@@ -220,7 +220,7 @@ converts to a number (ADR-0023). The code settled what the design left open:
   room for the buffer under the memory limit first, as the heap's own allocations do
   ([`memory.md`](memory.md#schedule)).
 
-Built in M3.6 as `lunaferra_stdlib::open_table`, which puts the table library in a state, with
+Built in M3.6 as `lunite_stdlib::open_table`, which puts the table library in a state, with
 `concat`, `create`, `insert`, `pack`, `unpack`, `remove`, `move`, and `sort`, in PUC-Rio's order,
 in the table `table`, which it sets in the table of globals and in the registry's `_LOADED`, as
 PUC-Rio's `luaopen_table` does. Each function is a port of PUC-Rio Lua 5.5.1's `ltablib.c`. The
@@ -262,13 +262,13 @@ work units for each element, and lengths that must be integers):
   holds the next power of two of `nrec`, before it starts the work wherever it knows the work's
   size first. `sort` counts each read and write as it makes it.
 
-Built in M3.7 as `lunaferra_stdlib::open_math`, which puts the math library in a state, with `abs`
+Built in M3.7 as `lunite_stdlib::open_math`, which puts the math library in a state, with `abs`
 through `type` in PUC-Rio's order, then `pi`, `huge`, `maxinteger`, `mininteger`, `random`, and
 `randomseed`, in the table `math`, which it sets in the table of globals and in the registry's
 `_LOADED`, as PUC-Rio's `luaopen_math` does. Each function is a port of PUC-Rio Lua 5.5.1's
 `lmathlib.c`. The code settled what the design left open (ADR-0064):
 
-- `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `exp`, and `log` come from `lunaferra-math`
+- `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `exp`, and `log` come from `lunite-math`
   ([`math.md`](math.md)). `sqrt`, `floor`, `ceil`, `fmod`, `modf`, `frexp`, `ldexp`, `deg`, and
   `rad` are exact operations of IEEE 754, or a single multiplication, which the module computes
   itself: `ldexp` multiplies by powers of two as musl's `scalbn` does, so a result among the
@@ -303,7 +303,7 @@ through `type` in PUC-Rio's order, then `pi`, `huge`, `maxinteger`, `mininteger`
   `randomseed` returns gives away neither the hash key nor `table.sort`'s pivots
   ([`vm.md`](vm.md)).
 
-Built in M3.7 as `lunaferra_stdlib::open_utf8`, which puts the `utf8` library in a state, with
+Built in M3.7 as `lunite_stdlib::open_utf8`, which puts the `utf8` library in a state, with
 `offset`, `codepoint`, `char`, `len`, `codes`, and `charpattern`, in the table `utf8`, which it sets
 in the table of globals and in the registry's `_LOADED`, as PUC-Rio's `luaopen_utf8` does. Each
 function is a port of PUC-Rio Lua 5.5.1's `lutf8lib.c`. The code settled what the design left open
@@ -340,7 +340,7 @@ function is a port of PUC-Rio Lua 5.5.1's `lutf8lib.c`. The code settled what th
   memory limit. A scan that can't know its length first stops after the units left, so a long run
   of continuation bytes stops at the instruction limit.
 
-Built in M3.8 as `lunaferra_stdlib::open_coroutine`, which puts the `coroutine` library in a state,
+Built in M3.8 as `lunite_stdlib::open_coroutine`, which puts the `coroutine` library in a state,
 with `create`, `resume`, `running`, `status`, `wrap`, `yield`, `isyieldable`, and `close`, in
 PUC-Rio's order, in the table `coroutine`, which it sets in the table of globals and in the
 registry's `_LOADED`, as PUC-Rio's `luaopen_coroutine` does. Each function is a port of PUC-Rio Lua
@@ -370,7 +370,7 @@ registry's `_LOADED`, as PUC-Rio's `luaopen_coroutine` does. Each function is a 
   against the limits of the host's call that resumed it, as the main thread's do
   ([`sandbox.md`](sandbox.md#limits)).
 
-Built in M3.9 as `lunaferra_stdlib::open_io` and `open_os` (ADR-0068: interim options that grant
+Built in M3.9 as `lunite_stdlib::open_io` and `open_os` (ADR-0068: interim options that grant
 `io` and the rest of `os`, the standard streams through the host, local time from the clock, and
 `os.exit` as an error). `open_io` takes a file access policy, a `FileAccess`, and puts the `io`
 library in a state: `close`, `flush`, `input`, `lines`, `open`, `output`, `popen`, `read`,
@@ -397,7 +397,7 @@ code settled what the design left open:
   it.
 - `io.stdout` and `io.write` write to the host's output sink, which `print` writes to, so what a
   script writes reaches the host in order; `io.stderr` writes to the error sink, and `io.stdin`
-  reads from the input source ([`lunaferra.md`](lunaferra.md#the-api)). Each is a file that can't
+  reads from the input source ([`lunite.md`](lunite.md#the-api)). Each is a file that can't
   be closed, `cannot close standard file`, nor moved in, `Illegal seek`. Without a sink, what is
   written is dropped, and without an input source, a read finds the end of the file. Since M3.18,
   an output sink that stops the script stops `print` and each write to `io.stdout` at the piece
@@ -439,7 +439,7 @@ code settled what the design left open:
   `file (closed)` ([Object IDs in output](#object-ids-in-output)).
 - `io.popen` and `os.execute` run their command with `/bin/sh -c`, or `cmd /C` on Windows, and
   the command reads and writes the process's own streams, not the host's sinks. PUC-Rio's
-  `io.popen` writes every file's buffer first, with `fflush(NULL)`, and Lunaferra's doesn't. A
+  `io.popen` writes every file's buffer first, with `fflush(NULL)`, and Lunite's doesn't. A
   command that can't start, such as one longer than the system takes, gives `nil`, the system's
   message, and its number, where glibc's `system` gives `nil`, `exit`, and 127.
 - `io.tmpfile` and `os.tmpname` make a file named `lua_` and six letters and digits, as `mkstemp`
@@ -475,13 +475,13 @@ code settled what the design left open:
   32 bits of an integer, and whether to close the state, by its second argument's truth. No
   protected call catches it, as [`sandbox.md`](sandbox.md#exiting) says.
 - Without a clock, `os.time` and `os.clock` are absent, and `os.date` needs its time; if a host
-  removes the clock later, they raise `no clock` ([`lunaferra.md`](lunaferra.md#the-api)).
+  removes the clock later, they raise `no clock` ([`lunite.md`](lunite.md#the-api)).
 - Each function counts a work unit for each byte it reads, skips, or writes, and makes room under
   the memory limit for a result before it grows, as ADR-0060 (every string function counts the work
   it does) has the string functions do. A read that waits on a pipe or on the host's input source
   isn't counted while it waits, so the instruction limit can't stop it (ADR-0068).
 
-Built in M3.10 as `lunaferra_stdlib::open_package`, which takes a `Loader` and puts the `package`
+Built in M3.10 as `lunite_stdlib::open_package`, which takes a `Loader` and puts the `package`
 library and the global `require` in a state (ADR-0070: the host's loader, the default path, and two
 searchers). M3.23 gives a state without `package` a `require` of its own, as the host's modules
 below describe. `open_package` sets the table `package` in the table of
@@ -501,7 +501,7 @@ differences below. The code settled what the design left open:
   `!`, and `-`, a line each, on every target.
 - `package.path` is `./?.lua;./?/init.lua` on every target, and no environment variable changes
   it: PUC-Rio's default path also searches the folders of a Lua 5.5 installation, whose modules
-  Lunaferra can't run. A `module 'x' not found` message therefore lists the preload field and the
+  Lunite can't run. A `module 'x' not found` message therefore lists the preload field and the
   files of the path only.
 - The Lua searcher, as `package.searchpath` does, replaces each `.` of the name with `/`, and each
   `?` of the path's templates with the name, and opens each file in turn through the loader. A
@@ -531,7 +531,7 @@ differences below. The code settled what the design left open:
   Modules that require each other with no end raise `C stack overflow` when 200 plain calls are
   nested. PUC-Rio's parser counts its nesting against the same limit of 200 C calls and reaches it
   first, so PUC-Rio raises `error loading module 'b' from file './b.lua':`, a line feed, a tab, and
-  `C stack overflow`, an intended difference: Lunaferra's parser has its own depth limit, which the
+  `C stack overflow`, an intended difference: Lunite's parser has its own depth limit, which the
   plain calls don't share.
 - `require` and `package.searchpath` count a work unit for each byte they compare or make while
   they build the names of the files and the message of the files they tried, and make room under
@@ -539,7 +539,7 @@ differences below. The code settled what the design left open:
   the Lua searcher one for each byte it reads, as `loadfile` does (ADR-0060).
 
 The host's modules, which `require` finds before any other, were built in M3.23 as
-`lunaferra_stdlib::add_module`, `add_source_module`, and `open_require`, which `Lua::add_module` and
+`lunite_stdlib::add_module`, `add_source_module`, and `open_require`, which `Lua::add_module` and
 `Lua::add_source_module` call ([`sandbox.md`](sandbox.md#modules); ADR-0036: modules a host adds
 for `require`; ADR-0071: their cache, and the error of a module not found):
 
@@ -569,7 +569,7 @@ for `require`; ADR-0071: their cache, and the error of a module not found):
   host's modules ([`vm.md`](vm.md#errors)). Otherwise it raises the message's string, as PUC-Rio's
   `luaL_error` does, so a script that catches it sees the same message.
 
-Built in M3.11 as `lunaferra_stdlib::open_debug`, which puts the `debug` library in a state, with
+Built in M3.11 as `lunite_stdlib::open_debug`, which puts the `debug` library in a state, with
 its 16 functions, in PUC-Rio's order, in the table `debug`, which it sets in the table of globals
 and in the registry's `_LOADED`, as PUC-Rio's `luaopen_debug` does. Each function is a port of
 PUC-Rio Lua 5.5.1's `ldblib.c`, and `traceback` of `luaL_traceback`, built on the VM's levels and
@@ -598,7 +598,7 @@ the main thread's last level):
   is the empty string when there is none. `ftransfer` counts from 0, as the locals do, so
   `debug.getlocal(2, ftransfer)` in a hook reads the first value transferred. `activelines` holds
   every line the function's code is on, so a function with a function-wide local has the line of
-  its `function` too, where the `UNASSIGN` that Lunaferra adds for the local runs. A level the
+  its `function` too, where the `UNASSIGN` that Lunite adds for the local runs. A level the
   stack doesn't have gives `nil` before the options are checked, as in PUC-Rio, and an option `>`
   raises `invalid option '>'`.
 - `traceback` writes PUC-Rio's lines: where each level runs, the name of its function, first the
@@ -619,8 +619,8 @@ the main thread's last level):
   `count` instructions for a count above 0, as a plain call that can't yield. Without a function,
   the thread has no hook. A coroutine made afterward gets the mask and the count but not the
   function, so `gethook` on it gives `nil`, the mask, and the count. The hook's function stays in
-  its thread, so the registry holds no `_HOOKKEY`. The count counts Lunaferra's instructions,
-  which differ from PUC-Rio's where Lunaferra adds one, so a count hook can run at another point.
+  its thread, so the registry holds no `_HOOKKEY`. The count counts Lunite's instructions,
+  which differ from PUC-Rio's where Lunite adds one, so a count hook can run at another point.
 - `getmetatable` and `setmetatable` reach a metatable that `__metatable` protects, and
   `setmetatable` of a value that isn't a table or a userdata sets its type's metatable, as
   `Heap::metatable` and `Heap::set_metatable` do (M2.10). `getregistry` returns `Vm::registry`,
@@ -660,7 +660,7 @@ from 0 and ranges stop before their end, as everywhere else.
   `", ".join(xs)` does.
 - The `table` library stays, for tables.
 
-Built in M3.15 as `lunaferra_stdlib::open_list`, `open_tuple`, and `open_set`, each of which puts
+Built in M3.15 as `lunite_stdlib::open_list`, `open_tuple`, and `open_set`, each of which puts
 its library in a state, with `string.join` in `open_string` and the text of a collection in the VM
 ([`vm.md`](vm.md)). M2.14 built `set` as a base function ahead of them (ADR-0055), which
 `open_set` replaces. The code settled what the design left open (ADR-0063: callable libraries,
@@ -729,7 +729,7 @@ Python's sort, errors without the missing value, and `ipairs` to a list's length
   `too many results to unpack` when the stack has no room for its results, as `table.unpack`
   does. `string.join` checks that every value is a string before it joins any, and raises
   `sequence item 1: expected string instance, number found` for the first one that isn't, at its
-  position from 0 (ADR-0061: CPython's messages, lowercased, with Lunaferra's type names).
+  position from 0 (ADR-0061: CPython's messages, lowercased, with Lunite's type names).
 - **The text of a collection.** The VM writes it: each element as an f-string's `!r` writes it, a
   string in double quotes, `", "` between elements, `(1,)` for a tuple of one element, `set()` for
   an empty set, and `[...]`, `(...)`, or `set(...)` where a collection holds itself, so a list that
@@ -756,7 +756,7 @@ spec ::= [[fill]align][sign]['z']['#']['0'][width][grouping]['.' precision][type
 - Integers take the types `b`, `c`, `d`, `o`, `x`, `X`, and `n`; floats take `e`, `E`, `f`, `F`,
   `g`, `G`, `n`, and `%`; strings take `s`. Without a type, an integer formats as `d`, a string as
   `s`, and a float with the digits `tostring` prints, unless a precision is given.
-- `n` formats as `d` or `g` does, because Lunaferra has no locale.
+- `n` formats as `d` or `g` does, because Lunite has no locale.
 - Floats use the same exact decimal conversion as `string.format`, below.
 - A value whose metatable has `__format` is formatted by `__format(value, spec)`, which must
   return a string (ADR-0026). A spec on any other value that isn't a number or a string
@@ -786,7 +786,7 @@ f-string field is written when it is evaluated) settled what the design left ope
   precision and no type, a float writes as `g` does, with at least one digit after the point, as
   in Python. An integer with a float's type, such as `{42:.2f}`, is converted to the nearest float.
 - Each error has CPython 3.12's message, with a lowercase first letter, no final period, and
-  Lunaferra's type names, `integer`, `float`, and `string`: `unknown format code 'd' for object of
+  Lunite's type names, `integer`, `float`, and `string`: `unknown format code 'd' for object of
   type 'float'`, `invalid format specifier 'abc' for object of type 'integer'`, `cannot specify
   both ',' and '_'`, `cannot specify ',' with 's'`, `format specifier missing precision`, `too many
   decimal digits in format string`, `precision too big`, `precision not allowed in integer format
@@ -805,7 +805,7 @@ f-string field is written when it is evaluated) settled what the design left ope
 ## Number formatting
 
 `tostring` on a float, `string.format` with `%a`, `%e`, `%f`, and `%g`, and `%q` all print the
-exact characters PUC-Rio prints, which comes from the C library's `printf` on Linux. Lunaferra
+exact characters PUC-Rio prints, which comes from the C library's `printf` on Linux. Lunite
 formats floats itself, with exact decimal conversion so rounding matches in every case, including
 subnormal numbers, `inf`, and `-inf`. Every NaN prints as `nan`, whatever its sign, because
 processors give a new NaN different signs and the same script must print the same text on every
@@ -814,7 +814,7 @@ scripts don't print NaN. The VM gives the text `tostring` writes for a number, a
 [`vm.md`](vm.md#number-to-string) describes.
 
 Built in M3.4 as `string.format`, in `crates/stdlib/src/format.rs`, a port of the behavior of
-PUC-Rio Lua 5.5.1's `str_format`, with floats written by `lunaferra_vm::format_float`
+PUC-Rio Lua 5.5.1's `str_format`, with floats written by `lunite_vm::format_float`
 ([`vm.md`](vm.md#number-to-string)). The code settled what the design left open:
 
 - Each conversion takes C's flags, width, and precision with PUC-Rio's checks: `d` and `i` take
@@ -833,7 +833,7 @@ PUC-Rio Lua 5.5.1's `str_format`, with floats written by `lunaferra_vm::format_f
 - `%q` writes a string quoted as an f-string's `!r` writes it, an integer in decimal, or the least
   integer as `0x8000000000000000`, a finite float in `%a` form, such as `0x1p+63` for 2^63,
   `1e9999`, `-1e9999`, and `(0/0)` for the infinities and NaN, and `nil` and the booleans by name,
-  as PUC-Rio does. A value of another type raises `value has no literal form`. Lunaferra
+  as PUC-Rio does. A value of another type raises `value has no literal form`. Lunite
   raises an error on `0/0`, so `(0/0)` doesn't read back as NaN.
 - A numeric string where a number goes raises `number expected, got string`, and the format itself
   must be a string (ADR-0023). A float where an integer goes raises
@@ -854,10 +854,10 @@ back. A packed string reads back the same on every target, so the sizes and the 
 PUC-Rio takes from its C compiler are fixed: each is the one PUC-Rio Lua 5.5.1 has on x86-64
 Linux, where the conformance scripts' output is recorded, and only a NaN's bits can differ between
 targets (ADR-0028: the same results on every target). PUC-Rio built with Microsoft's compiler packs
-`l` in 4 bytes, for example, and on macOS for AArch64 a `!` without a size aligns to 8; Lunaferra
+`l` in 4 bytes, for example, and on macOS for AArch64 a `!` without a size aligns to 8; Lunite
 packs and aligns as on x86-64 Linux everywhere.
 
-| Option | Lunaferra, on every target |
+| Option | Lunite, on every target |
 | :- | :- |
 | `h` and `H` | 2 bytes |
 | `i` and `I` without a size | 4 bytes |
@@ -900,11 +900,11 @@ read a format. The code settled what the design left open:
 
 ## Object IDs in output
 
-Where PUC-Rio Lua prints an address, Lunaferra prints the object's ID from
+Where PUC-Rio Lua prints an address, Lunite prints the object's ID from
 [`memory.md`](memory.md#object-ids), written `#` followed by the number in decimal (ADR-0019).
 The `#` keeps an ID from reading as a number or as an address.
 
-| Where | PUC-Rio prints | Lunaferra prints |
+| Where | PUC-Rio prints | Lunite prints |
 | :- | :- | :- |
 | `tostring` and `print` of a table, function, thread, or userdata without `__tostring` | `table: 0x5581f1a3c2a0` | `table: #42` |
 | The same, with a string `__name` in the metatable | `Point: 0x5581f1a3c2a0` | `Point: #42` |
@@ -957,7 +957,7 @@ The `#` keeps an ID from reading as a number or as an address.
   ([`language.md`](language.md#invariants), invariant 4), and in M3.4 for `string.format` as
   `tests/conformance/string_format.lua`, which prints every conversion with its flags, subnormal
   numbers, the largest and smallest floats, the infinities, and each error, and
-  `tests/extensions/format.lua`, which prints where Lunaferra differs: every NaN as `nan`, and the
+  `tests/extensions/format.lua`, which prints where Lunite differs: every NaN as `nan`, and the
   errors of a numeric string or a float where PUC-Rio would convert it. Built in M3.5 for
   `string.pack`, `string.packsize`, and `string.unpack` as `tests/conformance/pack.lua`, which packs
   every option in each byte order and alignment and prints each error, and in
@@ -1012,8 +1012,8 @@ The `#` keeps an ID from reading as a number or as an address.
   checks a loader of the host's own and one whose reader fails, a module that is a directory, the
   searchers' argument errors, errors in `package`'s metamethods, and modules that require each
   other with no end. Built in M3.23 for the host's modules: the examples of `open_require` and
-  `add_source_module`, and `crates/lunaferra/tests/modules.rs`, as
-  [`lunaferra.md`](lunaferra.md#tests) lists. Built in M3.11 for the `debug` library as
+  `add_source_module`, and `crates/lunite/tests/modules.rs`, as
+  [`lunite.md`](lunite.md#tests) lists. Built in M3.11 for the `debug` library as
   `tests/conformance/debug.lua`, which prints tracebacks of the running thread, of a message
   handler's error, and of coroutines suspended, running, normal, and ended by an error; `getinfo`
   with each option on levels and functions, with the names callers give functions; locals and
@@ -1021,7 +1021,7 @@ The `#` keeps an ID from reading as a number or as an address.
   call's among them, in the running thread and in a coroutine; metatables past `__metatable`; user
   values; and each argument error; `tests/extensions/debug.lua`, which prints where `debug`
   differs on purpose, against output written from this spec: `ftransfer` from 0, integer upvalue
-  IDs, a number as a traceback's message, the host's level, the names and values of Lunaferra's
+  IDs, a number as a traceback's message, the host's level, the names and values of Lunite's
   metamethods and function-wide locals, the active lines that a function-wide local's mark adds,
   and options that must be a string; `crates/stdlib/tests/debug.rs`, which checks `debug.debug`'s
   commands, the results it releases, errors, prompts, and input that ends, fails, or runs past 249
@@ -1098,7 +1098,7 @@ The `#` keeps an ID from reading as a number or as an address.
 - Invariant 7: `tests/extensions/format.lua` formats numbers and strings with each part of the
   mini-language, against output written from Python's documentation of it. Built in M3.4: Python
   3.12 printed the same lines for the script's first part, its f-strings down to NaN, on
-  2026-12-05, and the rest checks Lunaferra's own rules and each error's message. Unit tests in
+  2026-12-05, and the rest checks Lunite's own rules and each error's message. Unit tests in
   `crates/vm/src/format.rs` check each rule and error with the results CPython 3.12 gives.
 - Invariant 8: a property test, `unpack_reads_back_what_pack_writes` in
   `crates/stdlib/tests/pack.rs`, built in M3.5, packs and unpacks 2,000 generated formats from

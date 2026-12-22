@@ -3,7 +3,7 @@
 //!
 //! Each listing writes an instruction as its name and its operands in order, as the bytecode
 //! spec's tables give them: `LoadI 0 1` is `R[0] := 1`, and `Jmp 2` jumps two instructions past
-//! the next. For the code Lunaferra shares with Lua 5.5, the registers and the order of the
+//! the next. For the code Lunite shares with Lua 5.5, the registers and the order of the
 //! instructions are the ones PUC-Rio Lua 5.5.1's `luac -l` printed for the same source on
 //! 2026-12-01, apart from the differences the bytecode spec lists: a value stored is always in a
 //! register, a constant operand is always on the right, and only an integer is an immediate
@@ -13,12 +13,12 @@ use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Instant;
 
-use lunaferra_bytecode::{
+use lunite_bytecode::{
     ByteRange, Constant, Detail, Instruction, Prototype, UpvalueDesc, read_chunk, verify,
     write_chunk,
 };
-use lunaferra_compiler::{Error, ErrorKind, Limit, TopLevel, compile, compile_with};
-use lunaferra_syntax::{CompactTree, Event, Limits, Origin, SourceId, lex, parse};
+use lunite_compiler::{Error, ErrorKind, Limit, TopLevel, compile, compile_with};
+use lunite_syntax::{CompactTree, Event, Limits, Origin, SourceId, lex, parse};
 
 // Helpers.
 
@@ -2705,7 +2705,7 @@ fn each_limit_is_puc_rio_s_error_near_the_token_puc_rio_names() {
 
 #[test]
 fn function_wide_locals_and_a_named_vararg_table_count_toward_the_200_local_variables() {
-    // Lunaferra's own: the error is near the token after the 201st local's first assignment.
+    // Lunite's own: the error is near the token after the 201st local's first assignment.
     let assignments: Vec<String> = (1..=201).map(|at| format!("a{at} = 1")).collect();
     assert_eq!(
         message(&assignments.join("\n")),

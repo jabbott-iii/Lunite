@@ -2,7 +2,7 @@
 -- its `**`, `~` for its binary `^`, `~=` for its `!=`, and `c and x or y` for its `x if c else y`,
 -- where `x` is never `false` or `nil`. Every value it prints is the same in both languages: it
 -- prints no table, which `tostring` writes as an address on PUC-Rio, and it observes finalizers
--- and weak tables only after `collectgarbage()`, which Lunaferra's reference counting reaches
+-- and weak tables only after `collectgarbage()`, which Lunite's reference counting reaches
 -- earlier (ADR-0018). `cargo xtask record` runs this script on PUC-Rio Lua 5.5.1 and saves what
 -- it prints to metamethods.out. Its header has as many lines as the script's, so each statement
 -- stays on the same line in both.

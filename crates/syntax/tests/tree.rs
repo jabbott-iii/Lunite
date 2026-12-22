@@ -2,12 +2,12 @@
 //! events it rejects, walking and printing it, its typed views, and the round trip from the tree
 //! back to the source and its events on generated input.
 
-use lunaferra_syntax::ast::{AstNode, Block, Chunk, ErrorNode};
-use lunaferra_syntax::{
+use lunite_syntax::ast::{AstNode, Block, Chunk, ErrorNode};
+use lunite_syntax::{
     Error, Event, Lexed, Limits, NodeKind, Origin, SourceId, Span, SyntaxElement, SyntaxNode,
     SyntaxTree, Token, TokenKind, TriviaKind, lex,
 };
-use lunaferra_testkit::{Config, Source};
+use lunite_testkit::{Config, Source};
 
 use NodeKind as N;
 use TokenKind as T;

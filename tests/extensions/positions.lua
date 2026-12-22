@@ -40,32 +40,32 @@ print(pcall(step, {}, 0.0))
 print(step({"a", "b"}, 0))
 
 -- string.sub takes bytes i to j - 1, and j is #s by default.
-local name = "Lunaferra"
-print(name:sub(0, 5), name:sub(-3), name:sub(4), name:sub(2, -2), name:sub(-9, 1))
-print(name:sub(5, 2) == "", name:sub(9) == "", name:sub(-100, 100))
+local name = "Lunite"
+print(name:sub(0, 5), name:sub(-3), name:sub(4), name:sub(2, -2), name:sub(-6, 1))
+print(name:sub(5, 2) == "", name:sub(6) == "", name:sub(-100, 100))
 
 -- string.byte takes byte i by default, and byte 0 without i; for i = -1, the last byte.
 print(name:byte(), name:byte(1), name:byte(-1), name:byte(-2))
 print(name:byte(0, 3))
-print(name:byte(9))
+print(name:byte(6))
 
 -- string.find returns the match's start and its end, so s:sub(start, stop) is the match, and
 -- searches from init; init #s finds only an empty match, and an init past the end finds nothing.
-local start, stop = name:find("aferr")
+local start, stop = name:find("unit")
 print(start, stop, name:sub(start, stop))
-print(name:find("r", 7))
-print(name:find("r", -3))
-print(name:find("a", -1))
+print(name:find("[nt]", 3))
+print(name:find("i", -3))
+print(name:find("e", -1))
 print(name:find(""))
-print(name:find("", 9))
-print(name:find("", 10))
-print(name:find("f.r"))
-print(name:find("fer", 0, true))
+print(name:find("", 6))
+print(name:find("", 7))
+print(name:find("n.t"))
+print(name:find("nit", 0, true))
 
 -- A position capture gives a 0-based position, in match, gmatch, and gsub's replacements.
-print(name:match("()fer()"))
+print(name:match("()nit()"))
 print(name:match("()", 3))
-for i, j in name:gmatch("()r()") do print(i, j) end
+for i, j in name:gmatch("()[nt]()") do print(i, j) end
 for i in ("ab"):gmatch("()") do print(i) end
 for w in ("one two"):gmatch("%a+", 4) do print(w) end
 for i in ("ab"):gmatch("()", 3) do print(i) end

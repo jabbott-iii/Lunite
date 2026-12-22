@@ -1,6 +1,7 @@
-# Publishes Lunaferra's crates on crates.io when a tag `v<version>` is pushed, as
+# Publishes Lunite's crates on crates.io when a tag `v<version>` is pushed, as
 # `docs/05-release.md` describes, with the secret and the settings it needs. `make release
-# VERSION=v<version>` pushes the tag. Version 0.1.0 reserves the crates' names (ADR-0052).
+# VERSION=v<version>` pushes the tag. Version 0.1.0 reserves the crates' names (ADR-0052); the
+# tag `v0.1.0` published them under the names the project had before its rename (ADR-0080).
 #
 # As in `ci.yml`, every action is pinned to a full commit hash, with its release's tag in a comment,
 # and the only action is `actions/checkout`. The toolchain comes from rustup, at the version that
@@ -30,7 +31,7 @@ jobs:
   # workspace's version, its commit must be on `main`, and CI must have passed on that commit.
   gate:
     name: "Check the tag"
-    if: github.repository == 'jabbott-iii/Lunaferra'
+    if: github.repository == 'jabbott-iii/Lunite'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -116,7 +117,7 @@ jobs:
             left=()
             for name in $crates; do
               status=$(curl --silent --output /dev/null --write-out '%{http_code}' \
-                --user-agent "jabbott-iii/Lunaferra release workflow" \
+                --user-agent "jabbott-iii/Lunite release workflow" \
                 "https://crates.io/api/v1/crates/$name/$version")
               if [ "$status" = 200 ]; then
                 exclude+=(--exclude "$name")

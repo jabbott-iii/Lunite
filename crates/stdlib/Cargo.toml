@@ -1,18 +1,18 @@
 [package]
-name = "lunaferra-stdlib"
+name = "lunite-stdlib"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The standard libraries of Lunaferra: Lua 5.5's, with positions that start at 0."
+description = "The standard libraries of Lunite: Lua 5.5's, with positions that start at 0."
 
 [dependencies]
-lunaferra-math.workspace = true
-lunaferra-vm.workspace = true
+lunite-math.workspace = true
+lunite-vm.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-lunaferra-testkit.workspace = true
+lunite-testkit.workspace = true

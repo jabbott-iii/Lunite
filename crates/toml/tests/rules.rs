@@ -3,7 +3,7 @@
 //! invalid one gives the error the rule calls for, at its line and column. Many documents are the
 //! spec's own examples.
 
-use lunaferra_toml::{Error, ErrorKind, Expected, Limits, Table, Toml, parse};
+use lunite_toml::{Error, ErrorKind, Expected, Limits, Table, Toml, parse};
 
 /// A value as a short text: strings quoted as Rust quotes them, tables as `{key = value, ...}` in
 /// the order of their keys, and dates and times as they display.

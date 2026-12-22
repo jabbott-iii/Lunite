@@ -9,13 +9,13 @@
 //! message names the function as its call names it, or by its key in a table of the registry's
 //! `_LOADED`, as PUC-Rio's `pushglobalfuncname` finds it (ADR-0054).
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#arguments-and-errors
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#arguments-and-errors
 
 use std::any::Any;
 use std::convert::identity;
 use std::rc::Rc;
 
-use lunaferra_vm::{Arenas, Error, Event, Handle, Heap, NativeCall, Value, VariableKind};
+use lunite_vm::{Arenas, Error, Event, Handle, Heap, NativeCall, Value, VariableKind};
 
 /// The registry's table of loaded modules, whose `_G` is the table of globals.
 pub(crate) const LOADED: &[u8] = b"_LOADED";
@@ -211,8 +211,8 @@ pub(crate) fn type_name(heap: &mut Heap, value: Value) -> Vec<u8> {
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{argument_error, open_base};
-/// use lunaferra_vm::{Error, NativeCall, Value, Vm};
+/// use lunite_stdlib::{argument_error, open_base};
+/// use lunite_vm::{Error, NativeCall, Value, Vm};
 ///
 /// /// Returns its argument, which must be an integer.
 /// fn whole(call: &mut NativeCall<'_>) -> Result<(), Error> {

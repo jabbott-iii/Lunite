@@ -129,20 +129,20 @@ jobs:
         run: |
           rustup toolchain install
           rustc --version
-      - name: "Check that every package is one of Lunaferra's own crates"
+      - name: "Check that every package is one of Lunite's own crates"
         run: |
           cargo tree --workspace --edges normal,build,dev --target all --prefix none > tree.txt
           cat tree.txt
-          # Each of Lunaferra's crates is named `lunaferra`, `lunaferra-<part>`, or `xtask`, and is
+          # Each of Lunite's crates is named `lunite`, `lunite-<part>`, or `xtask`, and is
           # in this repository, so Cargo prints its path after its version. A package from a
           # registry has no path, and one from Git has its URL there. `(*)` marks a package that
           # the list already showed. grep prints each other line, and exits with status 1 when it
           # finds none, 0 when it finds one, and 2 when it can't read the list.
-          crate="(lunaferra(-[a-z]+)?|xtask) v[0-9]+\.[0-9]+\.[0-9]+ \(${GITHUB_WORKSPACE}/[^)]*\)( \(\*\))?"
+          crate="(lunite(-[a-z]+)?|xtask) v[0-9]+\.[0-9]+\.[0-9]+ \(${GITHUB_WORKSPACE}/[^)]*\)( \(\*\))?"
           status=0
           grep --invert-match --line-regexp --extended-regexp "(${crate})?" tree.txt || status=$?
           if [ "$status" -ne 1 ]; then
-            echo "::error::cargo tree lists a package that isn't one of Lunaferra's own crates"
+            echo "::error::cargo tree lists a package that isn't one of Lunite's own crates"
             exit 1
           fi
 
@@ -161,14 +161,14 @@ jobs:
         run: |
           rustup toolchain install
           rustc --version
-      - name: "Fuzz each target that checks Lunaferra's code for 60 s from seed 0"
+      - name: "Fuzz each target that checks Lunite's code for 60 s from seed 0"
         run: |
           # `--list` leaves out the two fixture targets, which fail on purpose. A failing run fails
           # the job, and its report names the run's seed, which makes its input again from the
           # same corpus.
           targets=$(cargo xtask fuzz --list)
           if [ -z "$targets" ]; then
-            echo "No fuzz target checks Lunaferra's code yet."
+            echo "No fuzz target checks Lunite's code yet."
           fi
           for target in $targets; do
             cargo xtask fuzz "$target" --seed 0 --seconds 60
@@ -249,13 +249,13 @@ jobs:
           mkdir -p "$ANDROID_AVD_HOME"
           # `avdmanager` asks whether to make a hardware profile of its own; `no` keeps the default.
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-            --name lunaferra --package "$SYSTEM_IMAGE"
-          # Lists the virtual devices the emulator finds, which must include `lunaferra`.
+            --name lunite --package "$SYSTEM_IMAGE"
+          # Lists the virtual devices the emulator finds, which must include `lunite`.
           "$ANDROID_HOME/emulator/emulator" -list-avds
           # Says whether the emulator can use KVM, without which Android boots too slowly here.
           "$ANDROID_HOME/emulator/emulator" -accel-check
           # The test programs of a debug build take about 2.3 GB on the device.
-          nohup "$ANDROID_HOME/emulator/emulator" -avd lunaferra -no-window -no-audio \
+          nohup "$ANDROID_HOME/emulator/emulator" -avd lunite -no-window -no-audio \
             -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 4096 \
             -partition-size 8192 > "$RUNNER_TEMP/emulator.log" 2>&1 &
           emulator=$!
@@ -307,8 +307,8 @@ jobs:
           # left out are `HOST_ONLY` in `xtask/src/test.rs`, and the linker is the one `xtask` uses.
           bin="$ANDROID_HOME/ndk/$NDK_VERSION/toolchains/llvm/prebuilt/linux-x86_64/bin"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$bin/aarch64-linux-android21-clang"
-          cargo test --workspace --exclude lunaferra-cli --exclude lunaferra-dap \
-            --exclude lunaferra-lsp --exclude lunaferra-webtest --exclude xtask \
+          cargo test --workspace --exclude lunite-cli --exclude lunite-dap \
+            --exclude lunite-lsp --exclude lunite-webtest --exclude xtask \
             --no-run --locked --target "$TARGET"
 
   ios:
@@ -328,7 +328,7 @@ jobs:
           rustup target add aarch64-apple-ios aarch64-apple-ios-sim
           rustc --version
       - name: "Build the library for iOS devices"
-        run: cargo build --locked --package lunaferra --target aarch64-apple-ios
+        run: cargo build --locked --package lunite --target aarch64-apple-ios
       - name: "Boot an iPhone simulator"
         timeout-minutes: 10
         run: |
@@ -341,7 +341,7 @@ jobs:
             exit 1
           fi
           xcrun simctl bootstatus "$udid" -b
-          echo "LUNAFERRA_IOS_SIMULATOR=$udid" >> "$GITHUB_ENV"
+          echo "LUNITE_IOS_SIMULATOR=$udid" >> "$GITHUB_ENV"
       - name: "Run each test program in the simulator"
         run: cargo xtask test --target aarch64-apple-ios-sim
 
@@ -363,7 +363,7 @@ jobs:
           rustc --version
       - name: "Run the scripts in headless Google Chrome"
         env:
-          LUNAFERRA_BROWSER: "google-chrome"
+          LUNITE_BROWSER: "google-chrome"
         run: cargo xtask test --target wasm32-unknown-unknown
 
   coverage-platforms:

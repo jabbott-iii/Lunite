@@ -6,7 +6,7 @@
 
 use std::ops::ControlFlow;
 
-use lunaferra_bytecode::Detail;
+use lunite_bytecode::Detail;
 
 use super::compare::Question;
 use super::metamethods::MAX_NESTED;
@@ -29,7 +29,7 @@ use crate::{Arenas, Clock, Error, Handle, Heap, Value};
 /// # Example
 ///
 /// ```
-/// use lunaferra_vm::{Error, NativeCall, Value, Vm};
+/// use lunite_vm::{Error, NativeCall, Value, Vm};
 ///
 /// /// Returns its arguments in the opposite order.
 /// fn reverse(call: &mut NativeCall<'_>) -> Result<(), Error> {
@@ -494,7 +494,7 @@ impl NativeCall<'_> {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, NativeCall, Value, Vm};
+    /// use lunite_vm::{Arenas, Error, NativeCall, Value, Vm};
     ///
     /// /// Calls its first argument with its second, twice, and returns the second result.
     /// fn twice(call: &mut NativeCall<'_>) -> Result<(), Error> {
@@ -582,7 +582,7 @@ impl NativeCall<'_> {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, NativeCall, Value, Vm};
+    /// use lunite_vm::{Error, NativeCall, Value, Vm};
     ///
     /// /// Calls its first argument with the others in a protected call, as `pcall` does.
     /// fn pcall(call: &mut NativeCall<'_>) -> Result<(), Error> {
@@ -652,7 +652,7 @@ impl NativeCall<'_> {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, NativeCall, Value, Vm};
+    /// use lunite_vm::{Error, NativeCall, Value, Vm};
     ///
     /// /// Calls its first argument with the arguments after its second, in a protected call whose
     /// /// message handler is its second, as `xpcall` does.
@@ -726,7 +726,7 @@ impl NativeCall<'_> {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, NativeCall, Value, Vm};
+    /// use lunite_vm::{Arenas, Error, NativeCall, Value, Vm};
     ///
     /// /// Resumes its first argument, a coroutine, with the others.
     /// fn resume(call: &mut NativeCall<'_>) -> Result<(), Error> {

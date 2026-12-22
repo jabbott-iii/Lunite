@@ -1,5 +1,5 @@
 //! The string hash, SipHash-1-3 keyed by a state's seed, and the seed a state takes when its caller
-//! gives none (ADR-0043: strings hash with SipHash-1-3 of Lunaferra's own). It is a module of its
+//! gives none (ADR-0043: strings hash with SipHash-1-3 of Lunite's own). It is a module of its
 //! own because the hash must give the same bits on every target and with every Rust release, so
 //! that a fixed seed gives the same order of table keys everywhere (ADR-0020).
 //!
@@ -7,7 +7,7 @@
 //! "SipHash: a fast short-input PRF" (2012). No one without its key can tell which inputs collide,
 //! which is what keeps a script from slowing a state's hash tables down with keys that all land in
 //! the same bucket. SipHash-c-d runs c rounds for each 8-byte block of input and d
-//! rounds to finish: Lunaferra hashes with SipHash-1-3, as Rust's `HashMap` and Python do, and its
+//! rounds to finish: Lunite hashes with SipHash-1-3, as Rust's `HashMap` and Python do, and its
 //! tests run the same code as SipHash-2-4, the paper's version, to check it against the standard
 //! library's own SipHash-2-4.
 
@@ -197,7 +197,7 @@ fn round(state: &mut [u64; 4]) {
 mod tests {
     use std::hash::Hasher;
 
-    use lunaferra_testkit::{Config, Source, SplitMix64};
+    use lunite_testkit::{Config, Source, SplitMix64};
 
     use super::*;
 

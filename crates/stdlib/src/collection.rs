@@ -9,7 +9,7 @@
 //! metamethods, as `rawlen` and `rawget` read them, and counts a work unit for each before it
 //! reads them.
 
-use lunaferra_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
+use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{raise, table_handle, type_error, type_name, value};
 use crate::base::{loaded, set};

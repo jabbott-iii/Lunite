@@ -24,7 +24,7 @@
 //! It is a module of its own because it is the one library that loads code from outside the
 //! program, through the host's loader and the host's own modules.
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#libraries
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
 use std::convert;
 use std::fmt;
@@ -33,9 +33,7 @@ use std::io::{self, Cursor, ErrorKind, Read};
 use std::mem;
 use std::rc::Rc;
 
-use lunaferra_vm::{
-    Arenas, Error, Handle, Heap, NativeCall, NativeFunction, RuntimeError, Value, Vm,
-};
+use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, RuntimeError, Value, Vm};
 
 use crate::arguments::{LOADED, check_string, get, opt_string, raise, table_handle, userdata_at};
 use crate::base::{first, load_chunk, open_library, set, subtable};
@@ -92,8 +90,8 @@ const FUNCTIONS: [(&[u8], NativeFunction); 1] = [(b"loadlib", loadlib)];
 /// use std::io::{self, Cursor, ErrorKind, Read};
 /// use std::rc::Rc;
 ///
-/// use lunaferra_stdlib::{Loader, open_base, open_package};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{Loader, open_base, open_package};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// /// The modules a host compiles into its binary, by path.
 /// #[derive(Debug)]
@@ -171,8 +169,8 @@ struct Source(Box<[u8]>);
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{add_module, open_base, open_require};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{add_module, open_base, open_require};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;
@@ -215,7 +213,7 @@ pub fn add_module(vm: &mut Vm, name: &[u8], value: Value) -> Result<(), Error> {
     add(vm, name, value)
 }
 
-/// Adds `source`, Lunaferra source text, as the host's module `name`, which `require(name)`
+/// Adds `source`, Lunite source text, as the host's module `name`, which `require(name)`
 /// compiles and runs the first time a script asks for it, as it does a file's module, and returns
 /// after that without running it again (ADR-0036). It replaces a module of that name the host added
 /// before, loaded or not, from the next `require` on.
@@ -235,8 +233,8 @@ pub fn add_module(vm: &mut Vm, name: &[u8], value: Value) -> Result<(), Error> {
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{add_source_module, open_base, open_require, open_string};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{add_source_module, open_base, open_require, open_string};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;
@@ -296,8 +294,8 @@ fn add(vm: &mut Vm, name: &[u8], entry: Value) -> Result<(), Error> {
 /// ```
 /// use std::rc::Rc;
 ///
-/// use lunaferra_stdlib::{FileAccess, open_base, open_package};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{FileAccess, open_base, open_package};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;

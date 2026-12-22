@@ -1,11 +1,11 @@
--- Arithmetic, bitwise operators, comparisons, `#`, and joins of strings, as far as Lunaferra shares
+-- Arithmetic, bitwise operators, comparisons, `#`, and joins of strings, as far as Lunite shares
 -- them with Lua 5.5: integers that wrap around, `/` that always gives a float, `//` and `%` that
 -- round toward minus infinity, float powers with exact results, exact comparisons of integers
 -- and floats, and strings ordered byte by byte. The conformance runner compares what this script
 -- prints with reference/arithmetic.out, which PUC-Rio Lua 5.5.1 printed for its twin,
 -- reference/arithmetic.lua.
--- Lunaferra's own results, such as an integer from `**` and `>>` of a negative number, are in
--- ../extensions/operators.lua, and the VM's tests check the errors that only Lunaferra raises.
+-- Lunite's own results, such as an integer from `**` and `>>` of a negative number, are in
+-- ../extensions/operators.lua, and the VM's tests check the errors that only Lunite raises.
 
 -- Integers, which wrap around on overflow.
 print(1 + 2, 7 - 10, 6 * 7, -(-5), 9223372036854775807 + 1, -9223372036854775807 - 2)

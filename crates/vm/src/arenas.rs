@@ -17,7 +17,7 @@ use crate::Error;
 /// A heap of one kind of object, a chain link that may hold a reference to the next link:
 ///
 /// ```
-/// use lunaferra_vm::{Arena, Arenas, Error, Handle, Meter, Object};
+/// use lunite_vm::{Arena, Arenas, Error, Handle, Meter, Object};
 ///
 /// # fn main() -> Result<(), Error> {
 /// struct Link {

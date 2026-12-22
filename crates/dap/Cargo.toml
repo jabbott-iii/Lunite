@@ -1,11 +1,11 @@
 [package]
-name = "lunaferra-dap"
+name = "lunite-dap"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The debug adapter of Lunaferra, a scripting language derived from Lua 5.5."
+description = "The debug adapter of Lunite, a scripting language derived from Lua 5.5."
 
 [lints]
 workspace = true

@@ -1,6 +1,6 @@
 //! Tests of precompiled chunks in the standard library (ADR-0073): `string.dump`, and `load`,
 //! `loadfile`, `dofile`, and `require` of a binary chunk, in a state whose host granted binary
-//! chunks with `Vm::set_binary_chunks` and in one whose host didn't. Each runs Lunaferra source
+//! chunks with `Vm::set_binary_chunks` and in one whose host didn't. Each runs Lunite source
 //! through `Vm::load_text` in a state with the base, string, io, and package libraries, under
 //! `FileAccess::ReadWrite` of a folder of the test's own, which `require`'s loader reads too.
 
@@ -8,8 +8,8 @@ use std::cell::RefCell;
 use std::fs;
 use std::rc::Rc;
 
-use lunaferra_stdlib::{FileAccess, open_base, open_io, open_package, open_string};
-use lunaferra_vm::{Arenas, Detail, Error, Limits, Value, Vm};
+use lunite_stdlib::{FileAccess, open_base, open_io, open_package, open_string};
+use lunite_vm::{Arenas, Detail, Error, Limits, Value, Vm};
 
 /// A state with the base, string, io, and package libraries, and what it printed.
 struct State {
@@ -145,7 +145,7 @@ fn load_reads_a_dumped_function_when_its_mode_allows_binary() {
     prints(
         "load_reads_a_dumped_function_when_its_mode_allows_binary",
         "local c = string.dump(function(a, b) return a + b, x end)
-         print(c:sub(0, 10) == '\\27Lunaferra', load(c)(2, 3))
+         print(c:sub(0, 7) == '\\27Lunite', load(c)(2, 3))
          print(load(c, '=c', 'b')(4, 5))
          print(load(c, '=c', 't'))
          print(load('return 1', '=t', 'b'))
@@ -166,9 +166,9 @@ fn load_gives_puc_rio_s_message_for_a_bad_chunk() {
     prints(
         "load_gives_puc_rio_s_message_for_a_bad_chunk",
         "local c = string.dump(function() end)
-         print(load(c:sub(0, 20), '=c'))
-         print(load(c:sub(0, 20), '@c.luac'))
-         print(load(c:sub(0, 20)))
+         print(load(c:sub(0, 17), '=c'))
+         print(load(c:sub(0, 17), '@c.luac'))
+         print(load(c:sub(0, 17)))
          print(load(c + 'x', 'c'))",
         &format!(
             "nil\tc: bad binary format (truncated chunk)\n\
@@ -320,9 +320,9 @@ fn loadfile_dofile_and_require_read_a_precompiled_file() {
             local file = io.open(name, 'wb') file:write(...) file:close()
          end
          save('add.luac', string.dump(function(a, b) return a + b end))
-         save('script.luac', '#!/usr/bin/env lunaferra\\n', string.dump(function() return 42 end))
+         save('script.luac', '#!/usr/bin/env lunite\\n', string.dump(function() return 42 end))
          save('mod.lua', string.dump(function() return {answer = 'from a chunk'} end))
-         save('bad.luac', string.dump(function() end):sub(0, 15))
+         save('bad.luac', string.dump(function() end):sub(0, 12))
          print(loadfile('add.luac')(1, 2), dofile('script.luac'), require('mod').answer)
          print(loadfile('add.luac', 't'))
          print(loadfile('bad.luac'))",

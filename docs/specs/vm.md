@@ -1,12 +1,12 @@
-# Subsystem: `lunaferra-vm`
+# Subsystem: `lunite-vm`
 
-`lunaferra-vm` runs bytecode. It owns the heap of reference-counted values and the deterministic
+`lunite-vm` runs bytecode. It owns the heap of reference-counted values and the deterministic
 loop collector ([`memory.md`](memory.md)), the tables, the interpreter loop, metamethods, error
 handling, coroutines, the limits of [`sandbox.md`](sandbox.md), and the hooks the debugger uses.
 Where the language keeps Lua 5.5's behavior, it matches PUC-Rio Lua 5.5.1's results and error
 messages, and it contains no `unsafe` code (ADR-0011: the heap is safe Rust with generational
 handles). It doesn't depend on the JIT: it defines a trait that a compiled tier implements, and the
-`lunaferra` crate plugs the JIT in. It lands in M2.2–M2.20.
+`lunite` crate plugs the JIT in. It lands in M2.2–M2.20.
 
 ## Why an interpreter in safe Rust
 
@@ -23,12 +23,12 @@ copy of each, in a table keyed by content, so comparing two short strings compar
 Longer strings are compared by content, and their hash is computed on first use. The hash is
 seeded per state: from the standard library's `RandomState` by default, so a script can't choose
 keys that collide, or from `Options::hash_seed` when a host needs runs to repeat exactly
-([`lunaferra.md`](lunaferra.md)). On `wasm32-unknown-unknown`, where the standard library has no
+([`lunite.md`](lunite.md)). On `wasm32-unknown-unknown`, where the standard library has no
 source of randomness, the default is the fixed seed 0, which `Heap::new` takes there since M3.16
 (ADR-0028: the services a browser lacks come from the host; ADR-0067).
 
 The hash is SipHash-1-3, a keyed hash whose output no one can predict without its key, written in
-`lunaferra-vm` (ADR-0043: strings hash with SipHash-1-3 of Lunaferra's own). A state's 64-bit seed
+`lunite-vm` (ADR-0043: strings hash with SipHash-1-3 of Lunite's own). A state's 64-bit seed
 expands into SipHash's 128-bit key as the first two outputs of SplitMix64 started from the seed, so
 the same seed gives the same hashes on every target and with every Rust release, and so the same
 `pairs` order (ADR-0020: reference keys hashed by handle, and probe steps bounded). Since M3.6,
@@ -43,8 +43,8 @@ since `math.randomseed()` returns its seed to the script, the seeds come from a 
 which gives away neither the hash key nor the stream of pivot bits, as one whole output of
 SplitMix64 would (ADR-0064: `math.random`'s seeds come from a keyed hash of the state's seed).
 
-Built in M2.3 as `lunaferra_vm::Heap`, which holds a state's strings and its seed, and
-`lunaferra_vm::Value`, which holds a number, a boolean, `nil`, or a string's handle until later
+Built in M2.3 as `lunite_vm::Heap`, which holds a state's strings and its seed, and
+`lunite_vm::Value`, which holds a number, a boolean, `nil`, or a string's handle until later
 tasks add the other kinds of object:
 
 - `Heap::create_string` returns the live short string with the same bytes, with one more
@@ -87,7 +87,7 @@ such as `2.0`, are stored as integers, and `nil` and NaN keys raise PUC-Rio's er
   fallback structure for keys that share a full hash, and more code in every table operation.
 
 - `#t` returns a border: an n where `t[n - 1]` isn't `nil` and `t[n]` is, or 0 when `t[0]` is
-  `nil`. When a table has several borders, Lunaferra returns the one PUC-Rio Lua 5.5.1's algorithm
+  `nil`. When a table has several borders, Lunite returns the one PUC-Rio Lua 5.5.1's algorithm
   returns for the same table with every integer key one higher, so `#{1, nil, 3}` gives what
   PUC-Rio gives for its own `{1, nil, 3}`.
 - `next` visits the array part in order, then the hash part, and continues correctly while the
@@ -144,7 +144,7 @@ twin's table. The array part holds the Lua indices 1 to its length.
 - `create_table(array, hash)` gives an array part of exactly `array` slots and a hash part of the
   power of two of nodes at or above `hash`, as `luaH_resize` does for a constructor. An array part
   of more than 2^31 slots, or a hash part of more than 2^30 nodes, raises `table overflow`. These
-  are PUC-Rio's limits on a 64-bit target, and Lunaferra keeps them on every target, so that the
+  are PUC-Rio's limits on a 64-bit target, and Lunite keeps them on every target, so that the
   same keys go to the array part everywhere.
 - A new key that finds no free node rehashes the table, as `rehash` does. The array part becomes
   the largest power of two in which at least a third of the slots would hold a value, and the hash
@@ -163,7 +163,7 @@ part has a value for the next Lua index, `#` searches the hash part. It jumps ah
 amount from 1 to the array part's length rounded up to a power of two, then doubles, adding a
 random bit each time, until it finds an index with no value, and searches by halves between the
 two. PUC-Rio takes those random bits from its state's seed, so that a script can't fill just the
-indices the search will probe. Lunaferra takes them from the third output of SplitMix64 started
+indices the search will probe. Lunite takes them from the third output of SplitMix64 started
 from the heap's seed, after the two that make the key, so a script that learns them learns nothing
 of the key. A table with several borders in its hash part can
 therefore give different lengths under different seeds, as on PUC-Rio, and conformance scripts
@@ -290,7 +290,7 @@ A call pushes a frame with a base register and a return address; a tail call reu
 proper tail calls use no stack. Native functions, the ones written in Rust, are called with a view
 of their argument registers and return values the same way.
 
-Built in M2.8 as `lunaferra_vm::Vm`, a state that holds a heap, the register stack, the frames of
+Built in M2.8 as `lunite_vm::Vm`, a state that holds a heap, the register stack, the frames of
 the running Lua functions, and the table of globals. `Vm::load` puts a chunk's main prototype, and
 each prototype nested in it, in the heap's prototypes arena, and returns a Lua function of it whose
 first upvalue is the table of globals, its `_ENV`, and whose other upvalues are `nil`, as PUC-Rio's
@@ -351,7 +351,7 @@ settled what the design left open:
   `write_output` returns `Error::Stopped` when the output sink stops the script. Since M3.1,
   `Heap::create_native_closure` makes a native function of a Rust closure, which the native
   function holds through an `Rc` and drops when it is freed, so the embedding API's Rust functions
-  are native functions too ([`lunaferra.md`](lunaferra.md#rust-functions)). Since M3.3,
+  are native functions too ([`lunite.md`](lunite.md#rust-functions)). Since M3.3,
   `Heap::create_native_with_upvalues` makes a native function that holds Lua values, a number
   fixed when it is made, as PUC-Rio's C closures hold upvalues (ADR-0060: native functions hold
   values): the heap holds a counted reference to each, releases them when it frees the function,
@@ -364,8 +364,8 @@ settled what the design left open:
   `==` do, as `lua_compare` does; each calls a Lua metamethod by a plain call; and
   `NativeCall::can_push` tells whether the stack has room for a number of results, as
   `lua_checkstack` does.
-- **Loading text.** `Vm::load_text` reads a chunk of source text with `lunaferra-syntax`, compiles
-  it with `lunaferra-compiler`, names its chunk in each prototype's debug information, and loads it
+- **Loading text.** `Vm::load_text` reads a chunk of source text with `lunite-syntax`, compiles
+  it with `lunite-compiler`, names its chunk in each prototype's debug information, and loads it
   as `Vm::load` does, with a chosen `_ENV`, or returns `Error::Syntax` with PUC-Rio Lua 5.5.1's
   message for its first error: `input:1: unexpected symbol near '='`, the chunk named as
   `luaO_chunkid` writes it, or `C stack overflow` alone for nesting too deep. The VM depends on the
@@ -377,12 +377,12 @@ settled what the design left open:
   ([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)). A refusal of that
   budget runs a loop collection, and reads the source once more under the bytes then left; a
   second refusal is `Error::MemoryLimit`. Since M3.19, `Vm::load_text_with` loads text as
-  `load_text` does, and compiles it with `lunaferra-compiler`'s `compile_with` and a `TopLevel`,
+  `load_text` does, and compiles it with `lunite-compiler`'s `compile_with` and a `TopLevel`,
   so that with `TopLevel::Globals` the names the chunk's main function assigns are globals, as the
   interactive prompt compiles each chunk ([`cli.md`](cli.md#the-interactive-prompt-adr-0033));
   `load_text` passes `TopLevel::Locals`. The VM re-exports `TopLevel`.
 - **Loading and dumping chunks.** Since M3.12, `Vm::load_binary` reads a precompiled chunk with
-  `lunaferra-bytecode`'s `read_chunk`, which runs the verifier
+  `lunite-bytecode`'s `read_chunk`, which runs the verifier
   ([`bytecode.md`](bytecode.md#chunk-format)), and loads it as `Vm::load_text` loads a source,
   with the first upvalue set to `_ENV`, whatever its name, and the others `nil`. It refuses a chunk
   longer than the source length, as `load_text` does, and reads it with the bytes the memory limit
@@ -407,7 +407,7 @@ settled what the design left open:
   `NativeCall::read_input`, and a state without a source reads the end of the file at once
   (ADR-0068: the standard streams through the host).
 - **The loops.** `FORPREP` and `FORLOOP` keep PUC-Rio Lua 5.5.1's state in the loop's registers,
-  as [`bytecode.md`](bytecode.md#loops) lays it out, with Lunaferra's half-open range: an integer
+  as [`bytecode.md`](bytecode.md#loops) lays it out, with Lunite's half-open range: an integer
   loop counts its passes before the first from the last integer before the stop, so a stop of
   `i64::MIN` with a positive step, or a NaN, makes no pass, and a float stop above every integer
   lets the loop run to `i64::MAX`. A float loop runs while its variable is below the stop for a
@@ -455,7 +455,7 @@ operand has one.
   and `%` is C's `fmod` moved to the side of zero that its right operand is on, as PUC-Rio's
   `luai_nummod` computes it, so `5.5 % -2` is -0.5 and `-6.0 % 3` is `-0.0`.
 - **`**`** of two integers, with an exponent that isn't negative, multiplies by repeated squaring
-  and wraps around as `*` does. Any other pair gives `lunaferra_math::pow` of two floats, which is
+  and wraps around as `*` does. Any other pair gives `lunite_math::pow` of two floats, which is
   `x * x` for an exponent of 2, as PUC-Rio's `luai_numpow` is. No pair of numbers raises an error:
   `0 ** -1` is `inf`, `(-0.0) ** -1` is `-inf`, and `10.0 ** 400` is `inf` (ADR-0047).
 - **Division by zero** raises an error with `/`, `//`, and `%`, whether the zero is `0`, `0.0`, or
@@ -491,7 +491,7 @@ operand has one.
   only the interpreter calls.
 
 Each error has PUC-Rio Lua 5.5.1's message where Lua 5.5 raises the same error, and a message in
-its style where only Lunaferra raises one (ADR-0047). The table gives each `Error` variant, an
+its style where only Lunite raises one (ADR-0047). The table gives each `Error` variant, an
 expression that raises it, and its message. An instruction that raises one adds `chunk:line:` before
 the message and, for some, the variable's name after it, such as `(local 'x')`, as
 [Errors](#errors) describes.
@@ -540,7 +540,7 @@ Rust's `{:e}` formatting writes the exact digits, rounded ties to even as glibc'
 them, so the code builds `%g` from it, and reads the text back with `str::parse`, which rounds as
 `strtod` does.
 
-Built in M3.4, `lunaferra_vm::format_float` writes a float's magnitude as C's `%e`, `%f`, or `%g`
+Built in M3.4, `lunite_vm::format_float` writes a float's magnitude as C's `%e`, `%f`, or `%g`
 writes it, chosen by a `Notation`, with any precision and with or without the alternate form `#`,
 for `string.format` and the format specification mini-language alike. Every digit is exact, by
 the same rounding: a finite float's exact value has at most 767 significant digits and 1,074
@@ -598,7 +598,7 @@ each f-string field is written when it is evaluated):
 ### Limits
 
 The interpreter enforces the memory and instruction limits of
-[`sandbox.md`](sandbox.md#limits), which `lunaferra_vm::Limits` holds with the source length, and
+[`sandbox.md`](sandbox.md#limits), which `lunite_vm::Limits` holds with the source length, and
 `Heap::set_limits` sets. Built in M3.2 (ADR-0014: the VM is the sandbox; ADR-0021: instructions
 are limited per call; ADR-0059: no Lua code runs after a limit stops a call), with finite defaults
 since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at them):
@@ -606,7 +606,7 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
 - **The defaults.** A new heap starts with `Limits::default()`: 268,435,456 bytes of memory,
   1,000,000,000 instructions and work units for each call, and sources of 16,777,216 bytes.
   `Limits::none()` holds no memory or instruction limit, and sources of up to 4,294,967,294 bytes,
-  `lunaferra_syntax::MAX_SOURCE_LEN`.
+  `lunite_syntax::MAX_SOURCE_LEN`.
 
 - **The instruction budget.** The heap counts every instruction the interpreter runs and every work
   unit. `Vm::call`, `Vm::collect`, `Vm::resume_coroutine`, `Vm::close_coroutine`, and dropping the
@@ -664,8 +664,8 @@ whose standard processor clock counts from the state's start):
   supertrait, so the VM keeps a derived `Debug`.
 - **The state's clock.** `Vm::set_clock` gives a state an `Rc<dyn Clock>`, or takes its clock away
   with `None`, and `Vm::clock` returns it. A VM that `Vm::new` or `Vm::with_seed` makes has none;
-  the `lunaferra` crate gives each state its host's clock, or else the standard one where the
-  standard library has a clock ([`lunaferra.md`](lunaferra.md#the-api)). A native
+  the `lunite` crate gives each state its host's clock, or else the standard one where the
+  standard library has a clock ([`lunite.md`](lunite.md#the-api)). A native
   function reads it with `NativeCall::clock`, which `os.time`, `os.clock`, and `os.date` call, and
   which returns `None` when the state has no clock.
 - **The local time zone.** Since M3.9, `Clock::zone(time)` gives a `Zone`: the seconds local time
@@ -697,7 +697,7 @@ or a return closes a variable, `__contains`, `__bool`, `__gc`, and `__mode`, as
 hold them. M2.13 built `__tostring`, `__name`, `__metatable`, and `__pairs` with the functions that
 read them: `tostring`, `print`, and f-strings read `__tostring` and `__name`; `getmetatable` and
 `setmetatable` read `__metatable`; and `pairs` reads `__pairs`, which it calls by a plain call
-(ADR-0054). `lunaferra_vm::Event` names every event, and `Heap::metamethod` reads a value's
+(ADR-0054). `lunite_vm::Event` names every event, and `Heap::metamethod` reads a value's
 metamethod for one, as PUC-Rio's `luaL_getmetafield` reads it. M3.4 built `__format`, which
 `FORMAT` and the base function `format` read, as [f-string instructions](#f-string-instructions)
 describes. M2.11 added `__close` when an error closes a variable, as [Errors](#errors) describes.
@@ -761,7 +761,7 @@ instruction whose allocations call for it. The code settled what the design left
 
 A Lua error is a value carried in `Err` back through each frame, never a panic. Each frame on the
 way closes its `<close>` variables. `pcall` and `xpcall` catch errors, except the limit errors of
-[`sandbox.md`](sandbox.md). Runtime messages for the errors Lunaferra shares with Lua 5.5 match
+[`sandbox.md`](sandbox.md). Runtime messages for the errors Lunite shares with Lua 5.5 match
 PUC-Rio Lua 5.5.1's, including the variable description the bytecode allows, as in
 `attempt to index a nil value (global 'config')` and `attempt to call a nil value (method 'draw')`.
 An error with a `nil` value becomes a string, as Lua 5.5 does.
@@ -860,7 +860,7 @@ left open:
   a test of truth; a finalizer's is `(metamethod '__gc')`. An index or an assignment names its
   operand only when the operand itself is at fault, not a value an `__index` or `__newindex` led
   to. An operator names the first operand at fault, PUC-Rio's choice, when a register holds it; a
-  constant or an immediate operand isn't named. Lunaferra's own errors whose messages end with an
+  constant or an immediate operand isn't named. Lunite's own errors whose messages end with an
   operand's type name it too: `attempt to test membership in a number value (local 'c')` and
   `attempt to perform bitwise operation on a float value (local 'f')`.
 - **Protected calls.** A native function ends its call with a protected call through
@@ -918,7 +918,7 @@ memory limit. M3.22 built both, as the last bullets below describe.
 Built in M2.12, as ADR-0053 decided (coroutines as states the one loop switches between, and plain
 calls from native functions). `crates/vm/src/vm/thread.rs` holds threads, `resume`, `yield`, and
 `close`, and `crates/vm/src/vm/native.rs` holds `NativeCall`, its requests, and plain calls. M3.8
-built the `coroutine` library on them, in `lunaferra-stdlib`, and added the main thread's object,
+built the `coroutine` library on them, in `lunite-stdlib`, and added the main thread's object,
 the resumes of `coroutine.wrap`'s functions, and `is_yieldable`, as ADR-0065 decided (the main
 thread's object, and `wrap`'s resumes). The code settled what the design left open:
 
@@ -1080,7 +1080,7 @@ level). M10.1 builds the breakpoints. The code settled what the design left open
   instruction, as PUC-Rio's `luaD_hookcall`, `rethook`, and `luaG_traceexec` run them. The line hook
   runs at an instruction on another line than the last one it looked at, or at or before that one,
   as after a jump back, and the instruction after a call counts as on the call's line. The count
-  hook counts Lunaferra's instructions, so a count can differ from PUC-Rio's where Lunaferra adds
+  hook counts Lunite's instructions, so a count can differ from PUC-Rio's where Lunite adds
   an instruction, such as `UNASSIGN` for a function-wide local. A call or return hook's level gives
   the values the event passes as `ftransfer`, the number of the first local, from 0, and
   `ntransfer`.
@@ -1145,7 +1145,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
 ## Tests
 
 - Invariants 1, 4, and 5: the conformance scripts, which print error messages caught with `pcall`
-  and lengths of tables with holes. The conformance runner, `crates/lunaferra/tests/conformance.rs`,
+  and lengths of tables with holes. The conformance runner, `crates/lunite/tests/conformance.rs`,
   runs `tests/conformance/length.lua`, `tests/conformance/arithmetic.lua`,
   `tests/conformance/tostring.lua`, and `tests/conformance/errors.lua` with the base library and
   compares what each prints with its twin's recorded output (ADR-0055: every script runs through
@@ -1177,7 +1177,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
 - Invariant 7: a property test builds strings and lists by `+` with and without other holders and
   compares each result with a copy (M4.9).
 - Invariant 8: `tests/conformance/errors.lua` prints each caught message, which stays its recorded
-  output, and `crates/lunaferra/tests/hints.rs` checks that a script that catches an error sees its
+  output, and `crates/lunite/tests/hints.rs` checks that a script that catches an error sees its
   message alone. The same file checks the span of each kind of value at fault and of an error that
   names none, and gives each hint scripts that get it and near misses that get none, with the
   limits of 64 bytes, 1,000 candidates, and 100 tables at and one past each. `edits` and `is_name`
@@ -1230,7 +1230,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   each message `pcall` and `xpcall` catch, `error`'s values and levels, handlers, `__close` on an
   error, and protected calls of 900,000 arguments, which the conformance runner compares with its
   twin's recorded output (ADR-0051, ADR-0069). `crates/vm/tests/errors.rs` checks each error's
-  kind, position, and variable, the names of Lunaferra's own errors and of each metamethod, errors
+  kind, position, and variable, the names of Lunite's own errors and of each metamethod, errors
   from native functions, `position` at each kind of frame, protected calls the host makes, internal
   errors passing through, the limits of 200 nested protected calls and 220 for handlers, the 200
   slots of a full stack, 20,001 `__close` calls on a 256 KiB stack, two rounds of protected calls
@@ -1255,7 +1255,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   they add or don't (ADR-0065). Since M3.22 they check the host's resumes and closes: each end of
   a resume, each refusal, an internal error, a pause and the statuses scripts see while a
   coroutine waits in one, the close of a paused coroutine and of the coroutines it resumed, and a
-  coroutine the host resumed that closes itself. `crates/lunaferra/tests/tasks.rs` checks them
+  coroutine the host resumed that closes itself. `crates/lunite/tests/tasks.rs` checks them
   through tasks. `crates/stdlib/tests/coroutine.rs` checks the memory errors of wrapped resumes,
   and `tests/conformance/coroutine.lua` the library against PUC-Rio's output.
 - What the standard library gets (ADR-0054): `crates/vm/tests/library.rs` runs sources through
@@ -1289,7 +1289,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   and its processor time against the time since it was made.
 - `Vm::load_text_with`, since M3.19: the example in its docs checks that a name a chunk compiled
   with `TopLevel::Globals` assigns is a global the next chunk reads, and
-  `crates/lunaferra/tests/api.rs` checks it through `Chunk::top_level`.
+  `crates/lunite/tests/api.rs` checks it through `Chunk::top_level`.
 - Formatting, since M3.4: `crates/vm/tests/library.rs` also checks `FORMAT` and
   `NativeCall::format`: `__format` with its spec, empty for `{t:}`, and `tostring`'s text for a
   field and a `format` with no spec; each error with its position and variable; the order in
@@ -1310,7 +1310,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   hashes collide under a known seed and check the exact units each store, lookup, and interning
   counts, and those of keys that don't collide; unit tests in `crates/vm/src/table.rs` and
   `crates/vm/src/string.rs` check the units of each kind of probe.
-- Invariants 20 and 21: `crates/lunaferra/tests/hostile_sandbox.rs` finds the least limit of each
+- Invariants 20 and 21: `crates/lunite/tests/hostile_sandbox.rs` finds the least limit of each
   kind that a script runs within, by bisection, in a plain call and inside `pcall`, `xpcall`, and a
   metamethod that the host calls, so the only Lua code is the script's, and checks the error one
   unit below it. It also stops endless loops, recursion, and growth in each of them, with `print`

@@ -4,7 +4,7 @@
 //! Each is exact and uses integer operations or the float operations that IEEE 754 defines
 //! exactly, so it gives the same bits on every target. Rust's `f64::floor`, `f64::round`, and
 //! casts from floats to integers would do some of this, but some targets call a library for
-//! them, which [the spec](https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/math.md)
+//! them, which [the spec](https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/math.md)
 //! rules out.
 
 /// The NaN every function returns, quiet and with its sign bit clear.

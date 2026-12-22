@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::hash::{BuildHasher, BuildHasherDefault, DefaultHasher};
 use std::sync::Arc;
 
-use lunaferra_bytecode::{
+use lunite_bytecode::{
     ByteRange, Constant, DebugInfo, HintType, Instruction, LocalVar, Prototype, TypeHint,
     UpvalueDesc,
 };

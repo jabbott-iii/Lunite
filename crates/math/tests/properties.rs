@@ -2,10 +2,8 @@
 //! input every time without panicking (invariant 3 of the math spec), and keeps the symmetries
 //! that the exact functions have.
 
-use lunaferra_math::{
-    acos, asin, atan, atan2, cos, exp, log, log_base, log2, log10, pow, sin, tan,
-};
-use lunaferra_testkit::{Config, Source};
+use lunite_math::{acos, asin, atan, atan2, cos, exp, log, log_base, log2, log10, pow, sin, tan};
+use lunite_testkit::{Config, Source};
 
 /// A function of one input.
 type Unary = fn(f64) -> f64;

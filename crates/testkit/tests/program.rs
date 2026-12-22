@@ -6,7 +6,7 @@
 //! `accepts_every_generated_program_of_every_statement_and_expression` in
 //! `crates/syntax/tests/parser.rs`, because this crate depends on no other.
 
-use lunaferra_testkit::{Config, Source, generate_program};
+use lunite_testkit::{Config, Source, generate_program};
 
 /// Fails every case.
 fn never(_: &String) -> bool {

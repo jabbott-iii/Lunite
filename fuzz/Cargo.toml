@@ -1,5 +1,5 @@
 [package]
-name = "lunaferra-fuzz"
+name = "lunite-fuzz"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,13 +9,13 @@ repository.workspace = true
 publish = false
 
 [dependencies]
-lunaferra-bytecode.workspace = true
-lunaferra-compiler.workspace = true
-lunaferra-stdlib.workspace = true
-lunaferra-syntax.workspace = true
-lunaferra-testkit.workspace = true
-lunaferra-toml.workspace = true
-lunaferra-vm.workspace = true
+lunite-bytecode.workspace = true
+lunite-compiler.workspace = true
+lunite-stdlib.workspace = true
+lunite-syntax.workspace = true
+lunite-testkit.workspace = true
+lunite-toml.workspace = true
+lunite-vm.workspace = true
 
 [lints]
 workspace = true

@@ -91,7 +91,7 @@ use crate::{Error, Event, LexErrorKind, Lexed, MAX_DEPTH, Near, NodeKind, Span, 
 /// # Examples
 ///
 /// ```
-/// use lunaferra_syntax::{Limits, Event, Origin, SourceId, SyntaxTree, lex, parse};
+/// use lunite_syntax::{Limits, Event, Origin, SourceId, SyntaxTree, lex, parse};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let source = b"local x = 1\nif x then print(x) end\n";

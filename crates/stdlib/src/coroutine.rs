@@ -8,16 +8,16 @@
 //! thread: the state makes it the first time a script asks for it (ADR-0065: the main thread's
 //! object, and `coroutine.wrap`'s resumes). A function that `coroutine.wrap` makes keeps its
 //! coroutine as a value of its own, and resumes it with
-//! [`NativeCall::resume_wrapped`](lunaferra_vm::NativeCall::resume_wrapped), which raises an error
+//! [`NativeCall::resume_wrapped`](lunite_vm::NativeCall::resume_wrapped), which raises an error
 //! where `coroutine.resume` returns `false`, after closing a coroutine that an error ended, with the
 //! position of the function's caller before a string, as PUC-Rio's `auxwrap` raises it.
 //!
 //! No function counts work units of its own: each passes the values it gets, which the instructions
 //! that made them already counted, as `select` and `pcall` pass theirs.
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#libraries
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
-use lunaferra_vm::{Arenas, Error, Handle, NativeCall, NativeFunction, ThreadStatus, Value, Vm};
+use lunite_vm::{Arenas, Error, Handle, NativeCall, NativeFunction, ThreadStatus, Value, Vm};
 
 use crate::arguments::{argument, raise, type_error, value};
 use crate::base::{open_library, push_arguments, push_copy};
@@ -53,8 +53,8 @@ const CLOSE_NORMAL: &[u8] = b"cannot close a normal coroutine";
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{open_base, open_coroutine};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{open_base, open_coroutine};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;

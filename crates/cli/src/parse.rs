@@ -1,19 +1,19 @@
-//! `lunaferra parse <file>`: reads a file, prints its lossless tree when `--tree` asks for it,
+//! `lunite parse <file>`: reads a file, prints its lossless tree when `--tree` asks for it,
 //! and reports each of its lexical and syntax errors in the text format, as the
 //! [command-line spec] describes. Each command has a module of its own, which the entry point
 //! calls.
 //!
-//! [command-line spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/cli.md#commands
+//! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md#commands
 
 use std::fs::File;
 use std::io::{self, Read, Write};
 use std::path::Path;
 
-use lunaferra_syntax::{Error, Limits, Origin, Severity, SourceId, SyntaxTree, diagnostics, lex};
+use lunite_syntax::{Error, Limits, Origin, Severity, SourceId, SyntaxTree, diagnostics, lex};
 
 use crate::{Report, Status, text, tree};
 
-/// Reads the file at `path` as a file of Lunaferra source, under the default [`Limits`], which
+/// Reads the file at `path` as a file of Lunite source, under the default [`Limits`], which
 /// refuse a file over 16 MB, or one whose reading would take more than 176 bytes of memory for
 /// each of those bytes, and writes its lossless tree to `out` when `print_tree` is set. It
 /// reports each diagnostic in the text format, in the order PUC-Rio Lua 5.5.1's parser meets the
@@ -31,7 +31,7 @@ pub(crate) fn run(path: &Path, print_tree: bool, out: &mut impl Write) -> io::Re
         Ok(source) => source,
         Err(error) => {
             return Ok(Report::trouble(format!(
-                "lunaferra: cannot read '{}': {error}\n",
+                "lunite: cannot read '{}': {error}\n",
                 path.display()
             )));
         }
@@ -39,12 +39,12 @@ pub(crate) fn run(path: &Path, print_tree: bool, out: &mut impl Write) -> io::Re
     // `lex` fails for a source longer than the limit, which `read` stops reading one byte past,
     // and `lex` and `parse` for one whose reading would take more memory than the budget.
     let read = lex(&source, SourceId::new(0), Origin::File, &limits)
-        .and_then(|lexed| lunaferra_syntax::parse(&source, &lexed).map(|events| (lexed, events)));
+        .and_then(|lexed| lunite_syntax::parse(&source, &lexed).map(|events| (lexed, events)));
     let (lexed, events) = match read {
         Ok(read) => read,
         Err(error) => {
             return Ok(Report::trouble(format!(
-                "lunaferra: cannot read '{}': {}\n",
+                "lunite: cannot read '{}': {}\n",
                 path.display(),
                 refusal(&error)
             )));
@@ -101,7 +101,7 @@ pub(crate) fn read_limited(input: impl Read, limit: u32) -> io::Result<Vec<u8>> 
 
 #[cfg(test)]
 mod tests {
-    use lunaferra_syntax::Error;
+    use lunite_syntax::Error;
 
     use super::{read_limited, refusal};
 

@@ -1,5 +1,5 @@
 -- The Lua 5.5 twin of ../syntax_errors.lua, the same script, since it uses no syntax that
--- Lunaferra changes: each chunk is plain Lua 5.5. `cargo xtask record` runs it on PUC-Rio
+-- Lunite changes: each chunk is plain Lua 5.5. `cargo xtask record` runs it on PUC-Rio
 -- Lua 5.5.1 and saves what it prints to syntax_errors.out. Its header has as many lines as the
 -- script's, so each statement stays on the same line in both, though the chunks' own line
 -- numbers, which the messages name, don't depend on it.

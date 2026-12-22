@@ -25,7 +25,7 @@ pub struct ParseError {
     pub line: u32,
     /// What the message says the error is near, or `None` for an error written without it: an
     /// attribute error and an unexpected zero byte, which PUC-Rio writes so, and Lua's
-    /// operators that Lunaferra replaced, whose messages name the operator themselves.
+    /// operators that Lunite replaced, whose messages name the operator themselves.
     pub near: Option<Near>,
 }
 
@@ -59,7 +59,7 @@ impl std::error::Error for ParseError {}
 ///
 /// Every kind but three comes from PUC-Rio Lua 5.5.1's parser, `lparser.c`, with the same words,
 /// and [`NestingTooDeep`](ParseErrorKind::NestingTooDeep) from its `lstate.c`. The three that
-/// Lunaferra adds report Lua's operators that it replaced with Python's, after an expression, and
+/// Lunite adds report Lua's operators that it replaced with Python's, after an expression, and
 /// name the replacement.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
@@ -68,7 +68,7 @@ pub enum ParseErrorKind {
     /// come next.
     ///
     /// A reserved word or a symbol is written in quotes, and the other kinds as PUC-Rio writes
-    /// them, such as `<name>` and `<eof>`. The kinds that Lunaferra adds, which PUC-Rio has no
+    /// them, such as `<name>` and `<eof>`. The kinds that Lunite adds, which PUC-Rio has no
     /// name for, are written `<f-string>`, `<f-string text>`, `<conversion>`, `<end of f-string>`,
     /// `<symbol>` for [`TokenKind::Unknown`], and `<error>` for [`TokenKind::Error`].
     Expected(TokenKind),

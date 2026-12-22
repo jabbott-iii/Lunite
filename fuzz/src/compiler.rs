@@ -1,4 +1,4 @@
-//! The `compiler` target, which checks the code that `lunaferra-compiler` emits for each input
+//! The `compiler` target, which checks the code that `lunite-compiler` emits for each input
 //! with no syntax error: that every prototype follows the rules of the verifier in the [bytecode
 //! spec], and that the verifier accepts it, and that the VM loads exactly the inputs that compile.
 //!
@@ -15,15 +15,15 @@
 //! compiler's tests build, which the verifier checks too (ADR-0073).
 //!
 //! Like the targets in [`syntax`](crate::syntax), this one reads each input under
-//! [`Limits::default`](lunaferra_syntax::Limits::default) and fails it through [`check`], so it
+//! [`Limits::default`](lunite_syntax::Limits::default) and fails it through [`check`], so it
 //! holds no branch that only a bug could take.
 //!
-//! [bytecode spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/bytecode.md#verifier
+//! [bytecode spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/bytecode.md#verifier
 
-use lunaferra_bytecode::{self as bytecode, Constant, Instruction, Prototype, UpvalueDesc};
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Origin};
-use lunaferra_vm::{Error, Value, Vm};
+use lunite_bytecode::{self as bytecode, Constant, Instruction, Prototype, UpvalueDesc};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Origin};
+use lunite_vm::{Error, Value, Vm};
 
 use crate::syntax::{check, length, lexed, parsed};
 
@@ -519,13 +519,13 @@ fn captures(parent: &Prototype, upvalue: UpvalueDesc) -> bool {
 mod tests {
     use std::collections::BTreeSet;
 
-    use lunaferra_bytecode::{
+    use lunite_bytecode::{
         ByteRange, Constant, I24, Instruction, Opcode, Prototype, U24, UpvalueDesc,
     };
-    use lunaferra_compiler::compile;
-    use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-    use lunaferra_testkit::{Source, generate_program};
-    use lunaferra_vm::{Error, Value, Vm};
+    use lunite_compiler::compile;
+    use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+    use lunite_testkit::{Source, generate_program};
+    use lunite_vm::{Error, Value, Vm};
 
     use super::{agrees, compiler, verify};
 

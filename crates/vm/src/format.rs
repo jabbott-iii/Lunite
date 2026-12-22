@@ -16,10 +16,10 @@
 //! - The width, the precision, and the fill count characters: each sequence of bytes that is one
 //!   code point in UTF-8, as `utf8.len` accepts it, and each other byte on its own.
 //! - Each error has CPython 3.12's message, with a lowercase first letter, no final period, and
-//!   Lunaferra's type names, `integer`, `float`, and `string`.
+//!   Lunite's type names, `integer`, `float`, and `string`.
 //! - A float with neither a type nor a precision writes the digits `tostring` writes for it, as the
 //!   standard library spec says, where Python writes the shortest digits that read back.
-//! - `n` formats as `d` or `g` does, because Lunaferra has no locale.
+//! - `n` formats as `d` or `g` does, because Lunite has no locale.
 
 use std::borrow::Cow;
 

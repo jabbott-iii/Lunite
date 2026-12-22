@@ -1,9 +1,7 @@
 //! Checks each special case of Annex F of the C standard (invariant 4 of the math spec), bit for
 //! bit, so that the sign of a zero counts, and every NaN result is the one NaN the crate returns.
 
-use lunaferra_math::{
-    acos, asin, atan, atan2, cos, exp, log, log_base, log2, log10, pow, sin, tan,
-};
+use lunite_math::{acos, asin, atan, atan2, cos, exp, log, log_base, log2, log10, pow, sin, tan};
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
 const INF: f64 = f64::INFINITY;

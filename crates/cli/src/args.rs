@@ -1,9 +1,9 @@
 //! The command line: [`parse`] reads the arguments into the [`Command`] they ask for, or into the
 //! [`Usage`] error that says what is wrong with them, and [`USAGE`] is the help text. A command
-//! that runs a script reads it into a [`Script`], and `lunaferra` without a command reads its
+//! that runs a script reads it into a [`Script`], and `lunite` without a command reads its
 //! options into a [`Prompt`].
 //!
-//! Lunaferra uses no third-party argument parser (ADR-0002), so this module is the binary's
+//! Lunite uses no third-party argument parser (ADR-0002), so this module is the binary's
 //! own. It reads `OsString`s, because an argument, such as a file's name, need not be valid
 //! UTF-8.
 
@@ -13,17 +13,17 @@ use std::path::PathBuf;
 
 /// The help text, which `--help` prints, and a usage error prints after its message.
 pub(crate) const USAGE: &str = "\
-usage: lunaferra [-i] [--sandbox]
-       lunaferra run [options] <script> [args...]
-       lunaferra parse [--tree] <file>
-       lunaferra --help
+usage: lunite [-i] [--sandbox]
+       lunite run [options] <script> [args...]
+       lunite parse [--tree] <file>
+       lunite --help
 
-Without a command, lunaferra starts a prompt when standard input is a terminal,
+Without a command, lunite starts a prompt when standard input is a terminal,
 and otherwise runs standard input as a script.
 
 commands:
-  run <script>   run a Lunaferra script, which gets the arguments after it
-  parse <file>   report the syntax errors in a Lunaferra file
+  run <script>   run a Lunite script, which gets the arguments after it
+  parse <file>   report the syntax errors in a Lunite file
 
 options:
   -i             without a command, start the prompt whatever standard input is
@@ -42,7 +42,7 @@ options:
 pub(crate) enum Command {
     /// Print the help text.
     Help,
-    /// Start the interactive prompt, or run standard input as a script, as `lunaferra` without a
+    /// Start the interactive prompt, or run standard input as a script, as `lunite` without a
     /// command does (ADR-0033: an interactive prompt in M3).
     Prompt(Prompt),
     /// Run a script, as PUC-Rio's `lua` runs one.
@@ -74,7 +74,7 @@ pub(crate) struct Script {
     pub(crate) args: Vec<OsString>,
 }
 
-/// What `lunaferra` without a command runs, which its options `-i` and `--sandbox` choose.
+/// What `lunite` without a command runs, which its options `-i` and `--sandbox` choose.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Prompt {
     /// When the prompt starts, which `-i` chooses.
@@ -86,7 +86,7 @@ pub(crate) struct Prompt {
     pub(crate) args: Vec<OsString>,
 }
 
-/// When `lunaferra` without a command starts the prompt.
+/// When `lunite` without a command starts the prompt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Start {
     /// When standard input is a terminal; otherwise it runs standard input as a script, as
@@ -180,7 +180,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Command, Usage> {
     }
 }
 
-/// Reads the arguments of `lunaferra` without a command, which are all options: `-i` and
+/// Reads the arguments of `lunite` without a command, which are all options: `-i` and
 /// `--sandbox`, in any order, each as often as given, or `--help`.
 fn prompt_command(args: &[OsString]) -> Result<Command, Usage> {
     let mut start = Start::OnTerminal;

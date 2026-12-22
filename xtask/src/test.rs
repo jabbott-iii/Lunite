@@ -7,7 +7,7 @@
 //!   to the device or emulator that `adb` reaches, and runs each there.
 //! - **iOS:** Cargo builds the test programs for `aarch64-apple-ios-sim`, and
 //!   [`Simulator`] runs each in the iOS simulator.
-//! - **Web:** [`web::run`] builds the web harness's module, `lunaferra-webtest`, and runs it in a
+//! - **Web:** [`web::run`] builds the web harness's module, `lunite-webtest`, and runs it in a
 //!   headless browser. Rust's own tests can't run there, so they run natively.
 //!
 //! On a device, the crates that target only Linux, Windows, and macOS, and the test tools that
@@ -60,10 +60,10 @@ const IOS_SIMULATOR: &str = "aarch64-apple-ios-sim";
 /// CI's job "Build (aarch64-linux-android)" in `.github/workflows/ci.yml` leaves out the same
 /// packages, so a change here changes that job too.
 pub(crate) const HOST_ONLY: [&str; 5] = [
-    "lunaferra-cli",
-    "lunaferra-dap",
-    "lunaferra-lsp",
-    "lunaferra-webtest",
+    "lunite-cli",
+    "lunite-dap",
+    "lunite-lsp",
+    "lunite-webtest",
     "xtask",
 ];
 
@@ -85,11 +85,11 @@ pub(crate) struct Env {
     pub(crate) android_home: Option<OsString>,
     /// The Android NDK's folder, from `ANDROID_NDK_HOME`.
     pub(crate) android_ndk_home: Option<OsString>,
-    /// The iOS simulator's device: `LUNAFERRA_IOS_SIMULATOR`, or else `booted`, the one running.
+    /// The iOS simulator's device: `LUNITE_IOS_SIMULATOR`, or else `booted`, the one running.
     pub(crate) simulator: OsString,
-    /// The browser's program, from `LUNAFERRA_BROWSER`.
+    /// The browser's program, from `LUNITE_BROWSER`.
     pub(crate) browser: Option<OsString>,
-    /// The `PATH`, on which the browser is looked for when `LUNAFERRA_BROWSER` isn't set.
+    /// The `PATH`, on which the browser is looked for when `LUNITE_BROWSER` isn't set.
     pub(crate) path: Option<OsString>,
 }
 
@@ -101,8 +101,8 @@ impl Env {
             cargo: var("CARGO").unwrap_or_else(|| OsString::from("cargo")),
             android_home: var("ANDROID_HOME"),
             android_ndk_home: var("ANDROID_NDK_HOME"),
-            simulator: var("LUNAFERRA_IOS_SIMULATOR").unwrap_or_else(|| OsString::from("booted")),
-            browser: var("LUNAFERRA_BROWSER"),
+            simulator: var("LUNITE_IOS_SIMULATOR").unwrap_or_else(|| OsString::from("booted")),
+            browser: var("LUNITE_BROWSER"),
             path: var("PATH"),
         }
     }

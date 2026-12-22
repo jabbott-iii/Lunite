@@ -1,6 +1,6 @@
-# Subsystem: `lunaferra-syntax`
+# Subsystem: `lunite-syntax`
 
-`lunaferra-syntax` turns Lunaferra source into tokens and trees. It has one parser that emits
+`lunite-syntax` turns Lunite source into tokens and trees. It has one parser that emits
 events, and two builders that consume them: a lossless syntax tree for the tools and a compact tree
 for the compiler (ADR-0009: one parser for the compiler and the tools). It also defines
 spans, line maps, and the `Diagnostic` type every tool reports ([`diagnostics.md`](diagnostics.md)).
@@ -127,7 +127,7 @@ A numeral reaches as far as PUC-Rio's `read_numeral` reads: every hexadecimal di
 follows, an exponent mark with its sign, and one letter or `_` touching the end, so `3x` and `1..2`
 are each one malformed numeral, while `3-4` is three tokens. `numeral_value` then gives its value
 as `luaO_str2num` does: an integer when it is one, with hexadecimal integers wrapping around
-modulo 2^64, and otherwise a float if C's `strtod` reads all of it. Lunaferra converts decimal
+modulo 2^64, and otherwise a float if C's `strtod` reads all of it. Lunite converts decimal
 floats with the standard library and hexadecimal floats with its own code, both rounding to the
 nearest float as glibc's `strtod` does, so `1e309` is infinite and `0x1p-1075` is 0.
 
@@ -154,7 +154,7 @@ bytes so far; for a short string, it is the opening quote and the bytes that eac
 so far stands for, followed by the bytes of the escape that failed, so `"\65\q"` gives
 `invalid escape sequence near '"A\q'`. As in PUC-Rio, that text stops at its first zero byte.
 
-PUC-Rio stops at the first error. Lunaferra's lexer goes on, so the tools see the whole source: it
+PUC-Rio stops at the first error. Lunite's lexer goes on, so the tools see the whole source: it
 makes the bytes an `Error` token, reports the first error in each token and in each stretch of an
 f-string's text, and, after an escape that fails, goes on from the byte that failed, so the quote
 in `"\x"` still ends the string. Only the first error of a source is the one PUC-Rio reports.
@@ -204,7 +204,7 @@ pub enum ParseErrorKind {
     UnexpectedSymbol, SyntaxError, EqualOrInExpected, NameOrVarargExpected,
     FunctionArgumentsExpected, BreakOutsideLoop, VarargOutsideVarargFunction,
     UnknownAttribute { name: Vec<u8> }, MultipleToBeClosed, GlobalToBeClosed,
-    LuaConcatenation, LuaNotEqual, LuaBitwiseXor,   // Lunaferra's own, for `..`, `~=`, and `~`
+    LuaConcatenation, LuaNotEqual, LuaBitwiseXor,   // Lunite's own, for `..`, `~=`, and `~`
 }
 ```
 
@@ -216,7 +216,7 @@ attribute, a second `<close>` variable in one `local` statement, and a `<close>`
 `global` declaration. The checks that need names resolved are the compiler's (M2.5, M2.7): a
 label defined twice, a `goto` with no visible label, and an assignment to a `<const>` variable.
 PUC-Rio's `variable 'x' not declared`, which Lua 5.5's implicit `global *` gives after a `global`
-declaration, has no place in Lunaferra, which drops that rule (ADR-0026). Lunaferra reserves
+declaration, has no place in Lunite, which drops that rule (ADR-0026). Lunite reserves
 `global`, so its messages for a broken `global` statement are those of PUC-Rio built with
 `LUA_COMPAT_GLOBAL` set to 0, such as `<name> expected near <eof>` for `global` alone.
 
@@ -329,7 +329,7 @@ missing `end` is a second error. Recovery skips each token at most once, and loo
 skips once more, to find the stop.
 
 PUC-Rio's lexer reads one token at a time, as the parser asks for it, so a lexical error comes
-before a syntax error when the parser reaches the token that holds it first. Lunaferra's lexer has
+before a syntax error when the parser reaches the token that holds it first. Lunite's lexer has
 already read the whole source, so `source_errors` puts the two lists together in that order: a
 syntax error comes where the parser was when it found it, a lexical error at the first token that
 ends after the error starts, and a lexical error before a syntax error at the same token. The first
@@ -367,7 +367,7 @@ The parser counts levels of nesting where PUC-Rio Lua 5.5.1's `lparser.c` calls 
 each construct of Lua's syntax nests as deeply as it does there: one level for each statement,
 `return` included, and each call of the operand-reading function that mirrors `subexpr`; one for
 each target of an assignment after the first, as `restassign` counts; and one for each name of a
-`global` declaration with values, as `initglobal` counts. Lunaferra's own syntax adds one: the
+`global` declaration with values, as `initglobal` counts. Lunite's own syntax adds one: the
 value after a conditional expression's `else`, which a call of its own reads. Lists, tuples,
 f-strings' fields, and a conditional's condition are read by that operand function, so they
 count through it.
@@ -375,7 +375,7 @@ count through it.
 PUC-Rio stops at 200 nested C calls with `C stack overflow`. Two are in use when a script's `load`
 reads a chunk, so 197 levels parse there, and one level more stops (the owner's choice,
 2026-11-26, of that count everywhere, with no setting). PUC-Rio allows 198 for a file that `lua`
-runs, and one fewer for each C call, such as `pcall`, around `load`, which Lunaferra doesn't
+runs, and one fewer for each C call, such as `pcall`, around `load`, which Lunite doesn't
 reproduce. No host can raise the limit, because the parser calls itself for each level, and a
 call stack that overflows ends the process.
 
@@ -507,7 +507,7 @@ the build fails on any target where a type is larger than its charge:
 | A part of the compact tree | 12–64 | Each other list of the tree: 60 for a `Stat`, 64 for an `Expr`, 52 for a `Function`, 20 for a `Name`, 40 for a `Target`, 24 for an `AttName`, 12 for a `Branch`, 28 for a `TableField`, 20 for a `Comparison`, and 32 for an `FStringPart` |
 
 A list is charged for its capacity, not its length, because the room it holds is memory taken. So
-each list grows by a rule of Lunaferra's own and reserves exactly the capacity the rule gives,
+each list grows by a rule of Lunite's own and reserves exactly the capacity the rule gives,
 with `Vec::reserve_exact`:
 
 - **Doubling**, to twice its capacity and to at least 4 elements, as the heap's buffers grow
@@ -825,8 +825,8 @@ fields, such as a declared name's type.
 
 For `load` and the compiler, a syntax error produces PUC-Rio's format,
 `<chunkname>:<line>: <message> near '<token>'`, such as `input:3: 'end' expected near <eof>`. An
-error in syntax that Lunaferra shares with Lua 5.5 has the same message and token text as on PUC-Rio
-Lua 5.5.1; the messages for Lua's removed operators and for Lunaferra's own syntax are recorded in
+error in syntax that Lunite shares with Lua 5.5 has the same message and token text as on PUC-Rio
+Lua 5.5.1; the messages for Lua's removed operators and for Lunite's own syntax are recorded in
 `language.md`. For the tools, each error is a `P` diagnostic, with a code for its kind, its
 message, its span, and, where certain, a fix, as [`diagnostics.md`](diagnostics.md) defines.
 
@@ -893,7 +893,7 @@ does, and `ParseError::line` gives the line, both as PUC-Rio's `lparser.c` and `
    input, valid or not.
 2. The parser never panics, and finishes in time proportional to the input's length.
 3. For valid input, the compact tree built from the events matches the lossless tree's structure.
-4. For every syntax error in syntax Lunaferra shares with Lua 5.5, Lunaferra reports PUC-Rio Lua
+4. For every syntax error in syntax Lunite shares with Lua 5.5, Lunite reports PUC-Rio Lua
    5.5.1's message and line.
 5. Nesting one level past PUC-Rio Lua 5.5.1's limit stops with PUC-Rio's message.
 6. Every expression groups as the precedence table says ([`language.md`](language.md#invariants),
@@ -922,7 +922,7 @@ does, and `ParseError::line` gives the line, both as PUC-Rio's `lparser.c` and `
 
 - Invariants 1 and 2: the `lexer` and `parser` fuzz targets check the round trip and the absence of
   panics and hangs on generated and mutated input, as
-  [`04-quality.md`](../04-quality.md#lunaferra-fuzz) describes. The lexer target checks that the
+  [`04-quality.md`](../04-quality.md#lunite-fuzz) describes. The lexer target checks that the
   spans of the tokens and trivia cover the input in order, with no gap and no overlap, lexed both
   as a string and as a file, and the parser target that the lossless tree gives back the input.
   `crates/syntax/tests/hostile_syntax.rs` checks that the time to read a source, to lex and parse
@@ -964,7 +964,7 @@ does, and `ParseError::line` gives the line, both as PUC-Rio's `lparser.c` and `
   the `global` statements, and checks that a lexical error comes first where PUC-Rio's does.
   `crates/syntax/tests/expression.rs` does the same for 48 broken chunks of Lua's operators,
   tables, function expressions, and an `if` after a value, with the message and line that `load`
-  gave on PUC-Rio Lua 5.5.1 on 2026-11-26, and checks Lunaferra's own messages, which
+  gave on PUC-Rio Lua 5.5.1 on 2026-11-26, and checks Lunite's own messages, which
   [`language.md`](language.md) records. A property test parses 2,000 generated programs of every
   statement and every expression, and checks that none has an error, and other tests check that
   each form PUC-Rio accepts parses, and to which nodes.

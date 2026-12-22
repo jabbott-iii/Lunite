@@ -52,8 +52,8 @@ const COS_C18: f64 = f64::from_bits(0xbca6_8278_63b9_7d97);
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::sin(std::f64::consts::FRAC_PI_6), 0.5);
-/// assert_eq!(lunaferra_math::sin(-0.0).to_bits(), (-0.0f64).to_bits());
+/// assert_eq!(lunite_math::sin(std::f64::consts::FRAC_PI_6), 0.5);
+/// assert_eq!(lunite_math::sin(-0.0).to_bits(), (-0.0f64).to_bits());
 /// ```
 #[must_use]
 pub fn sin(x: f64) -> f64 {
@@ -84,8 +84,8 @@ pub fn sin(x: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::cos(std::f64::consts::PI), -1.0);
-/// assert_eq!(lunaferra_math::cos(1e22), 0.523214785395139);
+/// assert_eq!(lunite_math::cos(std::f64::consts::PI), -1.0);
+/// assert_eq!(lunite_math::cos(1e22), 0.523214785395139);
 /// ```
 #[must_use]
 pub fn cos(x: f64) -> f64 {
@@ -116,8 +116,8 @@ pub fn cos(x: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::tan(std::f64::consts::FRAC_PI_4), 0.9999999999999999);
-/// assert_eq!(lunaferra_math::tan(std::f64::consts::FRAC_PI_2), 1.633123935319537e16);
+/// assert_eq!(lunite_math::tan(std::f64::consts::FRAC_PI_4), 0.9999999999999999);
+/// assert_eq!(lunite_math::tan(std::f64::consts::FRAC_PI_2), 1.633123935319537e16);
 /// ```
 #[must_use]
 pub fn tan(x: f64) -> f64 {

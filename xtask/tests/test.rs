@@ -9,7 +9,7 @@
 //!   folder `FAKE_WORKSPACE_ROOT` names; for `build` and `test --no-run`, the messages in the file
 //!   that `FAKE_CARGO_MESSAGES` names. It fails with status 101 when `FAKE_CARGO_FAILS` names the
 //!   command, and logs the linker that a `CARGO_TARGET_<TRIPLE>_LINKER` variable gives it.
-//! - **`adb`** acts as a device whose folder `/data/local/tmp/lunaferra` is the folder that
+//! - **`adb`** acts as a device whose folder `/data/local/tmp/lunite` is the folder that
 //!   `FAKE_ADB_DEVICE` names. It copies what `push` sends there, runs the two shell lines that the
 //!   task writes, with the variables that `env` sets there, and fails a `push` with status 1 when
 //!   `FAKE_ADB_FAILS` is `push`.
@@ -43,7 +43,7 @@ use std::process::{self, Command};
 use std::thread;
 use std::time::Duration;
 
-const ROOT: &str = "/data/local/tmp/lunaferra";
+const ROOT: &str = "/data/local/tmp/lunite";
 
 fn log(line: &str) {
     let path = env::var_os("FAKE_LOG").expect("FAKE_LOG is set");
@@ -409,8 +409,8 @@ impl Scratch {
         for name in [
             "ANDROID_HOME",
             "ANDROID_NDK_HOME",
-            "LUNAFERRA_BROWSER",
-            "LUNAFERRA_IOS_SIMULATOR",
+            "LUNITE_BROWSER",
+            "LUNITE_IOS_SIMULATOR",
             "FAKE_CARGO_FAILS",
             "FAKE_ADB_FAILS",
             "FAKE_WORKSPACE_ROOT",
@@ -630,8 +630,8 @@ fn fails_natively_when_cargo_cannot_start() {
 /// What the task asks of the stand-in for Cargo to build the test programs for `triple`.
 fn device_build(triple: &str) -> String {
     format!(
-        "cargo test --workspace --exclude lunaferra-cli --exclude lunaferra-dap --exclude \
-         lunaferra-lsp --exclude lunaferra-webtest --exclude xtask --no-run --locked --target \
+        "cargo test --workspace --exclude lunite-cli --exclude lunite-dap --exclude \
+         lunite-lsp --exclude lunite-webtest --exclude xtask --no-run --locked --target \
          {triple} --message-format=json-render-diagnostics"
     )
 }
@@ -640,24 +640,24 @@ fn device_build(triple: &str) -> String {
 /// `programs` and the binary `fake-tool`, which were built in `<scratch>/build`.
 fn adb_prepare(programs: &[&str]) -> Vec<String> {
     let mut lines = vec![
-        "adb shell rm -rf /data/local/tmp/lunaferra && mkdir -p /data/local/tmp/lunaferra/bin \
-         /data/local/tmp/lunaferra/tmp"
+        "adb shell rm -rf /data/local/tmp/lunite && mkdir -p /data/local/tmp/lunite/bin \
+         /data/local/tmp/lunite/tmp"
             .to_owned(),
     ];
     for entry in ["Cargo.toml", "crates"] {
         lines.push(format!(
-            "adb push {} /data/local/tmp/lunaferra/",
+            "adb push {} /data/local/tmp/lunite/",
             in_scratch("workspace").join(entry).display()
         ));
     }
     for program in programs {
         lines.push(format!(
-            "adb push {} /data/local/tmp/lunaferra/bin/",
+            "adb push {} /data/local/tmp/lunite/bin/",
             in_scratch("build").join(exe(program)).display()
         ));
     }
     lines.push(format!(
-        "adb push {} /data/local/tmp/lunaferra/bin/",
+        "adb push {} /data/local/tmp/lunite/bin/",
         in_scratch("build/fake-tool").display()
     ));
     lines
@@ -665,12 +665,12 @@ fn adb_prepare(programs: &[&str]) -> Vec<String> {
 
 /// What the stand-in for `adb` logs as the task runs `program`, the test program of `name`.
 fn adb_run(name: &str, program: &str) -> String {
-    let dir = format!("/data/local/tmp/lunaferra/crates/{name}");
+    let dir = format!("/data/local/tmp/lunite/crates/{name}");
     format!(
         "adb shell cd '{dir}' && env 'CARGO_MANIFEST_DIR={dir}' \
-         'CARGO_TARGET_TMPDIR=/data/local/tmp/lunaferra/tmp' \
-         'CARGO_BIN_EXE_fake-tool=/data/local/tmp/lunaferra/bin/fake-tool' \
-         '/data/local/tmp/lunaferra/bin/{}'",
+         'CARGO_TARGET_TMPDIR=/data/local/tmp/lunite/tmp' \
+         'CARGO_BIN_EXE_fake-tool=/data/local/tmp/lunite/bin/fake-tool' \
+         '/data/local/tmp/lunite/bin/{}'",
         exe(program)
     )
 }
@@ -874,7 +874,7 @@ fn runs_in_the_simulator_that_is_named() {
     scratch.programs(&["good"]);
     let output = run(scratch
         .xtask("aarch64-apple-ios-sim")
-        .env("LUNAFERRA_IOS_SIMULATOR", "iPhone 16"));
+        .env("LUNITE_IOS_SIMULATOR", "iPhone 16"));
     assert_eq!(
         stdout(&output),
         "pass good in crates/good\naarch64-apple-ios-sim: 1 passed, 0 failed\n"
@@ -905,12 +905,12 @@ fn fails_on_ios_when_xcrun_cannot_start() {
 /// messages, and the browser's steps.
 fn web(name: &str, steps: &[&str]) -> Scratch {
     let scratch = Scratch::new(name);
-    let module = scratch.path("build/lunaferra-webtest.wasm");
-    scratch.write("build/lunaferra-webtest.wasm", "\0asm module");
+    let module = scratch.path("build/lunite-webtest.wasm");
+    scratch.write("build/lunite-webtest.wasm", "\0asm module");
     scratch.write(
         "messages.json",
         &format!(
-            "{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"lunaferra-webtest\"}},\
+            "{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"lunite-webtest\"}},\
              \"executable\":{}}}\n",
             json(&module)
         ),
@@ -948,7 +948,7 @@ fn reports_each_case_the_page_posts_and_passes() {
         scratch.log(),
         [
             "cargo metadata --format-version 1 --no-deps --locked".to_owned(),
-            "cargo build --locked --release --package lunaferra-webtest --bin lunaferra-webtest \
+            "cargo build --locked --release --package lunite-webtest --bin lunite-webtest \
              --target wasm32-unknown-unknown --message-format=json-render-diagnostics"
                 .to_owned(),
             format!(
@@ -1010,7 +1010,7 @@ fn fails_when_a_script_fails_on_the_page() {
     scratch.write("workspace/target/webtest/profile/prefs.js", "stale\n");
     let output = run(scratch
         .xtask("wasm32-unknown-unknown")
-        .env("LUNAFERRA_BROWSER", &firefox));
+        .env("LUNITE_BROWSER", &firefox));
     assert_eq!(
         stdout(&output),
         "fail tests/extensions/truth.lua: line 3 differs\n    expected: true\n    printed: false\n\
@@ -1069,7 +1069,7 @@ fn fails_without_a_browser() {
     assert_eq!(
         stderr(&output),
         "error: found no browser on the `PATH`: install Chromium, Google Chrome, Microsoft Edge, \
-         or Firefox, or set `LUNAFERRA_BROWSER` to the browser's program\n"
+         or Firefox, or set `LUNITE_BROWSER` to the browser's program\n"
     );
     assert_eq!(output.status.code(), Some(1));
     assert_eq!(scratch.log(), Vec::<String>::new());
@@ -1081,7 +1081,7 @@ fn fails_when_the_browser_cannot_start() {
     let missing = scratch.path("bin").join(exe("chromium"));
     let output = run(scratch
         .xtask("wasm32-unknown-unknown")
-        .env("LUNAFERRA_BROWSER", &missing));
+        .env("LUNITE_BROWSER", &missing));
     assert_eq!(
         stderr(&output),
         format!(
@@ -1108,7 +1108,7 @@ fn fails_when_the_workspace_or_the_module_cannot_be_had() {
         );
         assert_eq!(output.status.code(), Some(1));
     }
-    let module = scratch.path("build/lunaferra-webtest.wasm");
+    let module = scratch.path("build/lunite-webtest.wasm");
     fs::remove_file(&module).expect("the module can be removed");
     let source = fs::read(&module).expect_err("the module doesn't exist");
     let output = run(&mut scratch.xtask("wasm32-unknown-unknown"));

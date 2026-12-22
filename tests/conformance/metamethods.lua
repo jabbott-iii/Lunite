@@ -1,9 +1,9 @@
--- Metamethods, as far as Lunaferra shares them with Lua 5.5: `__index` and `__newindex` through
+-- Metamethods, as far as Lunite shares them with Lua 5.5: `__index` and `__newindex` through
 -- tables and functions, `__call`, the arithmetic and bitwise events, `__unm`, `__bnot`, `__len`,
 -- `__eq`, `__lt`, `__le`, `__close`, and `__gc` and `__mode` observed after `collectgarbage()`.
 -- The conformance runner compares what this script prints with reference/metamethods.out, which
 -- PUC-Rio Lua 5.5.1 printed for its twin, reference/metamethods.lua, and its collection log with
--- logs/metamethods.log (ADR-0048, ADR-0049). The metamethods only Lunaferra has are in
+-- logs/metamethods.log (ADR-0048, ADR-0049). The metamethods only Lunite has are in
 -- ../extensions/metamethods.lua, and `crates/vm/tests/metamethods.rs` checks native metamethods
 -- and each event's errors.
 

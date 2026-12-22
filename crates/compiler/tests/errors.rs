@@ -1,9 +1,9 @@
 //! Tests of the compile errors that name resolution finds, each with its exact message and line.
-//! The messages and lines of the errors Lunaferra shares with Lua 5.5 are the ones PUC-Rio Lua 5.5.1
+//! The messages and lines of the errors Lunite shares with Lua 5.5 are the ones PUC-Rio Lua 5.5.1
 //! printed on 2026-11-30 for each case's Lua 5.5 form, loaded with `load(source, "=input")`.
 
-use lunaferra_compiler::{Declaration, Error, ErrorKind, resolve};
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_compiler::{Declaration, Error, ErrorKind, resolve};
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
 
 /// Resolves `source`, which must have no syntax error, and returns its compile error.
 fn error(source: &str) -> Error {
@@ -91,7 +91,7 @@ fn assigning_a_read_only_variable_is_puc_rio_s_error_on_the_line_of_its_name() {
 
 #[test]
 fn assigning_a_read_only_variable_of_an_enclosing_function_is_the_same_error() {
-    // Lua 5.5 assigns the upvalue with no declaration; Lunaferra needs `nonlocal`.
+    // Lua 5.5 assigns the upvalue with no declaration; Lunite needs `nonlocal`.
     assert_eq!(
         message("local x <const> = {}\nlocal function g()\n  nonlocal x\n  x = 1\nend"),
         "input:4: attempt to assign to const variable 'x'"
@@ -219,7 +219,7 @@ fn a_global_where_env_is_a_global_is_puc_rio_s_error() {
             "global _ENV\nglobal function f() end",
             "input:2: _ENV is global when accessing variable 'f'",
         ),
-        // PUC-Rio reports the next two as undeclared, a rule Lunaferra doesn't keep (ADR-0026).
+        // PUC-Rio reports the next two as undeclared, a rule Lunite doesn't keep (ADR-0026).
         (
             "global _ENV\nprint(1)",
             "input:2: _ENV is global when accessing variable 'print'",

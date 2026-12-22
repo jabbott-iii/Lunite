@@ -5,9 +5,9 @@
 //! `string.sub` with them as integer values, and compares its result with a `slice` function
 //! written here from Python's rules.
 
-use lunaferra_stdlib::open_string;
-use lunaferra_testkit::{Config, Source};
-use lunaferra_vm::{Arenas, Value, Vm};
+use lunite_stdlib::open_string;
+use lunite_testkit::{Config, Source};
+use lunite_vm::{Arenas, Value, Vm};
 
 /// A call of `string.sub`: its string, its start, and its end when the call passes one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -138,20 +138,20 @@ fn string_sub_returns_what_python_s_slices_return() {
 fn string_sub_at_the_ends_of_the_integers_cuts_the_range_to_the_string() {
     let mut state = State::new();
     let cases = [
-        (i64::MIN, None, b"Lunaferra".as_slice()),
-        (i64::MIN, Some(i64::MAX), b"Lunaferra"),
+        (i64::MIN, None, b"Lunite".as_slice()),
+        (i64::MIN, Some(i64::MAX), b"Lunite"),
         (i64::MAX, None, b""),
         (i64::MIN, Some(i64::MIN), b""),
-        (-9, Some(1), b"L"),
-        (-10, Some(-8), b"L"),
-        (2, Some(-2), b"nafer"),
+        (-6, Some(1), b"L"),
+        (-7, Some(-5), b"L"),
+        (2, Some(-2), b"ni"),
         (5, Some(2), b""),
-        (9, None, b""),
-        (-1, None, b"a"),
+        (6, None, b""),
+        (-1, None, b"e"),
     ];
     for (start, end, expected) in cases {
         let case = Sub {
-            bytes: b"Lunaferra".to_vec(),
+            bytes: b"Lunite".to_vec(),
             start,
             end,
         };

@@ -1,6 +1,6 @@
-//! `lunaferra-webtest` is the WebAssembly module that the browser test harness runs. It checks the
+//! `lunite-webtest` is the WebAssembly module that the browser test harness runs. It checks the
 //! conformance and extension scripts, their stored collection logs, and the saved fuzz inputs
-//! through the API of the `lunaferra` crate, in a browser, and hands its report to the page that
+//! through the API of the `lunite` crate, in a browser, and hands its report to the page that
 //! loaded it, as the [quality document] describes.
 //!
 //! `cargo xtask test --target wasm32-unknown-unknown` builds the crate's binary for
@@ -51,7 +51,7 @@
 //! runner's read-only file access policy on the script's folder gives them, and it has no other
 //! file access. Warnings go into the output as `lua -W` writes them.
 //!
-//! [quality document]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/04-quality.md#lunaferra-webtest
+//! [quality document]: https://github.com/jabbott-iii/Lunite/blob/main/docs/04-quality.md#lunite-webtest
 
 mod cases;
 mod check;
@@ -79,13 +79,13 @@ thread_local! {
 /// ```
 /// let mut line = Vec::new();
 /// loop {
-///     let byte = lunaferra_webtest::next_byte();
+///     let byte = lunite_webtest::next_byte();
 ///     if byte == b'\n' {
 ///         break;
 ///     }
 ///     line.push(byte);
 /// }
-/// assert_eq!(line, b"run fuzz/regressions/chunk/52d5f58586dd4de9.bin");
+/// assert_eq!(line, b"run fuzz/regressions/chunk/a8802945eb24aa14.bin");
 /// ```
 pub fn next_byte() -> u8 {
     SESSION.with_borrow_mut(Session::next_byte)

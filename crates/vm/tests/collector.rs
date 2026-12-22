@@ -7,10 +7,10 @@
 use std::cell::RefCell;
 use std::thread;
 
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_testkit::{Config, Source};
-use lunaferra_vm::{
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_testkit::{Config, Source};
+use lunite_vm::{
     Arenas, Collectable, CollectorMode, CollectorParam, Error, Handle, Heap, NativeCall,
     NativeFunction, Value, Vm,
 };
@@ -970,12 +970,12 @@ fn a_candidate_that_the_list_had_no_room_for_is_found_by_looking_at_every_object
     let bytes = heap.bytes();
     // The list of candidates is empty, and the memory limit leaves no room for its first entries,
     // so the releases record no candidate, and still go through.
-    heap.set_limits(lunaferra_vm::Limits::default().memory(bytes));
+    heap.set_limits(lunite_vm::Limits::default().memory(bytes));
     heap.release(Value::Table(looped)).expect("a release");
     heap.release(Value::Userdata(looped_userdata))
         .expect("a release");
     assert_eq!(heap.bytes(), bytes);
-    heap.set_limits(lunaferra_vm::Limits::default());
+    heap.set_limits(lunite_vm::Limits::default());
     heap.record_collections();
     assert_eq!(heap.collect(), Ok(true));
     assert_eq!(

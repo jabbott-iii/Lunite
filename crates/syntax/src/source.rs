@@ -67,7 +67,7 @@ pub struct Span {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_syntax::LineMap;
+/// use lunite_syntax::LineMap;
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let lines = LineMap::new(b"x = 1\r\ny = 2\n")?;

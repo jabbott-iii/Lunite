@@ -4,8 +4,8 @@
 //! message, and both stay within the state's limits. Native functions of the tests' own reach
 //! them through `NativeCall`, as the standard library does.
 
-use lunaferra_bytecode::{Constant, Instruction, Prototype, read_chunk};
-use lunaferra_vm::{Arenas, Detail, Error, Heap, Limits, NativeCall, NativeFunction, Value, Vm};
+use lunite_bytecode::{Constant, Instruction, Prototype, read_chunk};
+use lunite_vm::{Arenas, Detail, Error, Heap, Limits, NativeCall, NativeFunction, Value, Vm};
 
 /// Returns the argument at `index`, `nil` past the last.
 fn argument(call: &NativeCall<'_>, index: usize) -> Value {
@@ -245,11 +245,11 @@ fn a_dump_keeps_every_kind_of_constant_but_the_hints() {
         Constant::String(Box::from(&b"text"[..])),
     ];
     main.max_registers = 1;
-    main.hints = vec![lunaferra_bytecode::TypeHint {
+    main.hints = vec![lunite_bytecode::TypeHint {
         register: 0,
         start: 0,
         end: 2,
-        ty: lunaferra_bytecode::HintType::Integer,
+        ty: lunite_bytecode::HintType::Integer,
     }];
     let mut vm = state();
     let function = vm.load(main.clone()).expect("the prototype loads");
@@ -266,7 +266,7 @@ fn each_refused_chunk_names_its_chunk_and_why() {
     let mut vm = state();
     let chunk = dumped(&mut vm, "return 1", b"=one", Detail::Full);
     let mut version = chunk.clone();
-    version[10] = 9;
+    version[7] = 9;
     let cases: [(&[u8], &[u8], &str); 7] = [
         (
             b"return 1",
@@ -274,7 +274,7 @@ fn each_refused_chunk_names_its_chunk_and_why() {
             "input: bad binary format (not a binary chunk)",
         ),
         (
-            &chunk[..12],
+            &chunk[..9],
             b"@main.lua",
             "main.lua: bad binary format (truncated chunk)",
         ),
@@ -284,14 +284,14 @@ fn each_refused_chunk_names_its_chunk_and_why() {
             "name: bad binary format (version mismatch: the chunk's format is version 9, not 1)",
         ),
         (
-            &chunk[..15],
+            &chunk[..12],
             &chunk,
             "binary string: bad binary format (truncated chunk)",
         ),
-        (&chunk[..15], b"=", ": bad binary format (truncated chunk)"),
-        (&chunk[..15], b"@", ": bad binary format (truncated chunk)"),
+        (&chunk[..12], b"=", ": bad binary format (truncated chunk)"),
+        (&chunk[..12], b"@", ": bad binary format (truncated chunk)"),
         (
-            &chunk[..15],
+            &chunk[..12],
             b"\x1b",
             "binary string: bad binary format (truncated chunk)",
         ),
@@ -317,7 +317,7 @@ fn a_chunk_the_verifier_refuses_never_runs() {
     // A return through a register past the frame.
     main.code = vec![Instruction::Return1 { src: 3 }.encode()];
     main.max_registers = 1;
-    let chunk = lunaferra_bytecode::write_chunk(&main, Detail::Full);
+    let chunk = lunite_bytecode::write_chunk(&main, Detail::Full);
     assert_eq!(
         refusal(&chunk, b"=bad"),
         "bad: bad binary format (invalid code in the main function: instruction 0, RETURN1, \

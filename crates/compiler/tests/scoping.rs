@@ -11,9 +11,9 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 
-use lunaferra_compiler::{Meaning, resolve};
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_testkit::{Config, Source};
+use lunite_compiler::{Meaning, resolve};
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_testkit::{Config, Source};
 
 /// The names that generated programs assign.
 const NAMES: [&str; 3] = ["a", "b", "c"];

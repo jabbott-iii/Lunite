@@ -1,12 +1,12 @@
-//! Runs a case's script or saved input through `lunaferra`'s API, and checks what it printed, as
-//! the conformance runner in `crates/lunaferra/tests/conformance.rs` does.
+//! Runs a case's script or saved input through `lunite`'s API, and checks what it printed, as
+//! the conformance runner in `crates/lunite/tests/conformance.rs` does.
 
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::rc::Rc;
 use std::time::Duration;
 
-use lunaferra::{ChunkMode, Clock, Libraries, Limits, Lua, Options};
+use lunite::{ChunkMode, Clock, Libraries, Limits, Lua, Options};
 
 use crate::files::{Embedded, FolderLoader};
 

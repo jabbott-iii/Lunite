@@ -23,7 +23,7 @@ use crate::{Table, Toml};
 /// # Examples
 ///
 /// ```
-/// use lunaferra_toml::{Limits, Table, Toml, parse, write};
+/// use lunite_toml::{Limits, Table, Toml, parse, write};
 ///
 /// let source = "version = 1\n[[package]]\nname='json'\ndependencies=['util']\n";
 /// let table = parse(source.as_bytes(), &Limits::default())?;
@@ -33,7 +33,7 @@ use crate::{Table, Toml};
 ///     "version = 1\n\n[[package]]\nname = \"json\"\ndependencies = [\n  \"util\",\n]\n"
 /// );
 /// assert_eq!(parse(written.as_bytes(), &Limits::default())?, table);
-/// # Ok::<(), lunaferra_toml::Error>(())
+/// # Ok::<(), lunite_toml::Error>(())
 /// ```
 #[must_use]
 pub fn write(table: &Table) -> String {

@@ -7,7 +7,7 @@
 
 use std::fs;
 
-use lunaferra_bytecode::{Error, Instruction, Opcode};
+use lunite_bytecode::{Error, Instruction, Opcode};
 
 /// One row of an opcode table: `| byte | `NAME` | form | `operands` | effect |`.
 #[derive(Debug)]

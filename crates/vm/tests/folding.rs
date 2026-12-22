@@ -9,10 +9,10 @@
 //! float is compared by its bits, so `0.0` and `-0.0` differ, except that every NaN equals every
 //! other, because a NaN's sign depends on the processor.
 
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_testkit::{Config, Source};
-use lunaferra_vm::{Arenas, Error, Value, Vm};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_testkit::{Config, Source};
+use lunite_vm::{Arenas, Error, Value, Vm};
 
 /// The literals that cases use, the compiler's test's own.
 const LITERALS: [&str; 24] = [

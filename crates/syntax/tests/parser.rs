@@ -4,18 +4,18 @@
 //! round trip from its tree back to the source on generated input.
 //!
 //! Each expected message is what `load(source, "=input")` gave for the same source on PUC-Rio
-//! Lua 5.5.1 on 2026-11-25. Lunaferra reserves `global`, so the messages for `global` statements
+//! Lua 5.5.1 on 2026-11-25. Lunite reserves `global`, so the messages for `global` statements
 //! come from a build of the same sources with `LUA_COMPAT_GLOBAL` set to 0, which reserves it
 //! too; the default build gives the same messages for every other source here.
 
-use lunaferra_syntax::ast::{
+use lunite_syntax::ast::{
     AstNode, Chunk, Expr, FuncBody, GenericForStat, IfStat, LocalStat, NumericForStat, Stat,
 };
-use lunaferra_syntax::{
+use lunite_syntax::{
     Error, Event, Lexed, Limits, NodeKind, Origin, ParseError, ParseErrorKind, SourceId, Span,
     SyntaxElement, SyntaxNode, SyntaxToken, SyntaxTree, TokenKind, lex, parse, source_errors,
 };
-use lunaferra_testkit::{Config, Source, generate_program};
+use lunite_testkit::{Config, Source, generate_program};
 
 use NodeKind as N;
 use TokenKind as T;
@@ -383,7 +383,7 @@ fn accepts_what_puc_rio_accepts() {
         b";;;",
         b"return x;",
         b"-- a comment\n--[[ a long\ncomment ]]\n",
-        b"\xEF\xBB\xBF#!/usr/bin/env lunaferra\nx = 1",
+        b"\xEF\xBB\xBF#!/usr/bin/env lunite\nx = 1",
     ];
     for source in sources {
         let source = if source.starts_with(b"\xEF") {
@@ -883,7 +883,7 @@ fn gives_each_syntax_error_its_kind_span_line_and_near_text() {
         };
         error.clone()
     };
-    use lunaferra_syntax::Near;
+    use lunite_syntax::Near;
     assert_eq!(
         error(b"x =\n"),
         ParseError {
@@ -953,7 +953,7 @@ fn gives_each_syntax_error_its_kind_span_line_and_near_text() {
 
 #[test]
 fn counts_lines_after_a_files_skipped_first_line() {
-    let source = b"#!/usr/bin/env lunaferra\nif x";
+    let source = b"#!/usr/bin/env lunite\nif x";
     let lexed = lex(source, SourceId::new(0), Origin::File, &Limits::default()).expect("short");
     let errors: Vec<String> = parse(source, &lexed)
         .expect("the source reads within the budget")
@@ -1447,7 +1447,7 @@ fn gives_back_every_conformance_script_and_its_twin_from_its_parsed_tree() {
 
 /// Pieces of statements and expressions that generated sources are built from: every token that
 /// starts or ends a statement, names that are attributes or keywords in some places, operators,
-/// Lua's operators that Lunaferra replaced, and broken tokens.
+/// Lua's operators that Lunite replaced, and broken tokens.
 const PIECES: [&str; 62] = [
     "local",
     "global",

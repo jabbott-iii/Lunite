@@ -3,9 +3,9 @@
 //! among them, work units for keys crafted to collide, keys, entries, references, `next`, and
 //! errors.
 
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_vm::{Arenas, Error, Handle, Heap, NativeCall, Value, Vm};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, Value, Vm};
 
 /// The bytes a table's object counts.
 const TABLE: u64 = 104;

@@ -35,7 +35,7 @@ branches".
   stand in: each `if` and `match` arm and each operand of `&&` and `||` is a region of its own, but
   a region doesn't show whether a condition was both true and false
 - **Coverage exclusions:** none
-- **Mutation command:** none: cargo-mutants is third party, and Lunaferra has no mutation tool of
+- **Mutation command:** none: cargo-mutants is third party, and Lunite has no mutation tool of
   its own yet
 - **Performance budgets:** none agreed yet. `docs/00-overview.md` proposes them, measured against
   PUC-Rio Lua 5.5.1 on the same x86-64 Linux machine by the benchmarks in each crate's `benches/`
@@ -43,11 +43,11 @@ branches".
   budget a check that fails the build
 - **Security checks:** hostile-input tests for the lexer, parser, compiler, bytecode loader,
   sandbox limits, TOML files, package manifests and lock files, and Git sources in each crate's
-  `tests/`; and fuzz targets for every parser of outside data, in `fuzz/`, run by Lunaferra's own
+  `tests/`; and fuzz targets for every parser of outside data, in `fuzz/`, run by Lunite's own
   std-only fuzzer from a fixed seed. Every input that ever crashed a target is saved in
   `fuzz/regressions/` and replayed by `cargo test`. CI fuzzes each target that
   `cargo xtask fuzz --list` prints, which leaves out the two fixtures, for 60 s from seed 0. No
-  dependency audit runs, because Lunaferra has no dependencies
+  dependency audit runs, because Lunite has no dependencies
 - **CI:** `.github/workflows/ci.yml`, on every pull request to `main` and every push to it, runs the
   **Check commands**, the **Test commands**, the **Coverage command**, the dependency check of
   `docs/04-quality.md`, and the fuzz run of the **Security checks** on x86-64 Linux, one job each.

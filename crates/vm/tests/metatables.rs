@@ -2,9 +2,9 @@
 //! has, what a failed `set_metatable` leaves, truth with `__bool`, and how a weak table holds, reads,
 //! counts, rehashes, and frees its entries once the objects of their weak parts are freed.
 
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_vm::{Arenas, Error, Handle, Heap, NativeCall, Value, Vm};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, Value, Vm};
 
 /// Returns a new empty table in `heap`, and its handle.
 fn table(heap: &mut Heap) -> Handle {

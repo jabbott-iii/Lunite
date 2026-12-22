@@ -5,5 +5,5 @@
 use std::process::ExitCode;
 
 fn main() -> ExitCode {
-    ExitCode::from(lunaferra_webtest::next_byte())
+    ExitCode::from(lunite_webtest::next_byte())
 }

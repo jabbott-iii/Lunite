@@ -4,7 +4,7 @@
 -- the script's statements line for line. `cargo xtask record` runs this script on PUC-Rio Lua
 -- 5.5.1 and saves what it prints to string_format.out.
 --
--- Lua 5.5's own escapes and numerals mean what they mean in Lunaferra, so the bytes of every
+-- Lua 5.5's own escapes and numerals mean what they mean in Lunite, so the bytes of every
 -- string and the value of every number match the script's: `\0`, `\31`, `\127`, and `\255` are
 -- decimal escapes, 1e400 overflows to the positive infinity, and -9223372036854775807 - 1 is the
 -- smallest integer. The comments above each group of calls are the script's, word for word, and

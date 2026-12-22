@@ -2,7 +2,7 @@
 //! time zone of its own, takes away, or that gives the time -1 (ADR-0067, ADR-0068); the work
 //! units and the memory `os.date` counts under the limits a host sets (ADR-0059, ADR-0060); and
 //! `os.remove` on folders, which the conformance runner's scripts can't make; and the functions
-//! each part of the library holds (ADR-0074). Each runs Lunaferra source through `Vm::load_text` in
+//! each part of the library holds (ADR-0074). Each runs Lunite source through `Vm::load_text` in
 //! a state with the base, string, and os libraries, under `FileAccess::ReadWrite` of a folder of
 //! the test's own.
 
@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
-use lunaferra_stdlib::{FileAccess, Os, open_base, open_os, open_string, open_table};
-use lunaferra_vm::{Arenas, Clock, Error, Limits, Value, Vm, Zone};
+use lunite_stdlib::{FileAccess, Os, open_base, open_os, open_string, open_table};
+use lunite_vm::{Arenas, Clock, Error, Limits, Value, Vm, Zone};
 
 /// 2026-03-08 09:00:00 UTC, when daylight saving time starts in [`Mountain`].
 const SUMMER_STARTS: i64 = 1_772_960_400;

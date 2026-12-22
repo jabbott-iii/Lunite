@@ -1,6 +1,6 @@
 //! The string library, §6.4 of the Lua 5.5 manual: `string.byte` through `string.upper`, as the
 //! [standard library spec] describes them, with `dump` only in a state whose host granted binary
-//! chunks (ADR-0073), and `join`, which Lunaferra adds (ADR-0063); `format` is in the
+//! chunks (ADR-0073), and `join`, which Lunite adds (ADR-0063); `format` is in the
 //! [`format`](crate::format) module, and
 //! `pack`, `packsize`, and `unpack` in the [`pack`](crate::pack) module. Each returns what
 //! PUC-Rio Lua 5.5.1's returns and raises the errors it raises, apart from the positions that count
@@ -14,11 +14,11 @@
 //! once it has written it, since the chunk's length isn't known before. A result built in a buffer
 //! of the library's own makes room for the buffer under the memory limit first.
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#libraries
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
 use std::ops::Range;
 
-use lunaferra_vm::{Arenas, Detail, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
+use lunite_vm::{Arenas, Detail, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{
     argument_error, check_integer, check_string, opt_integer, opt_string, raise, table_handle,
@@ -31,7 +31,7 @@ use crate::pack;
 use crate::pattern::{Captures, Match, Matcher, Piece, Stop};
 
 /// The string functions, by name, in the order of PUC-Rio Lua 5.5.1's `strlib`, without `dump`,
-/// which [`DUMP`] holds, then the one Lunaferra adds.
+/// which [`DUMP`] holds, then the one Lunite adds.
 const FUNCTIONS: [(&[u8], NativeFunction); 17] = [
     (b"byte", byte),
     (b"char", char_of),
@@ -74,17 +74,17 @@ const MAX_SIZE: u128 = 9_223_372_036_854_775_807;
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{open_base, open_string};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{open_base, open_string};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;
 /// open_base(&mut vm)?;
 /// open_string(&mut vm)?;
-/// let chunk = vm.load_text(b"return ('Lunaferra'):sub(0, 4):upper()", b"=demo", None)?;
+/// let chunk = vm.load_text(b"return ('Lunite'):sub(0, 4):upper()", b"=demo", None)?;
 /// let result = vm.call(chunk, &[])?[0];
 /// if let Value::String(text) = result {
-///     assert_eq!(vm.heap().string_bytes(text)?, b"LUNA");
+///     assert_eq!(vm.heap().string_bytes(text)?, b"LUNI");
 /// }
 /// # Ok(())
 /// # }

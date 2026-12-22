@@ -2,7 +2,7 @@
 //! message, and span of the diagnostic of each kind of lexical and syntax error, the fixes for
 //! Lua's operators, the order of [`source_errors`], and what a [`SourceError`] gives.
 
-use lunaferra_syntax::{
+use lunite_syntax::{
     Code, Diagnostic, Edit, Fix, Lexed, Limits, Origin, Severity, SourceError, SourceId, Span,
     Tool, diagnostics, lex, parse, source_errors,
 };

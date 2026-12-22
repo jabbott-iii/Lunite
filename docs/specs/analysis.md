@@ -1,9 +1,9 @@
-# Subsystem: `lunaferra-analysis`
+# Subsystem: `lunite-analysis`
 
-`lunaferra-analysis` builds the semantic model that the type checker, the linter, the SAST tool, and
+`lunite-analysis` builds the semantic model that the type checker, the linter, the SAST tool, and
 the language server share. For each file, it resolves every name, builds each function's control
 flow graph, and computes which definitions reach each use. For a project, it reads the manifest,
-`Lunaferra.toml`, through `lunaferra-package` (ADR-0038: packages and modules, with TOML
+`Lunite.toml`, through `lunite-package` (ADR-0038: packages and modules, with TOML
 files as Cargo uses them), and links files through `require` calls. It works on
 the lossless tree, so files with syntax errors still get a model. It lands in M6.1–M6.3.
 
@@ -35,7 +35,7 @@ edges.
 
 A call `require("name")` with a literal string resolves the way the VM resolves it:
 
-- In a package, through the module graph of `lunaferra-package`: the name's first part picks one of
+- In a package, through the module graph of `lunite-package`: the name's first part picks one of
   the package's namespaces, and the rest picks a module inside it
   ([`package.md`](package.md#names-in-require)). A private module of another package, or a
   namespace the manifest doesn't list, gives an `M` diagnostic at the call, with the hint the VM

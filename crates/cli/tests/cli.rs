@@ -1,4 +1,4 @@
-//! Runs the `lunaferra` binary the way a user would, and checks how it reads its command line:
+//! Runs the `lunite` binary the way a user would, and checks how it reads its command line:
 //! the help, each usage error, a closed standard output, and that no argument list makes it
 //! panic. `tests/parse.rs` and `tests/run.rs` check the `parse` and `run` commands themselves.
 //!
@@ -11,21 +11,21 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use lunaferra_testkit::{Config, Source};
+use lunite_testkit::{Config, Source};
 
 /// The help text the binary prints.
 const USAGE: &str = "\
-usage: lunaferra [-i] [--sandbox]
-       lunaferra run [options] <script> [args...]
-       lunaferra parse [--tree] <file>
-       lunaferra --help
+usage: lunite [-i] [--sandbox]
+       lunite run [options] <script> [args...]
+       lunite parse [--tree] <file>
+       lunite --help
 
-Without a command, lunaferra starts a prompt when standard input is a terminal,
+Without a command, lunite starts a prompt when standard input is a terminal,
 and otherwise runs standard input as a script.
 
 commands:
-  run <script>   run a Lunaferra script, which gets the arguments after it
-  parse <file>   report the syntax errors in a Lunaferra file
+  run <script>   run a Lunite script, which gets the arguments after it
+  parse <file>   report the syntax errors in a Lunite file
 
 options:
   -i             without a command, start the prompt whatever standard input is
@@ -51,14 +51,14 @@ fn folder(name: &str) -> PathBuf {
     folder
 }
 
-/// A command that runs the binary with `args`, without the `LUNAFERRA_INIT` of the environment
+/// A command that runs the binary with `args`, without the `LUNITE_INIT` of the environment
 /// the tests run in.
-fn lunaferra(args: &[&str]) -> Command {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_lunaferra"));
+fn lunite(args: &[&str]) -> Command {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_lunite"));
     command
         .args(args)
         .env_remove("RUST_BACKTRACE")
-        .env_remove("LUNAFERRA_INIT");
+        .env_remove("LUNITE_INIT");
     command
 }
 
@@ -143,7 +143,7 @@ fn closed_pipe_error() -> io::Error {
 fn runs_empty_standard_input_as_a_script_without_a_command() {
     // The binary's standard input is empty and isn't a terminal, so it runs as a script, which
     // does nothing; `tests/prompt.rs` tests the input that does something.
-    let output = run(&mut lunaferra(&[]));
+    let output = run(&mut lunite(&[]));
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         ("", "", Some(0))
@@ -159,14 +159,10 @@ fn prints_a_usage_error_and_the_help_for_an_argument_or_unknown_option_without_a
         ),
         (&["--sandbox", "-W"][..], "unknown option '-W'"),
     ] {
-        let output = run(&mut lunaferra(args));
+        let output = run(&mut lunite(args));
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),
-            (
-                "",
-                format!("lunaferra: {error}\n\n{USAGE}").as_str(),
-                Some(2)
-            ),
+            ("", format!("lunite: {error}\n\n{USAGE}").as_str(), Some(2)),
             "{args:?}"
         );
     }
@@ -175,7 +171,7 @@ fn prints_a_usage_error_and_the_help_for_an_argument_or_unknown_option_without_a
 #[test]
 fn prints_the_help_with_help() {
     for flag in ["--help", "-h"] {
-        let output = run(&mut lunaferra(&[flag]));
+        let output = run(&mut lunite(&[flag]));
         assert_eq!(stdout(&output), USAGE);
         assert_eq!(stderr(&output), "");
         assert_eq!(output.status.code(), Some(0));
@@ -184,7 +180,7 @@ fn prints_the_help_with_help() {
 
 #[test]
 fn prints_the_help_with_help_after_parse() {
-    let output = run(&mut lunaferra(&["parse", "missing.lua", "--help"]));
+    let output = run(&mut lunite(&["parse", "missing.lua", "--help"]));
     assert_eq!(stdout(&output), USAGE);
     assert_eq!(stderr(&output), "");
     assert_eq!(output.status.code(), Some(0));
@@ -192,7 +188,7 @@ fn prints_the_help_with_help_after_parse() {
 
 #[test]
 fn prints_the_help_with_help_before_the_script_of_run() {
-    let output = run(&mut lunaferra(&["run", "-W", "--help", "missing.lua"]));
+    let output = run(&mut lunite(&["run", "-W", "--help", "missing.lua"]));
     assert_eq!(stdout(&output), USAGE);
     assert_eq!(stderr(&output), "");
     assert_eq!(output.status.code(), Some(0));
@@ -200,44 +196,44 @@ fn prints_the_help_with_help_before_the_script_of_run() {
 
 #[test]
 fn rejects_an_unknown_command_with_status_2() {
-    let output = run(&mut lunaferra(&["start", "script.lua"]));
+    let output = run(&mut lunite(&["start", "script.lua"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        format!("lunaferra: unknown command 'start'\n\n{USAGE}")
+        format!("lunite: unknown command 'start'\n\n{USAGE}")
     );
     assert_eq!(output.status.code(), Some(2));
 }
 
 #[test]
 fn rejects_an_unknown_option_with_status_2() {
-    let output = run(&mut lunaferra(&["parse", "--json", "script.lua"]));
+    let output = run(&mut lunite(&["parse", "--json", "script.lua"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        format!("lunaferra: unknown option '--json'\n\n{USAGE}")
+        format!("lunite: unknown option '--json'\n\n{USAGE}")
     );
     assert_eq!(output.status.code(), Some(2));
 }
 
 #[test]
 fn rejects_an_unknown_option_of_run_with_status_2() {
-    let output = run(&mut lunaferra(&["run", "-w", "script.lua"]));
+    let output = run(&mut lunite(&["run", "-w", "script.lua"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        format!("lunaferra: unknown option '-w'\n\n{USAGE}")
+        format!("lunite: unknown option '-w'\n\n{USAGE}")
     );
     assert_eq!(output.status.code(), Some(2));
 }
 
 #[test]
 fn rejects_run_without_a_script_with_status_2() {
-    let output = run(&mut lunaferra(&["run", "-W", "--"]));
+    let output = run(&mut lunite(&["run", "-W", "--"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        format!("lunaferra: no script to run\n\n{USAGE}")
+        format!("lunite: no script to run\n\n{USAGE}")
     );
     assert_eq!(output.status.code(), Some(2));
 }
@@ -249,11 +245,11 @@ fn rejects_e_and_l_without_an_argument_with_status_2() {
         (&["run", "-e", "-W", "script.lua"], "-e"),
         (&["run", "-l", "--sandbox", "script.lua"], "-l"),
     ] {
-        let output = run(&mut lunaferra(args));
+        let output = run(&mut lunite(args));
         assert_eq!(stdout(&output), "", "{args:?}");
         assert_eq!(
             stderr(&output),
-            format!("lunaferra: option '{option}' needs an argument\n\n{USAGE}"),
+            format!("lunite: option '{option}' needs an argument\n\n{USAGE}"),
             "{args:?}"
         );
         assert_eq!(output.status.code(), Some(2), "{args:?}");
@@ -262,35 +258,32 @@ fn rejects_e_and_l_without_an_argument_with_status_2() {
 
 #[test]
 fn rejects_parse_without_a_file_with_status_2() {
-    let output = run(&mut lunaferra(&["parse", "--tree"]));
+    let output = run(&mut lunite(&["parse", "--tree"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        format!("lunaferra: no file to parse\n\n{USAGE}")
+        format!("lunite: no file to parse\n\n{USAGE}")
     );
     assert_eq!(output.status.code(), Some(2));
 }
 
 #[test]
 fn rejects_a_second_file_with_status_2() {
-    let output = run(&mut lunaferra(&["parse", "a.lua", "b.lua"]));
+    let output = run(&mut lunite(&["parse", "a.lua", "b.lua"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        format!("lunaferra: unexpected argument 'b.lua': parse reads one file\n\n{USAGE}")
+        format!("lunite: unexpected argument 'b.lua': parse reads one file\n\n{USAGE}")
     );
     assert_eq!(output.status.code(), Some(2));
 }
 
 #[test]
 fn reports_with_status_2_that_the_help_could_not_be_written() {
-    let output = run_with_closed_output(&mut lunaferra(&["--help"]));
+    let output = run_with_closed_output(&mut lunite(&["--help"]));
     assert_eq!(
         stderr(&output),
-        format!(
-            "lunaferra: cannot write the output: {}\n",
-            closed_pipe_error()
-        )
+        format!("lunite: cannot write the output: {}\n", closed_pipe_error())
     );
     assert_eq!(output.status.code(), Some(2));
 }
@@ -302,17 +295,14 @@ fn stops_with_status_2_when_the_tree_cannot_be_written() {
     let folder = folder("closed-output");
     let path = folder.join("long.lua");
     fs::write(&path, "x = 1\n".repeat(1000)).expect("the file can be written");
-    let output = run_with_closed_output(&mut lunaferra(&[
+    let output = run_with_closed_output(&mut lunite(&[
         "parse",
         "--tree",
         path.to_str().expect("UTF-8"),
     ]));
     assert_eq!(
         stderr(&output),
-        format!(
-            "lunaferra: cannot write the output: {}\n",
-            closed_pipe_error()
-        )
+        format!("lunite: cannot write the output: {}\n", closed_pipe_error())
     );
     assert_eq!(output.status.code(), Some(2));
 }
@@ -374,9 +364,9 @@ fn exits_with_a_status_from_the_table_for_every_argument_list() {
         },
         |args: &Vec<String>| {
             let output = output(
-                Command::new(env!("CARGO_BIN_EXE_lunaferra"))
+                Command::new(env!("CARGO_BIN_EXE_lunite"))
                     .args(args)
-                    .env_remove("LUNAFERRA_INIT"),
+                    .env_remove("LUNITE_INIT"),
             )
             .map_err(|error| format!("the binary didn't run: {error}"))?;
             match output.status.code() {

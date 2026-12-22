@@ -1,11 +1,11 @@
 [package]
-name = "lunaferra-json"
+name = "lunite-json"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "JSON values, parser, and writer for Lunaferra, with the message framing of the Language Server and Debug Adapter Protocols."
+description = "JSON values, parser, and writer for Lunite, with the message framing of the Language Server and Debug Adapter Protocols."
 
 [lints]
 workspace = true

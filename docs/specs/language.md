@@ -1,6 +1,6 @@
 # Subsystem: `language`
 
-Lunaferra's language derives from Lua 5.5. It keeps Lua's statements, values, tables, metatables,
+Lunite's language derives from Lua 5.5. It keeps Lua's statements, values, tables, metatables,
 closures, coroutines, and standard library, and takes these from Python instead: its operators, its
 indexes that start at 0, and its ranges that stop before their end (ADR-0023: a language of its
 own, with Python's operators and 0-based indexes); and f-strings, locals by default, lists, tuples,
@@ -19,17 +19,17 @@ The owner chose Python's operators and indexes that start at 0, for simplicity. 
 Lua 5.5 can have them: Lua already gives `^`, `..`, `~=`, and `~` meanings of their own, and a Lua
 script that reads `t[1]` expects a list's first element. A mode that each chunk turns on would keep
 old scripts running, but every table passed between the two modes would need its integer keys
-shifted. So Lunaferra gives up running Lua 5.5 scripts unchanged.
+shifted. So Lunite gives up running Lua 5.5 scripts unchanged.
 
 It keeps everything else from Lua 5.5, so porting a script changes its expressions and its index
 arithmetic, not its structure. That also keeps PUC-Rio Lua 5.5.1 as the reference for the shared
 part: each conformance script has a Lua 5.5 twin that PUC-Rio runs to record the expected output
 ([`04-quality.md`](../04-quality.md#conformance-scripts)). The cost is that existing Lua code and
-Lua tools, such as lua-language-server and StyLua, don't work on Lunaferra files without changes.
+Lua tools, such as lua-language-server and StyLua, don't work on Lunite files without changes.
 
 ## The Lua 5.5 baseline
 
-Lunaferra implements all of Lua 5.5 that this spec doesn't change, including what is new since 5.4:
+Lunite implements all of Lua 5.5 that this spec doesn't change, including what is new since 5.4:
 
 - `global` declarations, in every form: `global x`, `global x <const> = 1`, `global function f`,
   `global *`, and `global <const> *`, with the scoping rules that [Scoping](#scoping-adr-0025)
@@ -64,7 +64,7 @@ Lunaferra implements all of Lua 5.5 that this spec doesn't change, including wha
   are already reserved in Lua.
 - `global` is reserved, as §3.1 of the manual lists it. PUC-Rio Lua 5.5.1's default build sets
   `LUA_COMPAT_GLOBAL` to 1 in `luaconf.h`, which keeps `global` a name except at the start of a
-  declaration, so `local global = 1` runs there but is a syntax error in Lunaferra. Conformance
+  declaration, so `local global = 1` runs there but is a syntax error in Lunite. Conformance
   scripts and their twins don't use `global` as a name.
 - A comment wins over every new token: `--` always starts a comment, so `x -=- 1` is `x` followed
   by `-=`, then `-` and `1`, while `x--=1` is `x` followed by a comment.
@@ -80,7 +80,7 @@ Lunaferra implements all of Lua 5.5 that this spec doesn't change, including wha
 
 ## Operators (ADR-0023)
 
-| Operation | Lua 5.5 | Lunaferra |
+| Operation | Lua 5.5 | Lunite |
 | :- | :- | :- |
 | Power | `a ^ b` | `a ** b` |
 | Not equal | `a ~= b` | `a != b` |
@@ -95,7 +95,7 @@ Lunaferra implements all of Lua 5.5 that this spec doesn't change, including wha
 `and`, `or`, and `not` keep their spellings. Their meanings follow Python where the two languages
 differ, as the list below says.
 
-After an operand, each of Lua's operators that Lunaferra replaced stops the parse with a message
+After an operand, each of Lua's operators that Lunite replaced stops the parse with a message
 that names the operator to write instead. The message names its token, so it has no `near`:
 
 | Lua's operator | Message |
@@ -135,7 +135,7 @@ From the loosest binding to the tightest, as in Python:
 - `not` binds more loosely than a comparison: `not a == b` is `not (a == b)`, where Lua reads
   `(not a) == b`.
 - Joining strings has the precedence of `+`, where Lua's `..` bound more loosely than `+`. Lua's
-  `"total: " .. a + b` adds first; Lunaferra writes `"total: " + tostring(a + b)`.
+  `"total: " .. a + b` adds first; Lunite writes `"total: " + tostring(a + b)`.
 - `not` may start only an operand of `and`, `or`, or another `not`, as `notexp` below says, so
   `a == not b`, `a + not b`, and `-not a` give `unexpected symbol near 'not'`, as they would in
   Python, where Lua reads them. Write `a == (not b)`.
@@ -263,7 +263,7 @@ whose condition is `a if b else c`.
   Python's `range` and slices are. The numeric `for` follows it: `for v = start, stop, step do`
   runs for `start`, `start + step`, and so on, while `v` is below `stop` for a positive step or
   above it for a negative one. The step defaults to 1, and a step of 0 raises an error. For
-  integers, Lunaferra computes the number of iterations before the loop starts, as Lua 5.5 does, so
+  integers, Lunite computes the number of iterations before the loop starts, as Lua 5.5 does, so
   the control variable never overflows.
 - Library ranges stop before their end too. `string.sub(s, i, j)` returns the bytes at positions
   i to j − 1, as Python's `s[i:j]` does, and [`stdlib.md`](stdlib.md#positions-and-ranges) lists
@@ -279,14 +279,14 @@ print(#primes)                 --> 4
 for i = 0, #primes do
   print(i, primes[i])          --> 0 2, then 1 3, 2 5, and 3 7
 end
-print(("Lunaferra"):sub(0, 5))  --> Lunaf
-print(("Lunaferra"):sub(-3))    --> rra
+print(("Lunite"):sub(0, 5))  --> Lunaf
+print(("Lunite"):sub(-3))    --> rra
 ```
 
 ## Formatted string literals (ADR-0025)
 
 An f-string is a string literal with an `f` touching its opening quote or long bracket: `f"..."`,
-`f'...'`, or `f[[...]]`. Each field in braces holds an expression. Lunaferra evaluates the fields
+`f'...'`, or `f[[...]]`. Each field in braces holds an expression. Lunite evaluates the fields
 from left to right, formats each one, and joins the parts into one string.
 
 ```text
@@ -496,10 +496,10 @@ ADR-0026.
 - A table field that starts with `[` is a key, as in Lua, when the brackets hold one expression
   and `=` follows them: `{[k] = v}`. Otherwise the brackets are a list literal that starts the
   field's value, so `{[1, 2], [3]}` holds two lists and `{[1] + xs}` one. A field that PUC-Rio
-  reads as a key with a mistake after it, Lunaferra reads as a list, so these broken fields get
+  reads as a key with a mistake after it, Lunite reads as a list, so these broken fields get
   other messages, and `{[1]}` is valid:
 
-  | Source | Lunaferra | PUC-Rio Lua 5.5.1 |
+  | Source | Lunite | PUC-Rio Lua 5.5.1 |
   | :- | :- | :- |
   | `x = {[1] 2}` | `'}' expected near '2'` | `'=' expected near '2'` |
   | `x = {\n[1]` | `'}' expected (to close '{' at line 1) near <eof>` | `'=' expected near <eof>` |
@@ -551,13 +551,13 @@ compoundop ::= '+=' | '-=' | '*=' | '/=' | '//=' | '%=' | '**=' | '&=' | '|=' | 
 ```
 
 - `v op= e` means `v = v op (e)`, except that the parts of `v` are evaluated once. For
-  `t[f()] += g()`, Lunaferra evaluates `t`, then calls `f` once, reads `t[k]`, calls `g`, adds,
+  `t[f()] += g()`, Lunite evaluates `t`, then calls `f` once, reads `t[k]`, calls `g`, adds,
   and stores into `t[k]`.
 - The operator and the store use the usual rules, metamethods included: `t.n += 1` may call
   `__index`, `__add`, and `__newindex`, in that order. `s += "!"` joins strings, and `x ^= 1` is
   XOR.
 - Each is a statement with one target. `a, b += 1` is a syntax error, and none is an expression,
-  so `x = (y += 1)` is a syntax error. Python has no `++`, and neither does Lunaferra.
+  so `x = (y += 1)` is a syntax error. Python has no `++`, and neither does Lunite.
 - Assigning to a `<const>` variable or a `for` loop's control variable is the same compile error
   plain assignment gives.
 
@@ -649,7 +649,7 @@ print(p:length())  --> 5.0, because length is Point's method and reads only x an
 
 - `class Name` assigns the class to `Name` as `function Name` would. `local class Name` declares a
   local, and `global class Name` a global.
-- Calling the class creates an instance. Lunaferra evaluates each field's default in declaration
+- Calling the class creates an instance. Lunite evaluates each field's default in declaration
   order, parent fields first, then calls `new` with the instance and the call's arguments, and
   returns the instance. A default is evaluated for each instance, so `items: {string} = {}` gives
   every instance its own table.
@@ -674,7 +674,7 @@ Strict mode is two checks, each off unless turned on:
 
 - A chunk turns both on with `--!strict` as its first line, or its second line when the first
   starts with `#!`.
-- A host turns either one on, or both, in `ChunkOptions` ([`lunaferra.md`](lunaferra.md)).
+- A host turns either one on, or both, in `ChunkOptions` ([`lunite.md`](lunite.md)).
 
 ### Undeclared-variable errors
 
@@ -682,7 +682,7 @@ A strict chunk compiles as if it started with a `global` declaration that lists 
 state's libraries and its host define. An assignment always declares its name, as a local or
 through `global` ([Scoping](#scoping-adr-0025)), so the check is on reads: reading a name that is
 neither a local, declared with `global`, nor one of those names is a compile-time error. PUC-Rio Lua
-5.5.1's message for an undeclared name is recorded in M4.6, and Lunaferra uses the same wording.
+5.5.1's message for an undeclared name is recorded in M4.6, and Lunite uses the same wording.
 
 ```lua
 --!strict
@@ -723,14 +723,14 @@ Modules stay Lua's: a module is a file that returns a value, usually a table, an
 it once and returns that value. ADR-0038 (packages and modules, as Cargo has) adds packages around
 them, with no new syntax:
 
-- A package is a folder with a manifest, `Lunaferra.toml`, and its modules are the files under its
+- A package is a folder with a manifest, `Lunite.toml`, and its modules are the files under its
   `src/` folder. `src/init.lua` is the root module, and the name `a.b` names `src/a/b.lua`.
 - Inside a package, the first part of a name in `require` is the package's own name, a dependency
   its manifest lists, or a module the host added. `require("json.stream")` loads the `stream`
   module of the `json` dependency, and only when `json`'s manifest exports it.
 - A script outside every package uses `require` as Lua 5.5 does, with the host's modules first
   (ADR-0036).
-- A package will be called a crater (ADR-0040: a Lunaferra package is named a crater). M14.1
+- A package will be called a crater (ADR-0040: a Lunite package is named a crater). M14.1
   settles which names in [`package.md`](package.md) change with it.
 
 ```lua
@@ -769,27 +769,27 @@ return { load = function(text) return rules.check(json.decode(text)) end }
 ## Tests
 
 - Invariant 1: a property test in `crates/syntax/tests/expression.rs` generates 3,000 expressions
-  from the grammar of [Precedence](#precedence) with `lunaferra-testkit`, prints each parse fully
+  from the grammar of [Precedence](#precedence) with `lunite-testkit`, prints each parse fully
   parenthesized, and compares it with the grouping that the grammar gives and with the one that a
   separate precedence-climbing function in the test gives.
-- Invariant 2: a property test in `lunaferra-compiler` compiles generated typed programs with and
+- Invariant 2: a property test in `lunite-compiler` compiles generated typed programs with and
   without their annotations and compares the bytecode (M4.3).
 - Invariant 3: `tests/extensions/operators.lua` counts the calls of a function that a chained
   comparison and a conditional expression make, and `tests/extensions/compound_assignment.lua`
   (M4.2) counts calls through metamethods and functions with side effects.
-- Invariant 4: a property test in `lunaferra-stdlib` compares `string.sub` with a slice function
+- Invariant 4: a property test in `lunite-stdlib` compares `string.sub` with a slice function
   written in the test from Python's rules, built in M3.3 as `crates/stdlib/tests/sub.rs`, which
   checks 2,000 strings of up to 20 bytes of any value, with positions near the strings and at the
-  ends of the 64-bit integers, and one in `lunaferra` runs generated numeric
+  ends of the 64-bit integers, and one in `lunite` runs generated numeric
   `for` loops and compares their iterations with a `range` function written the same way, built in
-  M2.14 as `crates/lunaferra/tests/numeric_for.rs`.
+  M2.14 as `crates/lunite/tests/numeric_for.rs`.
 - Invariant 5: the strict-mode tests run every script in `tests/extensions/strict/` in both modes
   and compare the output of those that finish (M4.6, M4.7).
-- Invariant 6: a test in `lunaferra-vm` records the heap's size, creates and drops 100,000 instances
+- Invariant 6: a test in `lunite-vm` records the heap's size, creates and drops 100,000 instances
   of a class with a parent, and checks the size again (M4.5).
-- Invariant 7: a property test in `lunaferra` generates f-strings and compares each with the same
+- Invariant 7: a property test in `lunite` generates f-strings and compares each with the same
   fields formatted by `format` and joined (M3.4). Built in M3.4 as
-  `crates/lunaferra/tests/fstrings.rs`: 2,000 f-strings of up to eight parts of text and fields,
+  `crates/lunite/tests/fstrings.rs`: 2,000 f-strings of up to eight parts of text and fields,
   each field with a value of each kind, a conversion, `=`, and a spec that may hold fields of its
   own, run beside the same text joined with `+` and `format`. Both give the same string or raise
   the same error. It also checks that `f"{x:>{w}.{p}f}"` gives what `format` gives for the same

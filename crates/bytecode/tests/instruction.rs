@@ -2,8 +2,8 @@
 //! place of each operand, the round trip from instruction to word and back, and the words that
 //! decode to an error.
 
-use lunaferra_bytecode::{Error, Form, I24, Instruction, Opcode, U24};
-use lunaferra_testkit::{Config, Source};
+use lunite_bytecode::{Error, Form, I24, Instruction, Opcode, U24};
+use lunite_testkit::{Config, Source};
 
 /// Returns the offset `value` as an `I24`, for a value the test knows is in range.
 fn i24(value: i32) -> I24 {

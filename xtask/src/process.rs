@@ -61,7 +61,7 @@ mod tests {
 
     #[test]
     fn fails_when_the_program_cannot_start() {
-        let missing = env::temp_dir().join("lunaferra-xtask-no-such-program");
+        let missing = env::temp_dir().join("lunite-xtask-no-such-program");
         let error = capture("missing", &mut Command::new(missing)).unwrap_err();
         assert!(matches!(
             error,
@@ -93,7 +93,7 @@ mod tests {
         };
         assert!(succeeds("rustc", quiet().arg("--version")).unwrap());
         assert!(!succeeds("rustc", quiet().arg("--no-such-option")).unwrap());
-        let missing = env::temp_dir().join("lunaferra-xtask-no-such-program");
+        let missing = env::temp_dir().join("lunite-xtask-no-such-program");
         let error = succeeds("missing", &mut Command::new(missing)).unwrap_err();
         assert!(matches!(
             error,

@@ -1,13 +1,13 @@
-//! The targets that check `lunaferra-syntax`: `lexer`, which checks that the tokens and trivia of
+//! The targets that check `lunite-syntax`: `lexer`, which checks that the tokens and trivia of
 //! every input give it back, and `parser`, which checks that the lossless tree of every input gives
 //! it back, that the compact tree is built for exactly the inputs with no error, and that
-//! `lunaferra-compiler` resolves the names of each compact tree, and compiles it, the same way
+//! `lunite-compiler` resolves the names of each compact tree, and compiles it, the same way
 //! every time.
 //!
 //! Both read each input under [`Limits::default`], the limits of a sandbox, because the fuzzer's
 //! inputs stand for scripts that a host doesn't trust. An input longer than those limits allow
 //! must be refused for its length, and gets no other check. The parser reads at most
-//! [`MAX_DEPTH`](lunaferra_syntax::MAX_DEPTH) levels of nesting, so no input can make it overflow
+//! [`MAX_DEPTH`](lunite_syntax::MAX_DEPTH) levels of nesting, so no input can make it overflow
 //! the stack, which would crash the child process instead of panicking.
 //!
 //! Each check that fails panics with a message that says what went wrong, which the fuzzer
@@ -16,8 +16,8 @@
 
 use std::fmt;
 
-use lunaferra_compiler::{compile, resolve};
-use lunaferra_syntax::{
+use lunite_compiler::{compile, resolve};
+use lunite_syntax::{
     CompactTree, Error, Event, Lexed, Limits, Origin, SourceId, SyntaxTree, TokenKind, diagnostics,
     lex, parse,
 };
@@ -166,8 +166,8 @@ pub(crate) fn check(holds: bool, failure: fmt::Arguments<'_>) {
 
 #[cfg(test)]
 mod tests {
-    use lunaferra_syntax::Limits;
-    use lunaferra_testkit::{Source, generate_program};
+    use lunite_syntax::Limits;
+    use lunite_testkit::{Source, generate_program};
 
     use super::{check, lexer, parser};
 
@@ -179,7 +179,7 @@ mod tests {
 
     #[test]
     fn lexer_passes_tokens_trivia_a_first_line_and_a_lexical_error() {
-        lexer(b"#!/usr/bin/env lunaferra\nlocal s = [==[\nlong]==] -- a comment\nx = 0x1p4 + 'a\\z\n  b'");
+        lexer(b"#!/usr/bin/env lunite\nlocal s = [==[\nlong]==] -- a comment\nx = 0x1p4 + 'a\\z\n  b'");
         lexer(b"x = \"unfinished\n");
         lexer(b"");
     }

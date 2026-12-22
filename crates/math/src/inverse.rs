@@ -60,8 +60,8 @@ const ATAN_C13: f64 = f64::from_bits(0x3fb3_b13b_13b1_3b14);
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::atan(1.0), std::f64::consts::FRAC_PI_4);
-/// assert_eq!(lunaferra_math::atan(f64::INFINITY), std::f64::consts::FRAC_PI_2);
+/// assert_eq!(lunite_math::atan(1.0), std::f64::consts::FRAC_PI_4);
+/// assert_eq!(lunite_math::atan(f64::INFINITY), std::f64::consts::FRAC_PI_2);
 /// ```
 #[must_use]
 pub fn atan(x: f64) -> f64 {
@@ -87,8 +87,8 @@ pub fn atan(x: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::atan2(1.0, -1.0), 3.0 * std::f64::consts::FRAC_PI_4);
-/// assert_eq!(lunaferra_math::atan2(-0.0, -1.0), -std::f64::consts::PI);
+/// assert_eq!(lunite_math::atan2(1.0, -1.0), 3.0 * std::f64::consts::FRAC_PI_4);
+/// assert_eq!(lunite_math::atan2(-0.0, -1.0), -std::f64::consts::PI);
 /// ```
 #[must_use]
 pub fn atan2(y: f64, x: f64) -> f64 {
@@ -125,8 +125,8 @@ pub fn atan2(y: f64, x: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::asin(1.0), std::f64::consts::FRAC_PI_2);
-/// assert_eq!(lunaferra_math::asin(0.5), 0.5235987755982989);
+/// assert_eq!(lunite_math::asin(1.0), std::f64::consts::FRAC_PI_2);
+/// assert_eq!(lunite_math::asin(0.5), 0.5235987755982989);
 /// ```
 #[must_use]
 pub fn asin(x: f64) -> f64 {
@@ -154,8 +154,8 @@ pub fn asin(x: f64) -> f64 {
 /// # Examples
 ///
 /// ```
-/// assert_eq!(lunaferra_math::acos(-1.0), std::f64::consts::PI);
-/// assert_eq!(lunaferra_math::acos(0.5), 1.0471975511965979);
+/// assert_eq!(lunite_math::acos(-1.0), std::f64::consts::PI);
+/// assert_eq!(lunite_math::acos(0.5), 1.0471975511965979);
 /// ```
 #[must_use]
 pub fn acos(x: f64) -> f64 {

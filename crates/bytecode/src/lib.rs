@@ -1,11 +1,11 @@
-//! `lunaferra-bytecode` defines Lunaferra's register bytecode: the instructions the compiler emits
+//! `lunite-bytecode` defines Lunite's register bytecode: the instructions the compiler emits
 //! and the VM runs, the function prototypes that hold them, the binary format of precompiled
 //! chunks, and the verifier that checks a chunk before it runs, as the [bytecode spec] describes.
 //!
 //! It depends on nothing but the standard library. The compiler builds [`Prototype`]s, the VM runs
 //! them and reads and writes them as chunks for `load` and `string.dump`, and the JIT will compile
-//! them, so all three agree on one format. The format is Lunaferra's own, and chunks compiled by
-//! PUC-Rio's `luac` don't load (ADR-0010: Lunaferra's own register bytecode, with every precompiled
+//! them, so all three agree on one format. The format is Lunite's own, and chunks compiled by
+//! PUC-Rio's `luac` don't load (ADR-0010: Lunite's own register bytecode, with every precompiled
 //! chunk verified).
 //!
 //! # The parts
@@ -30,7 +30,7 @@
 //! # Example
 //!
 //! ```
-//! use lunaferra_bytecode::{Constant, Instruction, Prototype};
+//! use lunite_bytecode::{Constant, Instruction, Prototype};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! // `return 40 + 2`, as the compiler might emit it.
@@ -72,8 +72,8 @@
 //! only the compiler guarantees: that `APPEND` finds a list, for example. The VM checks those
 //! rules as it runs, and the JIT must too.
 //!
-//! [bytecode spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/bytecode.md
-//! [roadmap]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/roadmap.md
+//! [bytecode spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/bytecode.md
+//! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
 mod chunk;
 mod error;

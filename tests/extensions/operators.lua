@@ -1,10 +1,10 @@
--- Lunaferra's operators where they differ from Lua 5.5's (ADR-0023: Python's operators; ADR-0024:
+-- Lunite's operators where they differ from Lua 5.5's (ADR-0023: Python's operators; ADR-0024:
 -- the details they leave open; ADR-0047: `**` keeps the results of IEEE 754): integer powers,
 -- NaN, XOR, shifts that keep the sign, unary `+`, chained comparisons, `in`, `is`, conditional
 -- expressions, and f-strings. Lua 5.5 has no counterpart to compare with, so operators.out holds
 -- the output written from the language spec's "Meanings", which the conformance runner compares
 -- with what this script prints. The
--- errors that only Lunaferra raises, such as `"10" + 1`, `1 / 0`, `1 << -1`, and `3.0 | 1`, are
+-- errors that only Lunite raises, such as `"10" + 1`, `1 / 0`, `1 << -1`, and `3.0 | 1`, are
 -- checked by the VM's tests, in `crates/vm/tests/operators.rs` and `crates/vm/tests/errors.rs`.
 
 -- `**` gives an integer for two integers when the exponent isn't negative, wrapping around as `*`

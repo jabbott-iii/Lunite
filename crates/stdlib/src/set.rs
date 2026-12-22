@@ -3,9 +3,9 @@
 //! takes a set as it is, and a list, a tuple, or a table's sequence as the set of its values, built
 //! for the call. Each function counts a work unit for each member it adds, removes, or looks at.
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#lists-tuples-and-sets
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#lists-tuples-and-sets
 
-use lunaferra_vm::{Arenas, Error, Handle, NativeCall, NativeFunction, SetOp, Value, Vm};
+use lunite_vm::{Arenas, Error, Handle, NativeCall, NativeFunction, SetOp, Value, Vm};
 
 use crate::arguments::{check_any, raise, value};
 use crate::collection::{
@@ -43,8 +43,8 @@ const FUNCTIONS: [(&[u8], NativeFunction); 13] = [
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{open_base, open_set};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{open_base, open_set};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;

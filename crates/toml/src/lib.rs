@@ -1,10 +1,10 @@
-//! `lunaferra-toml` reads, edits, and writes [TOML 1.0.0](https://toml.io/en/v1.0.0), the format
-//! of Lunaferra's package manifest `Lunaferra.toml`, its lock file `Lunaferra.lock`, and the
+//! `lunite-toml` reads, edits, and writes [TOML 1.0.0](https://toml.io/en/v1.0.0), the format
+//! of Lunite's package manifest `Lunite.toml`, its lock file `Lunite.lock`, and the
 //! `config.toml` files of its package commands, as Cargo uses TOML for `Cargo.toml`.
 //!
-//! It depends on nothing but the standard library, because Lunaferra uses no third-party code
-//! (ADR-0002). `lunaferra-package` will read and write the package files with it, from M14.1, and
-//! the fuzzer's `toml` target feeds it hostile input. Lunaferra's [design document] for the crate
+//! It depends on nothing but the standard library, because Lunite uses no third-party code
+//! (ADR-0002). `lunite-package` will read and write the package files with it, from M14.1, and
+//! the fuzzer's `toml` target feeds it hostile input. Lunite's [design document] for the crate
 //! says why it is built this way.
 //!
 //! # The parts
@@ -22,7 +22,7 @@
 //! # Example
 //!
 //! ```
-//! use lunaferra_toml::{Document, Limits, Toml, parse, write};
+//! use lunite_toml::{Document, Limits, Toml, parse, write};
 //!
 //! let source = b"# The game's manifest\n[package]\nname = 'game'\nversion = \"0.3.1\"\n";
 //! let table = parse(source, &Limits::default())?;
@@ -52,7 +52,7 @@
 //! overflow. Reading a document takes time and memory in proportion to its length, and no input
 //! makes any function of the crate panic.
 //!
-//! [design document]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/toml.md
+//! [design document]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/toml.md
 
 mod datetime;
 mod document;

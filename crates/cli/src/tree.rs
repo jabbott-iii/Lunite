@@ -1,4 +1,4 @@
-//! The lossless tree as text, which `lunaferra parse --tree` prints: [`write`] writes each node,
+//! The lossless tree as text, which `lunite parse --tree` prints: [`write`] writes each node,
 //! token, and piece of trivia on a line of its own, indented two spaces for each node it is in.
 //!
 //! ```text
@@ -12,13 +12,13 @@
 //! A node's line gives its kind. A token's line gives its kind, its span, and its bytes, and the
 //! token's leading trivia, then its trailing trivia, follow it one level deeper, each with its
 //! kind, span, and bytes. The kinds are the names of the variants of `NodeKind`, `TokenKind`, and
-//! `TriviaKind` in `lunaferra-syntax`. Writing out every quoted text in order, each token's
+//! `TriviaKind` in `lunite-syntax`. Writing out every quoted text in order, each token's
 //! leading trivia before it, gives back the source.
 
 use std::fmt::Debug;
 use std::io::{self, Write};
 
-use lunaferra_syntax::{Children, Span, SyntaxElement, SyntaxNode, SyntaxTree};
+use lunite_syntax::{Children, Span, SyntaxElement, SyntaxNode, SyntaxTree};
 
 /// Writes `tree` to `out` as text, one line for each node, token, and piece of trivia.
 ///
@@ -146,7 +146,7 @@ impl<'t> Iterator for Walk<'t> {
 mod tests {
     use std::io;
 
-    use lunaferra_syntax::{Limits, Origin, SourceId, SyntaxTree, lex, parse};
+    use lunite_syntax::{Limits, Origin, SourceId, SyntaxTree, lex, parse};
 
     use super::{quote, write};
 
@@ -221,21 +221,21 @@ Chunk
     #[test]
     fn writes_the_shebang_and_byte_order_mark_of_a_file_as_trivia() {
         assert_eq!(
-            printed(b"\xef\xbb\xbf#!lunaferra\nx()"),
+            printed(b"\xef\xbb\xbf#!lunite\nx()"),
             "\
 Chunk
   Block
     CallStat
       CallExpr
         NameExpr
-          Name 15..16 \"x\"
+          Name 12..13 \"x\"
             leading ByteOrderMark 0..3 \"\\u{feff}\"
-            leading Shebang 3..14 \"#!lunaferra\"
-            leading LineBreak 14..15 \"\\n\"
+            leading Shebang 3..11 \"#!lunite\"
+            leading LineBreak 11..12 \"\\n\"
         Args
-          LeftParen 16..17 \"(\"
-          RightParen 17..18 \")\"
-  Eof 18..18 \"\"
+          LeftParen 13..14 \"(\"
+          RightParen 14..15 \")\"
+  Eof 15..15 \"\"
 "
         );
     }

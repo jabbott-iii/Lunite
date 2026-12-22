@@ -2,7 +2,7 @@
 //! reports each [`LexError`] with the message PUC-Rio Lua 5.5.1 gives.
 //!
 //! It reads Lua 5.5's tokens, apart from `..` and `~=`, which it reads only so that the parser
-//! can name their replacements, and Lunaferra's own: `**`, `!=`, the compound assignments, `?`,
+//! can name their replacements, and Lunite's own: `**`, `!=`, the compound assignments, `?`,
 //! `->`, and f-strings. An f-string comes out as a run of tokens: its start, stretches of text,
 //! and for each field a start, the field's expression as ordinary tokens, an optional conversion
 //! and format spec, and an end. The lexer tracks which f-strings, fields, and specs it is
@@ -33,7 +33,7 @@ const MAX_ESCAPE_LEN: usize = 6;
 pub enum Origin {
     /// A file, as `lua`, `dofile`, `loadfile`, and `require` read one. As PUC-Rio's
     /// `luaL_loadfilex` does, the lexer skips a UTF-8 byte order mark at the start, then a first
-    /// line that starts with `#`, such as `#!/usr/bin/env lunaferra`, up to its first `\n`. That
+    /// line that starts with `#`, such as `#!/usr/bin/env lunite`, up to its first `\n`. That
     /// line counts as one line, whatever it holds, so a `\r` in it ends no line.
     File,
     /// A string, as `load` reads one: its first byte is code, so `#` there is the length
@@ -138,7 +138,7 @@ impl Lexed {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_syntax::{Limits, Origin, SourceId, TokenKind, lex};
+/// use lunite_syntax::{Limits, Origin, SourceId, TokenKind, lex};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let limits = Limits::default();

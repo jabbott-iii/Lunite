@@ -1,16 +1,16 @@
 //! Tests of lists, tuples, and sets through the crate's public API (ADR-0025: lists, tuples, and
 //! sets beside tables; ADR-0026: their details; ADR-0050: element metamethods, loops, tuple keys,
-//! and messages). Most compile a Lunaferra source, run it in a `Vm`, and check the values it
+//! and messages). Most compile a Lunite source, run it in a `Vm`, and check the values it
 //! returns, described as `tostring` will write them, or the exact error it raises; the rest use the
 //! heap's API to check charges, the loop collector, weak tables, and tuples as keys. The scripts get
 //! a `set` that builds a set from a list or a tuple, as the base library's will (M3.15), and a
 //! `setmetatable`, as the base library's will (M2.13).
 
-use lunaferra_bytecode::Prototype;
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_testkit::{Config, Source};
-use lunaferra_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, SetOp, Value, Vm};
+use lunite_bytecode::Prototype;
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_testkit::{Config, Source};
+use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, SetOp, Value, Vm};
 
 /// Compiles `source` into its main prototype.
 fn compiled(source: &str) -> Prototype {

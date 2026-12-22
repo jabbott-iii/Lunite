@@ -1,7 +1,7 @@
 -- The Lua 5.5 twin of ../arithmetic.lua. It writes `^` for the script's `**`, `~` for its `^`,
 -- `~=` for its `!=`, and `..` for its `+` on strings, and each loop runs over the same values
 -- with Lua's bounds, which include the stop. Every result the script prints is the same in both
--- languages: the script leaves out integer powers, which give an integer in Lunaferra and a float
+-- languages: the script leaves out integer powers, which give an integer in Lunite and a float
 -- in Lua, `>>` of a negative number, and truth tests of zeros and empty strings, which differ.
 -- `cargo xtask record` runs this script on PUC-Rio Lua 5.5.1 and saves what it prints to
 -- arithmetic.out. Its header has as many lines as the script's, so each statement stays on the

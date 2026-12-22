@@ -6,7 +6,7 @@
 -- `cargo xtask record` runs this script on PUC-Rio Lua 5.5.1 and saves what it prints to
 -- coroutine.out. The comments above each group of calls are the script's, word for word, and say
 -- what the group checks. Like the script, it prints a thread's or a table's type, never its text,
--- which holds an address in PUC-Rio and an object ID in Lunaferra (ADR-0019).
+-- which holds an address in PUC-Rio and an object ID in Lunite (ADR-0019).
 
 -- show prints how many values it gets and what they are, kinds the type of each, and closer makes
 -- a value whose __close prints its name and the error it gets.

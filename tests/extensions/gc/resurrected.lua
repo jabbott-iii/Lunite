@@ -1,7 +1,7 @@
 -- Weak tables and the objects that counting queues for finalization (ADR-0049): before a finalizer
 -- runs, its table, and every object only the tables waiting for finalizers reach, leave every table
 -- of weak values, as §2.5.4 of the Lua 5.5 manual says; they stay weak keys until they are freed.
--- PUC-Rio Lua 5.5.1 finds such a table only at a collection, where Lunaferra's counting finds it at
+-- PUC-Rio Lua 5.5.1 finds such a table only at a collection, where Lunite's counting finds it at
 -- once, so resurrected.out holds the output written from the memory spec. The finalizers that run
 -- when the state is dropped take nothing out, as `lua_close` does. The conformance runner compares
 -- what this script prints with resurrected.out (ADR-0049).

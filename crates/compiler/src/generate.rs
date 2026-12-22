@@ -4,7 +4,7 @@
 //! PUC-Rio's parser emits code as it descends the grammar, and leaves each expression's value in a
 //! descriptor until it knows where the value must go. The generator does the same with the tree,
 //! with the descriptors of [`expression`], so it emits the same instructions as PUC-Rio for most
-//! of the code Lunaferra shares with Lua 5.5, in the same registers. It doesn't recurse: it keeps
+//! of the code Lunite shares with Lua 5.5, in the same registers. It doesn't recurse: it keeps
 //! a stack of tasks, each a step of a statement or an expression, and a stack of the descriptors
 //! the steps leave, so a chain of 100,000 additions, or a source nested to the parser's limit,
 //! takes no more of the call stack than one statement does, as in the resolver.
@@ -20,13 +20,13 @@
 mod expression;
 mod function;
 
-use lunaferra_bytecode::{ByteRange, Constant, Instruction, Prototype, U24, UpvalueDesc};
-use lunaferra_syntax::compact::{
+use lunite_bytecode::{ByteRange, Constant, Instruction, Prototype, U24, UpvalueDesc};
+use lunite_syntax::compact::{
     Args, AttName, Attrib, BinaryOp, Branch, Bytes, Call, Comparison, Conversion, ExprId, ExprKind,
     FStringField, FStringPart, FunctionId, List, Name, Stat, StatId, StatKind, TableField, Target,
     TargetKind, UnaryOp, Vararg,
 };
-use lunaferra_syntax::{CompactTree, Lexed, Near, Span, TokenKind};
+use lunite_syntax::{CompactTree, Lexed, Near, Span, TokenKind};
 
 use crate::error::{Error, ErrorKind, Limit};
 use crate::fold;
@@ -2889,7 +2889,7 @@ impl Generator<'_> {
 
 #[cfg(test)]
 mod tests {
-    use lunaferra_syntax::{Limits, Origin, SourceId, lex, parse};
+    use lunite_syntax::{Limits, Origin, SourceId, lex, parse};
 
     use super::*;
     use crate::resolve::resolve;

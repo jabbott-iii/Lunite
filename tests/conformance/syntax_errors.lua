@@ -1,4 +1,4 @@
--- Chunks with a mistake in the syntax that Lunaferra keeps from Lua 5.5, each loaded with
+-- Chunks with a mistake in the syntax that Lunite keeps from Lua 5.5, each loaded with
 -- `load`, which returns nil and the message of the chunk's first error. The conformance runner
 -- compares what this script prints with reference/syntax_errors.out, which PUC-Rio Lua 5.5.1
 -- printed for its twin, reference/syntax_errors.lua. Each chunk is a long string, so

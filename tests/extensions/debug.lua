@@ -4,7 +4,7 @@
 -- message untouched, as it does any value that isn't a string, since no number stands in for a
 -- string (ADR-0023); the hook function stays in its thread, so the registry has no _HOOKKEY; the
 -- host's level, the main thread's last, has no function; the metamethods and the function-wide
--- locals that Lunaferra adds have names and values as the ones Lua has do, and the mark that makes
+-- locals that Lunite adds have names and values as the ones Lua has do, and the mark that makes
 -- a function-wide local unassigned puts the function's first line among its active lines; and
 -- getinfo's options must be a string. Lua 5.5 has no counterpart to compare with, so debug.out
 -- holds the output written from the standard library spec's debug section, which the conformance
@@ -41,7 +41,7 @@ debug.sethook()
 local host = debug.getinfo(2, "Sf")
 print(host.what, host.short_src, host.func)
 
--- __contains and __bool, which Lunaferra adds, are metamethods to the functions they call.
+-- __contains and __bool, which Lunite adds, are metamethods to the functions they call.
 local function whoami() local i = debug.getinfo(2, "n"); return f"{i.namewhat}:{i.name}" end
 local names = {}
 local box = setmetatable({}, {__contains = function() names[#names] = whoami(); return true end, __bool = function() names[#names] = whoami(); return false end})

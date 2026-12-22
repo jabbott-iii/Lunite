@@ -1,11 +1,11 @@
-//! Property tests on documents that `lunaferra-testkit` generates: each parses, prints back as its
+//! Property tests on documents that `lunite-testkit` generates: each parses, prints back as its
 //! source, and writes as a document that parses to the same table, and each edit of a document
 //! changes only the bytes it must and keeps every value it doesn't touch.
 
 use std::ops::Range;
 
-use lunaferra_testkit::{Config, generate_toml};
-use lunaferra_toml::{Document, EditError, Limits, Table, Toml, parse, write};
+use lunite_testkit::{Config, generate_toml};
+use lunite_toml::{Document, EditError, Limits, Table, Toml, parse, write};
 
 /// A key's path from the root.
 type Path = Vec<String>;

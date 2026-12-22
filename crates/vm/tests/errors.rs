@@ -2,15 +2,15 @@
 //! runtime error, the values `error` raises, what `pcall` and `xpcall` catch and what passes
 //! through them, message handlers, `__close` when an error leaves a block, and the limits on
 //! nested protected calls and handlers. `tests/conformance/errors.lua`, which the conformance
-//! runner in `crates/lunaferra/tests/conformance.rs` runs, compares the messages with PUC-Rio
+//! runner in `crates/lunite/tests/conformance.rs` runs, compares the messages with PUC-Rio
 //! Lua 5.5.1's; these tests check the API and the edges a script can't print.
 
 use std::cell::Cell;
 use std::sync::Arc;
 
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_vm::{
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_vm::{
     Arenas, ByteRange, Error, Handle, NativeCall, NativeFunction, Position, RuntimeError, Value,
     Variable, VariableKind, Vm,
 };
@@ -352,7 +352,7 @@ fn a_value_an_index_metamethod_led_to_is_not_named() {
 }
 
 #[test]
-fn lunaferra_s_own_operator_errors_name_their_operand() {
+fn lunite_s_own_operator_errors_name_their_operand() {
     let cases = [
         (
             "local c = 2\nreturn 1 in c",

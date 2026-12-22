@@ -1,14 +1,14 @@
 [package]
-name = "lunaferra-bytecode"
+name = "lunite-bytecode"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The instruction set, function prototypes, chunk format, and verifier of Lunaferra's register bytecode."
+description = "The instruction set, function prototypes, chunk format, and verifier of Lunite's register bytecode."
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-lunaferra-testkit.workspace = true
+lunite-testkit.workspace = true

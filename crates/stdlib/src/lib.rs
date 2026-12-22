@@ -1,7 +1,7 @@
-//! `lunaferra-stdlib` implements Lunaferra's standard libraries: those of Lua 5.5, with positions
-//! that count from 0, and the `list`, `tuple`, and `set` libraries that Lunaferra adds, as the
-//! [standard library spec] describes. It builds on `lunaferra-vm`, whose native functions it
-//! writes, and on `lunaferra-math` for the math functions, and the `lunaferra` crate, which hosts
+//! `lunite-stdlib` implements Lunite's standard libraries: those of Lua 5.5, with positions
+//! that count from 0, and the `list`, `tuple`, and `set` libraries that Lunite adds, as the
+//! [standard library spec] describes. It builds on `lunite-vm`, whose native functions it
+//! writes, and on `lunite-math` for the math functions, and the `lunite` crate, which hosts
 //! depend on, puts the base, string, table, `list`, `tuple`, `set`, `math`, `utf8`, and
 //! `coroutine` libraries and the time functions of `os` in each state, and `io`, the rest of `os`,
 //! `package`, and `debug` in each state its host grants them.
@@ -16,59 +16,59 @@
 //!
 //! # The parts
 //!
-//! - [`open_base`] puts the base library in a [`Vm`](lunaferra_vm::Vm): `assert`,
+//! - [`open_base`] puts the base library in a [`Vm`](lunite_vm::Vm): `assert`,
 //!   `collectgarbage`, `error`, `getmetatable`, `ipairs`, `load`, `next`, `pairs`, `pcall`,
 //!   `print`, `rawequal`, `rawget`, `rawlen`, `rawset`, `select`, `setmetatable`, `tonumber`,
-//!   `tostring`, `type`, `warn`, `xpcall`, `_G`, and `_VERSION`, and `format`, which Lunaferra
+//!   `tostring`, `type`, `warn`, `xpcall`, `_G`, and `_VERSION`, and `format`, which Lunite
 //!   adds (ADR-0026). `format(value, spec)` writes a value as an f-string's field with that spec
 //!   writes it, by Python's format specification mini-language (ADR-0061). `ipairs` and `pairs`
 //!   walk a list or a tuple to its length, `nil` included, and `rawlen` gives a collection's length
 //!   (ADR-0063). [`open_io`] adds `dofile` and `loadfile`, under the file access policy
 //!   (ADR-0054).
-//! - [`open_string`] puts the string library in a [`Vm`](lunaferra_vm::Vm): the table `string`,
+//! - [`open_string`] puts the string library in a [`Vm`](lunite_vm::Vm): the table `string`,
 //!   with `byte`, `char`, `find`, `format`, `gmatch`, `gsub`, `len`, `lower`, `match`, `rep`,
-//!   `reverse`, `sub`, `upper`, `pack`, `packsize`, `unpack`, and `join`, which Lunaferra adds, and
+//!   `reverse`, `sub`, `upper`, `pack`, `packsize`, `unpack`, and `join`, which Lunite adds, and
 //!   a metatable for strings whose `__index` is that table, so that `s:upper()` calls
 //!   `string.upper(s)` and `(", "):join(xs)` joins the strings of a collection. It has `dump`
 //!   only when the host granted binary chunks with
-//!   [`Vm::set_binary_chunks`](lunaferra_vm::Vm::set_binary_chunks) before opening it; only then do
+//!   [`Vm::set_binary_chunks`](lunite_vm::Vm::set_binary_chunks) before opening it; only then do
 //!   `load`, `loadfile`, `dofile`, and `require` read a precompiled chunk (ADR-0073).
-//! - [`open_table`] puts the table library in a [`Vm`](lunaferra_vm::Vm): the table `table`, with
+//! - [`open_table`] puts the table library in a [`Vm`](lunite_vm::Vm): the table `table`, with
 //!   `concat`, `create`, `insert`, `pack`, `unpack`, `remove`, `move`, and `sort`, whose positions
 //!   are PUC-Rio's minus 1, so that a negative one names a negative key, and whose `sort` is
 //!   PUC-Rio's quicksort, with its random pivots drawn from the state's seed (ADR-0062).
-//! - [`open_math`] puts the math library in a [`Vm`](lunaferra_vm::Vm): the table `math`, with
+//! - [`open_math`] puts the math library in a [`Vm`](lunite_vm::Vm): the table `math`, with
 //!   `abs` through `type`, `pi`, `huge`, `maxinteger`, and `mininteger`, and `random` and
 //!   `randomseed`, which share PUC-Rio's xoshiro256** generator, first seeded from the state's seed
 //!   (ADR-0064). `math.random(m, n)` draws from m to n − 1, as PUC-Rio's `math.random(m, n - 1)`
 //!   draws.
-//! - [`open_utf8`] puts the `utf8` library in a [`Vm`](lunaferra_vm::Vm): the table `utf8`, with
+//! - [`open_utf8`] puts the `utf8` library in a [`Vm`](lunite_vm::Vm): the table `utf8`, with
 //!   `offset`, `codepoint`, `char`, `len`, `codes`, and `charpattern`, whose byte positions count
 //!   from 0, and whose `offset` counts characters from 0 (ADR-0064).
-//! - [`open_coroutine`] puts the `coroutine` library in a [`Vm`](lunaferra_vm::Vm): the table
+//! - [`open_coroutine`] puts the `coroutine` library in a [`Vm`](lunite_vm::Vm): the table
 //!   `coroutine`, with `create`, `resume`, `running`, `status`, `wrap`, `yield`, `isyieldable`, and
 //!   `close`, on the VM's threads (ADR-0053). `coroutine.running()` gives the main thread as a
 //!   thread value of its own, and a function that `wrap` makes raises its coroutine's error with
 //!   the position of its caller, as PUC-Rio's does (ADR-0065).
 //! - [`open_list`], [`open_tuple`], and [`open_set`] put the `list`, `tuple`, and `set` libraries
-//!   in a [`Vm`](lunaferra_vm::Vm): each a table of Python's methods for its type, which builds a
+//!   in a [`Vm`](lunite_vm::Vm): each a table of Python's methods for its type, which builds a
 //!   collection when called, as `list((1, 2))` does, and a metatable shared by every value of the
 //!   type, whose `__index` is the table, so that `xs:append(v)` calls `list.append(xs, v)`
 //!   (ADR-0063). `list.sort` is a stable merge sort, as Python's is.
-//! - [`open_io`] puts the `io` library in a [`Vm`](lunaferra_vm::Vm) under a [`FileAccess`]
+//! - [`open_io`] puts the `io` library in a [`Vm`](lunite_vm::Vm) under a [`FileAccess`]
 //!   policy: the table `io`, with `close`, `flush`, `input`, `lines`, `open`, `output`, `popen`,
 //!   `read`, `tmpfile`, `type`, `write`, and the standard files, which go through the host's output
 //!   sink, error sink, and input source; file handles, userdata shown by their IDs, as `file (#4)`;
 //!   and the base functions `dofile` and `loadfile` (ADR-0068). Under a directory's policy, a path
 //!   that leaves the directory raises `path outside the allowed directory`.
-//! - [`open_os`] puts the `os` library in a [`Vm`](lunaferra_vm::Vm): its time functions, `clock`,
+//! - [`open_os`] puts the `os` library in a [`Vm`](lunite_vm::Vm): its time functions, `clock`,
 //!   `date`, `difftime`, and `time`, which read the state's clock and its local time zone, for
 //!   [`Os::Time`]; `execute`, `exit`, `getenv`, `remove`, `rename`, `setlocale`, and `tmpname`,
 //!   whose files follow the [`FileAccess`] it gets, for [`Os::System`]; and both for [`Os::All`].
-//!   `os.exit` raises [`Error::Exit`](lunaferra_vm::Error::Exit), which ends no process
+//!   `os.exit` raises [`Error::Exit`](lunite_vm::Error::Exit), which ends no process
 //!   (ADR-0068).
 //! - [`open_package`] puts the `package` library and the global `require` in a
-//!   [`Vm`](lunaferra_vm::Vm): the table `package`, with `loaded`, `preload`, `path`, `cpath`,
+//!   [`Vm`](lunite_vm::Vm): the table `package`, with `loaded`, `preload`, `path`, `cpath`,
 //!   `config`, `searchers`, `searchpath`, and `loadlib`. Its Lua searcher and `searchpath` open
 //!   files through a [`Loader`], the host's, which [`FileAccess`] implements under its policy.
 //!   `package.searchers` holds the preload searcher and the Lua searcher, at 0 and 1,
@@ -77,22 +77,22 @@
 //!   any other, in every state, and [`open_require`] puts in a state without `package` a `require`
 //!   that finds them alone. They load into the registry's `_HOST_MODULES`, which no script
 //!   reaches, and a name no module answers raises `module 'x' not found`, as
-//!   [`Error::ModuleNotFound`](lunaferra_vm::Error::ModuleNotFound) with the hint of the closest
+//!   [`Error::ModuleNotFound`](lunite_vm::Error::ModuleNotFound) with the hint of the closest
 //!   module the host added when the error leaves the script (ADR-0036, ADR-0071).
-//! - [`open_debug`] puts the `debug` library in a [`Vm`](lunaferra_vm::Vm): the table `debug`,
+//! - [`open_debug`] puts the `debug` library in a [`Vm`](lunite_vm::Vm): the table `debug`,
 //!   with every function of §6.10 of the Lua 5.5 manual, on the VM's stack levels and hooks. Its
 //!   locals, upvalues, and user values count from 0, `debug.upvalueid` returns an integer ID, and
 //!   a hook runs as a plain call that can't yield (ADR-0072). It reads and changes any local,
 //!   upvalue, and metatable, so a host that runs untrusted scripts leaves it out.
 //! - [`argument_error`] gives the error of a native function's bad argument, worded as the
-//!   libraries word theirs, for a host's own native functions, such as those the `lunaferra`
+//!   libraries word theirs, for a host's own native functions, such as those the `lunite`
 //!   crate's Rust functions run in.
 //!
 //! # Example
 //!
 //! ```
-//! use lunaferra_stdlib::open_base;
-//! use lunaferra_vm::{Error, Value, Vm};
+//! use lunite_stdlib::open_base;
+//! use lunite_vm::{Error, Value, Vm};
 //!
 //! # fn main() -> Result<(), Error> {
 //! let mut vm = Vm::with_seed(1)?;
@@ -114,7 +114,7 @@
 //! - An argument error is an error value: the string of PUC-Rio's message, such as
 //!   `main.lua:3: bad argument #1 to 'select' (number expected, got string)`.
 //! - `print` writes through the output sink the host sets with
-//!   [`Vm::set_output_sink`](lunaferra_vm::Vm::set_output_sink), and drops its output without one.
+//!   [`Vm::set_output_sink`](lunite_vm::Vm::set_output_sink), and drops its output without one.
 //!   `warn` sends each warning to the warning sink.
 //! - No result contains a memory address: `tostring` names a table, a function, a userdata, or a
 //!   thread by its object ID, as in `table: #1`, and `string.format`'s `%p` writes any object's ID,
@@ -142,8 +142,8 @@
 //!   and the math functions that IEEE 754 doesn't define exactly give the same bits on every
 //!   target (ADR-0027).
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md
-//! [roadmap]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/roadmap.md
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md
+//! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
 mod arguments;
 mod base;

@@ -11,10 +11,10 @@
 //! folds, and to code that runs otherwise. Task M2.9 runs the same comparison through the VM's own
 //! operators.
 
-use lunaferra_bytecode::{Constant, Instruction, Prototype};
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_testkit::{Config, Source};
+use lunite_bytecode::{Constant, Instruction, Prototype};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_testkit::{Config, Source};
 
 /// A value of the evaluator.
 #[derive(Clone, Debug)]
@@ -153,7 +153,7 @@ fn arithmetic(op: &str, a: &Value, b: &Value) -> Result<Value, Fault> {
                         remainder
                     }
                 }
-                "**" => lunaferra_math::pow(a, b),
+                "**" => lunite_math::pow(a, b),
                 other => panic!("no operator {other}"),
             }))
         }

@@ -12,7 +12,7 @@
 //! - `os.exit` ends no process: it raises [`Error::Exit`], which stops the script for the host.
 //! - `os.setlocale` knows only the locale `C`.
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#libraries
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
 use std::env;
 use std::fs::{self, OpenOptions};
@@ -21,7 +21,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitStatus};
 use std::rc::Rc;
 
-use lunaferra_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm, Zone};
+use lunite_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm, Zone};
 
 use crate::arguments::{
     argument, argument_error, check_integer, check_option, check_string, check_table, opt_integer,
@@ -40,7 +40,7 @@ use crate::string::{push_bytes, text};
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::Os;
+/// use lunite_stdlib::Os;
 ///
 /// assert_eq!(Os::default(), Os::Time);
 /// ```
@@ -110,8 +110,8 @@ const TEMPORARY_TRIES: usize = 100;
 /// use std::rc::Rc;
 /// use std::time::Duration;
 ///
-/// use lunaferra_stdlib::{FileAccess, Os, open_os};
-/// use lunaferra_vm::{Clock, Error, Value, Vm};
+/// use lunite_stdlib::{FileAccess, Os, open_os};
+/// use lunite_vm::{Clock, Error, Value, Vm};
 ///
 /// /// A clock stopped at 2000-01-01 00:00:00 UTC.
 /// #[derive(Debug)]
@@ -413,7 +413,7 @@ fn getenv(call: &mut NativeCall<'_>) -> Result<(), Error> {
     }
 }
 
-/// `os.setlocale([locale [, category]])`: returns `C`, the one locale Lunaferra knows, when
+/// `os.setlocale([locale [, category]])`: returns `C`, the one locale Lunite knows, when
 /// `locale` is absent, or names it as `C`, `POSIX`, or the empty string, the native locale; and
 /// `nil` for any other locale (ADR-0068).
 fn setlocale(call: &mut NativeCall<'_>) -> Result<(), Error> {
@@ -678,7 +678,7 @@ mod tests {
 
     #[test]
     fn no_temporary_file_is_made_in_a_directory_that_doesn_t_exist() {
-        let missing = env::temp_dir().join("lunaferra-no-such-directory/inner");
+        let missing = env::temp_dir().join("lunite-no-such-directory/inner");
         let error = temporary(&missing, || 1).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::NotFound);
     }

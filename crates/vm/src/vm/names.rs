@@ -7,11 +7,11 @@
 //! PUC-Rio's `getobjname` finds the instruction that last set a register before the running one,
 //! skipping any set inside a jump that may not have run, and names the register by that
 //! instruction: a local the debug information names, an upvalue, a string constant, or a field,
-//! a global, or a method read with a constant key. Lunaferra's instructions follow PUC-Rio Lua
-//! 5.5.1's closely enough that the same rules give the same names; the instructions Lunaferra
+//! a global, or a method read with a constant key. Lunite's instructions follow PUC-Rio Lua
+//! 5.5.1's closely enough that the same rules give the same names; the instructions Lunite
 //! adds, such as `UNASSIGN` and `NEWLIST`, set registers as PUC-Rio's of the same form do.
 
-use lunaferra_bytecode::Instruction;
+use lunite_bytecode::Instruction;
 
 use super::interpreter::extra_operand;
 use super::metamethods::is_number;
@@ -250,7 +250,7 @@ fn changes(instruction: Instruction, register: u8) -> bool {
 }
 
 /// Returns the register an instruction sets, for the instructions that PUC-Rio Lua 5.5.1's
-/// `opmodes` mark as setting `A`, and Lunaferra's own of the same form. `LOADNIL`, `UNASSIGN`,
+/// `opmodes` mark as setting `A`, and Lunite's own of the same form. `LOADNIL`, `UNASSIGN`,
 /// the calls, and `TFORCALL`, which set several, are [`Code::setter`]'s.
 const fn sets(instruction: Instruction) -> Option<u8> {
     match instruction {
@@ -351,7 +351,7 @@ const fn sets(instruction: Instruction) -> Option<u8> {
 }
 
 /// Returns the event of the metamethod an instruction calls, without `__`, as PUC-Rio Lua 5.5.1's
-/// `funcnamefromcode` names it in a call error, and Lunaferra's `contains` for `in` and `bool` for
+/// `funcnamefromcode` names it in a call error, and Lunite's `contains` for `in` and `bool` for
 /// the tests of truth. A comparison of collections that calls an element's metamethod is named by
 /// its instruction's event too.
 const fn event(instruction: Instruction) -> Option<Event> {
@@ -660,7 +660,7 @@ impl Vm {
 /// Returns the register of the operand that `error`'s message names among `values`: the first
 /// that isn't a number, for an arithmetic or bitwise error, as PUC-Rio's `luaG_opinterror` picks
 /// it; the first float with no integer equal to it, as `luaG_tointerror` picks it; and for
-/// Lunaferra's error of a bitwise operator on a float with an integer value, the first float.
+/// Lunite's error of a bitwise operator on a float with an integer value, the first float.
 /// `None` when that operand is a constant or an immediate.
 fn culprit(error: &Error, registers: [Option<u8>; 2], values: [Value; 2]) -> Option<u8> {
     let [first, _] = values;
@@ -675,7 +675,7 @@ fn culprit(error: &Error, registers: [Option<u8>; 2], values: [Value; 2]) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use lunaferra_bytecode::{Instruction, Prototype};
+    use lunite_bytecode::{Instruction, Prototype};
 
     use super::*;
 

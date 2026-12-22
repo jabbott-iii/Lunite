@@ -1,15 +1,15 @@
 # Security policy
 
-Report a security vulnerability in Lunaferra privately, through GitHub's private vulnerability
+Report a security vulnerability in Lunite privately, through GitHub's private vulnerability
 reporting, never in public. This policy says how, what to include, and what happens next.
 
-Lunaferra is designed to run Lua scripts that its hosts may not trust. A bug that lets a script
+Lunite is designed to run Lua scripts that its hosts may not trust. A bug that lets a script
 escape the sandbox, read or write memory it shouldn't reach, or run past the limits its host set
-is a security vulnerability, and so is one that makes Lunaferra crash or hang on hostile input.
+is a security vulnerability, and so is one that makes Lunite crash or hang on hostile input.
 
 ## Supported versions
 
-Lunaferra has no release yet, so security fixes go to the `main` branch. Once there is a release,
+Lunite has no release yet, so security fixes go to the `main` branch. Once there is a release,
 the latest release line gets security fixes.
 
 | Version | Security fixes |
@@ -20,7 +20,7 @@ the latest release line gets security fixes.
 
 1. Open the repository's **Security and quality** tab.
 2. Select **Report a vulnerability**. It opens the
-   [private report form](https://github.com/jabbott-iii/Lunaferra/security/advisories/new).
+   [private report form](https://github.com/jabbott-iii/Lunite/security/advisories/new).
 
 Never put a vulnerability in a public issue, discussion, or pull request, where anyone can read
 it before a fix exists.
@@ -34,7 +34,7 @@ it before a fix exists.
 - how to reach you with questions
 
 Test only on your own systems and data, never against someone else's program that embeds
-Lunaferra.
+Lunite.
 
 ## What happens next
 
@@ -45,7 +45,7 @@ named.
 
 This policy covers the code in this repository and its releases. It doesn't cover:
 
-- a program that embeds Lunaferra: report a problem in that program to its own project
+- a program that embeds Lunite: report a problem in that program to its own project
 - another Lua implementation, such as PUC-Rio Lua or LuaJIT: report it to that project
 - Rust's toolchain or standard library: follow the
   [Rust security policy](https://www.rust-lang.org/policies/security)

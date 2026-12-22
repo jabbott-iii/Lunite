@@ -82,7 +82,7 @@ impl U24 {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_bytecode::{Instruction, Opcode};
+/// use lunite_bytecode::{Instruction, Opcode};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// // `R[1] := R[2] + R[3]`
@@ -94,7 +94,7 @@ impl U24 {
 /// # }
 /// ```
 ///
-/// [bytecode spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/bytecode.md#instructions
+/// [bytecode spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/bytecode.md#instructions
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Instruction {
     /// `MOVE A B`: `R[A] := R[B]`.

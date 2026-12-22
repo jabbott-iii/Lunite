@@ -3,14 +3,14 @@
 This spec is the contract between a host and the scripts it runs: which libraries a script can
 reach, which limits stop it, and what a hostile script can and can't do. The VM is the sandbox
 (ADR-0014: hosts allowlist libraries, and the VM enforces limits that `pcall` can't catch).
-`lunaferra-vm` enforces the limits, `lunaferra-stdlib` honors the library choices, and `lunaferra`
+`lunite-vm` enforces the limits, `lunite-stdlib` honors the library choices, and `lunite`
 exposes both to hosts. M3.2 built the limits, and M3.13 the library allowlist.
 
 ## Why the VM is the sandbox
 
 Hosts embed Lua to run code they didn't write: game mods, user plugins, rules in a server. An
 operating system sandbox, such as a separate process, is strong but heavy for a host that runs
-thousands of small scripts, and differs on every platform. Lunaferra instead gives a script only the
+thousands of small scripts, and differs on every platform. Lunite instead gives a script only the
 functions its host grants, and counts every resource a script uses inside the VM, including the
 work done inside library functions, so a host never depends on a script's cooperation. The cost is
 a check on each counted resource, and a limit error that `pcall` can't catch, unlike PUC-Rio Lua's
@@ -47,14 +47,14 @@ register holds, which the verifier can't check, ends the host's call with an int
 no protected call catches, `InvalidCode` (ADR-0051).
 
 Two presets cover common cases: `Libraries::SAFE`, the defaults above, and `Libraries::ALL`,
-everything, which the `lunaferra run` command uses because its user runs their own script. Since
-M3.14, `lunaferra run --sandbox` runs a script in a state made with `Options::default()` instead, so
+everything, which the `lunite run` command uses because its user runs their own script. Since
+M3.14, `lunite run --sandbox` runs a script in a state made with `Options::default()` instead, so
 a person can see what a script does with the defaults
-([`cli.md`](cli.md#lunaferra-run)). Since
+([`cli.md`](cli.md#lunite-run)). Since
 M3.20, `Options::trusted()` grants `Libraries::ALL` with `FileAccess::Unrestricted` and no limits,
 as [Limits](#limits) describes (ADR-0075: a trusted state reaches every file).
 
-Built in M3.13 as `lunaferra::Libraries`, a set of flags that `|` combines and `-` takes apart,
+Built in M3.13 as `lunite::Libraries`, a set of flags that `|` combines and `-` takes apart,
 which `Options::libraries` sets, `SAFE` by default (ADR-0074: libraries granted with a set of
 flags, beside one file access policy and a loader). Each row of the table above has a flag, so a
 host can turn off a library that is on by default too, and no two flags grant the same function:
@@ -81,11 +81,11 @@ A host that grants `io` also picks a policy: no files, read-only under one direc
 under one directory, or unrestricted. Under a directory policy, every path is resolved to an
 absolute path with symbolic links followed, and refused unless it is inside the directory. A path
 that leaves it, such as `../secret`, raises an error. Between that check and the open, another
-process could replace a directory with a symbolic link; Lunaferra documents this race rather than
+process could replace a directory with a symbolic link; Lunite documents this race rather than
 claim to close it. On the web the standard library has no file system, so a host that grants `io`
 there supplies its own loader.
 
-Built in M3.9 as `lunaferra_stdlib::FileAccess` (ADR-0068: the paths a directory policy allows),
+Built in M3.9 as `lunite_stdlib::FileAccess` (ADR-0068: the paths a directory policy allows),
 which `Options::file_access` takes, `NoFiles` by default. Since M3.13 it grants no library: it
 sets the files that every function that names one reaches, those of `io`, `dofile`, `loadfile`,
 and `os`, and the modules of `package` unless the host gives a loader of its own (ADR-0074):
@@ -107,7 +107,7 @@ and `os`, and the modules of `package` unless the host gives a loader of its own
 ### Modules
 
 A host that grants `package` gives it a loader, which opens the files that `require` and
-`package.searchpath` look for. Built in M3.10 as `lunaferra_stdlib::Loader`, which `FileAccess`
+`package.searchpath` look for. Built in M3.10 as `lunite_stdlib::Loader`, which `FileAccess`
 implements (ADR-0070: the host's loader, the default path, and two searchers). Since M3.13,
 `Libraries::PACKAGE` grants `package`, and its loader is the one `Options::loader` gives, or else
 the `Options::file_access` policy (ADR-0074):
@@ -141,14 +141,14 @@ ADR-0071: their cache, and the error of a module not found):
 `os.exit` never ends the host process. It stops the script and returns an exit error with the
 status to the host, which the command-line tool turns into the process's exit status.
 
-Built in M3.9 as `lunaferra::Error::Exit { status, close }` (ADR-0068): like a limit's error, it
+Built in M3.9 as `lunite::Error::Exit { status, close }` (ADR-0068): like a limit's error, it
 passes every protected call, coroutine, metamethod, and finalizer, with no message handler or
 `__close` run for it, and the state takes another call afterward. `close` is the truth of
 `os.exit`'s second argument, which asks the host to drop the state, running its finalizers, before
 it ends.
 
 The host can stop a script too: since M3.18, an output sink that returns `ControlFlow::Break`
-stops the script with `lunaferra::Error::Stopped`, which passes every protected call, coroutine,
+stops the script with `lunite::Error::Stopped`, which passes every protected call, coroutine,
 metamethod, and finalizer as `Error::Exit` does (ADR-0079: an output sink may stop the script).
 
 ## Limits
@@ -166,7 +166,7 @@ These defaults come from ADR-0030 (finite limits by default), so a host that set
 bounds every script. `Options::trusted()` sets no memory, instruction, or source-size limit, grants
 every library, and reaches every file, for a host that runs only its own scripts, and each limit
 error names the setting that raises it. With no source-size limit, a chunk may still be at most
-4,294,967,294 bytes, the most `lunaferra-syntax` reads. The nesting depth has no setting, because
+4,294,967,294 bytes, the most `lunite-syntax` reads. The nesting depth has no setting, because
 the parser calls itself for each level, and a call stack that overflows would end the host's
 process (ADR-0041: 197 levels of nesting everywhere, and a host's limit on a source's length;
 [`syntax.md`](syntax.md#limits)).
@@ -174,7 +174,7 @@ process (ADR-0041: 197 levels of nesting everywhere, and a host's limit on a sou
 Reading a source takes memory of its own, at most 176 bytes for each byte of source, so reading a
 16 MB chunk takes at most 2.75 GiB (ADR-0042: reading a source takes at most 176 bytes per byte,
 counted by a state's memory limit; [`syntax.md`](syntax.md#the-memory-of-reading-a-source)).
-`lunaferra-syntax` counts it by fixed charges, as the heap is counted, against a budget of bytes,
+`lunite-syntax` counts it by fixed charges, as the heap is counted, against a budget of bytes,
 and refuses a source whose reading would pass it
 ([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)). `Lua::load` and `load`
 pass the bytes the memory limit leaves as that budget, after a loop collection when the first
@@ -203,7 +203,7 @@ against it, including the finalizers that run during it and the Lua code that th
 functions call in turn. Since M3.22, a task that the host made with `pause_on_limit` pauses where
 the budget runs out between two instructions, instead of stopping, and goes on in the host's next
 resume with that call's budget; a budget that runs out inside a library call still stops it
-(ADR-0037: scripts that wait on the host; [`lunaferra.md`](lunaferra.md#tasks-as-m322-built-them)).
+(ADR-0037: scripts that wait on the host; [`lunite.md`](lunite.md#tasks-as-m322-built-them)).
 The host can change the limits between calls, so a collection can have a budget other than its
 scripts'. The memory limit counts the bytes the state holds, across calls.
 
@@ -216,11 +216,11 @@ parser.
 
 Built in M3.2 as described here, and the defaults in the table in M3.20 (ADR-0075: a trusted state
 reaches every file, every heap starts at the finite defaults, and a limit's error names its
-setting). `lunaferra::Limits`, which re-exports `lunaferra_vm::Limits`, holds the memory limit in
+setting). `lunite::Limits`, which re-exports `lunite_vm::Limits`, holds the memory limit in
 bytes, the instruction limit, and the source size; `Options::limits` sets them when a state is made,
-and `Lua::set_limits` between calls ([`lunaferra.md`](lunaferra.md)). `Limits::default()` holds the
+and `Lua::set_limits` between calls ([`lunite.md`](lunite.md)). `Limits::default()` holds the
 defaults, 268,435,456 bytes of memory, 1,000,000,000 instructions, and 16,777,216 bytes of source,
-and a new heap starts with them, so a `lunaferra_vm::Vm` is bounded as a `Lua` is. `Limits::none()`
+and a new heap starts with them, so a `lunite_vm::Vm` is bounded as a `Lua` is. `Limits::none()`
 holds no memory or instruction limit and a source size of 4,294,967,294 bytes; `Options::trusted()`
 sets it, with `Libraries::ALL` and `FileAccess::Unrestricted`, as PUC-Rio's `lua` gives a script
 every library and file. A host that only wants the limits off sets `Limits::none()` on
@@ -301,7 +301,7 @@ memory is.
 
 ## Tests
 
-`crates/lunaferra/tests/hostile_sandbox.rs` holds the escape attempts, each with its exact error:
+`crates/lunite/tests/hostile_sandbox.rs` holds the escape attempts, each with its exact error:
 
 - Invariant 1: for every function in the full standard library, a script in a `SAFE` state checks
   that it is absent unless the table above lists it. Built in M3.12 for precompiled chunks: a
@@ -313,7 +313,7 @@ memory is.
   library absent; each flag alone, `NONE`, and `ALL` give exactly their names; a string, a list, a
   tuple, or a set has methods only with its library; and a script reaches no withheld library
   through `require`, `_ENV`, `rawget`, the string metatable, `load`, or a coroutine.
-  `crates/lunaferra/tests/libraries.rs` checks how the sets combine and print.
+  `crates/lunite/tests/libraries.rs` checks how the sets combine and print.
 - Invariant 2: for each limit, scripts at the limit and one past it; for instructions, an infinite
   loop, deep recursion, and a backtracking pattern in each pattern function.
 - Invariant 3: limits reached inside `pcall`, inside `xpcall` with a handler that loops, inside a
@@ -335,7 +335,7 @@ memory is.
   finalizer, a chunk from `load`, `string.gsub`'s replacement function, and a Rust function that
   returns the error of the Lua function it called.
 - Invariant 6: two states in one test, one changing shared names, the other checking them. Built
-  in M3.23 for the host's modules: in `crates/lunaferra/tests/modules.rs`, a module one state adds
+  in M3.23 for the host's modules: in `crates/lunite/tests/modules.rs`, a module one state adds
   and loads is not found in another. Built in M3.13 for the rest: one state changes globals, the
   string library, the metatables of strings, lists, and the globals, `package.loaded`, and
   `package.preload`, and another sees none of it.

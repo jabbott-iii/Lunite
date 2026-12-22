@@ -4,15 +4,15 @@
 //! builds, and long chains of operators and elements.
 //!
 //! Where an expression is Lua 5.5's, each expected message is what `load(source, "=input")` gave
-//! for the same source on PUC-Rio Lua 5.5.1 on 2026-11-26. The other messages are Lunaferra's
+//! for the same source on PUC-Rio Lua 5.5.1 on 2026-11-26. The other messages are Lunite's
 //! own, which `docs/specs/language.md` records.
 
-use lunaferra_syntax::ast::{AstNode, Chunk, CompareOp, Expr, FStringPart, Stat, TableField};
-use lunaferra_syntax::{
+use lunite_syntax::ast::{AstNode, Chunk, CompareOp, Expr, FStringPart, Stat, TableField};
+use lunite_syntax::{
     Event, Lexed, Limits, NodeKind, Origin, ParseError, ParseErrorKind, SourceId, Span,
     SyntaxElement, SyntaxNode, SyntaxToken, SyntaxTree, TokenKind, lex, parse, source_errors,
 };
-use lunaferra_testkit::{Config, Source};
+use lunite_testkit::{Config, Source};
 
 use NodeKind as N;
 use TokenKind as T;
@@ -715,7 +715,7 @@ fn gives_puc_rios_message_for_each_error_near_an_operator() {
 }
 
 #[test]
-fn gives_a_message_for_each_error_near_lunaferras_own_operators() {
+fn gives_a_message_for_each_error_near_lunites_own_operators() {
     let cases: [(&[u8], &str); 16] = [
         (b"x = 2 **", "input:1: unexpected symbol near <eof>"),
         (b"x = 2 ** * 3", "input:1: unexpected symbol near '*'"),

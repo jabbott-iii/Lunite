@@ -4,7 +4,7 @@
 -- the format can raise, caught by `pcall` and printed. The conformance runner compares what this
 -- script prints with reference/pack.out, which PUC-Rio Lua 5.5.1 printed for its twin,
 -- reference/pack.lua. The native sizes are those of x86-64 Linux, where the output is recorded and
--- which Lunaferra keeps on every target (ADR-0028). It packs no NaN, whose bits can differ between
+-- which Lunite keeps on every target (ADR-0028). It packs no NaN, whose bits can differ between
 -- processors (ADR-0028), passes no numeric string where a number goes and no number where a string
 -- goes, which PUC-Rio would convert (ADR-0023), and no float with an integer value where an
 -- integer goes, which PUC-Rio would take (ADR-0024).

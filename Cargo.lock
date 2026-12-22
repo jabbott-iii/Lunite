@@ -3,143 +3,143 @@
 version = 4
 
 [[package]]
-name = "lunaferra"
+name = "lunite"
 version = "0.1.0"
 dependencies = [
- "lunaferra-stdlib",
- "lunaferra-testkit",
- "lunaferra-vm",
+ "lunite-stdlib",
+ "lunite-testkit",
+ "lunite-vm",
 ]
 
 [[package]]
-name = "lunaferra-analysis"
+name = "lunite-analysis"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-bytecode"
+name = "lunite-bytecode"
 version = "0.1.0"
 dependencies = [
- "lunaferra-testkit",
+ "lunite-testkit",
 ]
 
 [[package]]
-name = "lunaferra-cli"
+name = "lunite-cli"
 version = "0.1.0"
 dependencies = [
- "lunaferra",
- "lunaferra-syntax",
- "lunaferra-testkit",
+ "lunite",
+ "lunite-syntax",
+ "lunite-testkit",
 ]
 
 [[package]]
-name = "lunaferra-compiler"
+name = "lunite-compiler"
 version = "0.1.0"
 dependencies = [
- "lunaferra-bytecode",
- "lunaferra-math",
- "lunaferra-syntax",
- "lunaferra-testkit",
+ "lunite-bytecode",
+ "lunite-math",
+ "lunite-syntax",
+ "lunite-testkit",
 ]
 
 [[package]]
-name = "lunaferra-dap"
+name = "lunite-dap"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-fmt"
+name = "lunite-fmt"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-fuzz"
+name = "lunite-fuzz"
 version = "0.1.0"
 dependencies = [
- "lunaferra-bytecode",
- "lunaferra-compiler",
- "lunaferra-stdlib",
- "lunaferra-syntax",
- "lunaferra-testkit",
- "lunaferra-toml",
- "lunaferra-vm",
+ "lunite-bytecode",
+ "lunite-compiler",
+ "lunite-stdlib",
+ "lunite-syntax",
+ "lunite-testkit",
+ "lunite-toml",
+ "lunite-vm",
 ]
 
 [[package]]
-name = "lunaferra-jit"
+name = "lunite-jit"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-json"
+name = "lunite-json"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-lint"
+name = "lunite-lint"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-lsp"
+name = "lunite-lsp"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-math"
+name = "lunite-math"
 version = "0.1.0"
 dependencies = [
- "lunaferra-testkit",
+ "lunite-testkit",
 ]
 
 [[package]]
-name = "lunaferra-package"
+name = "lunite-package"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-sast"
+name = "lunite-sast"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-stdlib"
+name = "lunite-stdlib"
 version = "0.1.0"
 dependencies = [
- "lunaferra-math",
- "lunaferra-testkit",
- "lunaferra-vm",
+ "lunite-math",
+ "lunite-testkit",
+ "lunite-vm",
 ]
 
 [[package]]
-name = "lunaferra-syntax"
+name = "lunite-syntax"
 version = "0.1.0"
 dependencies = [
- "lunaferra-testkit",
+ "lunite-testkit",
 ]
 
 [[package]]
-name = "lunaferra-testkit"
+name = "lunite-testkit"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-toml"
+name = "lunite-toml"
 version = "0.1.0"
 dependencies = [
- "lunaferra-testkit",
+ "lunite-testkit",
 ]
 
 [[package]]
-name = "lunaferra-types"
+name = "lunite-types"
 version = "0.1.0"
 
 [[package]]
-name = "lunaferra-vm"
+name = "lunite-vm"
 version = "0.1.0"
 dependencies = [
- "lunaferra-bytecode",
- "lunaferra-compiler",
- "lunaferra-math",
- "lunaferra-syntax",
- "lunaferra-testkit",
+ "lunite-bytecode",
+ "lunite-compiler",
+ "lunite-math",
+ "lunite-syntax",
+ "lunite-testkit",
 ]
 
 [[package]]
-name = "lunaferra-webtest"
+name = "lunite-webtest"
 version = "0.1.0"
 dependencies = [
- "lunaferra",
+ "lunite",
 ]
 
 [[package]]

@@ -1,7 +1,7 @@
 //! Tests of the writer through the public API: its one layout for tables, arrays of tables, and
 //! values, the text of each kind of value, and the round trip of tables a program builds.
 
-use lunaferra_toml::{Date, Datetime, Item, Limits, Offset, Table, Time, Toml, parse, write};
+use lunite_toml::{Date, Datetime, Item, Limits, Offset, Table, Time, Toml, parse, write};
 
 fn table(entries: Vec<(&str, Toml)>) -> Table {
     let mut table = Table::new();

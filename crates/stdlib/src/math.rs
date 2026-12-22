@@ -6,7 +6,7 @@
 //! `math.random`'s ranges start at 0 and stop before their end.
 //!
 //! Each function that IEEE 754 doesn't define exactly, such as `sin`, `exp`, and `log`, comes from
-//! `lunaferra-math`, so it gives the same bits on every target (ADR-0027). The others, such as
+//! `lunite-math`, so it gives the same bits on every target (ADR-0027). The others, such as
 //! `sqrt`, `floor`, `fmod`, `frexp`, and `ldexp`, are exact operations that this module computes
 //! with the float operations IEEE 754 defines exactly.
 //!
@@ -16,13 +16,13 @@
 //! (ADR-0064). `math.min` and `math.max` count a work unit for each argument after the first, each
 //! of which they compare; the other functions do a fixed amount of work and count none.
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#libraries
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
 use std::cell::Cell;
 use std::f64::consts::PI;
 use std::rc::Rc;
 
-use lunaferra_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm};
+use lunite_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{
     argument, argument_error, check_integer, check_number, has_integer_value, opt_integer,
@@ -95,8 +95,8 @@ const TWO_TO_MINUS_969: f64 = f64::from_bits(0x0360_0000_0000_0000);
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{open_base, open_math};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{open_base, open_math};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;
@@ -283,12 +283,12 @@ fn abs(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// `math.acos(x)`: returns the arc cosine of `x`, in radians.
 fn acos(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    float_function(call, lunaferra_math::acos)
+    float_function(call, lunite_math::acos)
 }
 
 /// `math.asin(x)`: returns the arc sine of `x`, in radians.
 fn asin(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    float_function(call, lunaferra_math::asin)
+    float_function(call, lunite_math::asin)
 }
 
 /// `math.atan(y [, x])`: returns the arc tangent of `y / x`, in radians, with the quadrant the
@@ -296,7 +296,7 @@ fn asin(call: &mut NativeCall<'_>) -> Result<(), Error> {
 fn atan(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let y = check_number(call, 1)?;
     let x = opt_number(call, 2, 1.0)?;
-    call.push(Value::Float(lunaferra_math::atan2(y, x)))
+    call.push(Value::Float(lunite_math::atan2(y, x)))
 }
 
 /// Returns the integer that is argument 1, or `round` of the number that is, as an integer when
@@ -318,7 +318,7 @@ fn ceil(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// `math.cos(x)`: returns the cosine of `x`, in radians.
 fn cos(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    float_function(call, lunaferra_math::cos)
+    float_function(call, lunite_math::cos)
 }
 
 /// Returns `radians` in degrees.
@@ -333,7 +333,7 @@ fn deg(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// `math.exp(x)`: returns e to the power `x`.
 fn exp(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    float_function(call, lunaferra_math::exp)
+    float_function(call, lunite_math::exp)
 }
 
 /// `math.tointeger(x)`: returns `x` as an integer when it is an integer or a float with the value
@@ -456,13 +456,13 @@ fn ldexp(call: &mut NativeCall<'_>) -> Result<(), Error> {
 }
 
 /// `math.log(x [, base])`: returns the logarithm of `x` in `base`, e by default, as
-/// [`lunaferra_math::log_base`] gives it, which takes `log2` for base 2 and `log10` for base 10, as
+/// [`lunite_math::log_base`] gives it, which takes `log2` for base 2 and `log10` for base 10, as
 /// PUC-Rio's `math_log` does.
 fn log(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let x = check_number(call, 1)?;
     let result = match argument(call, 2) {
-        None | Some(Value::Nil) => lunaferra_math::log(x),
-        Some(_) => lunaferra_math::log_base(x, check_number(call, 2)?),
+        None | Some(Value::Nil) => lunite_math::log(x),
+        Some(_) => lunite_math::log_base(x, check_number(call, 2)?),
     };
     call.push(Value::Float(result))
 }
@@ -539,7 +539,7 @@ fn rad(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// `math.sin(x)`: returns the sine of `x`, in radians.
 fn sin(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    float_function(call, lunaferra_math::sin)
+    float_function(call, lunite_math::sin)
 }
 
 /// `math.sqrt(x)`: returns the square root of `x`, which IEEE 754 rounds exactly.
@@ -549,7 +549,7 @@ fn sqrt(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// `math.tan(x)`: returns the tangent of `x`, in radians.
 fn tan(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    float_function(call, lunaferra_math::tan)
+    float_function(call, lunite_math::tan)
 }
 
 /// `math.type(x)`: returns `"integer"` or `"float"` for a number, and `fail` for any other value.
@@ -566,7 +566,7 @@ fn math_type(call: &mut NativeCall<'_>) -> Result<(), Error> {
 mod tests {
     use super::*;
 
-    use lunaferra_testkit::Xoshiro256StarStar;
+    use lunite_testkit::Xoshiro256StarStar;
 
     #[test]
     fn the_generator_is_xoshiro256_starstar() {

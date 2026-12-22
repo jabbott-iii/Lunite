@@ -12,9 +12,9 @@
 //! moves its position over; `codes`'s iteration function one for each byte from its position to
 //! the end of the character it returns; and `char` one for each byte it makes.
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#libraries
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
-use lunaferra_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
+use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{
     argument, argument_error, check_integer, check_string, opt_integer, raise, value,
@@ -67,8 +67,8 @@ const CONTINUATION: &[u8] = b"initial position is a continuation byte";
 /// # Example
 ///
 /// ```
-/// use lunaferra_stdlib::{open_base, open_utf8};
-/// use lunaferra_vm::{Error, Value, Vm};
+/// use lunite_stdlib::{open_base, open_utf8};
+/// use lunite_vm::{Error, Value, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;

@@ -10,7 +10,7 @@
 
 use std::iter;
 
-use lunaferra_bytecode::Instruction;
+use lunite_bytecode::Instruction;
 
 use super::names::Code;
 use super::{Frame, Vm};
@@ -312,7 +312,7 @@ fn closure_child(word: u32) -> Option<usize> {
 }
 
 /// Returns whether `bytes` is a name a script can write: a letter or `_`, then letters, digits,
-/// and `_`, as Lunaferra's lexer reads one, at most [`MAX_NAME`] bytes long.
+/// and `_`, as Lunite's lexer reads one, at most [`MAX_NAME`] bytes long.
 fn is_name(bytes: &[u8]) -> bool {
     bytes.len() <= MAX_NAME
         && bytes

@@ -1,4 +1,4 @@
-//! The web harness's runner: it builds the module of `lunaferra-webtest` for
+//! The web harness's runner: it builds the module of `lunite-webtest` for
 //! `wasm32-unknown-unknown`, serves it and the page `webtest/page.html` from a [`Server`] on the
 //! loopback address, opens the page in a headless browser, and collects the lines of the report
 //! that the page posts back, until the page posts the end of the run.
@@ -29,7 +29,7 @@ pub(crate) const QUIET_LIMIT: Duration = Duration::from_secs(60);
 /// The page that runs the module.
 const PAGE: &str = include_str!("../webtest/page.html");
 
-/// The browsers the runner looks for on the `PATH` when `LUNAFERRA_BROWSER` isn't set, in the
+/// The browsers the runner looks for on the `PATH` when `LUNITE_BROWSER` isn't set, in the
 /// order it prefers them.
 const BROWSERS: [&str; 8] = [
     "chromium",
@@ -59,7 +59,7 @@ struct Browser {
 }
 
 impl Browser {
-    /// Takes the browser that `named`, the value of `LUNAFERRA_BROWSER`, names, or else the first
+    /// Takes the browser that `named`, the value of `LUNITE_BROWSER`, names, or else the first
     /// of [`BROWSERS`] in a folder of `path`, the value of `PATH`. A browser whose file name holds
     /// `firefox` is Firefox, and any other is Chromium or built on it.
     ///

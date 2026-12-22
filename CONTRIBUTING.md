@@ -1,16 +1,16 @@
-# Contributing to Lunaferra
+# Contributing to Lunite
 
-Lunaferra welcomes bug reports, fixes, tests, and documentation. For anything beyond a small fix,
+Lunite welcomes bug reports, fixes, tests, and documentation. For anything beyond a small fix,
 open an issue first, so the design is agreed before you write the code.
 
-Lunaferra is at its start. The repository holds its design in `docs/`, the rules its code, tests,
+Lunite is at its start. The repository holds its design in `docs/`, the rules its code, tests,
 and documents follow in `.claude/rules/`, and a Cargo workspace whose crates, apart from the test
 tools, hold only their documentation so far. [`docs/00-overview.md`](docs/00-overview.md) says what
-Lunaferra is for, and [`docs/roadmap.md`](docs/roadmap.md) what comes next.
+Lunite is for, and [`docs/roadmap.md`](docs/roadmap.md) what comes next.
 
 ## Set up
 
-1. Install Rust with [rustup](https://rustup.rs), then install the version Lunaferra uses, with the
+1. Install Rust with [rustup](https://rustup.rs), then install the version Lunite uses, with the
    `llvm-tools` component that the coverage check needs:
 
    ```bash
@@ -31,10 +31,10 @@ Lunaferra is for, and [`docs/roadmap.md`](docs/roadmap.md) what comes next.
 
    It prints `tests/conformance/reference/hello.out: unchanged` when the `.out` file already holds
    what Lua printed, and `new` or `changed` when it saved the file. It runs `lua` from the `PATH`;
-   set `LUNAFERRA_PUC_LUA` to the interpreter's path to run another one. With no script named, it
+   set `LUNITE_PUC_LUA` to the interpreter's path to run another one. With no script named, it
    records every twin.
 
-There is nothing else to install. Lunaferra uses no third-party code, including test, lint, and
+There is nothing else to install. Lunite uses no third-party code, including test, lint, and
 format tools, as [`dependencies.md`](.claude/rules/dependencies.md) describes.
 
 ## Make a change
@@ -43,7 +43,7 @@ format tools, as [`dependencies.md`](.claude/rules/dependencies.md) describes.
   [`rust.md`](.claude/rules/rust.md):
   - unit tests in a `#[cfg(test)] mod tests` beside the code
   - integration tests that use only the public API in each crate's `tests/`
-  - Lunaferra conformance scripts in `tests/conformance/`, each with a Lua 5.5 twin in
+  - Lunite conformance scripts in `tests/conformance/`, each with a Lua 5.5 twin in
     `tests/conformance/reference/` and a `.out` file beside the twin that holds the output PUC-Rio
     Lua 5.5.1 printed for it, and a collection log in `tests/conformance/logs/`, which
     [`04-quality.md`](docs/04-quality.md#collection-logs) says how to record again
@@ -71,7 +71,7 @@ format tools, as [`dependencies.md`](.claude/rules/dependencies.md) describes.
   summary of each test binary with `test result: ok.` and `0 failed`, and `cargo xtask coverage`
   ends its report with `every line and region is covered`. When it doesn't, it lists each line and
   region that no test ran, as [`docs/04-quality.md`](docs/04-quality.md#xtask) describes.
-  `cargo tree` lists only Lunaferra's own crates, each with its path in your clone.
+  `cargo tree` lists only Lunite's own crates, each with its path in your clone.
 
 ## Testing on other targets
 
@@ -100,7 +100,7 @@ rustup target add wasm32-unknown-unknown
      ARM translation, but 3.5 times slower, and some of the fuzzer's tests hang there, so CI
      only builds the AArch64 programs (ADR-0077). The task copies the workspace's files, the
      test programs, and the fuzzer's program, about 2.3 GB in a debug build, to
-     `/data/local/tmp/lunaferra` on the device, where they stay until the next run replaces
+     `/data/local/tmp/lunite` on the device, where they stay until the next run replaces
      them, and ends with a line that counts the programs that passed and failed.
 
   A test that reads a file of the repository, makes files of its own, or runs one of the
@@ -109,11 +109,11 @@ rustup target add wasm32-unknown-unknown
   that Cargo fixed when it compiled the test, which name folders on your machine, not the device's.
 - **iOS:** on a Mac with Xcode, start a simulator, for example with `xcrun simctl boot "iPhone 16"`,
   then run `cargo xtask test --target aarch64-apple-ios-sim`. It runs the tests in the simulator
-  that is running; set `LUNAFERRA_IOS_SIMULATOR` to a simulator's name or ID to choose another.
+  that is running; set `LUNITE_IOS_SIMULATOR` to a simulator's name or ID to choose another.
 - **Web:** install Chromium, Google Chrome, Microsoft Edge, or Firefox, then run
   `cargo xtask test --target wasm32-unknown-unknown`. `xtask` opens the first of `chromium`,
   `chromium-browser`, `google-chrome`, `google-chrome-stable`, `chrome`, `microsoft-edge`, `msedge`,
-  and `firefox` that it finds on the `PATH`, or the program that `LUNAFERRA_BROWSER` names, with no
+  and `firefox` that it finds on the `PATH`, or the program that `LUNITE_BROWSER` names, with no
   window and a profile of its own in `target/webtest/profile`. It ends with
   `wasm32-unknown-unknown: 35 passed, 0 failed, 4 skipped`: the run leaves out the saved input of
   a fuzzer fixture, which fails on purpose, and the three scripts that open files, as ADR-0076 in
@@ -128,12 +128,12 @@ Commits follow [Conventional Commits](https://www.conventionalcommits.org/), as
 feat(syntax): parse goto statements and labels (M1.4)
 ```
 
-- The scope is a crate's name without any `lunaferra-` prefix, such as `syntax` or `vm`, or
+- The scope is a crate's name without any `lunite-` prefix, such as `syntax` or `vm`, or
   `workspace`, `docs`, `ci`, or `claude`. Leave it out when a change spans several areas.
 - End the summary line with the roadmap task's ID in parentheses when the commit finishes or
   advances one.
 - Make each commit one logical change, and keep together the changes that belong together: a task's
-  code, tests, and ticked checkbox; a change to how Lunaferra runs a script and the script that
+  code, tests, and ticked checkbox; a change to how Lunite runs a script and the script that
   covers it, with its Lua 5.5 twin if it has one; and an `unsafe` block, its `// SAFETY:` comment,
   and its test.
 - Mark a breaking change with a `BREAKING CHANGE:` trailer that names the decision record behind
@@ -171,7 +171,7 @@ Update them in the same change, in the shape
 
 ## Releases
 
-The owner releases Lunaferra by tagging a commit on `main` with `make release VERSION=v<version>`.
+The owner releases Lunite by tagging a commit on `main` with `make release VERSION=v<version>`.
 The tag starts the release workflow, `.github/workflows/release.yml`, which publishes the crates on
 crates.io, as [`docs/05-release.md`](docs/05-release.md) describes. A contribution needs no release
 step.
@@ -179,13 +179,13 @@ step.
 ## Report a problem
 
 - Report a bug or request a feature with the forms on the
-  [new issue page](https://github.com/jabbott-iii/Lunaferra/issues/new/choose).
+  [new issue page](https://github.com/jabbott-iii/Lunite/issues/new/choose).
 - Report a security vulnerability privately, as [`SECURITY.md`](SECURITY.md) describes, never in
   an issue.
 
 ## Terms
 
-Lunaferra is released under the [MIT License](LICENSE). By contributing, you agree that your
+Lunite is released under the [MIT License](LICENSE). By contributing, you agree that your
 contribution is released under the same license.
 
 ## Coding agents

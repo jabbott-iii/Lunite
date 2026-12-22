@@ -1,4 +1,4 @@
-//! The `toml` target, which checks `lunaferra-toml` on each input, read as a TOML document under
+//! The `toml` target, which checks `lunite-toml` on each input, read as a TOML document under
 //! [`Limits::default`], the limits the package crate's files are read under. For each input, the
 //! target:
 //!
@@ -16,7 +16,7 @@
 //!    and no key of that name stays, and adds a key that a table doesn't have and checks that the
 //!    table then holds it. A removal never makes a document invalid, so it must succeed.
 //!
-//! The parser reads at most [`MAX_DEPTH`](lunaferra_toml::MAX_DEPTH) levels of nesting, so no
+//! The parser reads at most [`MAX_DEPTH`](lunite_toml::MAX_DEPTH) levels of nesting, so no
 //! input can make it, or the writer, overflow the stack. The generator is `generate_toml`, and the
 //! corpus, in `fuzz/corpus/toml/`, holds a package manifest, a lock file, and documents of each
 //! kind of key, string, number, date, and table, with nesting at the depth limit.
@@ -26,8 +26,8 @@
 
 use std::ops::Range;
 
-use lunaferra_testkit::{Source, generate_toml};
-use lunaferra_toml::{Document, Error, ErrorKind, Limits, Table, Toml, parse, write};
+use lunite_testkit::{Source, generate_toml};
+use lunite_toml::{Document, Error, ErrorKind, Limits, Table, Toml, parse, write};
 
 use crate::syntax::check;
 
@@ -237,8 +237,8 @@ fn strs(path: &[String]) -> Vec<&str> {
 
 #[cfg(test)]
 mod tests {
-    use lunaferra_testkit::Source;
-    use lunaferra_toml::Limits;
+    use lunite_testkit::Source;
+    use lunite_toml::Limits;
 
     use super::{generate, toml};
 

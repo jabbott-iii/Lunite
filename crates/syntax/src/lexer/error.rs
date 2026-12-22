@@ -81,7 +81,7 @@ impl Near {
     /// # Examples
     ///
     /// ```
-    /// use lunaferra_syntax::{Limits, Near, Origin, SourceId, lex};
+    /// use lunite_syntax::{Limits, Near, Origin, SourceId, lex};
     ///
     /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
     /// let source = br#"f "a\65" x"#;
@@ -116,7 +116,7 @@ impl Near {
                 byte @ b' '..=b'~' => Some(Self::Text(vec![byte])),
                 byte => Some(Self::Text(format!("<\\{byte}>").into_bytes())),
             },
-            // Every other token, Lunaferra's own among them, is written as its bytes.
+            // Every other token, Lunite's own among them, is written as its bytes.
             _ => Some(Self::Text(text.to_vec())),
         }
     }
@@ -177,7 +177,7 @@ pub enum LexErrorKind {
     /// `decimal escape too large`: `\ddd` with a value above 255.
     DecimalEscapeTooLarge,
     /// `single '}' in f-string`: a `}` in an f-string's text that isn't part of `}}` and ends no
-    /// field. Lunaferra's own message, for its own syntax.
+    /// field. Lunite's own message, for its own syntax.
     SingleClosingBrace,
 }
 

@@ -54,7 +54,7 @@ pub struct Prototype {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_bytecode::Constant;
+/// use lunite_bytecode::Constant;
 ///
 /// assert_eq!(Constant::Float(1.5), Constant::Float(1.5));
 /// assert_ne!(Constant::Float(0.0), Constant::Float(-0.0));

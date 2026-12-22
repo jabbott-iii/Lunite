@@ -1,4 +1,4 @@
-# Written by `lunaferra fetch`. Edit the manifests instead of this file.
+# Written by `lunite fetch`. Edit the manifests instead of this file.
 version = 1
 
 [[package]]

@@ -1,6 +1,6 @@
-# Subsystem: `lunaferra-sast`
+# Subsystem: `lunite-sast`
 
-`lunaferra-sast` is Lunaferra's static application security testing (SAST) tool. It finds security
+`lunite-sast` is Lunite's static application security testing (SAST) tool. It finds security
 problems in Lua code without running it: untrusted data that reaches a dangerous function, secrets
 written into the source, weak randomness, and code that breaks out of a sandbox. It tracks data
 across functions and files with taint analysis, reports `S` diagnostics, and writes SARIF for code
@@ -42,7 +42,7 @@ Each rule's code is assigned when its task adds it to the registry in
 
 ## SARIF output
 
-`lunaferra sast --format sarif` writes one SARIF 2.1.0 log with a rule entry for each `S` code and a
+`lunite sast --format sarif` writes one SARIF 2.1.0 log with a rule entry for each `S` code and a
 result for each finding, including the taint path as a code flow. GitHub's code scanning accepts it
 through the `github/codeql-action/upload-sarif` action.
 

@@ -30,7 +30,7 @@
 //! memory left (ADR-0042). It calls the function twice, because the state must be ready for another
 //! call however a call ends, and releases what each call returns, or the value of the error it
 //! raises. Then it releases the function and runs a collection, with the finalizers it queues. It
-//! checks that no step gives an internal error, which only a bug in Lunaferra raises (ADR-0051),
+//! checks that no step gives an internal error, which only a bug in Lunite raises (ADR-0051),
 //! and that after each call and after the collection, the heap counts no more bytes than the memory
 //! limit allows.
 //!
@@ -41,11 +41,11 @@
 
 use std::rc::Rc;
 
-use lunaferra_stdlib::{
+use lunite_stdlib::{
     FileAccess, Os, open_base, open_coroutine, open_debug, open_io, open_list, open_math, open_os,
     open_package, open_set, open_string, open_table, open_tuple, open_utf8,
 };
-use lunaferra_vm::{Arenas, Error, Heap, Limits, Value, Vm};
+use lunite_vm::{Arenas, Error, Heap, Limits, Value, Vm};
 
 use crate::syntax::check;
 
@@ -190,8 +190,8 @@ fn within_limit(heap: &Heap) {
 
 #[cfg(test)]
 mod tests {
-    use lunaferra_testkit::{Source, generate_program};
-    use lunaferra_vm::{Error, Heap, Value, Vm};
+    use lunite_testkit::{Source, generate_program};
+    use lunite_vm::{Error, Heap, Value, Vm};
 
     use super::{interpreter, limits, loads, no_internal_error, release, state, within_limit};
 

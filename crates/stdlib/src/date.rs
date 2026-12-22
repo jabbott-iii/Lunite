@@ -1,5 +1,5 @@
 //! Dates: what C's `gmtime`, `localtime`, `mktime`, and `strftime` do for `os.date` and `os.time`,
-//! as glibc does it in the C locale, on Lunaferra's own calendar arithmetic. It is a module of its
+//! as glibc does it in the C locale, on Lunite's own calendar arithmetic. It is a module of its
 //! own because none of it touches the VM: it turns seconds since the Unix epoch into a broken-down
 //! time, a [`Tm`], and back, and writes a [`Tm`] by a format.
 //!
@@ -11,7 +11,7 @@
 
 use std::borrow::Cow;
 
-use lunaferra_vm::{Error, Zone};
+use lunite_vm::{Error, Zone};
 
 /// The seconds in a day.
 const DAY: i64 = 86_400;

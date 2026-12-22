@@ -15,7 +15,7 @@ use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::process::{Child, ExitStatus};
 
-use lunaferra_vm::{Error, NativeCall, Value};
+use lunite_vm::{Error, NativeCall, Value};
 
 use crate::files::{bad_descriptor, illegal_seek};
 

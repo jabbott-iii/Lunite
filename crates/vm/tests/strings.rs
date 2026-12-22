@@ -1,8 +1,8 @@
 //! Tests of values and strings through the crate's public API: interning, the hash seed, string
 //! comparison, counting references to strings, and the bytes strings count.
 
-use lunaferra_testkit::{Config, Source};
-use lunaferra_vm::{Arenas, Error, Handle, Heap, Value};
+use lunite_testkit::{Config, Source};
+use lunite_vm::{Arenas, Error, Handle, Heap, Value};
 
 /// The bytes a string's object counts, its slot included.
 const OBJECT: u64 = 48;

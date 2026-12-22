@@ -1,17 +1,17 @@
 [package]
-name = "lunaferra-cli"
+name = "lunite-cli"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The lunaferra command, for Lunaferra, a scripting language derived from Lua 5.5."
+description = "The lunite command, for Lunite, a scripting language derived from Lua 5.5."
 
-# The binary is `lunaferra`, the command users run. Its docs aren't built, because `cargo doc`
-# would warn that their output collides with the `lunaferra` library's
+# The binary is `lunite`, the command users run. Its docs aren't built, because `cargo doc`
+# would warn that their output collides with the `lunite` library's
 # (https://github.com/rust-lang/cargo/issues/6313).
 [[bin]]
-name = "lunaferra"
+name = "lunite"
 path = "src/main.rs"
 doc = false
 
@@ -19,8 +19,8 @@ doc = false
 workspace = true
 
 [dependencies]
-lunaferra.workspace = true
-lunaferra-syntax.workspace = true
+lunite.workspace = true
+lunite-syntax.workspace = true
 
 [dev-dependencies]
-lunaferra-testkit.workspace = true
+lunite-testkit.workspace = true

@@ -1,5 +1,5 @@
 //! Tests of metamethods and finalizers in the interpreter, through the crate's public API: each
-//! compiles a Lunaferra source, runs it in a `Vm` whose `setmetatable` gives any value a metatable,
+//! compiles a Lunite source, runs it in a `Vm` whose `setmetatable` gives any value a metatable,
 //! as `debug.setmetatable` does, and checks the values it returns, the error it raises, or the
 //! warnings and log its finalizers leave. `tests/conformance/metamethods.lua` and the scripts in
 //! `tests/extensions/` cover what a script can print; these cover native metamethods, the kind of
@@ -8,9 +8,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_vm::{Arenas, Error, NativeCall, NativeFunction, Value, Vm};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_vm::{Arenas, Error, NativeCall, NativeFunction, Value, Vm};
 
 thread_local! {
     /// What the running test's `log` recorded. Each test runs on a thread of its own.

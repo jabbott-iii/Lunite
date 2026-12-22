@@ -1,8 +1,8 @@
-# The stored inputs and results of lunaferra-math, which `tests/stored.rs` checks on every
+# The stored inputs and results of lunite-math, which `tests/stored.rs` checks on every
 # target, as `docs/specs/math.md` describes.
 #
 # Each line holds a function, its one or two inputs, the exact result to 40 significant digits,
-# and the bits of Lunaferra's result in hexadecimal. `atan2` takes `y` before `x`, `pow` takes `x`
+# and the bits of Lunite's result in hexadecimal. `atan2` takes `y` before `x`, `pow` takes `x`
 # before `y`, and `log_base` takes `x` before the base. An input is the shortest decimal that
 # reads back as the same float, or `inf`, `-inf`, or `nan`. An exact result is `inf`, `-inf`, or
 # `nan` where Annex F of the C standard gives that value, `0` or `-0` where it is a zero of that

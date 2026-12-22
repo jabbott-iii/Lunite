@@ -6,10 +6,10 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use lunaferra_bytecode::{Detail, Prototype, read_chunk, verify, write_chunk};
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_testkit::{Config, generate_program};
+use lunite_bytecode::{Detail, Prototype, read_chunk, verify, write_chunk};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_testkit::{Config, generate_program};
 
 /// Returns the prototype `source` compiles to, or `None` for a program the compiler refuses, such
 /// as one past a limit of the frame.

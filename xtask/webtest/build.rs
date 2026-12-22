@@ -1,4 +1,4 @@
-//! Embeds the files that the web harness checks in `lunaferra-webtest`, because a module running in
+//! Embeds the files that the web harness checks in `lunite-webtest`, because a module running in
 //! a browser has no file system to read them from.
 //!
 //! It writes `files.rs` in Cargo's `OUT_DIR`: a slice of `Embedded` values, one for each file, in

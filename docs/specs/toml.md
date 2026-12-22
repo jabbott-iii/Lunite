@@ -1,19 +1,19 @@
-# Subsystem: `lunaferra-toml`
+# Subsystem: `lunite-toml`
 
-`lunaferra-toml` reads, edits, and writes TOML, as [TOML v1.0.0](https://toml.io/en/v1.0.0)
+`lunite-toml` reads, edits, and writes TOML, as [TOML v1.0.0](https://toml.io/en/v1.0.0)
 defines it. TOML (Tom's Obvious, Minimal Language) is the format Cargo uses for `Cargo.toml`,
-`Cargo.lock`, and `.cargo/config.toml`, and Lunaferra uses it the same way, for the package
-manifest `Lunaferra.toml`, the lock file `Lunaferra.lock`, and the `config.toml` files of the
+`Cargo.lock`, and `.cargo/config.toml`, and Lunite uses it the same way, for the package
+manifest `Lunite.toml`, the lock file `Lunite.lock`, and the `config.toml` files of the
 package commands ([`package.md`](package.md)). It exists because ADR-0002 (no third-party code)
 rules out TOML crates, and ADR-0038 (packages and modules, as Cargo has) chose TOML. M14.9 built
 it as this spec describes, and the crate's API reference gives each item's details.
 
-## Why a TOML crate of Lunaferra's own
+## Why a TOML crate of Lunite's own
 
 The package crate needs three things from TOML: values with the place each one came from, so a
 diagnostic can point at the line a mistake is on; a parser that rejects bad input, since
 manifests come from other people; and a document that keeps comments and layout, so
-`lunaferra add` can change one line of a manifest the way `cargo add` does. TOML 1.0.0 has a
+`lunite add` can change one line of a manifest the way `cargo add` does. TOML 1.0.0 has a
 complete specification with examples for each rule, so the parser has a clear test. It is larger
 than the JSON crate ([`json.md`](json.md)), because TOML has four kinds of string, dotted keys,
 table headers, arrays of tables, and four kinds of date and time.
@@ -74,7 +74,7 @@ pub const MAX_DEPTH: u32 = 128;
 - It rejects what TOML 1.0.0 forbids, with the line, column, and byte offset of the problem: a key
   or a table defined twice, a key added to an inline table after it closes, an integer outside
   64 bits, a leading zero, a control character in a string, and text that isn't UTF-8. Lines and
-  columns count from 1, and a column counts bytes, as the rest of Lunaferra's tools count them.
+  columns count from 1, and a column counts bytes, as the rest of Lunite's tools count them.
   `ErrorKind` names each problem, and each error that names a key gives its whole path, such as
   `dependencies."my lib"`.
 - It follows the spec's rules on defining tables by recording how each table was written: by a
@@ -106,7 +106,7 @@ impl Document {
 `Document` keeps the text of a file with its table: comments, blank lines, whitespace, the order
 of keys, and the form each value was written in, such as `0x1F` or a literal string. A tool can
 change one value, add a key, or remove one, and every other byte of the file stays as it was.
-`lunaferra add` and `lunaferra remove` will edit manifests through it, from M14.6.
+`lunite add` and `lunite remove` will edit manifests through it, from M14.6.
 
 Each edit works out the bytes to change from the spans and from how each table was written,
 splices the text, and parses the result again under the document's limits, so the table always
@@ -159,14 +159,14 @@ these details:
 ## Tests
 
 - Invariant 1: `crates/toml/tests/generated.rs` writes and reads back 2,000 documents that
-  `generate_toml` in `lunaferra-testkit` writes, with every escape, each integer base, `inf` and
+  `generate_toml` in `lunite-testkit` writes, with every escape, each integer base, `inf` and
   `nan`, each kind of date and time, and arrays of tables, and checks that the written form writes
   the same bytes again; `crates/toml/tests/writer.rs` checks the layout and a table a program
   built.
 - Invariant 2: `crates/toml/tests/rules.rs` holds valid and invalid documents for each rule of
   TOML 1.0.0, many of them the spec's own examples, each invalid one with its error's kind, line,
   and column; `generated.rs` parses the generated documents; and the `toml` fuzz target reads
-  mutated documents, as [`04-quality.md`](../04-quality.md#lunaferra-fuzz) describes.
+  mutated documents, as [`04-quality.md`](../04-quality.md#lunite-fuzz) describes.
 - Invariants 3 and 4: `generated.rs` prints each generated document back, then, on 200 of them,
   sets each value, removes each key, and adds a key to each table, comparing the bytes and every
   other value; `crates/toml/tests/document.rs` checks where each edit goes and each error; the fuzz

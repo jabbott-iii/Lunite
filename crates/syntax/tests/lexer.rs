@@ -2,11 +2,11 @@
 //! skipped start of a file, f-strings, each lexical error with PUC-Rio Lua 5.5.1's message, and
 //! the round trip from tokens and trivia back to the source on generated input.
 
-use lunaferra_syntax::{
+use lunite_syntax::{
     Error, LexError, LexErrorKind, Lexed, Limits, MAX_SOURCE_LEN, Near, Number, Origin, SourceId,
     Span, TokenKind, TriviaKind, lex, numeral_value,
 };
-use lunaferra_testkit::Config;
+use lunite_testkit::Config;
 
 use TokenKind as T;
 
@@ -700,7 +700,7 @@ fn gives_a_token_the_trivia_on_its_line_as_trailing_trivia() {
     let source = b"-- lead\nx -- after\n  y --[[ a\nb ]] z";
     let lexed = lexed(source);
     let tokens = lexed.tokens();
-    let pieces = |trivia: &[lunaferra_syntax::Trivia]| -> Vec<Vec<u8>> {
+    let pieces = |trivia: &[lunite_syntax::Trivia]| -> Vec<Vec<u8>> {
         trivia
             .iter()
             .map(|trivia| text(source, trivia.span).to_vec())
@@ -758,7 +758,7 @@ fn ends_with_an_empty_eof_token_for_an_empty_source() {
 
 #[test]
 fn skips_a_files_byte_order_mark_and_first_line_starting_with_a_hash() {
-    let source = b"\xEF\xBB\xBF#!/usr/bin/env lunaferra\nx";
+    let source = b"\xEF\xBB\xBF#!/usr/bin/env lunite\nx";
     let lexed = lexed_file(source);
     let kinds: Vec<TriviaKind> = lexed.trivia().iter().map(|trivia| trivia.kind).collect();
     assert_eq!(
@@ -771,7 +771,7 @@ fn skips_a_files_byte_order_mark_and_first_line_starting_with_a_hash() {
     );
     assert_eq!(
         text(source, lexed.trivia()[1].span),
-        b"#!/usr/bin/env lunaferra"
+        b"#!/usr/bin/env lunite"
     );
     assert_eq!(lexed.tokens()[0].kind, T::Name);
     assert_eq!(lexed.lines().line_col(lexed.tokens()[0].span.start), (2, 1));
@@ -1232,7 +1232,7 @@ fn counts_brackets_that_close_without_opening_in_a_field_as_none() {
     );
 }
 
-/// Each broken f-string, with the message Lunaferra gives for it, as `language.md` records.
+/// Each broken f-string, with the message Lunite gives for it, as `language.md` records.
 #[test]
 fn reports_errors_in_f_strings() {
     let cases: [(&[u8], &[u8]); 13] = [

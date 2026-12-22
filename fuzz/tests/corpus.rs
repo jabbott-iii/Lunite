@@ -2,16 +2,16 @@
 //! all its debug information and each function named `=fuzz`, as `string.dump` writes the function
 //! that `load` gives for a source named `=fuzz`, of the program of the same name in
 //! `fuzz/corpus/compiler/`, so that the corpus follows the chunk format when it changes. Running
-//! this test with `LUNAFERRA_RECORD_CORPUS=1` writes the chunks again instead; read why they
+//! this test with `LUNITE_RECORD_CORPUS=1` writes the chunks again instead; read why they
 //! changed before committing them.
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use lunaferra_bytecode::{Detail, write_chunk};
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_bytecode::{Detail, write_chunk};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
 
 /// This crate's folder, as `CARGO_MANIFEST_DIR` names it when the test runs. Cargo sets the
 /// variable then, and so does `cargo xtask test` on a device, where the folder that Cargo fixed
@@ -68,7 +68,7 @@ fn the_chunk_corpus_holds_the_chunk_of_each_program_in_the_compiler_corpus() {
             (chunks.join(name), chunk(&source))
         })
         .collect();
-    if std::env::var_os("LUNAFERRA_RECORD_CORPUS").is_some() {
+    if std::env::var_os("LUNITE_RECORD_CORPUS").is_some() {
         for (path, chunk) in &expected {
             fs::write(path, chunk).expect("the chunk can be written");
         }
@@ -80,7 +80,7 @@ fn the_chunk_corpus_holds_the_chunk_of_each_program_in_the_compiler_corpus() {
             &fs::read(path).expect("the chunk can be read"),
             chunk,
             "{} differs from the chunk of its program; if the change is meant, write the corpus \
-             again with LUNAFERRA_RECORD_CORPUS=1 and read why it changed",
+             again with LUNITE_RECORD_CORPUS=1 and read why it changed",
             path.display()
         );
     }

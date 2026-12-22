@@ -1,9 +1,9 @@
 # 04 — Quality
 
-Lunaferra's tests guard three things: that it runs its language as the specs define it, and the part
+Lunite's tests guard three things: that it runs its language as the specs define it, and the part
 it keeps from Lua 5.5 exactly as PUC-Rio Lua 5.5.1 does; that a hostile script can't break memory
 safety or the host; and that it stays within its performance budgets. This document lists the test
-layers, the test tools Lunaferra writes for itself, the checks every change passes, and the review
+layers, the test tools Lunite writes for itself, the checks every change passes, and the review
 checklists. The rules behind it are [`.claude/rules/testing.md`](../.claude/rules/testing.md), which
 forbids weakening a test to make it pass and sets coverage at 100% of lines and regions.
 
@@ -13,11 +13,11 @@ forbids weakening a test to make it pass and sets coverage at 100% of lines and 
 | :- | :- | :- |
 | Unit tests | `#[cfg(test)] mod tests` beside the code | Each function's outcomes and edges |
 | Integration tests | Each crate's `tests/` | The crate through its public API only |
-| Conformance scripts | `tests/conformance/` | Behavior Lunaferra keeps from Lua 5.5, against the output PUC-Rio Lua 5.5.1 printed for each script's Lua 5.5 twin, interpreted and with the JIT forced on |
+| Conformance scripts | `tests/conformance/` | Behavior Lunite keeps from Lua 5.5, against the output PUC-Rio Lua 5.5.1 printed for each script's Lua 5.5 twin, interpreted and with the JIT forced on |
 | Extension scripts | `tests/extensions/` | Behavior with no Lua 5.5 counterpart: Python's operators, indexes, ranges, f-strings, scoping, collections, and truth, the language extensions, and the intended differences, against output written from the spec |
-| Differential tests | `crates/lunaferra/tests/` and a fuzz target | The interpreter and the JIT print the same output, raise the same errors, and give the same collection log |
-| Determinism tests | `crates/lunaferra/tests/` | Two runs with a fixed hash seed give the same collection log, which matches the log stored for the script, on every target ([`specs/memory.md`](specs/memory.md#determinism)) |
-| Property tests | Beside the code, using `lunaferra-testkit` | Laws that hold for every input, such as "formatting doesn't change the bytecode" |
+| Differential tests | `crates/lunite/tests/` and a fuzz target | The interpreter and the JIT print the same output, raise the same errors, and give the same collection log |
+| Determinism tests | `crates/lunite/tests/` | Two runs with a fixed hash seed give the same collection log, which matches the log stored for the script, on every target ([`specs/memory.md`](specs/memory.md#determinism)) |
+| Property tests | Beside the code, using `lunite-testkit` | Laws that hold for every input, such as "formatting doesn't change the bytecode" |
 | Hostile-input tests | `tests/hostile_*.rs` in each crate that reads outside data | Empty, oversized, malformed, truncated, and deeply nested input, and each limit one past its value |
 | Fuzzing | `fuzz/`, with crashes saved in `fuzz/regressions/` | Every parser and loader of outside data, and the interpreter, for crashes and hangs |
 | Benchmarks | `benches/` in each crate, and `benches/lua/` | Run time and memory against the budgets in [`00-overview.md`](00-overview.md) |
@@ -28,28 +28,28 @@ every saved fuzz input.
 
 ### Conformance scripts
 
-PUC-Rio Lua can't run Lunaferra's scripts (ADR-0023: a language of its own, with Python's operators
-and 0-based indexes), so each feature Lunaferra keeps from Lua 5.5 has a pair of scripts, named
+PUC-Rio Lua can't run Lunite's scripts (ADR-0023: a language of its own, with Python's operators
+and 0-based indexes), so each feature Lunite keeps from Lua 5.5 has a pair of scripts, named
 after the feature, such as `goto.lua`:
 
-- `tests/conformance/goto.lua`, written in Lunaferra;
+- `tests/conformance/goto.lua`, written in Lunite;
 - `tests/conformance/reference/goto.lua`, its twin in plain Lua 5.5, with `goto.out` beside it,
   holding what PUC-Rio Lua 5.5.1 printed for the twin.
 
 The twins make the same calls in the same order, keep each statement on the same line so that line
 numbers in messages agree, and print the same text. Where a value means something different in
-the two languages, the reference script prints it in Lunaferra's terms. A Lua position `i` prints as
-`i - 1`. The end `j` of a Lua range from `i` to `j` prints unchanged, because Lunaferra's range for
+the two languages, the reference script prints it in Lunite's terms. A Lua position `i` prints as
+`i - 1`. The end `j` of a Lua range from `i` to `j` prints unchanged, because Lunite's range for
 the same elements stops before `j`. Both scripts run under their file name alone as the chunk name,
 such as `goto.lua`, so messages name the same chunk. A script without a twin or recorded output,
 or a twin or output without a script, fails the runner.
 
-A feature only Lunaferra has, which Lua 5.5 has no twin for, gets an extension script in
+A feature only Lunite has, which Lua 5.5 has no twin for, gets an extension script in
 `tests/extensions/`, or a folder inside it, with its written output beside it, such as
 `tests/extensions/gc/weak.lua` and `weak.out`, written from the specs. An extension script without
 its output, or an output without a script, fails the runner too.
 
-The conformance runner, a Rust test in `crates/lunaferra/tests/conformance.rs` (M2.14), runs each
+The conformance runner, a Rust test in `crates/lunite/tests/conformance.rs` (M2.14), runs each
 script through the embedding API in a fresh state with hash seed 0 and the standard library, which
 is the base library until M3 builds the rest. Since M3.9, the state has every function of `os` and
 `io` under a read-write file access policy on an empty folder of the run's own, so the files a
@@ -68,11 +68,11 @@ and compares the bytes with the expected output. It writes each warning into the
 turning warnings on and off, and fails when the output holds `0x` and 12 or more hexadecimal
 digits, a memory address (ADR-0055: every script runs through the embedding API). From M5, it also
 runs each script with the JIT compiling every function on its first call. That run needs the
-`lunaferra` crate's `jit` feature, which is off by default (ADR-0022: the JIT is an optional
+`lunite` crate's `jit` feature, which is off by default (ADR-0022: the JIT is an optional
 feature), so CI will run the runner with the feature on.
 
 The runner's binary pass, `every_conformance_script_prints_what_puc_rio_printed_for_its_twin` in
-`crates/cli/tests/run.rs` (M2.15), runs each conformance script through `lunaferra run` instead,
+`crates/cli/tests/run.rs` (M2.15), runs each conformance script through `lunite run` instead,
 under the script's file name, as `cargo xtask record` runs each twin, from a copy of the script in
 a folder of its own, where the files it makes go, beside a copy of the folder of the modules it
 requires. It passes
@@ -85,18 +85,18 @@ A script's output must not depend on what Lua leaves unspecified, or the recorde
 repeat:
 
 - the order `pairs` and `next` visit keys, so scripts sort keys before printing them;
-- how objects print: `tostring` shows an ID for a table or a function on Lunaferra (ADR-0019:
+- how objects print: `tostring` shows an ID for a table or a function on Lunite (ADR-0019:
   objects print as IDs, never addresses) but an address on PUC-Rio, so conformance scripts never
   print one, while extension scripts may;
 - the time, and `math.random` without a fixed seed;
-- the sign of a NaN, which PUC-Rio prints as `-nan` or `nan` by processor while Lunaferra always
+- the sign of a NaN, which PUC-Rio prints as `-nan` or `nan` by processor while Lunite always
   prints `nan`, and the last digits of `math` functions, which come from the C library on PUC-Rio
-  and from `lunaferra-math` on Lunaferra (ADR-0027), so scripts print those with `%.12g`;
-- when a value outside a loop is freed, which is earlier on Lunaferra by design (ADR-0018:
+  and from `lunite-math` on Lunite (ADR-0027), so scripts print those with `%.12g`;
+- when a value outside a loop is freed, which is earlier on Lunite by design (ADR-0018:
   reference counting plus a deterministic loop collector). A script that observes freeing only
   after calling `collectgarbage()` behaves as on PUC-Rio and stays in `tests/conformance/`;
   one that observes it earlier goes in `tests/extensions/`;
-- which register a statement leaves a value in after it ends: PUC-Rio and Lunaferra both keep such
+- which register a statement leaves a value in after it ends: PUC-Rio and Lunite both keep such
   a value until the register is used again, so a script that drops a loop builds it inside a
   function that returns, as `gc.lua` does.
 
@@ -120,7 +120,7 @@ Never edit a log by hand. When a change is meant to alter one, record the logs a
 difference before committing it:
 
 ```bash
-LUNAFERRA_RECORD_LOGS=1 cargo test -p lunaferra --test conformance --locked
+LUNITE_RECORD_LOGS=1 cargo test -p lunite --test conformance --locked
 ```
 
 ```bash
@@ -129,10 +129,10 @@ git diff tests/conformance/logs/
 
 ## The project's own test tools
 
-ADR-0002 (Lunaferra uses no third-party code) rules out test libraries, so Lunaferra writes these.
+ADR-0002 (Lunite uses no third-party code) rules out test libraries, so Lunite writes these.
 Each is tested like any other code.
 
-### `lunaferra-testkit`
+### `lunite-testkit`
 
 A dev-dependency of the other crates and a dependency of the fuzzer, never published (M0.2):
 
@@ -141,16 +141,16 @@ A dev-dependency of the other crates and a dependency of the fuzzer, never publi
   of the reference code that their authors publish at <https://prng.di.unimi.it/>;
 - a property-test runner: it checks a property against a fixed number of generated cases, and on a
   failure, shrinks the case to a smaller one that still fails and reports the seed;
-- a generator of valid Lunaferra programs, `generate_program` (M1.9), which writes Lua 5.5's
+- a generator of valid Lunite programs, `generate_program` (M1.9), which writes Lua 5.5's
   statements and every expression of the grammar in [`specs/syntax.md`](specs/syntax.md) and
   [`specs/language.md`](specs/language.md), under a depth limit of three that each nested block and
-  each nested expression counts against. The property tests of `lunaferra-syntax` and the fuzzer
+  each nested expression counts against. The property tests of `lunite-syntax` and the fuzzer
   share it, and the fuzzer makes each `Source` it needs with `Source::from_seed`, which gives the
   choices of a property test's case with the same seed;
 - a generator of valid TOML documents, `generate_toml` (M14.9), which writes every kind of key,
   string, number, date and time, array, and table that TOML 1.0.0 has, with comments, blank lines,
   and line feeds or carriage returns and line feeds between lines, under a depth limit of three.
-  The property tests of `lunaferra-toml` and the `toml` fuzz target share it.
+  The property tests of `lunite-toml` and the `toml` fuzz target share it.
 
 A generator is a function that builds a case from the random choices of a `Source`, which records
 each choice. To shrink a failing case, the runner edits that record: it deletes runs of choices and
@@ -165,11 +165,11 @@ edits while shrinking. Case `i` uses seed `seed + i`, so the seed of a failing c
 alone. `Config::check` returns the failure, and `Config::assert` panics with a report of the seed,
 the shrunk case, and the original case, which the test harness prints.
 
-### `lunaferra-fuzz`
+### `lunite-fuzz`
 
 The fuzzer, a program in `fuzz/` that `cargo xtask fuzz` builds and runs (M0.4). A fuzzer feeds a
 target, such as the parser, a large number of inputs, and reports each one that makes the target
-fail. Lunaferra's fuzzer isn't coverage-guided, because stable Rust offers no way to read coverage
+fail. Lunite's fuzzer isn't coverage-guided, because stable Rust offers no way to read coverage
 counters while a program runs. It makes up for that in three ways:
 
 - **Mutation:** a run takes an input from `fuzz/corpus/<target>/` and changes it with one to eight
@@ -212,13 +212,13 @@ counters while a program runs. It makes up for that in three ways:
   chunks of the `compiler` target's programs, each function named `=fuzz`, as `string.dump`
   writes the function that `load` gives for the program named `=fuzz`. `fuzz/tests/corpus.rs`
   checks that each chunk is the one its program compiles to, so a change to the chunk format fails
-  it; running that test with `LUNAFERRA_RECORD_CORPUS=1` writes the chunks again instead, and the
+  it; running that test with `LUNITE_RECORD_CORPUS=1` writes the chunks again instead, and the
   difference needs reading before it is committed. The `toml` target's corpus holds the manifest
   and the lock file of [`specs/package.md`](specs/package.md), a document of every kind of key,
   string, number, and date, one of tables, dotted keys, and arrays of tables in each order TOML
   allows, and one of arrays, inline tables, dotted keys, headers, and arrays of tables nested at
   the parser's limit of 128 levels.
-- **Generation:** a target with a generator, which every target that checks Lunaferra's code has,
+- **Generation:** a target with a generator, which every target that checks Lunite's code has,
   makes each run's input in one of three ways, each about as likely: a valid input, such a valid
   input changed by one to eight edits, or a mutated corpus input, as above. For the `lexer`,
   `parser`, `compiler`, and `interpreter` targets, a valid input is a program that
@@ -252,7 +252,7 @@ doesn't. The parent looks at the child about once a millisecond, and each look a
 so a long gap while the parent itself was held up counts as no more than that. On other systems both
 limits count wall-clock time, because `std` can't read another process's CPU time or state there.
 
-The targets that check Lunaferra's code today are in `fuzz/src/syntax.rs` (M1.9),
+The targets that check Lunite's code today are in `fuzz/src/syntax.rs` (M1.9),
 `fuzz/src/compiler.rs` (M2.16), `fuzz/src/interpreter.rs` (M3.25), `fuzz/src/chunk.rs`
 (M3.12), and `fuzz/src/toml.rs` (M14.9). Each target that reads Lua source or a precompiled
 chunk reads each input under the default limits of a sandbox, except that `interpreter` and
@@ -291,7 +291,7 @@ chunk reads each input under the default limits of a sandbox, except that `inter
   as `load` reads a string, and checks that this gives a function, a syntax error, or the memory
   limit's error. It calls the function twice, since the state must be ready for another call however
   a call ends, releases each call's results or error value, releases the function, and runs a
-  collection. It checks that no step gives an internal error, which only a bug in Lunaferra raises,
+  collection. It checks that no step gives an internal error, which only a bug in Lunite raises,
   and that the heap counts no more bytes than the memory limit after each call and after the
   collection. A hang shows work that the instruction limit doesn't count. Joining strings with `+`
   is such work: it copies the strings' bytes and counts no work units, so one instruction can copy
@@ -305,12 +305,12 @@ chunk reads each input under the default limits of a sandbox, except that `inter
   It loads the input with `Vm::load_binary` in a state with the `interpreter` target's libraries
   and limits, checks that the VM loads exactly the chunks the reader reads, or stops at the memory
   limit, and runs the function as `interpreter` does. It checks that no step gives a stale handle,
-  which only a bug in Lunaferra raises. A step may give `InvalidCode`: the verifier checks the
+  which only a bug in Lunite raises. A step may give `InvalidCode`: the verifier checks the
   code's structure, not what a register holds when it runs, so a verified chunk can still break a
   rule about one, such as an `APPEND` to a register that holds a string, and the VM refuses that
   code as it runs (ADR-0073). One million runs from seed 0 took about 30 minutes in a debug build
   on an Intel Core i7-11800H.
-- `toml` reads the input as a TOML document under the default limits of `lunaferra-toml`, 1 MiB
+- `toml` reads the input as a TOML document under the default limits of `lunite-toml`, 1 MiB
   and 128 levels of nesting, both with `parse` and as a `Document`, and checks that the two agree.
   For an input it refuses, it checks that the error's line and column are the ones its offset
   gives, inside the input, and that only an input past the length limit is refused for its length.
@@ -332,7 +332,7 @@ location.
 
 `cargo test` replays every saved input, each in a child process under the time limit, through the
 test `every_input_saved_in_the_repository_runs_as_it_should` in `fuzz/tests/fuzzer.rs`. A saved
-input of a target that checks Lunaferra's code must pass. The two fixture targets, `fixture-panic`
+input of a target that checks Lunite's code must pass. The two fixture targets, `fixture-panic`
 and `fixture-hang`, fail on purpose, to give the fuzzer's own tests something to find, and their
 saved inputs must still fail as each is built to.
 
@@ -350,22 +350,22 @@ only the time stops it. It checks the time before each batch, so it can run past
 to one batch. How many runs fit in the time depends on the machine, but run `n` still makes its
 input from the seed `s + n`, so the seed in a report, with the same corpus, makes the failing input
 again.
-`cargo xtask fuzz --list` prints the name of each target that checks Lunaferra's code, one per
+`cargo xtask fuzz --list` prints the name of each target that checks Lunite's code, one per
 line, leaving out the fixtures, and CI fuzzes each one (see "Continuous integration" below).
 
 `cargo xtask fuzz` with nothing after it lists every option and target. A target is a function in
 `fuzz/src/target.rs` that takes an input's bytes, and it must keep no state from one input to the
 next, because a child runs many inputs, and shrinking runs one again alone.
 
-### `lunaferra-webtest`
+### `lunite-webtest`
 
 The WebAssembly test module of the browser harness, in `xtask/webtest/` (M3.17). Rust's test harness
 can't run in a browser, so this module, built for `wasm32-unknown-unknown`, runs the conformance and
-extension scripts, the saved fuzz inputs, and the stored collection logs through `lunaferra`'s API,
+extension scripts, the saved fuzz inputs, and the stored collection logs through `lunite`'s API,
 and reports each result to the page that loaded it, `xtask/webtest/page.html`.
 `cargo xtask test --target wasm32-unknown-unknown` serves the module and the page from a local HTTP
 server written with the standard library, opens the page in a headless browser, and collects the
-results (ADR-0027: a browser harness of Lunaferra's own). ADR-0076 settles how it reports and what
+results (ADR-0027: a browser harness of Lunite's own). ADR-0076 settles how it reports and what
 it leaves out:
 
 - Its build script builds in the files it reads: `tests/conformance/`, with each twin's recorded
@@ -410,7 +410,7 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
     test that makes it return one.
   - A program writes its profile when it ends through C's `exit`, as it does when `main` returns.
     On Windows, `std::process::exit` calls `ExitProcess`, which skips that step, so a binary whose
-    code must count there returns its status from `main` (ADR-0078: `lunaferra` returns from
+    code must count there returns its status from `main` (ADR-0078: `lunite` returns from
     `main`), and stops a script whose output fails through its output sink, not with an exit
     (ADR-0079: an output sink may stop the script).
   - On `aarch64-pc-windows-msvc`, the toolchain's `llvm-profdata` merges none of the profiles that
@@ -419,7 +419,7 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
 - `cargo xtask record [script]` (M0.5): runs PUC-Rio Lua 5.5.1 on the reference scripts in
   `tests/conformance/reference/`, or on the one script named, and saves what each prints to
   standard output in a `.out` file beside it, such as `goto.out` for `goto.lua`. It reads the
-  interpreter's path from `LUNAFERRA_PUC_LUA`, or finds `lua` on the `PATH`, and refuses an
+  interpreter's path from `LUNITE_PUC_LUA`, or finds `lua` on the `PATH`, and refuses an
   interpreter whose `lua -v` doesn't report 5.5.1. Its rules:
   - It runs each script as `lua -E goto.lua` from that folder, so Lua names the chunk `goto.lua`,
     as the twins require. `-E` makes Lua ignore `LUA_INIT`, `LUA_PATH`, and its other
@@ -427,13 +427,13 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
     standard input. Since M3.9, it sets `TZ=UTC`, so a twin's local time is UTC, as the
     conformance runner's state has it (ADR-0068).
   - A named script must be one of the `.lua` files in `tests/conformance/reference/`, so it
-    refuses the Lunaferra script `tests/conformance/goto.lua`.
+    refuses the Lunite script `tests/conformance/goto.lua`.
   - It saves the `.out` files only after Lua has run every script and exited with status 0 each
     time. If any script stops with an error, it saves no `.out` file, and Lua's message appears on
     standard error.
   - It prints one line for each `.out` file, which says whether the file is `new`, `changed`, or
     `unchanged`, and leaves an unchanged file as it is.
-- `cargo xtask fuzz [arguments]` (M0.4): builds `lunaferra-fuzz` and runs it with the arguments
+- `cargo xtask fuzz [arguments]` (M0.4): builds `lunite-fuzz` and runs it with the arguments
   after `fuzz`, as the section above describes, and exits with its status. Unlike the other tasks,
   it leaves the report to the fuzzer.
 - `cargo xtask test --target <triple>` (M3.17): runs the tests on any target in
@@ -447,7 +447,7 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
     program even after one fails, so that its output names each one that failed, and prints
     whether it passed.
   - On Android and iOS, Cargo builds the test programs without running them, leaving out
-    `lunaferra-cli`, `lunaferra-dap`, `lunaferra-lsp`, `lunaferra-webtest`, and `xtask`, and the
+    `lunite-cli`, `lunite-dap`, `lunite-lsp`, `lunite-webtest`, and `xtask`, and the
     task runs each one, from its crate's folder, with `CARGO_MANIFEST_DIR` naming that folder. It
     prints `pass` or `fail`, the program's name, and its crate's folder for each, then the counts.
     A test reads `CARGO_MANIFEST_DIR`, `CARGO_TARGET_TMPDIR`, and `CARGO_BIN_EXE_<name>` when it
@@ -456,24 +456,24 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
   - For Android, it finds the SDK through `ANDROID_HOME`, and the NDK through `ANDROID_NDK_HOME` or
     as the newest in the SDK's `ndk/` folder. Cargo links with the NDK's `clang` for API level 21,
     the oldest that NDK 28 links for. On the device, the task empties
-    `/data/local/tmp/lunaferra`, copies into it every file and folder at the top of the workspace
+    `/data/local/tmp/lunite`, copies into it every file and folder at the top of the workspace
     except the target folder and those whose names start with `.`, and copies into its `bin/` the
     test programs and the programs of the binary targets that Cargo built for them, today the
     fuzzer's. Each test program runs with `CARGO_TARGET_TMPDIR` naming the folder's `tmp/` and
     `CARGO_BIN_EXE_<name>` naming each binary's copy, set with `env`, because the shell can't set
-    a name such as `CARGO_BIN_EXE_lunaferra-fuzz`. `adb` reaches the one device attached, or the
+    a name such as `CARGO_BIN_EXE_lunite-fuzz`. `adb` reaches the one device attached, or the
     one `ANDROID_SERIAL` names.
   - For iOS, it builds for `aarch64-apple-ios-sim` and runs each program with
     `xcrun simctl spawn`, in the simulator that is running, or the one that
-    `LUNAFERRA_IOS_SIMULATOR` names.
-  - For the web, it builds `lunaferra-webtest` in the release profile, serves the page and the
+    `LUNITE_IOS_SIMULATOR` names.
+  - For the web, it builds `lunite-webtest` in the release profile, serves the page and the
     module from 127.0.0.1 on a port the system picks, and opens the page in the browser that
-    `LUNAFERRA_BROWSER` names, or the first it finds on the `PATH`, headless, with a new profile in
+    `LUNITE_BROWSER` names, or the first it finds on the `PATH`, headless, with a new profile in
     `target/webtest/profile`. It prints each case's line, with the escapes of its reason written
     out, and the counts of cases passed, failed, and skipped. The run fails when a case fails, when
     the module traps, when the browser exits before the page posts the end, and when the browser
     sends nothing for 60 s, the time limit that stops a script that never ends.
-- `cargo xtask bench` (M5.1): runs each script in `benches/lua/` on Lunaferra, and its Lua 5.5
+- `cargo xtask bench` (M5.1): runs each script in `benches/lua/` on Lunite, and its Lua 5.5
   twin in `benches/lua/reference/` on PUC-Rio Lua 5.5.1, and reports the median of several runs.
 
 ## Automated checks
@@ -489,9 +489,9 @@ cargo xtask coverage
 cargo tree --workspace --edges normal,build,dev --target all --prefix none
 ```
 
-The last command must list only Lunaferra's own crates, and CI fails when it lists any other
-package. Once M7 lands, `lunaferra fmt --check` and
-`lunaferra lint` also check every Lunaferra script in `tests/` and `benches/`, skipping the Lua 5.5
+The last command must list only Lunite's own crates, and CI fails when it lists any other
+package. Once M7 lands, `lunite fmt --check` and
+`lunite lint` also check every Lunite script in `tests/` and `benches/`, skipping the Lua 5.5
 twins in `reference/` folders.
 
 ## Continuous integration
@@ -512,12 +512,12 @@ failed:
 | Test | `cargo test --workspace --locked` |
 | Documentation | `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` |
 | Coverage | `cargo xtask coverage` |
-| Dependencies | The `cargo tree` command above, and a check that each package it lists is named `lunaferra`, `lunaferra-<part>`, or `xtask` and is in this repository |
+| Dependencies | The `cargo tree` command above, and a check that each package it lists is named `lunite`, `lunite-<part>`, or `xtask` and is in this repository |
 | Fuzz | `cargo xtask fuzz <target> --seed 0 --seconds 60` for each target that `cargo xtask fuzz --list` prints |
 
 Each job installs the Rust version that `rust-toolchain.toml` pins, with its components, may only
 read the repository's contents, and fails if it runs longer than 30 minutes. Every action is pinned
-to a full commit hash. A target that checks Lunaferra's code joins the Fuzz job once it is in
+to a full commit hash. A target that checks Lunite's code joins the Fuzz job once it is in
 `TARGETS` in `fuzz/src/target.rs`; today those are the `lexer`, `parser`, `compiler`,
 `interpreter`, `chunk`, and `toml` targets.
 
@@ -535,7 +535,7 @@ covers `x86_64-unknown-linux-gnu`:
 | Test (`x86_64-apple-darwin`) | `macos-15-intel` | `cargo test` natively |
 | Test (`x86_64-linux-android`) | `ubuntu-latest` | Each test program in the Android emulator |
 | Build (`aarch64-linux-android`) | `ubuntu-latest` | `cargo test --no-run`, with the NDK's linker and the packages a device gets |
-| Test (`aarch64-apple-ios-sim`) | `macos-latest` | A build of `lunaferra` for `aarch64-apple-ios`, then each test program in an iPhone simulator |
+| Test (`aarch64-apple-ios-sim`) | `macos-latest` | A build of `lunite` for `aarch64-apple-ios`, then each test program in an iPhone simulator |
 | Test (`wasm32-unknown-unknown`) | `ubuntu-latest` | The web harness in headless Google Chrome |
 | Coverage (Windows) | `windows-latest` | `cargo xtask coverage` |
 | Coverage (macOS) | `macos-latest` | `cargo xtask coverage` |

@@ -2,7 +2,7 @@
 -- don't read back as the same float, with `.0` after a float whose text looks like an integer.
 -- The loops print floats over many exponents, made by multiplying and dividing, which give the
 -- same bits in both languages. No NaN is printed: PUC-Rio prints its sign, which depends on the
--- processor, while Lunaferra writes every NaN as `nan` (ADR-0028), which
+-- processor, while Lunite writes every NaN as `nan` (ADR-0028), which
 -- ../extensions/operators.lua checks. The conformance runner compares what this script prints
 -- with reference/tostring.out, which PUC-Rio Lua 5.5.1 printed for its twin,
 -- reference/tostring.lua.

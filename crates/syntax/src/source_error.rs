@@ -88,7 +88,7 @@ impl fmt::Display for SourceError<'_> {
 /// # Examples
 ///
 /// ```
-/// use lunaferra_syntax::{Limits, Origin, SourceId, lex, parse, source_errors};
+/// use lunite_syntax::{Limits, Origin, SourceId, lex, parse, source_errors};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let source = b"x = = 1\ny = 0x\nz = = 3\n";
@@ -149,7 +149,7 @@ pub fn source_errors<'a>(lexed: &'a Lexed, events: &'a [Event]) -> Vec<SourceErr
 /// # Examples
 ///
 /// ```
-/// use lunaferra_syntax::{Limits, Origin, SourceId, diagnostics, lex, parse};
+/// use lunite_syntax::{Limits, Origin, SourceId, diagnostics, lex, parse};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let source = b"if x ~= 1 then\n  y = 1\n";

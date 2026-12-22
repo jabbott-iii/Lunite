@@ -7,7 +7,7 @@
 
 use std::mem;
 
-use lunaferra_bytecode::{Instruction, UpvalueDesc};
+use lunite_bytecode::{Instruction, UpvalueDesc};
 
 use super::metamethods::{Callee, Then, is_number};
 use super::native::Request;

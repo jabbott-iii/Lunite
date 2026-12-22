@@ -5,7 +5,7 @@
 //! limit. It must keep no state from one input to the next, because a child process runs many
 //! inputs one after another, and the fuzzer runs a failing input again alone to shrink it.
 //!
-//! The targets that check Lunaferra's own code arrive with the code they check: today the lexer and
+//! The targets that check Lunite's own code arrive with the code they check: today the lexer and
 //! the parser, in [`syntax`], the compiler, in [`compiler`], the interpreter, in [`interpreter`],
 //! the reader of precompiled chunks with the verifier, in [`chunk`], and the TOML crate, in
 //! [`toml`]. The two fixtures fail on purpose, so the fuzzer's own tests can check that it finds,
@@ -13,7 +13,7 @@
 
 use std::fmt;
 
-use lunaferra_testkit::{Source, generate_program};
+use lunite_testkit::{Source, generate_program};
 
 use crate::{chunk, compiler, interpreter, syntax, toml};
 
@@ -26,7 +26,7 @@ pub(crate) struct Target {
     /// What the target does, for the usage text.
     pub(crate) about: &'static str,
     /// How every saved input of the target must run when it is replayed. For a target that checks
-    /// Lunaferra's code, that is [`Kind::Passed`], because each saved input is a bug since fixed. A
+    /// Lunite's code, that is [`Kind::Passed`], because each saved input is a bug since fixed. A
     /// fixture fails on purpose, so its saved inputs must fail as it is built to.
     pub(crate) replays_as: Kind,
     /// Runs the target on one input.
@@ -142,7 +142,7 @@ pub(crate) fn find(name: &str) -> Option<&'static Target> {
     TARGETS.iter().find(|target| target.name == name)
 }
 
-/// The names of the targets in `targets` that check Lunaferra's code, one per line, which
+/// The names of the targets in `targets` that check Lunite's code, one per line, which
 /// `cargo xtask fuzz --list` prints, so CI can fuzz each one. They are the targets whose saved
 /// inputs replay as [`Kind::Passed`], which leaves out the fixtures, because they fail on purpose.
 pub(crate) fn list(targets: &[Target]) -> String {
@@ -173,8 +173,8 @@ fn fixture_hang(input: &[u8]) {
 
 #[cfg(test)]
 mod tests {
-    use lunaferra_bytecode::SIGNATURE;
-    use lunaferra_testkit::{Source, generate_program, generate_toml};
+    use lunite_bytecode::SIGNATURE;
+    use lunite_testkit::{Source, generate_program, generate_toml};
 
     use super::{Kind, TARGETS, Target, find, list};
 
@@ -220,7 +220,7 @@ mod tests {
     }
 
     #[test]
-    fn lists_the_targets_that_check_lunaferras_code_and_leaves_out_the_fixtures() {
+    fn lists_the_targets_that_check_lunites_code_and_leaves_out_the_fixtures() {
         let run = find("fixture-panic").unwrap().run;
         let target = |name, replays_as| Target {
             name,

@@ -7,11 +7,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_vm::{
-    Arenas, Collectable, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm,
-};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_vm::{Arenas, Collectable, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
 
 thread_local! {
     /// What the running script said, one entry for each call of `say`.

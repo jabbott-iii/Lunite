@@ -1,5 +1,5 @@
-//! `lunaferra-syntax` reads Lunaferra source. Today it holds the positions that every part of
-//! Lunaferra uses to point into source text, source IDs, byte spans, and line maps; the lexer,
+//! `lunite-syntax` reads Lunite source. Today it holds the positions that every part of
+//! Lunite uses to point into source text, source IDs, byte spans, and line maps; the lexer,
 //! which splits a source into tokens; the parser, which reads every statement and expression,
 //! with Python's operators and their precedence, goes on after each syntax error, and emits the
 //! events of a tree; the two trees built from those events, the lossless syntax tree, which keeps
@@ -45,7 +45,7 @@
 //! # Example
 //!
 //! ```
-//! use lunaferra_syntax::{Limits, Origin, SourceId, TokenKind, lex};
+//! use lunite_syntax::{Limits, Origin, SourceId, TokenKind, lex};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let source = b"local x = 1\nprint(f\"x is {x}\")\n";
@@ -114,8 +114,8 @@
 //! it never recurse. Its enums, such as [`compact::StatKind`], are exhaustive, so a `match` on one
 //! needs no `_` arm.
 //!
-//! [syntax spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/syntax.md
-//! [roadmap]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/roadmap.md
+//! [syntax spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/syntax.md
+//! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
 pub mod ast;
 mod budget;

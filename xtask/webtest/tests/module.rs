@@ -5,7 +5,7 @@ use std::process::Command;
 
 #[test]
 fn main_returns_the_reports_first_byte_as_its_exit_status() {
-    let status = Command::new(env!("CARGO_BIN_EXE_lunaferra-webtest"))
+    let status = Command::new(env!("CARGO_BIN_EXE_lunite-webtest"))
         .status()
         .expect("the module's binary runs");
     assert_eq!(status.code(), Some(i32::from(b'r')));

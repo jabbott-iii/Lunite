@@ -13,7 +13,7 @@ use crate::writer::{write_key, write_value};
 use crate::{EditError, Error, Limits, Table, Toml, parse};
 
 /// A TOML document that keeps its text, for edits that change only what they must, such as the
-/// one line of a manifest that the planned `lunaferra add` will change.
+/// one line of a manifest that the planned `lunite add` will change.
 ///
 /// Printing a document that wasn't edited gives back its source, byte for byte. Each edit parses
 /// the new text under the limits the document was read with.
@@ -21,7 +21,7 @@ use crate::{EditError, Error, Limits, Table, Toml, parse};
 /// # Examples
 ///
 /// ```
-/// use lunaferra_toml::{Document, Limits, Table, Toml};
+/// use lunite_toml::{Document, Limits, Table, Toml};
 ///
 /// let source = "[package]\nname = \"game\"  # the name\n\n\
 ///               [dependencies]\njson = { path = \"../json\" }\n";

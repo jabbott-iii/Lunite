@@ -1,4 +1,4 @@
--- The metamethods only Lunaferra has, and the ones whose results Python's truth tests:
+-- The metamethods only Lunite has, and the ones whose results Python's truth tests:
 -- `__contains`, which `in` and `not in` call with the container and then the key (ADR-0024),
 -- `__add` reached from a string, since `+` joins only two strings (ADR-0023), and the results of
 -- `__eq`, `__lt`, `__le`, and `__contains`, which a test of truth decides, `__bool` included

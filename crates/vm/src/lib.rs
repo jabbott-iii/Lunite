@@ -1,4 +1,4 @@
-//! `lunaferra-vm` runs Lunaferra's bytecode. It holds the heap: the arenas of counted slots that
+//! `lunite-vm` runs Lunite's bytecode. It holds the heap: the arenas of counted slots that
 //! hold objects, the handles that name them, the counts of references to them, the count of the
 //! bytes they take, and the values that refer to them, with the heap's strings, tables, lists,
 //! tuples, sets, functions, userdata, and threads, with their metatables, and the deterministic
@@ -8,16 +8,16 @@
 //! coroutines, under the memory and instruction limits a host sets, and the stack levels and hooks
 //! the `debug` library reads and sets, as the [VM spec] and the [memory spec] describe.
 //!
-//! It depends on `lunaferra-bytecode`, whose prototypes and instructions it runs, and on
-//! `lunaferra-syntax` and `lunaferra-compiler`, with which it compiles source text, and contains no
+//! It depends on `lunite-bytecode`, whose prototypes and instructions it runs, and on
+//! `lunite-syntax` and `lunite-compiler`, with which it compiles source text, and contains no
 //! `unsafe` code (ADR-0011: the heap is safe Rust, with generational handles). The standard
-//! library builds on it, and the `lunaferra` crate, which hosts depend on, and the JIT will.
+//! library builds on it, and the `lunite` crate, which hosts depend on, and the JIT will.
 //!
 //! # The parts
 //!
 //! - [`Vm`] is a state that runs code: it loads a compiled
-//!   [`Prototype`](lunaferra_bytecode::Prototype) into its heap as a function, or compiles source
-//!   text with [`Vm::load_text`], which uses `lunaferra-syntax` and `lunaferra-compiler`
+//!   [`Prototype`](lunite_bytecode::Prototype) into its heap as a function, or compiles source
+//!   text with [`Vm::load_text`], which uses `lunite-syntax` and `lunite-compiler`
 //!   (ADR-0054), and calls functions with [`Vm::call`]. Its interpreter runs every instruction. An
 //!   f-string writes a value's text as `tostring` gives it, with a table, a function, a userdata,
 //!   or a thread named by its object ID, as in `table: #1`, never by an address (ADR-0019), and a
@@ -105,7 +105,7 @@
 //! # Example
 //!
 //! ```
-//! use lunaferra_vm::{Arenas, Error, Heap, Value};
+//! use lunite_vm::{Arenas, Error, Heap, Value};
 //!
 //! # fn main() -> Result<(), Error> {
 //! let mut heap = Heap::with_seed(7);
@@ -139,7 +139,7 @@
 //! - The same sequence of insertions and frees gives the same slots, handles, and byte counts on
 //!   every target.
 //! - The same seed gives the same string hashes on every target and with every Rust release: the
-//!   hash is SipHash-1-3 of Lunaferra's own (ADR-0043). The same seed and the same operations give
+//!   hash is SipHash-1-3 of Lunite's own (ADR-0043). The same seed and the same operations give
 //!   the same order of every table's keys, because a table or a function used as a key hashes by
 //!   its handle.
 //! - A table holds a counted reference to its metatable, to each value it holds, and to each
@@ -193,9 +193,9 @@
 //!   collection (ADR-0059). [`Error::Exit`], from `os.exit`, and [`Error::Stopped`], from the
 //!   host's output sink, stop a call the same way.
 //!
-//! [VM spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/vm.md
-//! [memory spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/memory.md
-//! [roadmap]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/roadmap.md
+//! [VM spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/vm.md
+//! [memory spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/memory.md
+//! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
 mod arena;
 mod arenas;
@@ -232,8 +232,8 @@ pub use float::{Notation, format_float};
 pub use function::{NativeClosure, NativeFunction};
 pub use heap::Heap;
 pub use limits::Limits;
-pub use lunaferra_bytecode::{ByteRange, Detail};
-pub use lunaferra_compiler::TopLevel;
+pub use lunite_bytecode::{ByteRange, Detail};
+pub use lunite_compiler::TopLevel;
 pub use meta::Event;
 pub use meter::Meter;
 pub use value::Value;

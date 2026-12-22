@@ -3,15 +3,15 @@
 //! host's call starts, that return values, that raise errors, or that run 200 plain calls deep;
 //! user values, which only a host's userdata has; the IDs of a native function's upvalues; and the
 //! limits, which stop each function at every point where it counts work or makes room (ADR-0072:
-//! `debug` on a list of native calls in progress). Each runs Lunaferra source in a state with the
+//! `debug` on a list of native calls in progress). Each runs Lunite source in a state with the
 //! base, string, `coroutine`, and `debug` libraries, through `Vm::load_text`.
 
 use std::cell::RefCell;
 use std::io::{self, Cursor, Read};
 use std::rc::Rc;
 
-use lunaferra_stdlib::{open_base, open_coroutine, open_debug, open_string};
-use lunaferra_vm::{Arenas, Error, Limits, Value, Vm};
+use lunite_stdlib::{open_base, open_coroutine, open_debug, open_string};
+use lunite_vm::{Arenas, Error, Limits, Value, Vm};
 
 /// A state with the base, string, `coroutine`, and `debug` libraries, and what it wrote to its
 /// output sink and its error sink.

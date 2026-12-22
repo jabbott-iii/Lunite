@@ -2,15 +2,15 @@
 //! `print`, `pcall`, and `select`, as the [standard library spec] describes them. Each returns what
 //! PUC-Rio Lua 5.5.1's returns and raises the errors it raises, apart from the positions that
 //! count from 0, the arguments that convert nothing, and the object IDs in place of addresses.
-//! `format`, which Lunaferra adds, writes a value as an f-string's field with that spec writes it
+//! `format`, which Lunite adds, writes a value as an f-string's field with that spec writes it
 //! (ADR-0026: what f-strings leave open). `ipairs` and `pairs` take a list or a tuple as well,
 //! walking it to its length, and `rawlen` gives any collection's length (ADR-0063). `dofile` and
 //! `loadfile` come in M3.9 (ADR-0054). `list`, `tuple`, and `set` are libraries of their own, which
 //! a call of builds a collection (ADR-0063).
 //!
-//! [standard library spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/stdlib.md#libraries
+//! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
-use lunaferra_vm::{
+use lunite_vm::{
     Arenas, CollectorMode, CollectorParam, Error, Event, Heap, NativeCall, NativeFunction, Value,
     Vm,
 };
@@ -27,7 +27,7 @@ const NEXT: &[u8] = b"_NEXT";
 const IPAIRS: &[u8] = b"_IPAIRS";
 
 /// The base functions, by name, in the order of PUC-Rio Lua 5.5.1's `base_funcs`, then the one
-/// Lunaferra adds.
+/// Lunite adds.
 const FUNCTIONS: [(&[u8], NativeFunction); 22] = [
     (b"assert", assert),
     (b"collectgarbage", collectgarbage),
@@ -127,8 +127,8 @@ enum Gc {
 /// use std::cell::RefCell;
 /// use std::rc::Rc;
 ///
-/// use lunaferra_stdlib::open_base;
-/// use lunaferra_vm::{Error, Vm};
+/// use lunite_stdlib::open_base;
+/// use lunite_vm::{Error, Vm};
 ///
 /// # fn main() -> Result<(), Error> {
 /// let mut vm = Vm::with_seed(1)?;

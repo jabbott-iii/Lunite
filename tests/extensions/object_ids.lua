@@ -1,4 +1,4 @@
--- Object IDs, which Lunaferra prints where PUC-Rio Lua prints an address (ADR-0019): `tostring`,
+-- Object IDs, which Lunite prints where PUC-Rio Lua prints an address (ADR-0019): `tostring`,
 -- `print`, and f-strings write a table, a function, or a thread as its type, or its metatable's
 -- `__name`, then `: #` and its ID, and `string.format`'s %p writes `#` and the ID of any object.
 -- An object gets the state's next ID the first time its text or its %p is asked for, and keeps

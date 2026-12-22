@@ -3,14 +3,14 @@
 //! (ADR-0068), and the operations of a native function's call that make plain calls: `tostring`,
 //! an index, a store, a length, a test of truth, and the comparisons `<` and `==` (ADR-0062), with
 //! the name a call gives the native function and the room it has to push results. Each test runs
-//! Lunaferra source through `Vm::load_text`, with native functions of the test's own that call the
+//! Lunite source through `Vm::load_text`, with native functions of the test's own that call the
 //! operation it checks.
 
 use std::cell::RefCell;
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
-use lunaferra_vm::{
+use lunite_vm::{
     Arenas, Error, Heap, Limits, NativeCall, NativeFunction, RuntimeError, Value, VariableKind, Vm,
 };
 

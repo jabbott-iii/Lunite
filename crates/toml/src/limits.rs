@@ -25,7 +25,7 @@ pub const MAX_DEPTH: u32 = 128;
 /// # Examples
 ///
 /// ```
-/// use lunaferra_toml::{ErrorKind, Limits, parse};
+/// use lunite_toml::{ErrorKind, Limits, parse};
 ///
 /// let mut limits = Limits::default();
 /// limits.depth = 1;

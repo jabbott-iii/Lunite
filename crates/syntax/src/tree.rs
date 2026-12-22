@@ -27,8 +27,8 @@ use crate::{Error, Event, Lexed, NodeKind, Span, Token, TokenKind, Trivia};
 /// # Examples
 ///
 /// ```
-/// use lunaferra_syntax::ast::{AstNode, Chunk};
-/// use lunaferra_syntax::{Limits, Event, NodeKind, Origin, SourceId, SyntaxTree, lex};
+/// use lunite_syntax::ast::{AstNode, Chunk};
+/// use lunite_syntax::{Limits, Event, NodeKind, Origin, SourceId, SyntaxTree, lex};
 ///
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// let source = b"-- a comment\nx\n";

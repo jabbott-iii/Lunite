@@ -6,7 +6,7 @@
 //! VM. For each input, the target:
 //!
 //! 1. reads it with [`read_chunk`], with no budget but the reader's own of
-//!    [`MEMORY_PER_BYTE`](lunaferra_bytecode::MEMORY_PER_BYTE) bytes for each byte of the chunk,
+//!    [`MEMORY_PER_BYTE`](lunite_bytecode::MEMORY_PER_BYTE) bytes for each byte of the chunk,
 //!    which also runs the verifier;
 //! 2. for a chunk it reads, checks that writing the prototype with all its debug information and
 //!    reading it back gives the same prototype, and that a stripped chunk of it reads back too and
@@ -15,7 +15,7 @@
 //!    [`interpreter`] target, and checks that the VM loads exactly the chunks the reader reads, or
 //!    stops at the memory limit;
 //! 4. runs the function it loads as the [`interpreter`] target runs one, and checks that no step
-//!    gives [`Error::StaleHandle`], which only a bug in Lunaferra raises.
+//!    gives [`Error::StaleHandle`], which only a bug in Lunite raises.
 //!
 //! A step may give [`Error::InvalidCode`], which code that breaks the bytecode's rules raises
 //! (ADR-0051). The verifier checks the code's structure, not what each register holds when the
@@ -33,11 +33,11 @@
 
 use std::sync::Arc;
 
-use lunaferra_bytecode::{ChunkError, Detail, Prototype, read_chunk, write_chunk};
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Origin};
-use lunaferra_testkit::{Source, generate_program};
-use lunaferra_vm::{Error, Value};
+use lunite_bytecode::{ChunkError, Detail, Prototype, read_chunk, write_chunk};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Origin};
+use lunite_testkit::{Source, generate_program};
+use lunite_vm::{Error, Value};
 
 use crate::interpreter;
 use crate::syntax::{check, lexed, parsed};
@@ -75,7 +75,7 @@ pub(crate) fn chunk(input: &[u8]) {
     );
 }
 
-/// Whether `error` is [`Error::StaleHandle`], which only a bug in Lunaferra raises, unlike
+/// Whether `error` is [`Error::StaleHandle`], which only a bug in Lunite raises, unlike
 /// [`Error::InvalidCode`], which a verified chunk can raise too.
 fn stale(error: &Error) -> bool {
     matches!(error.kind(), Error::StaleHandle(_))
@@ -149,12 +149,12 @@ fn compiled(source: &[u8]) -> Option<Prototype> {
 
 #[cfg(test)]
 mod tests {
-    use lunaferra_bytecode::{
+    use lunite_bytecode::{
         ChunkError, Detail, Instruction, Prototype, read_chunk, verify, write_chunk,
     };
-    use lunaferra_syntax::Limits;
-    use lunaferra_testkit::{Source, generate_program};
-    use lunaferra_vm::{Arenas, Error, Heap, Value, Vm};
+    use lunite_syntax::Limits;
+    use lunite_testkit::{Source, generate_program};
+    use lunite_vm::{Arenas, Error, Heap, Value, Vm};
 
     use super::{agrees, chunk, compiled, first_chunk, generate, stale};
 

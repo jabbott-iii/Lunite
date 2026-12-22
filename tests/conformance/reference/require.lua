@@ -8,8 +8,8 @@
 -- what it prints to require.out. The modules it requires are in require/, copies of
 -- ../require/'s, word for word. The comments above each group of calls are the script's, word for
 -- word, and say what the group checks. Like the script, it prints no table, whose text holds an
--- address in PUC-Rio and an object ID in Lunaferra (ADR-0019), and gives require no number, which
--- Lunaferra refuses (ADR-0023).
+-- address in PUC-Rio and an object ID in Lunite (ADR-0019), and gives require no number, which
+-- Lunite refuses (ADR-0023).
 --
 -- Modules that require each other with no end are left out, as the script leaves them out.
 --

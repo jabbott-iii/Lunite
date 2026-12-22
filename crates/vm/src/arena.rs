@@ -94,7 +94,7 @@ pub(crate) enum Left {
 /// # Example
 ///
 /// ```
-/// use lunaferra_vm::{Arena, Error, Meter, Object};
+/// use lunite_vm::{Arena, Error, Meter, Object};
 ///
 /// # fn main() -> Result<(), Error> {
 /// struct Point(i32, i32);
@@ -136,7 +136,7 @@ impl<T: Object> Arena<T> {
     /// an object of that kind:
     ///
     /// ```compile_fail,E0080
-    /// use lunaferra_vm::{Arena, Object};
+    /// use lunite_vm::{Arena, Object};
     ///
     /// struct Big([u64; 8]);
     ///
@@ -535,7 +535,7 @@ fn live_mut<T>(slots: &mut [Slot<T>], handle: Handle) -> Result<&mut Slot<T>, Er
         .ok_or(Error::StaleHandle(handle))
 }
 
-/// Returns the position in an arena's slots of the slot with `index`. Every target Lunaferra runs
+/// Returns the position in an arena's slots of the slot with `index`. Every target Lunite runs
 /// on has a `usize` of 32 bits or more, so the index always fits; on one without, the position is
 /// past the end, and the handle is stale.
 fn slot_index(index: u32) -> usize {

@@ -28,7 +28,7 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 /// use std::cell::Cell;
 /// use std::time::Duration;
 ///
-/// use lunaferra_vm::{Clock, Zone};
+/// use lunite_vm::{Clock, Zone};
 ///
 /// /// A clock that moves only when its owner steps it, as a replay or a test needs, in Mountain
 /// /// Standard Time, seven hours behind UTC.
@@ -86,7 +86,7 @@ pub trait Clock: fmt::Debug {
 /// # Example
 ///
 /// ```
-/// use lunaferra_vm::Zone;
+/// use lunite_vm::Zone;
 ///
 /// let summer = Zone::new(-6 * 3600, true, "MDT");
 /// assert_eq!((summer.offset, summer.dst, &*summer.name), (-21_600, true, "MDT"));
@@ -135,7 +135,7 @@ impl Default for Zone {
 
 /// The standard library's clock: the system's wall clock, from `SystemTime`, and, as its processor
 /// clock, the time since the clock was made, from `Instant`, because the standard library has no
-/// clock of the processor time a program uses (ADR-0067). A `lunaferra` state that its host gives
+/// clock of the processor time a program uses (ADR-0067). A `lunite` state that its host gives
 /// no clock makes one of these as the state is made, so its processor clock counts from the
 /// state's start.
 ///
@@ -151,7 +151,7 @@ impl Default for Zone {
 /// # Example
 ///
 /// ```
-/// use lunaferra_vm::{Clock, SystemClock};
+/// use lunite_vm::{Clock, SystemClock};
 ///
 /// let clock = SystemClock::new();
 /// // Past 2023-11-14, when the Unix time passed 1,700,000,000 seconds.

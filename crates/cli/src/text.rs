@@ -17,19 +17,19 @@
 //! and the hint.
 //!
 //! ```text
-//! lunaferra: game.lua:1: attempt to call a nil value (global 'pirnt')
+//! lunite: game.lua:1: attempt to call a nil value (global 'pirnt')
 //!  --> game.lua:1:1
 //! 1 | pirnt("hi")
 //!   | ^^^^^
 //!   = hint: did you mean `print`?
 //! ```
 //!
-//! [diagnostics spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/diagnostics.md#output-formats
+//! [diagnostics spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/diagnostics.md#output-formats
 
 use std::ops::Range;
 use std::path::Path;
 
-use lunaferra_syntax::{Diagnostic, LineMap};
+use lunite_syntax::{Diagnostic, LineMap};
 
 /// How many bytes of a source line, at most, come before the span's start in the text.
 const BEFORE: usize = 40;
@@ -203,7 +203,7 @@ fn index(offset: u32) -> usize {
 mod tests {
     use std::path::Path;
 
-    use lunaferra_syntax::{
+    use lunite_syntax::{
         Code, Diagnostic, Limits, LineMap, Origin, Severity, SourceId, Span, Tool, diagnostics,
         lex, parse,
     };

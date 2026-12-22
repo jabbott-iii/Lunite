@@ -8,12 +8,12 @@
 //! division by zero raises an error, for integers and floats alike. A bitwise operator takes
 //! integers only, never a float, even one with an integer value (ADR-0024). `**` keeps the results
 //! of IEEE 754, so `0 ** -1` is `inf` (ADR-0047). Each error has PUC-Rio Lua 5.5.1's message where
-//! Lua 5.5 raises the same error, and a message in its style where only Lunaferra raises one
+//! Lua 5.5 raises the same error, and a message in its style where only Lunite raises one
 //! (ADR-0047).
 
 use std::cmp::Ordering;
 
-use lunaferra_syntax::Number as Numeral;
+use lunite_syntax::Number as Numeral;
 
 use crate::table::integer_of;
 use crate::{Error, Value};
@@ -181,7 +181,7 @@ fn floats(op: Arithmetic, a: f64, b: f64) -> Result<f64, Error> {
         Arithmetic::Divide => divisor(b, Error::DivideByZero).map(|b| a / b),
         Arithmetic::FloorDivide => divisor(b, Error::DivideByZero).map(|b| (a / b).floor()),
         Arithmetic::Modulo => divisor(b, Error::ModuloByZero).map(|b| float_modulo(a, b)),
-        Arithmetic::Power => Ok(lunaferra_math::pow(a, b)),
+        Arithmetic::Power => Ok(lunite_math::pow(a, b)),
     }
 }
 
@@ -421,7 +421,7 @@ const fn is_space(byte: u8) -> bool {
 
 /// Returns the number `text` writes, as PUC-Rio Lua 5.5.1's `luaO_str2num` reads it, or `None`
 /// when the whole text isn't one number: spaces, a sign, and a numeral, as
-/// [`numeral_value`](lunaferra_syntax::numeral_value) reads one, then spaces.
+/// [`numeral_value`](lunite_syntax::numeral_value) reads one, then spaces.
 pub(crate) fn from_text(text: &[u8]) -> Option<Value> {
     let start = text
         .iter()
@@ -441,7 +441,7 @@ pub(crate) fn from_text(text: &[u8]) -> Option<Value> {
     if negative && significant == MIN_INTEGER_DIGITS {
         return Some(Value::Integer(i64::MIN));
     }
-    lunaferra_syntax::numeral_value(digits).map(|number| match number {
+    lunite_syntax::numeral_value(digits).map(|number| match number {
         Numeral::Integer(integer) if negative => Value::Integer(integer.wrapping_neg()),
         Numeral::Integer(integer) => Value::Integer(integer),
         Numeral::Float(float) if negative => Value::Float(-float),

@@ -5,7 +5,7 @@
 use std::collections::TryReserveError;
 use std::fmt;
 
-use lunaferra_bytecode::ByteRange;
+use lunite_bytecode::ByteRange;
 
 use crate::{Handle, Value};
 
@@ -16,7 +16,7 @@ const ID_SIZE: usize = 60;
 /// An error from one of this crate's functions.
 ///
 /// Each variant but [`Error::Value`] and [`Error::Runtime`] is a *kind* of error. A runtime error
-/// that Lunaferra shares with Lua 5.5 has PUC-Rio Lua 5.5.1's message. When an instruction of a Lua
+/// that Lunite shares with Lua 5.5 has PUC-Rio Lua 5.5.1's message. When an instruction of a Lua
 /// function raises one, the interpreter wraps its kind in [`Error::Runtime`], with the chunk and
 /// line it was raised at and the variable its message names, such as `(global 'x')`, which
 /// PUC-Rio's message adds; [`Error::kind`] gives the kind of either (ADR-0051: runtime errors stay
@@ -28,7 +28,7 @@ const ID_SIZE: usize = 60;
 #[non_exhaustive]
 pub enum Error {
     /// A handle names a slot that no longer holds the object it was made for: the object was freed,
-    /// or its count reached zero and it is being freed. Only a bug in Lunaferra, such as a count
+    /// or its count reached zero and it is being freed. Only a bug in Lunite, such as a count
     /// decremented once too often, makes one, so the embedding API reports it as an internal error.
     StaleHandle(Handle),
     /// The system refused an allocation, or an arena already holds as many slots as a handle can
@@ -99,7 +99,7 @@ pub enum Error {
     /// A bitwise operator given a float with no integer equal to it, such as `3.5`, an infinity,
     /// or a NaN. Its message is PUC-Rio Lua 5.5.1's.
     NoIntegerRepresentation,
-    /// A bitwise operator given a float that has an integer value, such as `3.0`, which Lunaferra
+    /// A bitwise operator given a float that has an integer value, such as `3.0`, which Lunite
     /// rejects as Python does (ADR-0024).
     BitwiseOnFloat,
     /// `/` or `//` with a divisor of zero, an integer or a float (ADR-0023). Its message is the
@@ -283,7 +283,7 @@ impl Error {
     }
 
     /// Returns whether the error is an internal one, which a protected call doesn't catch:
-    /// [`Error::StaleHandle`] or [`Error::InvalidCode`], which only a bug in Lunaferra or code that
+    /// [`Error::StaleHandle`] or [`Error::InvalidCode`], which only a bug in Lunite or code that
     /// breaks the bytecode's rules raises (ADR-0051).
     #[must_use]
     pub fn is_internal(&self) -> bool {
@@ -358,7 +358,7 @@ impl Error {
 }
 
 /// A runtime error with the context PUC-Rio Lua 5.5.1's message gives it (ADR-0051), and the hint
-/// that Lunaferra works out for it once it reaches the host (ADR-0056).
+/// that Lunite works out for it once it reaches the host (ADR-0056).
 ///
 /// Its `Display` is PUC-Rio's message: the position and `: `, when there is one, then the kind's
 /// message with the variable's description, such as
@@ -736,9 +736,9 @@ impl From<TryReserveError> for Error {
     }
 }
 
-impl From<lunaferra_bytecode::Error> for Error {
+impl From<lunite_bytecode::Error> for Error {
     /// Turns a word that decodes to no instruction into [`Error::InvalidCode`].
-    fn from(_: lunaferra_bytecode::Error) -> Self {
+    fn from(_: lunite_bytecode::Error) -> Self {
         Self::InvalidCode
     }
 }
@@ -1198,7 +1198,7 @@ mod tests {
 
     #[test]
     fn a_word_that_decodes_to_nothing_is_invalid_code() {
-        let undecodable = lunaferra_bytecode::Instruction::decode(0xff).unwrap_err();
+        let undecodable = lunite_bytecode::Instruction::decode(0xff).unwrap_err();
         assert_eq!(Error::from(undecodable), Error::InvalidCode);
     }
 

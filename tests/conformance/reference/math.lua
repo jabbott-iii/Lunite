@@ -8,7 +8,7 @@
 -- PUC-Rio Lua 5.5.1 and saves what it prints to math.out. The comments above each group of calls
 -- are the script's, word for word, and say what the group checks. Like the script, it prints each
 -- float with `%.12g`, passes no numeric string where a number goes, and no float with an integer
--- value where an integer goes, so PUC-Rio converts nothing that Lunaferra wouldn't (ADR-0023,
+-- value where an integer goes, so PUC-Rio converts nothing that Lunite wouldn't (ADR-0023,
 -- ADR-0024).
 
 -- num writes an integer as tostring does, a NaN as nan, and any other float with %.12g, with

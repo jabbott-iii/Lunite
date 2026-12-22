@@ -28,12 +28,12 @@
 /// `Limits::default()` holds the finite limits of ADR-0030 (finite limits by default), which a new
 /// heap starts with: 256 MB of memory, 268,435,456 bytes; 1,000,000,000 instructions and work
 /// units for each call; and sources of up to 16 MB, 16,777,216 bytes, as
-/// [`lunaferra_syntax::Limits`] reads by default. [`Limits::none`] holds no memory or instruction
-/// limit, and the longest source [`lunaferra_syntax`] reads, for a host that runs only its own
+/// [`lunite_syntax::Limits`] reads by default. [`Limits::none`] holds no memory or instruction
+/// limit, and the longest source [`lunite_syntax`] reads, for a host that runs only its own
 /// scripts (ADR-0075).
 ///
 /// ```
-/// use lunaferra_vm::Limits;
+/// use lunite_vm::Limits;
 ///
 /// let limits = Limits::default().memory(1 << 20);
 /// assert_eq!(limits.memory, Some(1 << 20));
@@ -43,10 +43,10 @@
 /// let none = Limits::none().instructions(10_000);
 /// assert_eq!(none.memory, None);
 /// assert_eq!(none.instructions, Some(10_000));
-/// assert_eq!(none.source_len, lunaferra_syntax::MAX_SOURCE_LEN);
+/// assert_eq!(none.source_len, lunite_syntax::MAX_SOURCE_LEN);
 /// ```
 ///
-/// [sandbox spec]: https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/sandbox.md#limits
+/// [sandbox spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/sandbox.md#limits
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Limits {
@@ -56,7 +56,7 @@ pub struct Limits {
     /// limit.
     pub instructions: Option<u64>,
     /// The length of the longest chunk of source text, in bytes. Above
-    /// [`lunaferra_syntax::MAX_SOURCE_LEN`], it is that.
+    /// [`lunite_syntax::MAX_SOURCE_LEN`], it is that.
     pub source_len: u32,
 }
 
@@ -71,7 +71,7 @@ impl Default for Limits {
 impl Limits {
     /// The limits of a new heap and of `Limits::default()`: 256 MB of memory, 1,000,000,000
     /// instructions and work units for each call, and sources of up to 16 MB, as
-    /// `lunaferra_syntax::Limits::default()` reads them (ADR-0030: finite limits by default).
+    /// `lunite_syntax::Limits::default()` reads them (ADR-0030: finite limits by default).
     pub(crate) const DEFAULT: Self = Self {
         memory: Some(256 * 1024 * 1024),
         instructions: Some(1_000_000_000),
@@ -79,8 +79,8 @@ impl Limits {
     };
 
     /// Returns no limits: no memory or instruction limit, and sources of up to
-    /// [`lunaferra_syntax::MAX_SOURCE_LEN`] bytes, the longest the lexer reads, as
-    /// `lunaferra_syntax::Limits::trusted()` has them. Without a memory limit, an allocation that
+    /// [`lunite_syntax::MAX_SOURCE_LEN`] bytes, the longest the lexer reads, as
+    /// `lunite_syntax::Limits::trusted()` has them. Without a memory limit, an allocation that
     /// the system refuses runs one loop collection, then raises a `not enough memory` that a
     /// protected call catches, as in PUC-Rio Lua 5.5.1.
     #[must_use]
@@ -88,7 +88,7 @@ impl Limits {
         Self {
             memory: None,
             instructions: None,
-            source_len: lunaferra_syntax::MAX_SOURCE_LEN,
+            source_len: lunite_syntax::MAX_SOURCE_LEN,
         }
     }
 
@@ -141,7 +141,7 @@ mod tests {
     fn the_default_reads_the_sources_the_syntax_crate_reads_by_default() {
         assert_eq!(
             Limits::default().source_len,
-            lunaferra_syntax::Limits::default().source_len
+            lunite_syntax::Limits::default().source_len
         );
     }
 
@@ -152,7 +152,7 @@ mod tests {
             Limits {
                 memory: None,
                 instructions: None,
-                source_len: lunaferra_syntax::Limits::trusted().source_len,
+                source_len: lunite_syntax::Limits::trusted().source_len,
             }
         );
         assert_eq!(Limits::none().source_len, 4_294_967_294);

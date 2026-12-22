@@ -207,11 +207,11 @@ impl Context<'_> {
             // the bytecode's rules can make a key of.
             Value::Nil | Value::Boolean(false) | Value::Unassigned => 0,
             Value::Boolean(true) => 1 & mask,
-            // A handle that names no live string, which only a bug in Lunaferra makes, hashes as 0.
+            // A handle that names no live string, which only a bug in Lunite makes, hashes as 0.
             Value::String(handle) => {
                 low_bits(self.strings.hash(handle, self.key).unwrap_or(0), mask)
             }
-            // A tuple that names no live tuple, or has no hash yet, which only a bug in Lunaferra
+            // A tuple that names no live tuple, or has no hash yet, which only a bug in Lunite
             // makes, hashes as 0.
             Value::Tuple(handle) => low_bits(
                 self.sequences

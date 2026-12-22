@@ -1,12 +1,12 @@
 //! Tests of the operators and the tests of truth through the crate's public API: each compiles a
-//! Lunaferra source, runs it in a `Vm`, and checks the values it returns or the exact error it
+//! Lunite source, runs it in a `Vm`, and checks the values it returns or the exact error it
 //! raises, with the messages ADR-0047 records. Operands come from locals, so that the compiler
 //! folds nothing and each operator runs in the interpreter; the folding comparison in
 //! `tests/folding.rs` covers the operators on constants.
 
-use lunaferra_compiler::compile;
-use lunaferra_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
-use lunaferra_vm::{Arenas, Error, Value, Vm};
+use lunite_compiler::compile;
+use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_vm::{Arenas, Error, Value, Vm};
 
 /// Compiles `source`, runs it in a new state with seed 0, and returns its results described, as
 /// [`describe`] writes them, or the error it raised.

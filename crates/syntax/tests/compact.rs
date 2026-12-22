@@ -8,16 +8,16 @@
 //! One writer reads the compact tree and another reads the lossless tree through its typed views,
 //! so two working-outs of each node's parts must agree.
 
-use lunaferra_syntax::ast::{self, AstNode};
-use lunaferra_syntax::compact::{
+use lunite_syntax::ast::{self, AstNode};
+use lunite_syntax::compact::{
     AttName, Attrib, BinaryOp, Bytes, Call, CompareOp, Conversion, ExprId, ExprKind, FStringPart,
     FunctionId, List, Name, StatId, StatKind, TableField, TargetKind, UnaryOp, Vararg,
 };
-use lunaferra_syntax::{
+use lunite_syntax::{
     CompactTree, Error, Event, Lexed, Limits, NodeKind, Number, Origin, SourceId, Span,
     SyntaxElement, SyntaxNode, SyntaxToken, SyntaxTree, TokenKind, lex, numeral_value, parse,
 };
-use lunaferra_testkit::{Config, generate_program};
+use lunite_testkit::{Config, generate_program};
 
 use NodeKind as N;
 

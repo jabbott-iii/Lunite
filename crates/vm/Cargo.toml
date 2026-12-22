@@ -1,20 +1,20 @@
 [package]
-name = "lunaferra-vm"
+name = "lunite-vm"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "The virtual machine of Lunaferra: its heap, loop collector, values, tables, interpreter, metamethods, and coroutines."
+description = "The virtual machine of Lunite: its heap, loop collector, values, tables, interpreter, metamethods, and coroutines."
 
 [dependencies]
-lunaferra-bytecode.workspace = true
-lunaferra-compiler.workspace = true
-lunaferra-math.workspace = true
-lunaferra-syntax.workspace = true
+lunite-bytecode.workspace = true
+lunite-compiler.workspace = true
+lunite-math.workspace = true
+lunite-syntax.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
-lunaferra-testkit.workspace = true
+lunite-testkit.workspace = true

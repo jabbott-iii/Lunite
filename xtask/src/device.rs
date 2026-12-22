@@ -24,7 +24,7 @@ use crate::test::Tested;
 
 /// The folder on an Android device that holds the workspace's files and, in `bin/`, the test
 /// programs: one that the shell user may write in.
-pub(crate) const ANDROID_ROOT: &str = "/data/local/tmp/lunaferra";
+pub(crate) const ANDROID_ROOT: &str = "/data/local/tmp/lunite";
 
 /// The Android API level that the test programs are linked for: the oldest that NDK 28 links for,
 /// so they run on every device that it builds programs for.
@@ -190,7 +190,7 @@ impl Device for Adb {
     /// Runs `program` from its crate's folder under [`ANDROID_ROOT`], with `CARGO_MANIFEST_DIR`
     /// naming that folder, `CARGO_TARGET_TMPDIR` naming its `tmp/`, and `CARGO_BIN_EXE_<name>`
     /// naming each binary in its `bin/`, and reads its exit status, which `adb` gives back. `env`
-    /// sets the variables, because a name such as `CARGO_BIN_EXE_lunaferra-fuzz` can't be set in
+    /// sets the variables, because a name such as `CARGO_BIN_EXE_lunite-fuzz` can't be set in
     /// the shell.
     fn run(
         &self,

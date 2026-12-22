@@ -1,11 +1,11 @@
 name: "Feature request"
-description: "Suggest something Lunaferra should do, such as a new check, an embedding API, or a platform."
+description: "Suggest something Lunite should do, such as a new check, an embedding API, or a platform."
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: "Lunaferra's language derives from Lua 5.5, with Python's operators and indexes that
-        start at 0, as docs/specs/language.md defines. A request to change how a valid Lunaferra
+      value: "Lunite's language derives from Lua 5.5, with Python's operators and indexes that
+        start at 0, as docs/specs/language.md defines. A request to change how a valid Lunite
         script runs is a breaking change, and needs an architecture decision record before any code
         changes."
   - type: textarea
@@ -19,13 +19,13 @@ body:
     id: proposal
     attributes:
       label: "What you propose"
-      description: "How Lunaferra could solve it, with an example of the Lunaferra or Rust code you'd write."
+      description: "How Lunite could solve it, with an example of the Lunite or Rust code you'd write."
     validations:
       required: true
   - type: dropdown
     id: semantics
     attributes:
-      label: "Does it change how a valid Lunaferra script runs?"
+      label: "Does it change how a valid Lunite script runs?"
       options:
         - "No"
         - "Yes"

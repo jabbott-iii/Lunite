@@ -1,7 +1,7 @@
 -- The string library: each function, the methods strings take from it, positions from 0, each
 -- kind of pattern item, captures, `%b`, `%f`, back references, replacements by a string, a
 -- function, and a table, and the errors of bad patterns and arguments, caught by `pcall`.
-local s = "Lunaferra 5.5, (nested (parens)) and words"
+local s = "Lunite 5.5, (nested (parens)) and words"
 print(#s, s:len(), s:upper(), s:lower(), s:reverse(), s:sub(0, 9), s:sub(-5))
 print(s:byte(0, 3), string.char(76, 117, 110, 97), ("ab"):rep(3, "-"))
 print(s:find("5.5", 0, true), s:find("%d+"), s:find("(%a+)", 10))

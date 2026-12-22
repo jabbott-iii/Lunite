@@ -3,8 +3,8 @@
 //! documented error, at the place the limit is first passed, and none may panic, overflow the
 //! stack, or take more than linear time.
 
-use lunaferra_testkit::{Source, generate_toml};
-use lunaferra_toml::{Document, EditError, Error, ErrorKind, Limits, MAX_DEPTH, Toml, parse};
+use lunite_testkit::{Source, generate_toml};
+use lunite_toml::{Document, EditError, Error, ErrorKind, Limits, MAX_DEPTH, Toml, parse};
 
 fn limits(depth: u32) -> Limits {
     let mut limits = Limits::default();

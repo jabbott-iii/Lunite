@@ -150,7 +150,7 @@ pub(crate) fn tuples_equal(
     a: Handle,
     b: Handle,
 ) -> bool {
-    // A tuple that names no live tuple, which only a bug in Lunaferra makes, equals nothing.
+    // A tuple that names no live tuple, which only a bug in Lunite makes, equals nothing.
     a == b
         || sequences
             .get(a)
@@ -184,7 +184,7 @@ fn element_word(
     strings: &mut Strings,
     key: crate::hash::Key,
 ) -> (u8, u64) {
-    // A string or a tuple that names no live object, which only a bug in Lunaferra makes, hashes as
+    // A string or a tuple that names no live object, which only a bug in Lunite makes, hashes as
     // 0, as a table's key does.
     match value {
         Value::Nil | Value::Unassigned => (0, 0),
@@ -243,7 +243,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(4);
@@ -445,7 +445,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(4);
@@ -545,7 +545,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(4);
@@ -616,7 +616,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(4);
@@ -891,7 +891,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(4);
@@ -1064,7 +1064,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(4);
@@ -1190,7 +1190,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, SetOp, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, SetOp, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(4);

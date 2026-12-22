@@ -5,10 +5,10 @@
 //! The messages of the upvalue limit are the ones PUC-Rio Lua 5.5.1 printed on 2026-11-30 for the
 //! same sources, loaded with `load(source, "=input")`.
 
-use lunaferra_compiler::{
+use lunite_compiler::{
     Binding, Error, ErrorKind, Meaning, Place, Resolution, Slot, UpvalueSource, VarId, resolve,
 };
-use lunaferra_syntax::{CompactTree, Event, Limits, Near, Origin, SourceId, lex, parse};
+use lunite_syntax::{CompactTree, Event, Limits, Near, Origin, SourceId, lex, parse};
 
 /// Resolves `source`, which must have no syntax error.
 fn resolved(source: &str) -> Result<Resolution, Error> {

@@ -41,8 +41,8 @@ const CANDIDATE: u32 = 1;
 const FIRST_ENTRY: u32 = 2;
 
 /// The value of each parameter of [`CollectorParam`] in a new heap, in its order: those PUC-Rio Lua
-/// 5.5.1 starts with, apart from `pause`, which is Lunaferra's, and `stepsize`, which is 200
-/// tables of Lunaferra's charge where PUC-Rio's is 200 of its own `Table`, whose size depends on
+/// 5.5.1 starts with, apart from `pause`, which is Lunite's, and `stepsize`, which is 200
+/// tables of Lunite's charge where PUC-Rio's is 200 of its own `Table`, whose size depends on
 /// the target.
 const PARAMS: [u32; 6] = [20, 50, 70, 100, 200, 200 * 104];
 
@@ -376,12 +376,12 @@ impl Heap {
     ///
     /// Returns [`Error::OutOfMemory`] when the collection's own table of the objects it visits
     /// can't grow, and [`Error::StaleHandle`] when a reference names no live object, which only a
-    /// bug in Lunaferra makes.
+    /// bug in Lunite makes.
     ///
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(9);

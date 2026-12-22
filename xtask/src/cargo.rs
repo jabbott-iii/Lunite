@@ -27,7 +27,7 @@ pub(crate) struct Workspace {
 /// A member crate of a [`Workspace`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Crate {
-    /// The package name, such as `lunaferra-testkit`.
+    /// The package name, such as `lunite-testkit`.
     pub(crate) name: String,
     /// The folder of its `Cargo.toml`.
     pub(crate) dir: PathBuf,
@@ -163,7 +163,7 @@ impl TestRun {
 /// A test program that Cargo built for a target, and the crate it tests.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Program {
-    /// The name of the target it tests, such as `lunaferra_vm` for the crate's library or `tables`
+    /// The name of the target it tests, such as `lunite_vm` for the crate's library or `tables`
     /// for `tests/tables.rs`.
     pub(crate) name: String,
     /// The folder of the crate's `Cargo.toml`, which `CARGO_MANIFEST_DIR` names when it runs.
@@ -177,7 +177,7 @@ pub(crate) struct Program {
 /// `CARGO_BIN_EXE_<name>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Binary {
-    /// The name of its target, such as `lunaferra-fuzz`.
+    /// The name of its target, such as `lunite-fuzz`.
     pub(crate) name: String,
     /// The program.
     pub(crate) executable: PathBuf,
@@ -272,7 +272,7 @@ fn test_build(messages: &[u8]) -> Result<TestBuild, Error> {
     Ok(TestBuild { programs, binaries })
 }
 
-/// Builds the web harness's module, the binary of `lunaferra-webtest`, for
+/// Builds the web harness's module, the binary of `lunite-webtest`, for
 /// `wasm32-unknown-unknown` in the release profile, and returns its path. Cargo's own messages go
 /// to standard error.
 ///
@@ -289,11 +289,11 @@ pub(crate) fn web_module(cargo: &OsStr) -> Result<PathBuf, Error> {
                 "--locked",
                 "--release",
                 "--package",
-                "lunaferra-webtest",
+                "lunite-webtest",
             ])
             .args([
                 "--bin",
-                "lunaferra-webtest",
+                "lunite-webtest",
                 "--target",
                 "wasm32-unknown-unknown",
             ])
@@ -549,19 +549,18 @@ mod tests {
 
     #[test]
     fn finds_the_module_among_the_artifacts() {
-        let messages = br#"{"reason":"compiler-artifact","target":{"name":"lunaferra"},"executable":null}
-{"reason":"compiler-artifact","target":{"name":"lunaferra-webtest"},"executable":"/w/target/lunaferra-webtest.wasm"}
+        let messages = br#"{"reason":"compiler-artifact","target":{"name":"lunite"},"executable":null}
+{"reason":"compiler-artifact","target":{"name":"lunite-webtest"},"executable":"/w/target/lunite-webtest.wasm"}
 "#;
         assert_eq!(
             module(messages).unwrap(),
-            PathBuf::from("/w/target/lunaferra-webtest.wasm")
+            PathBuf::from("/w/target/lunite-webtest.wasm")
         );
     }
 
     #[test]
     fn fails_when_no_artifact_is_a_module() {
-        let messages =
-            br#"{"reason":"compiler-artifact","executable":"/w/target/lunaferra-webtest"}
+        let messages = br#"{"reason":"compiler-artifact","executable":"/w/target/lunite-webtest"}
 "#;
         assert_eq!(
             module(messages).unwrap_err().to_string(),

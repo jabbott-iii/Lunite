@@ -2,15 +2,15 @@
 //! a function of `wrap` raises without a position, as PUC-Rio Lua 5.5.1's `auxwrap` raises
 //! `LUA_ERRMEM`; the functions called by the host, with no Lua function to give a position; the
 //! main thread's value, which the state makes once (ADR-0065); and the work the functions count,
-//! which is none of their own. Each runs Lunaferra source in a state with the base, `list`, and
+//! which is none of their own. Each runs Lunite source in a state with the base, `list`, and
 //! `coroutine` libraries, through `Vm::load_text`. `[1] * 2147483649` raises a memory error, since
 //! no list holds more than 2^31 elements.
 
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use lunaferra_stdlib::{open_base, open_coroutine, open_list};
-use lunaferra_vm::{Arenas, Error, Limits, Value, Vm};
+use lunite_stdlib::{open_base, open_coroutine, open_list};
+use lunite_vm::{Arenas, Error, Limits, Value, Vm};
 
 /// A state with the base, `list`, and `coroutine` libraries, and what it printed.
 struct State {

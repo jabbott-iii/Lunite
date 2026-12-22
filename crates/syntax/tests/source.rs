@@ -8,7 +8,7 @@
 //! that function on every source of up to seven bytes made from those two bytes, a letter, and
 //! 0xFF, a byte that never appears in valid UTF-8.
 
-use lunaferra_syntax::{Error, LineMap, MAX_SOURCE_LEN, SourceId};
+use lunite_syntax::{Error, LineMap, MAX_SOURCE_LEN, SourceId};
 
 /// Returns the line and column that the line map of `source` gives each offset, from 0 to the
 /// length of `source`.

@@ -24,7 +24,7 @@ const MAX_MARKS: usize = u32::MAX as usize - 1;
 pub(crate) const MARK_CHARGE: u64 = 16;
 
 /// A metamethod event: a field of a metatable that the VM or the standard library reads, named for
-/// its key without the `__`, such as [`Event::Index`] for `__index`. Lunaferra adds `__contains`,
+/// its key without the `__`, such as [`Event::Index`] for `__index`. Lunite adds `__contains`,
 /// for `in` (ADR-0024), `__bool`, for truth, and `__format`, for formatting (ADR-0026), to the
 /// events of §2.4 of the Lua 5.5 manual, and has no `__concat`, because it has no `..`.
 /// [`Heap::metamethod`] reads one.
@@ -228,7 +228,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Arenas, Error, Heap, Value};
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(5);
@@ -386,7 +386,7 @@ impl Heap {
     /// # Example
     ///
     /// ```
-    /// use lunaferra_vm::{Error, Event, Heap, Value};
+    /// use lunite_vm::{Error, Event, Heap, Value};
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut heap = Heap::with_seed(1);

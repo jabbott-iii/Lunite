@@ -26,8 +26,8 @@
 //! # Examples
 //!
 //! ```
-//! use lunaferra_syntax::compact::{BinaryOp, ExprKind, StatKind, TargetKind};
-//! use lunaferra_syntax::{Limits, CompactTree, Number, Origin, SourceId, lex, parse};
+//! use lunite_syntax::compact::{BinaryOp, ExprKind, StatKind, TargetKind};
+//! use lunite_syntax::{Limits, CompactTree, Number, Origin, SourceId, lex, parse};
 //!
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let source = b"x = 1 + 2\n";
@@ -129,7 +129,7 @@ impl CompactTree {
     /// The events must make a tree, by the rule of
     /// [`SyntaxTree::build`](crate::SyntaxTree::build), and each node must hold the parts of its
     /// kind, in order, with every keyword and symbol, as the
-    /// [syntax spec](https://github.com/jabbott-iii/Lunaferra/blob/main/docs/specs/syntax.md#lossless-tree)
+    /// [syntax spec](https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/syntax.md#lossless-tree)
     /// lists them: the events of a source with no syntax error, which [`parse`](crate::parse)
     /// gives. Building checks the events in order, and returns the first error it finds. It
     /// takes time in proportion to the number of events and the source's length, and it never

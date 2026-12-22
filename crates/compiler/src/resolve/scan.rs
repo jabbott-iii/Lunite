@@ -10,9 +10,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use lunaferra_syntax::Span;
-use lunaferra_syntax::compact::{AttName, Attrib, Name, StatId, StatKind, TargetKind, Vararg};
-use lunaferra_syntax::{CompactTree, compact::List};
+use lunite_syntax::Span;
+use lunite_syntax::compact::{AttName, Attrib, Name, StatId, StatKind, TargetKind, Vararg};
+use lunite_syntax::{CompactTree, compact::List};
 
 use crate::error::Declaration;
 
