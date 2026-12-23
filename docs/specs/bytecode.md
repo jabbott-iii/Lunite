@@ -38,7 +38,9 @@ into its word and whose `decode` unpacks one:
 - An instruction that needs a wider operand is followed by an `EXTRA` word: `LOADKX` and `SETLIST`
   always are, and no other instruction is.
 - Every operand that an opcode doesn't use is 0, and a flag `k` is 0 or 1, so each instruction has
-  exactly one word. `decode` refuses every other word with an error.
+  exactly one word. `decode` refuses every other word with an error. The interpreter decodes each
+  instruction it runs, so the check is one `AND`, against a table of the bits that each opcode may
+  set, which Rust's compiler builds from `encode`.
 - The opcodes take the bytes 0 to 92, in the order of the tables below. Bytes 93 to 127 are free
   for opcodes that later tasks add. Bytes 128 to 255 are kept for the specialized forms of
   ADR-0031 (instructions specialized in place), which exist only inside a state (M5.10), so no

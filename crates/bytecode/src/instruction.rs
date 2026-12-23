@@ -856,7 +856,7 @@ impl Instruction {
     /// Packs the instruction into a 32-bit word: the opcode's byte in the low byte, and the
     /// operands in the other three as its [`Form`](crate::Form) places them.
     #[must_use]
-    pub fn encode(self) -> u32 {
+    pub const fn encode(self) -> u32 {
         let (opcode, [a, b, c]) = self.parts();
         u32::from_le_bytes([opcode.byte(), a, b, c])
     }
@@ -871,21 +871,23 @@ impl Instruction {
     /// Returns [`Error::UnknownOpcode`] if the word's low byte names no [`Opcode`], and
     /// [`Error::InvalidOperand`] if an operand that the opcode doesn't use isn't 0, or a flag
     /// operand `k` is neither 0 nor 1.
+    #[inline]
     pub fn decode(word: u32) -> Result<Self, Error> {
         let [byte, a, b, c] = word.to_le_bytes();
-        let opcode = Opcode::from_byte(byte).ok_or(Error::UnknownOpcode { byte })?;
-        let instruction = Self::from_fields(opcode, [a, b, c]);
-        if instruction.encode() == word {
-            Ok(instruction)
-        } else {
-            Err(Error::InvalidOperand { opcode, word })
+        match (Opcode::from_byte(byte), ALLOWED.get(usize::from(byte))) {
+            (Some(opcode), Some(allowed)) if word & !allowed == 0 => {
+                Ok(Self::from_fields(opcode, [a, b, c]))
+            }
+            (Some(opcode), _) => Err(Error::InvalidOperand { opcode, word }),
+            (None, _) => Err(Error::UnknownOpcode { byte }),
         }
     }
 
     /// Builds the instruction of `opcode` from a word's three operand bytes, reading each operand
     /// its form gives the opcode, and ignoring the bits it doesn't use; [`Instruction::decode`]
-    /// checks that the instruction encodes back to the word.
-    fn from_fields(opcode: Opcode, [a, b, c]: [u8; 3]) -> Self {
+    /// refuses a word that sets one of those.
+    #[inline]
+    const fn from_fields(opcode: Opcode, [a, b, c]: [u8; 3]) -> Self {
         let bx = u16::from_le_bytes([b, c]);
         let sbx = i16::from_le_bytes([b, c]);
         let sb = i8::from_le_bytes([b]);
@@ -1206,7 +1208,7 @@ impl Instruction {
 
     /// Returns the instruction's opcode and the three operand bytes of its word, `A`, `B`, and
     /// `C`, with every operand the opcode doesn't use at 0.
-    fn parts(self) -> (Opcode, [u8; 3]) {
+    const fn parts(self) -> (Opcode, [u8; 3]) {
         match self {
             Self::Move { dst, src } => (Opcode::Move, [dst, src, 0]),
             Self::LoadI { dst, value } => (Opcode::LoadI, wide(dst, value.to_le_bytes())),
@@ -1273,43 +1275,43 @@ impl Instruction {
             Self::Format { dst, value, spec } => (Opcode::Format, [dst, value, spec]),
             Self::Join { first, count } => (Opcode::Join, [first, count, 0]),
             Self::Jmp { offset } => (Opcode::Jmp, low_three(offset.0.to_le_bytes())),
-            Self::Eq { lhs, rhs, jump_if } => (Opcode::Eq, [lhs, rhs, u8::from(jump_if)]),
-            Self::Lt { lhs, rhs, jump_if } => (Opcode::Lt, [lhs, rhs, u8::from(jump_if)]),
-            Self::Le { lhs, rhs, jump_if } => (Opcode::Le, [lhs, rhs, u8::from(jump_if)]),
+            Self::Eq { lhs, rhs, jump_if } => (Opcode::Eq, [lhs, rhs, flag(jump_if)]),
+            Self::Lt { lhs, rhs, jump_if } => (Opcode::Lt, [lhs, rhs, flag(jump_if)]),
+            Self::Le { lhs, rhs, jump_if } => (Opcode::Le, [lhs, rhs, flag(jump_if)]),
             Self::EqK {
                 lhs,
                 constant,
                 jump_if,
-            } => (Opcode::EqK, [lhs, constant, u8::from(jump_if)]),
+            } => (Opcode::EqK, [lhs, constant, flag(jump_if)]),
             Self::EqI {
                 lhs,
                 value,
                 jump_if,
-            } => (Opcode::EqI, [lhs, signed(value), u8::from(jump_if)]),
+            } => (Opcode::EqI, [lhs, signed(value), flag(jump_if)]),
             Self::LtI {
                 lhs,
                 value,
                 jump_if,
-            } => (Opcode::LtI, [lhs, signed(value), u8::from(jump_if)]),
+            } => (Opcode::LtI, [lhs, signed(value), flag(jump_if)]),
             Self::LeI {
                 lhs,
                 value,
                 jump_if,
-            } => (Opcode::LeI, [lhs, signed(value), u8::from(jump_if)]),
+            } => (Opcode::LeI, [lhs, signed(value), flag(jump_if)]),
             Self::GtI {
                 lhs,
                 value,
                 jump_if,
-            } => (Opcode::GtI, [lhs, signed(value), u8::from(jump_if)]),
+            } => (Opcode::GtI, [lhs, signed(value), flag(jump_if)]),
             Self::GeI {
                 lhs,
                 value,
                 jump_if,
-            } => (Opcode::GeI, [lhs, signed(value), u8::from(jump_if)]),
-            Self::In { lhs, rhs, jump_if } => (Opcode::In, [lhs, rhs, u8::from(jump_if)]),
-            Self::Is { lhs, rhs, jump_if } => (Opcode::Is, [lhs, rhs, u8::from(jump_if)]),
-            Self::Test { src, jump_if } => (Opcode::Test, [src, 0, u8::from(jump_if)]),
-            Self::TestSet { dst, src, jump_if } => (Opcode::TestSet, [dst, src, u8::from(jump_if)]),
+            } => (Opcode::GeI, [lhs, signed(value), flag(jump_if)]),
+            Self::In { lhs, rhs, jump_if } => (Opcode::In, [lhs, rhs, flag(jump_if)]),
+            Self::Is { lhs, rhs, jump_if } => (Opcode::Is, [lhs, rhs, flag(jump_if)]),
+            Self::Test { src, jump_if } => (Opcode::Test, [src, 0, flag(jump_if)]),
+            Self::TestSet { dst, src, jump_if } => (Opcode::TestSet, [dst, src, flag(jump_if)]),
             Self::Call {
                 func,
                 args,
@@ -1337,6 +1339,27 @@ impl Instruction {
             Self::Extra { value } => (Opcode::Extra, low_three(value.0.to_le_bytes())),
         }
     }
+}
+
+/// The bits that a word of each opcode may set, by the opcode's byte: the opcode's own, every bit of
+/// each operand it uses, and the lowest bit of a flag `k`.
+///
+/// They come from encoding the instruction that has every operand bit set, so they hold the same
+/// rules as [`Instruction::encode`]. [`Instruction::decode`], which the interpreter calls for each
+/// instruction it runs, checks a word against them instead of encoding the instruction again.
+static ALLOWED: [u32; Opcode::ALL.len()] = {
+    let mut allowed = [0; Opcode::ALL.len()];
+    let mut index = 0;
+    while index < allowed.len() {
+        allowed[index] = Instruction::from_fields(Opcode::ALL[index], [0xff; 3]).encode();
+        index += 1;
+    }
+    allowed
+};
+
+/// Returns the operand byte of a flag `k`: 1 if it is set, and 0 if it isn't.
+const fn flag(value: bool) -> u8 {
+    if value { 1 } else { 0 }
 }
 
 /// Returns the operand bytes of a word that holds the 8-bit operand `a` and a 16-bit operand,
