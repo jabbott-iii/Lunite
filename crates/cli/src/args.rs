@@ -333,8 +333,8 @@ mod tests {
     #[test]
     fn reads_run_and_a_script() {
         assert_eq!(
-            parse_args(&["run", "a.lua"]),
-            Ok(run_script(vec![], &["run"], "a.lua", &[]))
+            parse_args(&["run", "a.lit"]),
+            Ok(run_script(vec![], &["run"], "a.lit", &[]))
         );
     }
 
@@ -343,7 +343,7 @@ mod tests {
         assert_eq!(
             parse_args(&[
                 "run",
-                "a.lua",
+                "a.lit",
                 "-W",
                 "--help",
                 "--",
@@ -355,7 +355,7 @@ mod tests {
             Ok(run_script(
                 vec![],
                 &["run"],
-                "a.lua",
+                "a.lit",
                 &["-W", "--help", "--", "-e", "x", "--sandbox", ""]
             ))
         );
@@ -364,20 +364,20 @@ mod tests {
     #[test]
     fn reads_w_before_the_script_once_or_more() {
         assert_eq!(
-            parse_args(&["run", "-W", "a.lua", "b"]),
+            parse_args(&["run", "-W", "a.lit", "b"]),
             Ok(run_script(
                 vec![Step::Warnings],
                 &["run", "-W"],
-                "a.lua",
+                "a.lit",
                 &["b"]
             ))
         );
         assert_eq!(
-            parse_args(&["run", "-W", "-W", "a.lua"]),
+            parse_args(&["run", "-W", "-W", "a.lit"]),
             Ok(run_script(
                 vec![Step::Warnings, Step::Warnings],
                 &["run", "-W", "-W"],
-                "a.lua",
+                "a.lit",
                 &[]
             ))
         );
@@ -412,7 +412,7 @@ mod tests {
     fn reads_e_l_and_w_in_the_order_given() {
         assert_eq!(
             parse_args(&[
-                "run", "-e", "x = 1", "-l", "m", "-W", "-l", "g=m-1", "a.lua", "b"
+                "run", "-e", "x = 1", "-l", "m", "-W", "-l", "g=m-1", "a.lit", "b"
             ]),
             Ok(run_script(
                 vec![
@@ -422,7 +422,7 @@ mod tests {
                     require("g=m-1")
                 ],
                 &["run", "-e", "x = 1", "-l", "m", "-W", "-l", "g=m-1"],
-                "a.lua",
+                "a.lit",
                 &["b"]
             ))
         );
@@ -431,7 +431,7 @@ mod tests {
     #[test]
     fn reads_the_argument_of_e_and_l_from_the_option_itself() {
         assert_eq!(
-            parse_args(&["run", "-eprint(1)", "-lm", "-e-1", "-l=", "a.lua"]),
+            parse_args(&["run", "-eprint(1)", "-lm", "-e-1", "-l=", "a.lit"]),
             Ok(run_script(
                 vec![
                     execute("print(1)"),
@@ -440,7 +440,7 @@ mod tests {
                     require("=")
                 ],
                 &["run", "-eprint(1)", "-lm", "-e-1", "-l="],
-                "a.lua",
+                "a.lit",
                 &[]
             ))
         );
@@ -449,11 +449,11 @@ mod tests {
     #[test]
     fn reads_an_empty_argument_of_e_or_l() {
         assert_eq!(
-            parse_args(&["run", "-e", "", "-l", "", "a.lua"]),
+            parse_args(&["run", "-e", "", "-l", "", "a.lit"]),
             Ok(run_script(
                 vec![execute(""), require("")],
                 &["run", "-e", "", "-l", ""],
-                "a.lua",
+                "a.lit",
                 &[]
             ))
         );
@@ -464,9 +464,9 @@ mod tests {
         for (args, option) in [
             (&["run", "-e"][..], "-e"),
             (&["run", "-l"], "-l"),
-            (&["run", "-e", "-W", "a.lua"], "-e"),
-            (&["run", "-l", "-", "a.lua"], "-l"),
-            (&["run", "-W", "-l", "--", "a.lua"], "-l"),
+            (&["run", "-e", "-W", "a.lit"], "-e"),
+            (&["run", "-l", "-", "a.lit"], "-l"),
+            (&["run", "-W", "-l", "--", "a.lit"], "-l"),
         ] {
             assert_eq!(
                 parse_args(args),
@@ -504,12 +504,12 @@ mod tests {
     #[test]
     fn reads_sandbox_before_the_script() {
         assert_eq!(
-            parse_args(&["run", "--sandbox", "-W", "--sandbox", "a.lua", "b"]),
+            parse_args(&["run", "--sandbox", "-W", "--sandbox", "a.lit", "b"]),
             Ok(Command::Run(Script {
                 steps: vec![Step::Warnings],
                 trust: Trust::Sandboxed,
                 before: os_strings(&["run", "--sandbox", "-W", "--sandbox"]),
-                path: Some(PathBuf::from("a.lua")),
+                path: Some(PathBuf::from("a.lit")),
                 args: os_strings(&["b"]),
             }))
         );
@@ -519,7 +519,7 @@ mod tests {
     fn reads_help_among_the_options_of_run() {
         for args in [
             &["run", "--help"][..],
-            &["run", "-W", "-h", "a.lua"],
+            &["run", "-W", "-h", "a.lit"],
             &["run", "-e", "x", "--sandbox", "--help"],
         ] {
             assert_eq!(parse_args(args), Ok(Command::Help), "{args:?}");
@@ -540,11 +540,11 @@ mod tests {
     #[test]
     fn rejects_an_unknown_option_of_run() {
         assert_eq!(
-            parse_args(&["run", "-x", "a.lua"]),
+            parse_args(&["run", "-x", "a.lit"]),
             Err(Usage::UnknownOption(OsString::from("-x")))
         );
         assert_eq!(
-            parse_args(&["run", "--tree", "a.lua"]),
+            parse_args(&["run", "--tree", "a.lit"]),
             Err(Usage::UnknownOption(OsString::from("--tree")))
         );
     }
@@ -558,26 +558,26 @@ mod tests {
 
     #[test]
     fn reads_parse_and_a_file() {
-        assert_eq!(parse_args(&["parse", "a.lua"]), parse_file("a.lua", false));
+        assert_eq!(parse_args(&["parse", "a.lit"]), parse_file("a.lit", false));
     }
 
     #[test]
     fn reads_tree_before_or_after_the_file() {
         assert_eq!(
-            parse_args(&["parse", "--tree", "a.lua"]),
-            parse_file("a.lua", true)
+            parse_args(&["parse", "--tree", "a.lit"]),
+            parse_file("a.lit", true)
         );
         assert_eq!(
-            parse_args(&["parse", "a.lua", "--tree"]),
-            parse_file("a.lua", true)
+            parse_args(&["parse", "a.lit", "--tree"]),
+            parse_file("a.lit", true)
         );
     }
 
     #[test]
     fn accepts_tree_given_twice() {
         assert_eq!(
-            parse_args(&["parse", "--tree", "a.lua", "--tree"]),
-            parse_file("a.lua", true)
+            parse_args(&["parse", "--tree", "a.lit", "--tree"]),
+            parse_file("a.lit", true)
         );
     }
 
@@ -606,7 +606,7 @@ mod tests {
             &["-h"],
             &["--help", "parse"],
             &["parse", "--help"],
-            &["parse", "a.lua", "-h"],
+            &["parse", "a.lit", "-h"],
         ] {
             assert_eq!(parse_args(args), Ok(Command::Help), "{args:?}");
         }
@@ -665,7 +665,7 @@ mod tests {
             Err(Usage::UnknownOption(OsString::from("-W")))
         );
         assert_eq!(
-            parse_args(&["--sandbox", "run", "a.lua"]),
+            parse_args(&["--sandbox", "run", "a.lit"]),
             Err(Usage::PromptArgument(OsString::from("run")))
         );
         assert_eq!(
@@ -677,7 +677,7 @@ mod tests {
     #[test]
     fn rejects_an_unknown_command() {
         assert_eq!(
-            parse_args(&["start", "a.lua"]),
+            parse_args(&["start", "a.lit"]),
             Err(Usage::UnknownCommand(OsString::from("start")))
         );
         assert_eq!(
@@ -689,7 +689,7 @@ mod tests {
     #[test]
     fn rejects_an_unknown_option_before_the_command() {
         assert_eq!(
-            parse_args(&["--tree", "parse", "a.lua"]),
+            parse_args(&["--tree", "parse", "a.lit"]),
             Err(Usage::UnknownOption(OsString::from("--tree")))
         );
     }
@@ -697,11 +697,11 @@ mod tests {
     #[test]
     fn rejects_an_unknown_option_of_parse() {
         assert_eq!(
-            parse_args(&["parse", "-t", "a.lua"]),
+            parse_args(&["parse", "-t", "a.lit"]),
             Err(Usage::UnknownOption(OsString::from("-t")))
         );
         assert_eq!(
-            parse_args(&["parse", "a.lua", "--tree=yes"]),
+            parse_args(&["parse", "a.lit", "--tree=yes"]),
             Err(Usage::UnknownOption(OsString::from("--tree=yes")))
         );
     }
@@ -716,11 +716,11 @@ mod tests {
     #[test]
     fn rejects_a_second_file() {
         assert_eq!(
-            parse_args(&["parse", "a.lua", "b.lua"]),
-            Err(Usage::ExtraArgument(OsString::from("b.lua")))
+            parse_args(&["parse", "a.lit", "b.lit"]),
+            Err(Usage::ExtraArgument(OsString::from("b.lit")))
         );
         assert_eq!(
-            parse_args(&["parse", "--", "a.lua", "--tree"]),
+            parse_args(&["parse", "--", "a.lit", "--tree"]),
             Err(Usage::ExtraArgument(OsString::from("--tree")))
         );
     }
@@ -743,12 +743,12 @@ mod tests {
             (Usage::NoFile, "no file to parse"),
             (Usage::NoScript, "no script to run"),
             (
-                Usage::ExtraArgument(OsString::from("b.lua")),
-                "unexpected argument 'b.lua': parse reads one file",
+                Usage::ExtraArgument(OsString::from("b.lit")),
+                "unexpected argument 'b.lit': parse reads one file",
             ),
             (
-                Usage::PromptArgument(OsString::from("a.lua")),
-                "unexpected argument 'a.lua': the prompt takes no file",
+                Usage::PromptArgument(OsString::from("a.lit")),
+                "unexpected argument 'a.lit': the prompt takes no file",
             ),
         ];
         for (usage, message) in cases {
@@ -761,7 +761,7 @@ mod tests {
     fn reads_arguments_that_are_not_utf8() {
         use std::os::unix::ffi::OsStringExt;
 
-        let name = OsString::from_vec(b"caf\xe9.lua".to_vec());
+        let name = OsString::from_vec(b"caf\xe9.lit".to_vec());
         let args = [OsString::from("parse"), name.clone()];
         assert_eq!(
             parse(&args),

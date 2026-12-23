@@ -9,7 +9,7 @@ package.preload.no = function() return false end
 package.preload.again = function(name) _G.depth = (_G.depth or 0) + 1 if _G.depth < 3 then require(name) end return _G.depth end
 print(require("a").name, require("a").data, require("none"), require("no"), require("no"), require("again"), require("a\0b").name)
 print(pcall(require, "missing"), pcall(require), pcall(require, 1), package.loadlib("x", "y"), pcall(package.loadlib))
-print(package.searchpath("a.b.c", "?;?.lua;./?/init.lua"), package.searchpath("a_b", "?.x;", "_", "::"), package.searchpath("a", "", ""))
+print(package.searchpath("a.b.c", "?;?.lit;./?/init.lit"), package.searchpath("a_b", "?.x;", "_", "::"), package.searchpath("a", "", ""))
 print(pcall(package.searchpath, nil, nil), pcall(package.searchers[0]), package.searchers[1]("a"), package.searchers[0]("x"))
 table.insert(package.searchers, function(name) if name == "made" then return function() return "made" end, 1 end return name end)
 table.insert(package.searchers, function() return {} end)

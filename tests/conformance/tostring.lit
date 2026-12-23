@@ -3,7 +3,7 @@
 -- The loops print floats over many exponents, made by multiplying and dividing, which give the
 -- same bits in both languages. No NaN is printed: PUC-Rio prints its sign, which depends on the
 -- processor, while Lunite writes every NaN as `nan` (ADR-0028), which
--- ../extensions/operators.lua checks. The conformance runner compares what this script prints
+-- ../extensions/operators.lit checks. The conformance runner compares what this script prints
 -- with reference/tostring.out, which PUC-Rio Lua 5.5.1 printed for its twin,
 -- reference/tostring.lua.
 

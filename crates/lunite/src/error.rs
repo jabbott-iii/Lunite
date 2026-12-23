@@ -141,7 +141,7 @@ impl Error {
 #[non_exhaustive]
 pub struct RuntimeError {
     /// The message as PUC-Rio's `lua` writes it: the message of an error that an instruction
-    /// raised, such as `main.lua:3: attempt to index a nil value (global 'config')`; a string or a
+    /// raised, such as `main.lit:3: attempt to index a nil value (global 'config')`; a string or a
     /// number that `error` raised; or `(error object is a table value)` for any other value.
     pub message: Vec<u8>,
     /// Where the error points, for an error that an instruction raised: the expression whose
@@ -192,7 +192,7 @@ impl RuntimeError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Location {
-    /// The chunk's name, as [`Chunk::name`](crate::Chunk::name) gave it, such as `@main.lua`, or
+    /// The chunk's name, as [`Chunk::name`](crate::Chunk::name) gave it, such as `@main.lit`, or
     /// the source itself, cut to 60 bytes, for a chunk without a name.
     pub chunk: Vec<u8>,
     /// The line, counted from 1, of the instruction that raised the error.

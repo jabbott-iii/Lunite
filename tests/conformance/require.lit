@@ -6,9 +6,9 @@
 -- through metamethods; and each error a module, a searcher, or a field of package can raise,
 -- caught by pcall and printed. The conformance runner compares what this script prints with
 -- reference/require.out, which PUC-Rio Lua 5.5.1 printed for its twin, reference/require.lua.
--- The modules are in require/, and the twin's copies of them, word for word, in
--- reference/require/, so a module's file is ./require/<name>.lua under both, from the folder of
--- the script that runs. The script prints no table, whose text holds an object ID here and an
+-- The modules are in require/, and the twin's copies of them in reference/require/, so a module's
+-- file is ./require/<name>.lit here and ./require/<name>.lua there, from the folder of the script
+-- that runs (ADR-0092). The script prints no table, whose text holds an object ID here and an
 -- address in PUC-Rio (ADR-0019), and gives require no number, which PUC-Rio would convert
 -- (ADR-0023). Modules that require each other with no end are left out: both raise
 -- C stack overflow, but PUC-Rio's parser reaches the limit first, so its message names the module
@@ -16,7 +16,7 @@
 
 -- show prints how many values it gets and what they are, and fails prints what pcall gives for f
 -- and its arguments, so that an error names the line of its call. loads counts the runs of each
--- module, and depth the runs of require/again.lua so far.
+-- module, and depth the runs of require/again.lit so far.
 local function show(...) print(select("#", ...), ...) end
 local function fails(f, ...) show(pcall(f, ...)) end
 local loads = {}
@@ -50,7 +50,7 @@ show(require("require.falsy"), loads.falsy, package.loaded["require.falsy"])
 show(require("require.zero"), require("require.zero"), loads.zero)
 show(require("require.empty"), require("require.empty") == "", loads.empty)
 
--- A module in a folder of its own is the folder's init.lua, and require keeps the first value a
+-- A module in a folder of its own is the folder's init.lit, and require keeps the first value a
 -- module returns.
 show(require("require.pkg"))
 
@@ -104,12 +104,12 @@ fails(package.searchers[0])
 -- opens, or the files it tried. An empty separator replaces nothing, and an empty path names only
 -- the empty file. It checks its arguments from the last, as GCC builds PUC-Rio's.
 show(package.searchpath("require.counter", package.path))
-show(package.searchpath("require_counter", "./?.x;./?.lua", "_"))
-show(package.searchpath("require:counter", "./?.lua", ":", "/"))
-show(package.searchpath("require.counter", "./?.lua", ""))
+show(package.searchpath("require_counter", "./?.x;./?.lit", "_"))
+show(package.searchpath("require:counter", "./?.lit", ":", "/"))
+show(package.searchpath("require.counter", "./?.lit", ""))
 show(package.searchpath("a::b", "?;?.x;", "::", "-"))
 show(package.searchpath("a", ""))
-show(package.searchpath("a", "./require/counter.lua"))
+show(package.searchpath("a", "./require/counter.lit"))
 fails(package.searchpath, "a")
 fails(package.searchpath, nil, nil, nil, {})
 
@@ -139,7 +139,7 @@ fails(require, "require.unknown")
 package.searchers = searchers
 package.path = {}
 fails(require, "require.unknown")
-package.path = "./require/?.lua"
+package.path = "./require/?.lit"
 show(require("counter").name, loads.counter)
 package.path = path
 

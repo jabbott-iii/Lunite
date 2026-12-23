@@ -1,5 +1,5 @@
 -- The string library's functions as Lua 5.5 has them, apart from the pattern functions, which
--- patterns.lua checks, and `format`, `pack`, `packsize`, `unpack`, and `dump`, which later tasks
+-- patterns.lit checks, and `format`, `pack`, `packsize`, `unpack`, and `dump`, which later tasks
 -- build: each function, and each error its arguments can raise, caught by `pcall` and printed. The
 -- conformance runner compares what this script prints with reference/string.out, which PUC-Rio Lua
 -- 5.5.1 printed for its twin, reference/string.lua. It passes no numeric string where a number

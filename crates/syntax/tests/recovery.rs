@@ -1,7 +1,7 @@
 //! Tests of the parser's recovery after a syntax error, through the public API: that it reports
 //! each separate error and keeps the statements between them, where it goes on after each kind
 //! of mistake, that it reports no error twice at one token or at a token that holds a lexical
-//! error, and that the first error of each chunk in `tests/conformance/syntax_errors.lua` is the
+//! error, and that the first error of each chunk in `tests/conformance/syntax_errors.lit` is the
 //! one PUC-Rio Lua 5.5.1 printed for the chunk's twin.
 
 use lunite_syntax::ast::{AstNode, Chunk, Stat};
@@ -490,7 +490,7 @@ fn recovers_from_100_000_errors_one_by_one() {
     assert_eq!(diagnostics(&closing_lexed, &events).len(), 1);
 }
 
-/// Returns the text of each chunk that `tests/conformance/syntax_errors.lua` loads: the long
+/// Returns the text of each chunk that `tests/conformance/syntax_errors.lit` loads: the long
 /// string after each name `check`.
 fn conformance_chunks(script: &[u8]) -> Vec<Vec<u8>> {
     let lexed = lex(script, SourceId::new(0), Origin::File, &Limits::default())
@@ -539,7 +539,7 @@ fn crate_folder() -> std::path::PathBuf {
 #[test]
 fn gives_puc_rios_first_error_for_each_chunk_of_the_syntax_errors_conformance_script() {
     let folder = crate_folder().join("../../tests/conformance");
-    let script = std::fs::read(folder.join("syntax_errors.lua")).expect("the script exists");
+    let script = std::fs::read(folder.join("syntax_errors.lit")).expect("the script exists");
     let recorded = std::fs::read_to_string(folder.join("reference/syntax_errors.out"))
         .expect("the twin's output is recorded");
     let chunks = conformance_chunks(&script);

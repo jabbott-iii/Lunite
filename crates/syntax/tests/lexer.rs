@@ -1425,11 +1425,11 @@ fn crate_folder() -> std::path::PathBuf {
 #[test]
 fn lexes_every_conformance_script_and_its_twin_without_an_error() {
     let folder = crate_folder().join("../../tests/conformance");
-    let mut scripts = 0;
-    for folder in [folder.clone(), folder.join("reference")] {
+    for (folder, extension) in [(folder.clone(), "lit"), (folder.join("reference"), "lua")] {
+        let mut scripts = 0;
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_some_and(|extension| extension == "lua") {
+            if path.extension().is_some_and(|found| found == extension) {
                 let source = std::fs::read(&path).unwrap();
                 let lexed = lexed_file(&source);
                 assert_eq!(lexed.errors(), [], "{}", path.display());
@@ -1437,6 +1437,6 @@ fn lexes_every_conformance_script_and_its_twin_without_an_error() {
                 scripts += 1;
             }
         }
+        assert!(scripts >= 4, "found {scripts} `.{extension}` scripts");
     }
-    assert!(scripts >= 4, "found {scripts} scripts");
 }

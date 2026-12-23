@@ -948,7 +948,7 @@ fn active_locals(locals: &[LocalVar], pc: usize) -> impl Iterator<Item = &LocalV
 
 impl Heap {
     /// Returns the name of the chunk that defined `function`, as `load` was given it, such as
-    /// `@main.lua`, or `=[C]` for any other value, as `debug.getinfo` gives it as `source`.
+    /// `@main.lit`, or `=[C]` for any other value, as `debug.getinfo` gives it as `source`.
     ///
     /// # Example
     ///
@@ -957,8 +957,8 @@ impl Heap {
     ///
     /// # fn main() -> Result<(), Error> {
     /// let mut vm = Vm::with_seed(1)?;
-    /// let chunk = vm.load_text(b"return 1", b"@main.lua", None)?;
-    /// assert_eq!(vm.heap().function_source(chunk), b"@main.lua");
+    /// let chunk = vm.load_text(b"return 1", b"@main.lit", None)?;
+    /// assert_eq!(vm.heap().function_source(chunk), b"@main.lit");
     /// # Ok(())
     /// # }
     /// ```

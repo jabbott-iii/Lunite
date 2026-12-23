@@ -138,9 +138,9 @@ pub(crate) fn report(ran: Result<(), Stop>, failure: impl FnOnce(&Error) -> Stri
 /// the line of.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Source<'a> {
-    /// The chunk's name, as [`lunite::Chunk::name`] gave it, such as `@main.lua`.
+    /// The chunk's name, as [`lunite::Chunk::name`] gave it, such as `@main.lit`.
     pub(crate) chunk: &'a [u8],
-    /// The name that the line after the message shows, such as `main.lua`.
+    /// The name that the line after the message shows, such as `main.lit`.
     pub(crate) name: &'a Path,
     /// The code to show.
     pub(crate) code: &'a [u8],
@@ -522,7 +522,7 @@ fn bytes(bytes: &[u8]) -> Value {
 }
 
 /// Returns the chunk name of the script at `path`: `@` and the path, as `lua` names a script, so
-/// messages name it as the command line does, such as `main.lua:3:`.
+/// messages name it as the command line does, such as `main.lit:3:`.
 fn chunk_name(path: &Path) -> Vec<u8> {
     [b"@", path.as_os_str().as_encoded_bytes()].concat()
 }
@@ -645,7 +645,7 @@ mod tests {
             steps: vec![Step::Warnings],
             trust: Trust::Trusted,
             before: vec![OsString::from("run"), OsString::from("-W")],
-            path: Some(PathBuf::from("main.lua")),
+            path: Some(PathBuf::from("main.lit")),
             args: vec![OsString::from("a"), OsString::from("")],
         };
         assert_eq!(
@@ -655,7 +655,7 @@ mod tests {
                 string("lunite"),
                 string("run"),
                 string("-W"),
-                string("main.lua"),
+                string("main.lit"),
                 string("a"),
                 string(""),
             ]
@@ -710,7 +710,7 @@ mod tests {
 
     #[test]
     fn names_a_script_s_chunk_by_its_path() {
-        assert_eq!(chunk_name(&PathBuf::from("dir/main.lua")), b"@dir/main.lua");
+        assert_eq!(chunk_name(&PathBuf::from("dir/main.lit")), b"@dir/main.lit");
     }
 
     #[test]

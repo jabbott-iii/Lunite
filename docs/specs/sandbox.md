@@ -346,10 +346,10 @@ memory is.
   symbolic links on Unix. M3.18 adds paths outside the directory whose folders don't exist, on
   every target, and a test that runs only on Windows, with `..\`, both separators in one path,
   drive letters, a path from the root of the drive, and `\\.\` and `\\?\` prefixes.
-  `tests/extensions/files.lua` prints the refusals of a folder's policy in a script, against
+  `tests/extensions/files.lit` prints the refusals of a folder's policy in a script, against
   output written from this spec. Built in M3.10 for `package.searchpath` and `require` with
   `ReadOnly` and `ReadWrite` as the loader, each of which finds no file outside the directory, and
-  `tests/extensions/package.lua` prints one in a script.
+  `tests/extensions/package.lit` prints one in a script.
 - Invariant 5: `os.exit` with and without a status, inside `pcall` and a coroutine. Built in M3.9,
   with the status of `true`, `false`, and integers past 32 bits, and `os.exit` inside `xpcall`, a
   `<close>` block, `coroutine.resume`, a function of `coroutine.wrap`, `__index`, `__tostring`, a

@@ -422,11 +422,11 @@ mod tests {
     #[test]
     fn says_where_the_reference_scripts_are() {
         let error = Error::NotReference {
-            path: PathBuf::from("tests/conformance/goto.lua"),
+            path: PathBuf::from("tests/conformance/goto.lit"),
         };
         assert_eq!(
             error.to_string(),
-            "`tests/conformance/goto.lua` isn't a reference script: name a `.lua` file in \
+            "`tests/conformance/goto.lit` isn't a reference script: name a `.lua` file in \
              `tests/conformance/reference/`"
         );
     }
@@ -530,11 +530,11 @@ mod tests {
     fn says_which_case_the_browser_stalled_in() {
         let error = Error::NoReport {
             limit: Duration::from_secs(60),
-            running: Some("tests/conformance/gc.lua".to_owned()),
+            running: Some("tests/conformance/gc.lit".to_owned()),
         };
         assert_eq!(
             error.to_string(),
-            "the browser reported nothing for 60 s while checking `tests/conformance/gc.lua`"
+            "the browser reported nothing for 60 s while checking `tests/conformance/gc.lit`"
         );
         let error = Error::NoReport {
             limit: Duration::from_secs(60),

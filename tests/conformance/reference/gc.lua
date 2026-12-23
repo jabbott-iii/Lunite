@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../gc.lua. It writes `~=` for the script's `!=`, and numbers its array
+-- The Lua 5.5 twin of ../gc.lit. It writes `~=` for the script's `!=`, and numbers its array
 -- slots and loops from 1 where the script does from 0. It looks at weak tables and finalizers
 -- only after `collectgarbage()`, so it prints what the script prints although Lunite frees
 -- values outside loops earlier (ADR-0018), and it prints no table, which `tostring` writes as an

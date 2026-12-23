@@ -144,6 +144,7 @@ name = "lunite-webtest"
 version = "0.1.0"
 dependencies = [
  "lunite",
+ "lunite-testkit",
 ]
 
 [[package]]

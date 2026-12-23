@@ -72,7 +72,7 @@
 //!   `config`, `searchers`, `searchpath`, and `loadlib`. Its Lua searcher and `searchpath` open
 //!   files through a [`Loader`], the host's, which [`FileAccess`] implements under its policy.
 //!   `package.searchers` holds the preload searcher and the Lua searcher, at 0 and 1,
-//!   `package.path` is `./?.lua;./?/init.lua`, and `package.loadlib` loads no library (ADR-0070).
+//!   `package.path` is `./?.lit;./?/init.lit`, and `package.loadlib` loads no library (ADR-0070).
 //! - [`add_module`] and [`add_source_module`] add the host's modules, which `require` finds before
 //!   any other, in every state, and [`open_require`] puts in a state without `package` a `require`
 //!   that finds them alone. They load into the registry's `_HOST_MODULES`, which no script
@@ -118,7 +118,7 @@
 //!   between strings and numbers (ADR-0023), the floats that never stand in for integers
 //!   (ADR-0024), and the object IDs that stand in for addresses (ADR-0019).
 //! - An argument error is an error value: the string of PUC-Rio's message, such as
-//!   `main.lua:3: bad argument #1 to 'select' (number expected, got string)`.
+//!   `main.lit:3: bad argument #1 to 'select' (number expected, got string)`.
 //! - `print` writes through the output sink the host sets with
 //!   [`Vm::set_output_sink`](lunite_vm::Vm::set_output_sink), and drops its output without one.
 //!   `warn` sends each warning to the warning sink.

@@ -9,7 +9,7 @@ use lunite::Loader;
 /// bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Embedded {
-    /// The path, such as `tests/conformance/base.lua`.
+    /// The path, such as `tests/conformance/base.lit`.
     pub(crate) path: &'static str,
     /// The file's bytes.
     pub(crate) bytes: &'static [u8],
@@ -74,15 +74,15 @@ mod tests {
 
     const FILES_OF_A_TEST: &[Embedded] = &[
         Embedded {
-            path: "tests/a/b.lua",
+            path: "tests/a/b.lit",
             bytes: b"return 1",
         },
         Embedded {
-            path: "tests/a/c/d.lua",
+            path: "tests/a/c/d.lit",
             bytes: b"return 2",
         },
         Embedded {
-            path: "tests/e.lua",
+            path: "tests/e.lit",
             bytes: b"return 3",
         },
     ];
@@ -105,11 +105,11 @@ mod tests {
     #[test]
     fn embeds_the_scripts_their_outputs_logs_and_modules_and_the_saved_fuzz_inputs() {
         for path in [
-            "tests/conformance/hello.lua",
+            "tests/conformance/hello.lit",
             "tests/conformance/reference/hello.out",
             "tests/conformance/logs/hello.log",
-            "tests/conformance/require/counter.lua",
-            "tests/extensions/gc/weak.lua",
+            "tests/conformance/require/counter.lit",
+            "tests/extensions/gc/weak.lit",
             "tests/extensions/gc/weak.out",
             "fuzz/regressions/chunk/a8802945eb24aa14.bin",
         ] {
@@ -129,7 +129,7 @@ mod tests {
     #[test]
     fn finds_a_file_by_its_path() {
         assert_eq!(
-            find(FILES_OF_A_TEST, "tests/a/c/d.lua"),
+            find(FILES_OF_A_TEST, "tests/a/c/d.lit"),
             Some(&b"return 2"[..])
         );
         assert_eq!(find(FILES_OF_A_TEST, "tests/a/c"), None);
@@ -141,9 +141,9 @@ mod tests {
             files: FILES_OF_A_TEST,
             folder: "tests/a",
         };
-        assert_eq!(opened(&loader, b"./b.lua"), Ok("return 1".to_owned()));
-        assert_eq!(opened(&loader, b"b.lua"), Ok("return 1".to_owned()));
-        assert_eq!(opened(&loader, b"./c//./d.lua"), Ok("return 2".to_owned()));
+        assert_eq!(opened(&loader, b"./b.lit"), Ok("return 1".to_owned()));
+        assert_eq!(opened(&loader, b"b.lit"), Ok("return 1".to_owned()));
+        assert_eq!(opened(&loader, b"./c//./d.lit"), Ok("return 2".to_owned()));
     }
 
     #[test]
@@ -152,10 +152,10 @@ mod tests {
             files: FILES_OF_A_TEST,
             folder: "tests/a",
         };
-        assert_eq!(opened(&loader, b"../e.lua"), Err(ErrorKind::NotFound));
-        assert_eq!(opened(&loader, b"c/../b.lua"), Err(ErrorKind::NotFound));
-        assert_eq!(opened(&loader, b"/tests/a/b.lua"), Err(ErrorKind::NotFound));
-        assert_eq!(opened(&loader, b"./missing.lua"), Err(ErrorKind::NotFound));
-        assert_eq!(opened(&loader, b"\xff.lua"), Err(ErrorKind::NotFound));
+        assert_eq!(opened(&loader, b"../e.lit"), Err(ErrorKind::NotFound));
+        assert_eq!(opened(&loader, b"c/../b.lit"), Err(ErrorKind::NotFound));
+        assert_eq!(opened(&loader, b"/tests/a/b.lit"), Err(ErrorKind::NotFound));
+        assert_eq!(opened(&loader, b"./missing.lit"), Err(ErrorKind::NotFound));
+        assert_eq!(opened(&loader, b"\xff.lit"), Err(ErrorKind::NotFound));
     }
 }

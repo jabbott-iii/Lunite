@@ -942,7 +942,7 @@ fn holds_what_the_lossless_tree_holds_for_every_conformance_script() {
     let mut paths: Vec<_> = std::fs::read_dir(&root)
         .expect("the conformance folder exists")
         .map(|entry| entry.expect("readable").path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "lua"))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "lit"))
         .collect();
     paths.sort();
     assert!(paths.len() >= 3);

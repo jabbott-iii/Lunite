@@ -880,7 +880,7 @@ mod tests {
             Constant::Integer(7),
         ];
         main.upvalues = vec![UpvalueDesc::Register(0)];
-        main.debug.source = Arc::from(&b"@main.lua"[..]);
+        main.debug.source = Arc::from(&b"@main.lit"[..]);
         main.debug.lines = vec![1, 2, 3, 3];
         main.debug.spans = vec![ByteRange { start: 0, end: 1 }; 4];
         main.debug.locals = vec![LocalVar {

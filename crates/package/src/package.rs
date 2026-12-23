@@ -33,7 +33,7 @@ use crate::names::{self, NameError};
 ///     "game",
 ///     env!("CARGO_PKG_VERSION"),
 ///     &[
-///         // A generated file names each module's file: include_bytes!("init.lua").
+///         // A generated file names each module's file: include_bytes!("init.lit").
 ///         Module::exported("", b"return require('game.rules')"),
 ///         Module::private("rules", b"return { players = 2 }"),
 ///     ],

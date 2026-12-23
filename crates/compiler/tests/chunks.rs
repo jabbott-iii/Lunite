@@ -45,7 +45,7 @@ fn round_trips(source: &str) -> Result<bool, String> {
     let Some(mut prototype) = compiled(source) else {
         return Ok(false);
     };
-    prototype.debug.source = Arc::from(&b"@generated.lua"[..]);
+    prototype.debug.source = Arc::from(&b"@generated.lit"[..]);
     verify(&prototype).map_err(|error| format!("{error}\n{source}"))?;
     let full = read_chunk(&write_chunk(&prototype, Detail::Full), u64::MAX);
     if full.as_ref() != Ok(&prototype) {

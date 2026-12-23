@@ -101,7 +101,7 @@ fn line(lengths: &[i64]) -> String {
         .join("\t")
 }
 
-/// Builds the tables of `tests/conformance/length.lua`, as the script does once M2.14 can run it,
+/// Builds the tables of `tests/conformance/length.lit`, as the script does once M2.14 can run it,
 /// and returns the lines it prints.
 fn length_script(heap: &mut Heap) -> Vec<String> {
     let mut out = Vec::new();

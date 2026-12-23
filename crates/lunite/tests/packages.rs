@@ -369,8 +369,8 @@ fn a_module_not_found_has_its_kind_and_a_hint_that_names_the_manifest() {
 fn a_module_not_found_beside_package_says_what_the_searchers_tried() {
     let mut lua = with_package(&[&GAME]);
     let missing = raised(&mut lua, "require('util')");
-    let tried = "\n\tno field package.preload['util']\n\tno file './util.lua'\n\t\
-                 no file './util/init.lua'";
+    let tried = "\n\tno field package.preload['util']\n\tno file './util.lit'\n\t\
+                 no file './util/init.lit'";
     assert_eq!(
         String::from_utf8_lossy(&missing.message),
         format!("main:1: module 'util' not found:{tried}")

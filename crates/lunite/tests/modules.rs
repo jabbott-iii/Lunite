@@ -101,7 +101,7 @@ fn require_returns_a_module_the_host_added_in_a_state_without_package() {
     );
     // `require` reads the name as a C string, up to its first zero byte, as PUC-Rio's does.
     assert_eq!(
-        lua.load("return require('version\\0.lua')").eval(),
+        lua.load("return require('version\\0.lit')").eval(),
         Ok("1.2".to_owned())
     );
 }
@@ -281,8 +281,8 @@ fn a_tasks_module_not_found_reaches_the_host_with_its_hint() {
 #[test]
 fn with_package_the_hosts_modules_come_before_preload_and_files() {
     let mut lua = with_package(&[
-        ("./game.lua", "return 'file game'"),
-        ("./level.lua", "return 'file level'"),
+        ("./game.lit", "return 'file game'"),
+        ("./level.lit", "return 'file level'"),
     ]);
     lua.add_module("game", "host game")
         .expect("the module is added");
@@ -300,7 +300,7 @@ fn with_package_the_hosts_modules_come_before_preload_and_files() {
             "host game".to_owned(),
             "host score".to_owned(),
             "file level".to_owned(),
-            "./level.lua".to_owned(),
+            "./level.lit".to_owned(),
         ))
     );
     // The host's modules stay out of `package.loaded`, so a script can't replace them there.
@@ -325,7 +325,7 @@ fn with_package_module_not_found_lists_the_searchers_and_hints_a_host_module() {
     let mut lua = with_package(&[]);
     lua.add_module("game", 1).expect("the module is added");
     let tried =
-        "\n\tno field package.preload['gmae']\n\tno file './gmae.lua'\n\tno file './gmae/init.lua'";
+        "\n\tno field package.preload['gmae']\n\tno file './gmae.lit'\n\tno file './gmae/init.lit'";
     let error = raised(&mut lua, "require('gmae')");
     assert_eq!(
         String::from_utf8_lossy(&error.message),

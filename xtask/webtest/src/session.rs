@@ -61,18 +61,18 @@ impl Session {
 
     /// Checks `case`, and returns the line that reports how it went.
     fn check(&self, case: &Case) -> String {
-        let outcome = match case.check {
+        let outcome = match &case.check {
             Check::Script {
                 source,
                 expected,
                 log,
-            } => check::script(self.files, case.path, source, expected, log),
+            } => check::script(self.files, case.path, source, expected, *log),
             Check::Input { bytes, binary } => {
-                check::input(bytes, binary);
+                check::input(bytes, *binary);
                 Ok(())
             }
             Check::Skip(why) => return format!("skip {}: {why}\n", case.path),
-            Check::Missing(problem) => Err(problem.to_owned()),
+            Check::Missing(problem) => Err((*problem).to_owned()),
         };
         match outcome {
             Ok(()) => format!("pass {}\n", case.path),
@@ -131,15 +131,15 @@ mod tests {
                 bytes: b"while true do end",
             },
             Embedded {
-                path: "tests/conformance/a.lua",
+                path: "tests/conformance/a.lit",
                 bytes: b"print('a')",
             },
             Embedded {
-                path: "tests/conformance/b.lua",
+                path: "tests/conformance/b.lit",
                 bytes: b"print('b')\nprint('\\\\\\t')",
             },
             Embedded {
-                path: "tests/conformance/io.lua",
+                path: "tests/conformance/io.lit",
                 bytes: b"",
             },
             Embedded {
@@ -157,13 +157,13 @@ mod tests {
              skip fuzz/regressions/fixture-panic/1.bin: a fixture of the fuzzer fails on purpose\n\
              run fuzz/regressions/interpreter/2.bin\n\
              pass fuzz/regressions/interpreter/2.bin\n\
-             run tests/conformance/a.lua\n\
-             fail tests/conformance/a.lua: has no recorded output in reference/\n\
-             run tests/conformance/b.lua\n\
-             fail tests/conformance/b.lua: line 2: printed Some(\"\\\\\\\\\\\\t\\\\n\"), \
+             run tests/conformance/a.lit\n\
+             fail tests/conformance/a.lit: has no recorded output in reference/\n\
+             run tests/conformance/b.lit\n\
+             fail tests/conformance/b.lit: line 2: printed Some(\"\\\\\\\\\\\\t\\\\n\"), \
              expected Some(\"\\\\\\\\\\\\n\")\n\
-             run tests/conformance/io.lua\n\
-             skip tests/conformance/io.lua: it opens files, and a browser has no file system\n"
+             run tests/conformance/io.lit\n\
+             skip tests/conformance/io.lit: it opens files, and a browser has no file system\n"
         );
     }
 
@@ -194,9 +194,9 @@ mod tests {
             skipped,
             [
                 format!("skip fuzz/regressions/fixture-panic/c6d0a3857a0d9820.bin: {FIXTURE}"),
-                format!("skip tests/conformance/io.lua: {NO_FILE_SYSTEM}"),
-                format!("skip tests/conformance/os.lua: {NO_FILE_SYSTEM}"),
-                format!("skip tests/extensions/files.lua: {NO_FILE_SYSTEM}"),
+                format!("skip tests/conformance/io.lit: {NO_FILE_SYSTEM}"),
+                format!("skip tests/conformance/os.lit: {NO_FILE_SYSTEM}"),
+                format!("skip tests/extensions/files.lit: {NO_FILE_SYSTEM}"),
             ]
         );
     }

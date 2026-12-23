@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../os.lua. Its statements are the script's, word for word and line for
+-- The Lua 5.5 twin of ../os.lit. Its statements are the script's, word for word and line for
 -- line, so each line prints what the script's prints, with the chunk name `os.lua` and the lines
 -- of this file. `cargo xtask record` runs this script on PUC-Rio Lua 5.5.1 under `TZ=UTC`, which
 -- makes local time UTC, as the conformance runner's clock has it (ADR-0068), and saves what it

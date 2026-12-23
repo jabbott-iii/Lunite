@@ -229,12 +229,12 @@ mod tests {
     #[test]
     fn a_run_gives_what_the_script_printed_and_its_collection_log() {
         let source = b"print('one')\nwarn('two')\ncollectgarbage()\n";
-        let ran = run(NONE, "tests/a.lua", source).unwrap();
+        let ran = run(NONE, "tests/a.lit", source).unwrap();
         assert_eq!(
             String::from_utf8(ran.output).unwrap(),
             "one\nLua warning: two\n"
         );
-        let quiet = run(NONE, "tests/a.lua", b"").unwrap();
+        let quiet = run(NONE, "tests/a.lit", b"").unwrap();
         assert_eq!(ran.log.lines().count(), quiet.log.lines().count() + 1);
     }
 
@@ -242,7 +242,7 @@ mod tests {
     fn a_runs_clock_stays_at_the_unix_epoch() {
         let ran = run(
             NONE,
-            "a.lua",
+            "a.lit",
             b"print(os.time(), os.clock(), os.date('!%F %T'))",
         )
         .unwrap();
@@ -254,38 +254,38 @@ mod tests {
 
     #[test]
     fn a_run_names_the_chunk_after_the_file_alone() {
-        let ran = run(NONE, "tests/a/b.lua", b"error('stop')");
+        let ran = run(NONE, "tests/a/b.lit", b"error('stop')");
         assert_eq!(
             ran,
-            Err("stopped with: b.lua:1: stop\nafter printing:\n".to_owned())
+            Err("stopped with: b.lit:1: stop\nafter printing:\n".to_owned())
         );
-        let ran = run(NONE, "c.lua", b"print('before') error('stop')");
+        let ran = run(NONE, "c.lit", b"print('before') error('stop')");
         assert_eq!(
             ran,
-            Err("stopped with: c.lua:1: stop\nafter printing:\nbefore\n".to_owned())
+            Err("stopped with: c.lit:1: stop\nafter printing:\nbefore\n".to_owned())
         );
     }
 
     #[test]
     fn a_run_requires_the_modules_of_the_scripts_folder() {
         static FILES: &[Embedded] = &[Embedded {
-            path: "tests/a/m/init.lua",
+            path: "tests/a/m/init.lit",
             bytes: b"return 'found ' + ...",
         }];
-        let ran = run(FILES, "tests/a/s.lua", b"print(require('m'))");
+        let ran = run(FILES, "tests/a/s.lit", b"print(require('m'))");
         assert_eq!(
             String::from_utf8(ran.unwrap().output).unwrap(),
-            "found m\t./m/init.lua\n"
+            "found m\t./m/init.lit\n"
         );
     }
 
     #[test]
     fn a_script_passes_when_two_runs_print_what_it_expects_and_give_its_stored_log() {
-        let log = run(NONE, "a.lua", b"print('one')").unwrap().log;
+        let log = run(NONE, "a.lit", b"print('one')").unwrap().log;
         assert_eq!(
             script(
                 NONE,
-                "a.lua",
+                "a.lit",
                 b"print('one')",
                 b"one\n",
                 Some(log.as_bytes())
@@ -297,8 +297,8 @@ mod tests {
     #[test]
     fn a_script_fails_when_a_run_stops_with_an_error() {
         assert_eq!(
-            script(NONE, "a.lua", b"error('stop')", b"", None),
-            Err("stopped with: a.lua:1: stop\nafter printing:\n".to_owned())
+            script(NONE, "a.lit", b"error('stop')", b"", None),
+            Err("stopped with: a.lit:1: stop\nafter printing:\n".to_owned())
         );
     }
 
@@ -306,11 +306,11 @@ mod tests {
     fn a_script_fails_with_the_first_line_it_printed_differently() {
         let source = b"print('one')\nprint('two')\n";
         assert_eq!(
-            script(NONE, "a.lua", source, b"one\nthree\n", None),
+            script(NONE, "a.lit", source, b"one\nthree\n", None),
             Err("line 2: printed Some(\"two\\n\"), expected Some(\"three\\n\")".to_owned())
         );
         assert_eq!(
-            script(NONE, "a.lua", source, b"one\ntwo\nthree\n", None),
+            script(NONE, "a.lit", source, b"one\ntwo\nthree\n", None),
             Err("line 3: printed None, expected Some(\"three\\n\")".to_owned())
         );
     }

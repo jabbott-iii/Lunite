@@ -312,11 +312,11 @@ fn a_runtime_error_gives_its_message_and_leaves_the_state_ready() {
     let (mut lua, printed) = state();
     let source = "local t = nil\nprint(t.x)";
     assert_eq!(
-        raised(source, lua.load(source).name("@main.lua").exec()),
+        raised(source, lua.load(source).name("@main.lit").exec()),
         Err(Raised::Runtime {
-            message: String::from("main.lua:2: attempt to index a nil value (local 't')"),
+            message: String::from("main.lit:2: attempt to index a nil value (local 't')"),
             // A local that the instruction reads in place points at the whole failing expression.
-            location: Some((String::from("@main.lua"), 2, String::from("t.x"))),
+            location: Some((String::from("@main.lit"), 2, String::from("t.x"))),
             hint: None,
         })
     );
@@ -498,7 +498,7 @@ fn each_error_writes_its_message() {
     let (mut lua, _) = state();
     let runtime = lua
         .load("pirnt('hi')")
-        .name("@main.lua")
+        .name("@main.lit")
         .exec()
         .expect_err("`pirnt` is no function");
     let texts = [
@@ -519,7 +519,7 @@ fn each_error_writes_its_message() {
         texts,
         [
             "input:1: unexpected symbol near '\u{fffd}'",
-            "main.lua:1: attempt to call a nil value (global 'pirnt')",
+            "main.lit:1: attempt to call a nil value (global 'pirnt')",
             "can't convert a table value to Value",
             "not enough memory",
             "internal error: the code breaks a rule of the bytecode verifier",
@@ -530,7 +530,7 @@ fn each_error_writes_its_message() {
     let error: Box<dyn std::error::Error> = Box::new(runtime);
     assert_eq!(
         error.to_string(),
-        "main.lua:1: attempt to call a nil value (global 'pirnt')"
+        "main.lit:1: attempt to call a nil value (global 'pirnt')"
     );
     // Only an internal error has a source: the VM's error.
     assert!(error.source().is_none());

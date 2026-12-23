@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../coroutine.lua. Its kinds counts the values it gets from 1, as Lua's
+-- The Lua 5.5 twin of ../coroutine.lit. Its kinds counts the values it gets from 1, as Lua's
 -- tables do, where the script's counts them from 0, and its generator's numeric for runs to 3,
 -- the last value it takes, where the script's stops before 4, so each line prints what the
 -- script's prints, with the chunk name `coroutine.lua` and the lines of this file, which keeps

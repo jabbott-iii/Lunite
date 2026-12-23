@@ -39,7 +39,7 @@ print(pcall(load(string.dump(function() error("boom") end, true))))
 -- Each chunk the reader refuses names its chunk and why.
 print(load(chunk:sub(0, 9), "=cut"))
 print(load(chunk:sub(0, 9)))
-print(load(chunk + "x", "@long.luac"))
+print(load(chunk + "x", "@long.litc"))
 print(load("\27Lunite\2", "=new"))
 print(load("\27Lua", "=puc"))
 

@@ -27,6 +27,28 @@ part: each conformance script has a Lua 5.5 twin that PUC-Rio runs to record the
 ([`04-quality.md`](../04-quality.md#conformance-scripts)). The cost is that existing Lua code and
 Lua tools, such as lua-language-server and StyLua, don't work on Lunite files without changes.
 
+## Files (ADR-0092)
+
+A file of Lunite source, whether a script or a module, has a name that ends in `.lit`. A `.lua` file
+holds Lua, another language, so Lunite looks for none by itself (ADR-0092: Lunite's files end in
+`.lit`).
+
+The extension matters only where Lunite finds a file without being given its name:
+
+- `require` finds loose modules through `package.path`, which is `./?.lit;./?/init.lit` by default
+  ([`stdlib.md`](stdlib.md#libraries)). A script or a host may set any path, `./?.lua` included.
+- A script crate's modules are the `.lit` files under its `src/`
+  ([`package.md`](package.md#script-crates-and-modules)).
+- `lunite test` (M15.8) and the commands that check code (M6 to M8) will look for `.lit` files when
+  the command line names none.
+
+A file that a command line or a script names is read whatever its extension, as `lunite run old.lua`
+and `dofile("rules.txt")` do, and its content decides what it means.
+
+The name of a file that holds a precompiled chunk, such as one that a script writes with
+`string.dump`, ends in `.litc`. That is a convention for people: a chunk's first byte tells it from
+source text, whatever its file is called.
+
 ## The Lua 5.5 baseline
 
 Lunite implements all of Lua 5.5 that this spec doesn't change, including what is new since 5.4:
@@ -772,7 +794,7 @@ it once and returns that value. ADR-0038 (packages and modules, as Cargo has) an
 are Rust crates, managed by Cargo) add script crates around them, with no new syntax:
 
 - A script crate is a Rust crate that also holds Lunite modules, the files under its `src/` folder.
-  `src/init.lua` is the root module, and the name `a.b` names `src/a/b.lua`.
+  `src/init.lit` is the root module, and the name `a.b` names `src/a/b.lit`.
 - Inside a script crate, the first part of a name in `require` is the crate's own name, a dependency
   its `Cargo.toml` lists, or a module the host added. `require("json.stream")` loads the `stream`
   module of the `json` dependency, and only when `json`'s `Cargo.toml` exports it.
@@ -821,8 +843,8 @@ return { load = function(text) return rules.check(json.decode(text)) end }
   separate precedence-climbing function in the test gives.
 - Invariant 2: a property test in `lunite-compiler` compiles generated typed programs with and
   without their annotations and compares the bytecode (M4.3).
-- Invariant 3: `tests/extensions/operators.lua` counts the calls of a function that a chained
-  comparison and a conditional expression make, and `tests/extensions/compound_assignment.lua`
+- Invariant 3: `tests/extensions/operators.lit` counts the calls of a function that a chained
+  comparison and a conditional expression make, and `tests/extensions/compound_assignment.lit`
   (M4.2) counts calls through metamethods and functions with side effects.
 - Invariant 4: a property test in `lunite-stdlib` compares `string.sub` with a slice function
   written in the test from Python's rules, built in M3.3 as `crates/stdlib/tests/sub.rs`, which
@@ -846,7 +868,7 @@ return { load = function(text) return rules.check(json.decode(text)) end }
   nested functions that assign names, declare locals, and declare names `global`, `nonlocal`, or
   `global *`, and checks that only names under a `global` declaration resolve to global writes,
   each as a model of the rules above, written apart from the compiler, expects.
-- Invariant 9: `tests/extensions/truth.lua` tests each kind of value in each place that tests
+- Invariant 9: `tests/extensions/truth.lit` tests each kind of value in each place that tests
   truth: `if`, `while`, `repeat`, `not`, `and`, `or`, and a conditional expression, `__bool`
   included since M2.10, and lists, tuples, and sets since M2.18 (ADR-0047).
 - Invariant 10: a property test in `crates/vm/tests/collections.rs` builds 256 tuples of numbers,

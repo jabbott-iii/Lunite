@@ -118,10 +118,10 @@ pub struct Options {
     /// do.
     pub file_access: FileAccess,
     /// The loader through which `package` loads a module's source, from the file a template of
-    /// `package.path` names, such as `./game/rules.lua` for `require("game.rules")`, or `None`,
+    /// `package.path` names, such as `./game/rules.lit` for `require("game.rules")`, or `None`,
     /// the default, for the [`Options::file_access`] policy. A host's own [`Loader`] loads modules
     /// from anywhere else, such as sources compiled into its binary (ADR-0070: the host gives
-    /// the loader, `package.path` is `./?.lua;./?/init.lua`, and no C module loads). It grants no
+    /// the loader, `package.path` is `./?.lit;./?/init.lit`, and no C module loads). It grants no
     /// library: [`Libraries::PACKAGE`] does.
     pub loader: Option<Rc<dyn Loader>>,
 }
@@ -925,7 +925,7 @@ pub struct Chunk<'lua> {
 
 impl<'lua> Chunk<'lua> {
     /// Returns the chunk with `name` as its name, which messages show as PUC-Rio's `lua_load`
-    /// takes a chunk name: `=input` as `input`, `@main.lua` as `main.lua`, and any other name as
+    /// takes a chunk name: `=input` as `input`, `@main.lit` as `main.lit`, and any other name as
     /// `[string "..."]`. Without a name, a chunk is named by its source, as `luaL_loadstring` names
     /// one.
     pub fn name(self, name: impl AsRef<[u8]>) -> Self {

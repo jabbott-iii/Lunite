@@ -62,7 +62,7 @@ fn the_chunk_corpus_holds_the_chunk_of_each_program_in_the_compiler_corpus() {
     let expected: Vec<(PathBuf, Vec<u8>)> = programs
         .iter()
         .map(|program| {
-            let name = program.with_extension("luac");
+            let name = program.with_extension("litc");
             let name = name.file_name().expect("a corpus file has a name");
             let source = fs::read(program).expect("the program can be read");
             (chunks.join(name), chunk(&source))

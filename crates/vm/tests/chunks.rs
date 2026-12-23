@@ -97,7 +97,7 @@ fn describe(heap: &Heap, value: Value) -> String {
 /// Runs `source` in `vm`, and returns its results described, or its error.
 fn run_in(vm: &mut Vm, source: &str) -> Result<Vec<String>, Error> {
     let chunk = vm
-        .load_text(source.as_bytes(), b"@test.lua", None)
+        .load_text(source.as_bytes(), b"@test.lit", None)
         .expect("the source compiles");
     let results = vm.call(chunk, &[]);
     vm.heap_mut().release(chunk).expect("a release");
@@ -171,7 +171,7 @@ fn a_loaded_chunk_keeps_its_own_name_and_lines() {
     let chunk = dumped(
         &mut vm,
         "\n\nlocal t = nil return t.x",
-        b"@main.lua",
+        b"@main.lit",
         Detail::Full,
     );
     let function = vm
@@ -180,7 +180,7 @@ fn a_loaded_chunk_keeps_its_own_name_and_lines() {
     let error = vm.call(function, &[]).expect_err("indexes nil");
     assert_eq!(
         error.to_string(),
-        "main.lua:3: attempt to index a nil value (local 't')"
+        "main.lit:3: attempt to index a nil value (local 't')"
     );
 }
 
@@ -190,7 +190,7 @@ fn a_stripped_function_has_no_name_lines_or_locals() {
     let chunk = dumped(
         &mut vm,
         "\n\nlocal t = nil return t.x",
-        b"@main.lua",
+        b"@main.lit",
         Detail::Stripped,
     );
     let function = vm
@@ -275,8 +275,8 @@ fn each_refused_chunk_names_its_chunk_and_why() {
         ),
         (
             &chunk[..9],
-            b"@main.lua",
-            "main.lua: bad binary format (truncated chunk)",
+            b"@main.lit",
+            "main.lit: bad binary format (truncated chunk)",
         ),
         (
             &version,

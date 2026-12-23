@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../lexer.lua, the same script, since it uses no syntax that Lunite
+-- The Lua 5.5 twin of ../lexer.lit, the same script, since it uses no syntax that Lunite
 -- changes. `cargo xtask record` runs it on PUC-Rio Lua 5.5.1 and saves what it prints to
 -- lexer.out. Its header has as many lines as the script's, so each statement stays on the same
 -- line in both.

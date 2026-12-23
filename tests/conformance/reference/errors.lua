@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../errors.lua. It writes `..` for the script's `+` on strings, `^` for its
+-- The Lua 5.5 twin of ../errors.lit. It writes `..` for the script's `+` on strings, `^` for its
 -- `**`, `#log + 1` and `for i = 1` for its 0-based `#log` and `for i = 0`, and `a[1]` for its
 -- `a[0]`, which reads the element with a constant integer key in both. Every value it prints is
 -- the same in both languages: it prints the error messages that `pcall` and `xpcall` catch, with

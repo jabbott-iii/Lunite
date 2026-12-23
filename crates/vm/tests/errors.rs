@@ -1,7 +1,7 @@
 //! Errors as values and protected calls (ADR-0051): the kind, position, and variable of each
 //! runtime error, the values `error` raises, what `pcall` and `xpcall` catch and what passes
 //! through them, message handlers, `__close` when an error leaves a block, and the limits on
-//! nested protected calls and handlers. `tests/conformance/errors.lua`, which the conformance
+//! nested protected calls and handlers. `tests/conformance/errors.lit`, which the conformance
 //! runner in `crates/lunite/tests/conformance.rs` runs, compares the messages with PUC-Rio
 //! Lua 5.5.1's; these tests check the API and the edges a script can't print.
 
@@ -154,7 +154,7 @@ fn state() -> Vm {
     vm
 }
 
-/// Compiles `source` as the chunk `@test.lua`, and loads it in `vm`.
+/// Compiles `source` as the chunk `@test.lit`, and loads it in `vm`.
 fn load(vm: &mut Vm, source: &str) -> Value {
     let bytes = source.as_bytes();
     let lexed =
@@ -168,7 +168,7 @@ fn load(vm: &mut Vm, source: &str) -> Value {
     let mut prototype = compile(bytes, &lexed, &tree).expect("the source compiles");
     let mut pending = vec![&mut prototype];
     while let Some(prototype) = pending.pop() {
-        prototype.debug.source = Arc::from(&b"@test.lua"[..]);
+        prototype.debug.source = Arc::from(&b"@test.lit"[..]);
         pending.extend(prototype.children.iter_mut());
     }
     vm.load(prototype).expect("the chunk loads")
@@ -226,12 +226,12 @@ fn span_of(source: &str, text: &str) -> ByteRange {
     }
 }
 
-/// Returns a runtime error of kind `kind` raised at `line` of `test.lua`, at `span`, naming
+/// Returns a runtime error of kind `kind` raised at `line` of `test.lit`, at `span`, naming
 /// `variable`.
 fn at(line: u32, span: ByteRange, kind: Error, variable: Option<(VariableKind, &str)>) -> Error {
     Error::Runtime(Box::new(RuntimeError::new(
         kind,
-        Some(Position::new(b"@test.lua", Some(line)).with_span(Some(span))),
+        Some(Position::new(b"@test.lit", Some(line)).with_span(Some(span))),
         variable.map(|(kind, name)| Variable::new(kind, name)),
     )))
 }
@@ -254,7 +254,7 @@ fn a_runtime_error_carries_its_kind_position_and_variable() {
     assert_eq!(error.kind(), &Error::NotIndexable("nil"));
     assert_eq!(
         error.to_string(),
-        "test.lua:3: attempt to index a nil value (local 't')"
+        "test.lit:3: attempt to index a nil value (local 't')"
     );
 }
 
@@ -322,13 +322,13 @@ fn an_upvalue_read_with_a_constant_key_is_named_as_an_upvalue() {
         run("local up\nreturn (function() return up.x end)()")
             .unwrap_err()
             .to_string(),
-        "test.lua:2: attempt to index a nil value (upvalue 'up')"
+        "test.lit:2: attempt to index a nil value (upvalue 'up')"
     );
     assert_eq!(
         run("local up\n(function() up.x = 1 end)()")
             .unwrap_err()
             .to_string(),
-        "test.lua:2: attempt to index a nil value (upvalue 'up')"
+        "test.lit:2: attempt to index a nil value (upvalue 'up')"
     );
 }
 
@@ -356,45 +356,45 @@ fn lunite_s_own_operator_errors_name_their_operand() {
     let cases = [
         (
             "local c = 2\nreturn 1 in c",
-            "test.lua:2: attempt to test membership in a number value (local 'c')",
+            "test.lit:2: attempt to test membership in a number value (local 'c')",
         ),
         (
             "local f = 3.0\nreturn f | 1",
-            "test.lua:2: attempt to perform bitwise operation on a float value (local 'f')",
+            "test.lit:2: attempt to perform bitwise operation on a float value (local 'f')",
         ),
         (
             "local i, f = 1, 3.0\nreturn i | f",
-            "test.lua:2: attempt to perform bitwise operation on a float value (local 'f')",
+            "test.lit:2: attempt to perform bitwise operation on a float value (local 'f')",
         ),
         (
             "local s = {}\nreturn +s",
-            "test.lua:2: attempt to perform arithmetic on a table value (local 's')",
+            "test.lit:2: attempt to perform arithmetic on a table value (local 's')",
         ),
         (
             "local u = 2.0\nreturn ~u",
-            "test.lua:2: attempt to perform bitwise operation on a float value (local 'u')",
+            "test.lit:2: attempt to perform bitwise operation on a float value (local 'u')",
         ),
         // The operand at fault is a constant, which no variable names.
         (
             "local a = 1\nreturn a | 2.5",
-            "test.lua:2: number has no integer representation",
+            "test.lit:2: number has no integer representation",
         ),
         (
             "local a = 1\nreturn a | 2.0",
-            "test.lua:2: attempt to perform bitwise operation on a float value",
+            "test.lit:2: attempt to perform bitwise operation on a float value",
         ),
         // The messages that don't end with an operand's type name none.
         (
             "local k = 1\nreturn k in \"abc\"",
-            "test.lua:2: attempt to test membership of a number value in a string",
+            "test.lit:2: attempt to test membership of a number value in a string",
         ),
         (
             "local xs = [1]\nreturn xs[5]",
-            "test.lua:2: list index out of range",
+            "test.lit:2: list index out of range",
         ),
         (
             "local a = 1\nreturn a // 0",
-            "test.lua:2: attempt to divide by zero",
+            "test.lit:2: attempt to divide by zero",
         ),
     ];
     for (source, message) in cases {
@@ -436,9 +436,9 @@ fn a_metamethod_that_is_not_callable_is_named_by_its_event() {
         assert_eq!(
             run(&source).unwrap_err().to_string(),
             if event == "__index" || event == "__newindex" {
-                format!("test.lua:{line}: attempt to index a number value")
+                format!("test.lit:{line}: attempt to index a number value")
             } else {
-                format!("test.lua:{line}: attempt to call a number value (metamethod '{name}')")
+                format!("test.lit:{line}: attempt to call a number value (metamethod '{name}')")
             },
             "{source}"
         );
@@ -499,7 +499,7 @@ fn error_raises_its_value_with_the_position_of_its_level() {
         "local function f()\n  error(\"boom\", 2)\nend\nf()",
     )
     .unwrap_err();
-    assert_eq!(vm.heap().error_text(&error), b"test.lua:4: boom");
+    assert_eq!(vm.heap().error_text(&error), b"test.lit:4: boom");
     let Error::Value(value) = error else {
         panic!("{error:?} is no value");
     };
@@ -513,35 +513,35 @@ fn position_walks_each_kind_of_frame() {
     // A host's call has nothing below it.
     returns(
         "return position(0), position(1), position(2)",
-        &["nil", "test.lua:1", "nil"],
+        &["nil", "test.lit:1", "nil"],
     );
     // Below a function that `pcall` calls is `pcall`, then the function that called `pcall`.
     returns(
         "local a, b = pcall(position, 1)\nreturn a, b, pcall(position, 2)",
-        &["true", "nil", "true", "test.lua:2"],
+        &["true", "nil", "true", "test.lit:2"],
     );
     returns(
         "local function f()\n  return position(2), position(3)\nend\nreturn pcall(f)",
-        &["true", "nil", "test.lua:4"],
+        &["true", "nil", "test.lit:4"],
     );
     // Below a Lua function or a metamethod is the function that called it.
     returns(
         "local function g() return position(2) end\nlocal function h() local p = g() return p end\nreturn h()",
-        &["test.lua:2"],
+        &["test.lit:2"],
     );
     returns(
         "local t = setmetatable({}, {__index = function(t, k) return position(2) end})\nreturn t.x",
-        &["test.lua:2"],
+        &["test.lit:2"],
     );
     // Below a message handler is the function the error stopped; below a `__close` an error
     // called is the `pcall` that caught it.
     returns(
         "return xpcall(function() error(\"x\") end, function(m) return position(2) end)",
-        &["false", "test.lua:1"],
+        &["false", "test.lit:1"],
     );
     returns(
         "local seen = {}\nlocal ok = pcall(function()\n  local c <close> = setmetatable({}, {__close = function() seen.a = position(2); seen.b = position(3) end})\n  error(\"x\")\nend)\nreturn seen.a, seen.b",
-        &["nil", "test.lua:2"],
+        &["nil", "test.lit:2"],
     );
 }
 
@@ -713,14 +713,14 @@ fn a_handler_on_a_full_stack_gets_200_more_slots() {
     returns(
         "local function recurse() return 1 + recurse() end
         return xpcall(recurse, function(m) return m end)",
-        &["false", "test.lua:1: stack overflow"],
+        &["false", "test.lit:1: stack overflow"],
     );
     // After the protected call, the stack has its limit back, and overflows at it again.
     returns(
         "local function recurse() return 1 + recurse() end
         local ok, e = pcall(recurse)
         return pcall(recurse)",
-        &["false", "test.lua:1: stack overflow"],
+        &["false", "test.lit:1: stack overflow"],
     );
 }
 
@@ -743,7 +743,7 @@ fn closing_variables_on_an_error_takes_no_native_stack() {
     let (results, closed) = thread.join().expect("the thread ends");
     assert_eq!(
         results,
-        Ok(vec!["false".to_owned(), "test.lua:4: bottom".to_owned()])
+        Ok(vec!["false".to_owned(), "test.lit:4: bottom".to_owned()])
     );
     assert_eq!(closed, 20001);
 }
@@ -758,7 +758,7 @@ fn a_native_close_is_called_with_the_error_s_value() {
           error(\"x\")
         end)
         return ok, e",
-        &["false", "test.lua:4: x"],
+        &["false", "test.lit:4: x"],
     );
     assert_eq!(COUNT.with(Cell::get), 1);
 }
@@ -813,7 +813,7 @@ fn a_protected_call_drops_the_comparison_its_callee_was_running() {
     for _ in 0..2 {
         assert_eq!(
             run_in(&mut vm, source),
-            Ok(vec!["false".to_owned(), "test.lua:1: x".to_owned()])
+            Ok(vec!["false".to_owned(), "test.lit:1: x".to_owned()])
         );
         ends.push(vm.heap().bytes());
     }
@@ -843,7 +843,7 @@ fn a_finalizer_s_error_value_becomes_a_warning() {
         [
             b"error in __gc (error object is not a string)".to_vec(),
             b"error in __gc (plain)".to_vec(),
-            b"error in __gc (test.lua:5: here)".to_vec(),
+            b"error in __gc (test.lit:5: here)".to_vec(),
             b"error in __gc (error object is not a string)".to_vec(),
         ]
     );
@@ -926,34 +926,34 @@ fn names_are_found_past_loops_jumps_and_calls() {
         // global into one of them sets again.
         (
             "for x in [1, 2] do end\nreturn missing.x",
-            "test.lua:2: attempt to index a nil value (global 'missing')",
+            "test.lit:2: attempt to index a nil value (global 'missing')",
         ),
         // A jump past the instruction, and one back, before it.
         (
             "local n = 0\nwhile n < 2 do n = n + 1 end\nif n == 2 then local t\n  return t.x end",
-            "test.lua:4: attempt to index a nil value (local 't')",
+            "test.lit:4: attempt to index a nil value (local 't')",
         ),
         // A temporary set inside a branch that may not have run has no name.
         (
             "local a, b = 1, nil\nreturn (a if b else b).x",
-            "test.lua:2: attempt to index a nil value",
+            "test.lit:2: attempt to index a nil value",
         ),
         (
             "return missing()",
-            "test.lua:1: attempt to call a nil value (global 'missing')",
+            "test.lit:1: attempt to call a nil value (global 'missing')",
         ),
         (
             "local up = {}\nreturn (function() return up.a.b end)()",
-            "test.lua:2: attempt to index a nil value (field 'a')",
+            "test.lit:2: attempt to index a nil value (field 'a')",
         ),
         (
             "local _ENV = {}\nreturn missing.x",
-            "test.lua:2: attempt to index a nil value (global 'missing')",
+            "test.lit:2: attempt to index a nil value (global 'missing')",
         ),
-        ("(1e300)()", "test.lua:1: attempt to call a number value"),
+        ("(1e300)()", "test.lit:1: attempt to call a number value"),
         (
             "local xs = [1]\nreturn xs[0.5]",
-            "test.lua:2: number has no integer representation",
+            "test.lit:2: number has no integer representation",
         ),
     ];
     for (source, message) in cases {
@@ -971,13 +971,13 @@ fn constants_past_the_reach_of_an_operand_are_named_too() {
         run(&format!("{prelude}(\"lit\")()"))
             .unwrap_err()
             .to_string(),
-        "test.lua:2: attempt to call a string value (constant 'lit')"
+        "test.lit:2: attempt to call a string value (constant 'lit')"
     );
     assert_eq!(
         run(&format!("{prelude}local a = {{}}\na[\"key\"]()"))
             .unwrap_err()
             .to_string(),
-        "test.lua:3: attempt to call a nil value (field 'key')"
+        "test.lit:3: attempt to call a nil value (field 'key')"
     );
 }
 
@@ -1209,6 +1209,6 @@ fn a_protected_call_of_arguments_takes_as_many_as_the_stack_holds() {
             &mut vm,
             "return pcall_here(function(...) return ... end, many(600000))"
         ),
-        Ok(owned(&["false", "test.lua:1: stack overflow"]))
+        Ok(owned(&["false", "test.lit:1: stack overflow"]))
     );
 }

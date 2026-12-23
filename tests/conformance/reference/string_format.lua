@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../string_format.lua. The script counts no position from 0 and joins no
+-- The Lua 5.5 twin of ../string_format.lit. The script counts no position from 0 and joins no
 -- strings, so this twin makes the same calls in the same words, and each line prints what the
 -- script's prints, with the chunk name `string_format.lua` and the lines of this file, which keeps
 -- the script's statements line for line. `cargo xtask record` runs this script on PUC-Rio Lua

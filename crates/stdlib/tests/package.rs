@@ -24,7 +24,7 @@ impl Read for Unreadable {
 }
 
 /// The modules a host holds in memory, by path, as one that compiles its scripts into its binary
-/// holds them; the file `./unreadable.lua` opens, but gives `return` and then fails.
+/// holds them; the file `./unreadable.lit` opens, but gives `return` and then fails.
 #[derive(Debug, Default)]
 struct Bundled {
     files: BTreeMap<&'static str, Vec<u8>>,
@@ -44,7 +44,7 @@ impl Bundled {
 
 impl Loader for Bundled {
     fn open(&self, path: &[u8]) -> io::Result<Box<dyn Read>> {
-        if path == b"./unreadable.lua" {
+        if path == b"./unreadable.lit" {
             return Ok(Box::new(Cursor::new(b"return".to_vec()).chain(Unreadable)));
         }
         self.files
@@ -115,22 +115,46 @@ impl State {
 fn a_host_loader_gives_require_and_searchpath_its_modules() {
     let mut state = State::new(Bundled::of(&[
         (
-            "./greet.lua",
+            "./greet.lit",
             "local name, file = ... return 'hello from ' + name + ' in ' + file",
         ),
-        ("./tools/init.lua", "return {name = ...}"),
+        ("./tools/init.lit", "return {name = ...}"),
     ]));
     assert_eq!(
         state.run(
             "print(require('greet'))\n\
              print(require('tools').name, require('tools') == package.loaded.tools)\n\
              print(package.searchpath('tools', package.path))\n\
-             print(package.searchpath('missing', './?.lua;?'))"
+             print(package.searchpath('missing', './?.lit;?'))"
         ),
-        "hello from greet in ./greet.lua\t./greet.lua\n\
+        "hello from greet in ./greet.lit\t./greet.lit\n\
          tools\ttrue\n\
-         ./tools/init.lua\n\
-         nil\tno file './missing.lua'\n\tno file 'missing'\n"
+         ./tools/init.lit\n\
+         nil\tno file './missing.lit'\n\tno file 'missing'\n"
+    );
+}
+
+#[test]
+fn require_finds_a_lua_file_only_through_a_path_that_names_one() {
+    // A `.lua` file holds Lua, another language, so the default path names none (ADR-0092).
+    let mut state = State::new(Bundled::of(&[
+        ("./old.lua", "return 'a Lua file'"),
+        ("./both.lua", "return 'a Lua file'"),
+        ("./both.lit", "return 'a Lunite file'"),
+    ]));
+    assert_eq!(
+        state.run(
+            "print(pcall(require, 'old'))\n\
+             print(require('both'))\n\
+             package.path = package.path + ';./?.lua'\n\
+             print(require('old'))"
+        ),
+        "false\tmodule 'old' not found:\n\t\
+         no field package.preload['old']\n\t\
+         no file './old.lit'\n\t\
+         no file './old/init.lit'\n\
+         a Lunite file\t./both.lit\n\
+         a Lua file\t./old.lua\n"
     );
 }
 
@@ -140,8 +164,8 @@ fn a_module_whose_reader_fails_cannot_be_read() {
     // PUC-Rio's `errfile` writes no system message for a failed read.
     assert_eq!(
         state.run("print(pcall(require, 'unreadable'))"),
-        "false\terror loading module 'unreadable' from file './unreadable.lua':\n\t\
-         cannot read ./unreadable.lua\n"
+        "false\terror loading module 'unreadable' from file './unreadable.lit':\n\t\
+         cannot read ./unreadable.lit\n"
     );
 }
 
@@ -164,12 +188,12 @@ fn a_module_that_is_a_directory_cannot_be_read() {
     if folder.exists() {
         std::fs::remove_dir_all(&folder).expect("the old folder is removed");
     }
-    std::fs::create_dir_all(folder.join("d.lua")).expect("the folders are made");
+    std::fs::create_dir_all(folder.join("d.lit")).expect("the folders are made");
     let mut state = State::new(FileAccess::ReadOnly(folder));
     assert_eq!(
         state.run("print(package.searchpath('d', package.path))\nprint(pcall(require, 'd'))"),
-        "./d.lua\n\
-         false\terror loading module 'd' from file './d.lua':\n\tcannot read ./d.lua\n"
+        "./d.lit\n\
+         false\terror loading module 'd' from file './d.lit':\n\tcannot read ./d.lit\n"
     );
 }
 
@@ -181,14 +205,14 @@ fn file_access_with_no_files_opens_no_module() {
             "package.preload.kept = function(name, data) return name + ' ' + data end\n\
              print(require('kept'))\n\
              print(pcall(require, 'test'))\n\
-             print(package.searchpath('test', './?.lua;/etc/passwd'))"
+             print(package.searchpath('test', './?.lit;/etc/passwd'))"
         ),
         "kept :preload:\t:preload:\n\
          false\tmodule 'test' not found:\n\t\
          no field package.preload['test']\n\t\
-         no file './test.lua'\n\t\
-         no file './test/init.lua'\n\
-         nil\tno file './test.lua'\n\tno file '/etc/passwd'\n"
+         no file './test.lit'\n\t\
+         no file './test/init.lit'\n\
+         nil\tno file './test.lit'\n\tno file '/etc/passwd'\n"
     );
 }
 
@@ -203,7 +227,7 @@ fn the_searchers_check_their_arguments() {
         ),
         "false\tbad argument #1 to '?' (string expected, got no value)\n\
          false\tbad argument #1 to '?' (string expected, got number)\n\
-         true\tno file './missing.lua'\n\tno file './missing/init.lua'\n"
+         true\tno file './missing.lit'\n\tno file './missing/init.lit'\n"
     );
 }
 
@@ -292,7 +316,7 @@ fn a_search_makes_room_for_the_names_it_makes_under_the_memory_limit() {
 #[test]
 fn reading_a_module_counts_its_bytes_and_makes_room_for_them() {
     let comment = format!("--{}\nreturn 'read'", "x".repeat(1 << 20));
-    let mut state = State::new(Bundled::of(&[("./big.lua", &comment)]));
+    let mut state = State::new(Bundled::of(&[("./big.lit", &comment)]));
     let source = "package.loaded.big = nil return require('big')";
     assert_eq!(
         state.run_under(source, |_| Limits::default().instructions(10_000)),
@@ -318,7 +342,7 @@ fn reading_a_module_counts_its_bytes_and_makes_room_for_them() {
 fn compiling_a_module_raises_the_memory_limit_and_reads_the_source_length() {
     // About 40 KB of source, whose tree takes far more than its bytes.
     let sum = format!("return {}1", "1 + ".repeat(10_000));
-    let mut state = State::new(Bundled::of(&[("./sum.lua", &sum)]));
+    let mut state = State::new(Bundled::of(&[("./sum.lit", &sum)]));
     let mut limit = 0;
     let ran = state.run_under("return require('sum')", |bytes| {
         limit = bytes + (128 << 10);
@@ -331,7 +355,7 @@ fn compiling_a_module_raises_the_memory_limit_and_reads_the_source_length() {
         state.run_under("print(pcall(require, 'sum'))", |_| Limits::default()
             .source_len(1000)),
         Ok(
-            "false\terror loading module 'sum' from file './sum.lua':\n\t\
+            "false\terror loading module 'sum' from file './sum.lit':\n\t\
             source of 1001 bytes is longer than the limit of 1000 bytes (Limits::source_len)\n"
                 .to_owned()
         )
@@ -364,13 +388,13 @@ fn modules_that_require_each_other_with_no_end_raise_c_stack_overflow() {
     // Each `require` runs its module with a plain call, and a plain call takes 13,600 bytes of
     // stack in a debug build on the x86-64 Linux development machine, so the 200 levels run on a
     // thread with room for them. PUC-Rio's parser reaches the limit of nested C calls first, so its
-    // message is `error loading module 'b' from file './b.lua':` and then `C stack overflow`.
+    // message is `error loading module 'b' from file './b.lit':` and then `C stack overflow`.
     let printed = std::thread::Builder::new()
         .stack_size(16 << 20)
         .spawn(|| {
             let mut state = State::new(Bundled::of(&[
-                ("./a.lua", "return require('b')"),
-                ("./b.lua", "return require('a')"),
+                ("./a.lit", "return require('b')"),
+                ("./b.lit", "return require('a')"),
             ]));
             state.run("print(pcall(require, 'a'))\nprint(package.loaded.a, package.loaded.b)")
         })

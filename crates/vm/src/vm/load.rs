@@ -29,8 +29,8 @@ impl Vm {
     /// as a counted reference that the caller owns, as PUC-Rio Lua 5.5.1's `load` does for text.
     ///
     /// The chunk's name goes in the debug information of each of its prototypes, so that its
-    /// errors name it as PUC-Rio's `luaO_chunkid` writes it: `=input` as `input`, `@main.lua` as
-    /// `main.lua`, and any other name as `[string "..."]`. The function's first upvalue, its
+    /// errors name it as PUC-Rio's `luaO_chunkid` writes it: `=input` as `input`, `@main.lit` as
+    /// `main.lit`, and any other name as `[string "..."]`. The function's first upvalue, its
     /// `_ENV`, is `env`, or the table of globals for `None`, and any other upvalue is `nil`, as
     /// [`Vm::load`] sets them. The source is read under the state's
     /// [`Limits`](crate::Limits): its length under the source length, and the memory reading it

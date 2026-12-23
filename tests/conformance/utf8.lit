@@ -4,7 +4,7 @@
 -- positions that count from 0 and ranges that stop before their end, and each error the arguments
 -- or a string's bytes can raise, caught by `pcall` and printed. The conformance runner compares
 -- what this script prints with reference/utf8.out, which PUC-Rio Lua 5.5.1 printed for its twin,
--- reference/utf8.lua. offset counts characters from 0: 0 is the one that holds byte i, 1 the
+-- reference/utf8.lit. offset counts characters from 0: 0 is the one that holds byte i, 1 the
 -- next, and -1 the one before (ADR-0064). The script passes `lax` only as `true`, which both
 -- languages take as true, no number where a string goes or numeric string where a number goes,
 -- which PUC-Rio would convert (ADR-0023), and no float with an integer value where an integer

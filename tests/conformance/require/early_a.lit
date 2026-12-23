@@ -1,4 +1,4 @@
--- A module of require.lua: stores its table in package.loaded before it requires
+-- A module of require.lit: stores its table in package.loaded before it requires
 -- require.early_b, which requires this module back, and returns the table.
 local name = ...
 local a = {name = "a"}

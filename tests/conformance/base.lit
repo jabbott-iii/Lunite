@@ -71,7 +71,7 @@ show(pcall(ipairs({}), {}, "x"))
 show(load("return 1 + 1")())
 show(load("syntax error here"))
 show(load("x = ", "=named"))
-show(load("return ...", "@file.lua")(1, 2))
+show(load("return ...", "@file.lit")(1, 2))
 local parts, at = {"return ", "40", " + 2"}, {-1}
 show(load(function() at[0] = at[0] + 1 return parts[at[0]], "ignored" end)())
 print(type(load(function() return nil end)))

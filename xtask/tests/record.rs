@@ -154,7 +154,7 @@ impl Workspace {
 /// Two reference scripts, the Lunite script whose twin is `a.lua`, and a file in the reference
 /// folder that isn't a script.
 const SCRIPTS: [(&str, &str); 4] = [
-    ("tests/conformance/a.lua", "print(\"a\")\n"),
+    ("tests/conformance/a.lit", "print(\"a\")\n"),
     ("tests/conformance/reference/a.lua", "print(\"a\")\n"),
     ("tests/conformance/reference/b.lua", "print(\"b\")\n"),
     ("tests/conformance/reference/notes.txt", "not a script\n"),
@@ -347,11 +347,11 @@ fn saves_no_out_file_when_lua_fails_on_a_script() {
 #[test]
 fn refuses_a_script_outside_the_reference_folder() {
     let workspace = Workspace::new("outside", &SCRIPTS);
-    let output = run(&mut workspace.record(&["tests/conformance/a.lua"]));
+    let output = run(&mut workspace.record(&["tests/conformance/a.lit"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        "error: `tests/conformance/a.lua` isn't a reference script: name a `.lua` file in \
+        "error: `tests/conformance/a.lit` isn't a reference script: name a `.lua` file in \
          `tests/conformance/reference/`\n"
     );
     assert_eq!(output.status.code(), Some(1));

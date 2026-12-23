@@ -9,7 +9,7 @@
 //! - `package.searchers` holds two searchers, the preload searcher at 0 and the Lua searcher at 1:
 //!   no C module loads (ADR-0017), so `package.loadlib` returns `nil`, PUC-Rio's message for a
 //!   build without dynamic libraries, and `absent`, and `package.cpath` is empty.
-//! - `package.path` is `./?.lua;./?/init.lua` on every target, and no environment variable
+//! - `package.path` is `./?.lit;./?/init.lit` on every target, and no environment variable
 //!   changes it.
 //! - A name is a string, never a number, and a searcher's message counts only when it is a string
 //!   (ADR-0023). `require` takes a module as loaded when `package.loaded` holds neither `nil` nor
@@ -64,8 +64,8 @@ const HOST_DATA: &[u8] = b":host:";
 const FROM_HOST: &[u8] = b"the host";
 
 /// The default `package.path`: the current folder's modules, as files and as folders with an
-/// `init.lua` (ADR-0070).
-const PATH: &[u8] = b"./?.lua;./?/init.lua";
+/// `init.lit` (ADR-0070).
+const PATH: &[u8] = b"./?.lit;./?/init.lit";
 
 /// `package.config`: the directory separator, the templates' separator, the mark a name replaces,
 /// the mark of the executable's folder, and the mark a C module's name ignores, a line each, as
@@ -84,7 +84,7 @@ const FUNCTIONS: [(&[u8], NativeFunction); 1] = [(b"loadlib", loadlib)];
 /// compiled into its binary on the web, where the standard library has no file system (ADR-0070).
 ///
 /// A template of `package.path`, with the module's name in place of each `?`, gives the path, such
-/// as `./game/rules.lua` for `require("game.rules")`. A file opens when [`Loader::open`] gives a
+/// as `./game/rules.lit` for `require("game.rules")`. A file opens when [`Loader::open`] gives a
 /// reader, and the searcher reads from it at most the state's source length, as a chunk. An error
 /// of any kind means the file isn't there, and the searcher tries the next template.
 ///
@@ -104,7 +104,7 @@ const FUNCTIONS: [(&[u8], NativeFunction); 1] = [(b"loadlib", loadlib)];
 /// impl Loader for Bundled {
 ///     fn open(&self, path: &[u8]) -> io::Result<Box<dyn Read>> {
 ///         match path {
-///             b"./greet.lua" => Ok(Box::new(Cursor::new("return 'hello, ' + ...".as_bytes()))),
+///             b"./greet.lit" => Ok(Box::new(Cursor::new("return 'hello, ' + ...".as_bytes()))),
 ///             _ => Err(ErrorKind::NotFound.into()),
 ///         }
 ///     }
@@ -362,8 +362,8 @@ fn keys(heap: &mut Heap, table: Handle) -> Result<Vec<Vec<u8>>, Error> {
 ///     vm.heap().error_text(&error),
 ///     b"demo:1: module 'missing' not found:\n\t\
 ///       no field package.preload['missing']\n\t\
-///       no file './missing.lua'\n\t\
-///       no file './missing/init.lua'"
+///       no file './missing.lit'\n\t\
+///       no file './missing/init.lit'"
 /// );
 /// # Ok(())
 /// # }

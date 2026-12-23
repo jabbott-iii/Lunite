@@ -30,9 +30,9 @@ every saved fuzz input.
 
 PUC-Rio Lua can't run Lunite's scripts (ADR-0023: a language of its own, with Python's operators
 and 0-based indexes), so each feature Lunite keeps from Lua 5.5 has a pair of scripts, named
-after the feature, such as `goto.lua`:
+after the feature, such as `goto`:
 
-- `tests/conformance/goto.lua`, written in Lunite;
+- `tests/conformance/goto.lit`, written in Lunite;
 - `tests/conformance/reference/goto.lua`, its twin in plain Lua 5.5, with `goto.out` beside it,
   holding what PUC-Rio Lua 5.5.1 printed for the twin.
 
@@ -40,13 +40,19 @@ The twins make the same calls in the same order, keep each statement on the same
 numbers in messages agree, and print the same text. Where a value means something different in
 the two languages, the reference script prints it in Lunite's terms. A Lua position `i` prints as
 `i - 1`. The end `j` of a Lua range from `i` to `j` prints unchanged, because Lunite's range for
-the same elements stops before `j`. Both scripts run under their file name alone as the chunk name,
-such as `goto.lua`, so messages name the same chunk. A script without a twin or recorded output,
-or a twin or output without a script, fails the runner.
+the same elements stops before `j`. A script without a twin or recorded output, or a twin or output
+without a script, fails the runner.
+
+Each script runs under its file name alone as the chunk name, so its messages name `goto.lit` where
+its twin's name `goto.lua` (ADR-0092: Lunite's files end in `.lit`). The recorded output stays as
+PUC-Rio wrote it, and a script must print the same bytes with each `.lua` as `.lit`, which also
+covers the modules and the chunk files a script names. The two extensions have the same length, so
+positions, lengths, and counted bytes agree. `expected_from_twin` in `lunite-testkit` makes that
+change for each runner of these scripts.
 
 A feature only Lunite has, which Lua 5.5 has no twin for, gets an extension script in
 `tests/extensions/`, or a folder inside it, with its written output beside it, such as
-`tests/extensions/gc/weak.lua` and `weak.out`, written from the specs. An extension script without
+`tests/extensions/gc/weak.lit` and `weak.out`, written from the specs. An extension script without
 its output, or an output without a script, fails the runner too.
 
 The conformance runner, a Rust test in `crates/lunite/tests/conformance.rs` (M2.14), runs each
@@ -59,11 +65,11 @@ what a script writes to `io.stderr` is dropped and `io.stdin` reads an empty fil
 it also has `package` and `require`, whose loader is a read-only file access policy on the
 script's folder, so a script finds its modules in a folder named after it beside it, such as
 `tests/conformance/require/`, and its twin finds copies of them in a folder beside the twin, such
-as `tests/conformance/reference/require/`, as `./require/counter.lua` under both. Since M3.20, it has no limits, `Limits::none()`, as `lua`
-has none, so a script gets the `not enough memory` that its twin gets (ADR-0075). It names the
-chunk `@` and the script's file name,
-captures what the script prints, drops the state so that the finalizers that run then print too,
-and compares the bytes with the expected output. It writes each warning into the output as
+as `tests/conformance/reference/require/`, with the extension `.lua`. Since M3.20, it has no limits,
+`Limits::none()`, as `lua` has none, so a script gets the `not enough memory` that its twin gets
+(ADR-0075). It names the chunk `@` and the script's file name, captures what the script prints,
+drops the state so that the finalizers that run then print too, and compares the bytes with the
+expected output. It writes each warning into the output as
 `lua -W` writes one to standard error, `Lua warning: ` and the warning, with `@on` and `@off`
 turning warnings on and off, and fails when the output holds `0x` and 12 or more hexadecimal
 digits, a memory address (ADR-0055: every script runs through the embedding API). From M5, it also
@@ -98,7 +104,7 @@ repeat:
   one that observes it earlier goes in `tests/extensions/`;
 - which register a statement leaves a value in after it ends: PUC-Rio and Lunite both keep such
   a value until the register is used again, so a script that drops a loop builds it inside a
-  function that returns, as `gc.lua` does.
+  function that returns, as `gc.lit` does.
 
 Never edit a `.out` file by hand. Record it again with `cargo xtask record`, and read the
 difference before committing it.
@@ -134,7 +140,8 @@ Each is tested like any other code.
 
 ### `lunite-testkit`
 
-A dev-dependency of the other crates and a dependency of the fuzzer, never published (M0.2):
+A dev-dependency of the other crates and a dependency of the fuzzer and `lunite-webtest`, never
+published (M0.2):
 
 - a seeded generator of random numbers (SplitMix64 to expand the seed, xoshiro256** to generate),
   so every test that uses random input repeats exactly. Its tests check both against the output
@@ -150,7 +157,10 @@ A dev-dependency of the other crates and a dependency of the fuzzer, never publi
 - a generator of valid TOML documents, `generate_toml` (M14.9), which writes every kind of key,
   string, number, date and time, array, and table that TOML 1.0.0 has, with comments, blank lines,
   and line feeds or carriage returns and line feeds between lines, under a depth limit of three.
-  The property tests of `lunite-toml` and the `toml` fuzz target share it.
+  The property tests of `lunite-toml` and the `toml` fuzz target share it;
+- `expected_from_twin`, which gives what a conformance script must print from the output PUC-Rio
+  recorded for its twin, with each `.lua` as `.lit` (ADR-0092). The conformance runner, its binary
+  pass, and `lunite-webtest` share it.
 
 A generator is a function that builds a case from the random choices of a `Source`, which records
 each choice. To shrink a failing case, the runner edits that record: it deletes runs of choices and
@@ -376,7 +386,7 @@ it leaves out:
   collection logs with each other, and the log with the one stored in `logs/`.
 - It runs each saved fuzz input under the limits of the fuzzer's `interpreter` target, and an
   input of the `chunk` target as a precompiled chunk, and passes it when it doesn't trap. It
-  reports the inputs of the fuzzer's two fixtures, and `io.lua`, `os.lua`, and `files.lua`, which
+  reports the inputs of the fuzzer's two fixtures, and `io.lit`, `os.lit`, and `files.lit`, which
   open files, as skipped.
 - It exports only `main`, and each call returns the next byte of its report, or 0 after its end.
   The report is a line `run <path>` before each case, then `pass <path>`, `fail <path>: <why>`, or
@@ -427,7 +437,7 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
     standard input. Since M3.9, it sets `TZ=UTC`, so a twin's local time is UTC, as the
     conformance runner's state has it (ADR-0068).
   - A named script must be one of the `.lua` files in `tests/conformance/reference/`, so it
-    refuses the Lunite script `tests/conformance/goto.lua`.
+    refuses the Lunite script `tests/conformance/goto.lit`.
   - It saves the `.out` files only after Lua has run every script and exited with status 0 each
     time. If any script stops with an error, it saves no `.out` file, and Lua's message appears on
     standard error.

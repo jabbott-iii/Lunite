@@ -487,14 +487,14 @@ mod tests {
     fn counts_the_cases_and_names_the_one_running() {
         let mut results = Results::default();
         for line in [
-            "run a.lua",
-            "pass a.lua",
-            "run b.lua",
-            "fail b.lua: differs\\nat line 2",
-            "run c.lua",
-            "skip c.lua: opens files",
+            "run a.lit",
+            "pass a.lit",
+            "run b.lit",
+            "fail b.lit: differs\\nat line 2",
+            "run c.lit",
+            "skip c.lit: opens files",
             "unexpected",
-            "run d.lua",
+            "run d.lit",
         ] {
             results.record(line);
         }
@@ -502,12 +502,12 @@ mod tests {
             results,
             Results {
                 lines: vec![
-                    "pass a.lua".to_owned(),
-                    "fail b.lua: differs\\nat line 2".to_owned(),
-                    "skip c.lua: opens files".to_owned(),
+                    "pass a.lit".to_owned(),
+                    "fail b.lit: differs\\nat line 2".to_owned(),
+                    "skip c.lit: opens files".to_owned(),
                     "unexpected".to_owned(),
                 ],
-                running: Some("d.lua".to_owned()),
+                running: Some("d.lit".to_owned()),
                 passed: 1,
                 failed: 2,
                 skipped: 1,
@@ -529,36 +529,36 @@ mod tests {
     fn passes_only_when_every_case_is_reported_and_none_failed() {
         assert_eq!(
             ended(
-                &["run a.lua", "pass a.lua", "skip b.lua: why"],
+                &["run a.lit", "pass a.lit", "skip b.lit: why"],
                 Some(End::Done)
             ),
             Tested {
-                report: "pass a.lua\nskip b.lua: why\n\
+                report: "pass a.lit\nskip b.lit: why\n\
                          wasm32-unknown-unknown: 1 passed, 0 failed, 1 skipped\n"
                     .to_owned(),
                 passed: true,
             }
         );
-        let failed = ended(&["pass a.lua", "fail b.lua: x\\ny"], Some(End::Done));
+        let failed = ended(&["pass a.lit", "fail b.lit: x\\ny"], Some(End::Done));
         assert_eq!(
             failed.report,
-            "pass a.lua\nfail b.lua: x\n    y\n\
+            "pass a.lit\nfail b.lit: x\n    y\n\
              wasm32-unknown-unknown: 1 passed, 1 failed, 0 skipped\n"
         );
         assert!(!failed.passed);
-        assert!(!ended(&["skip a.lua: why"], Some(End::Done)).passed);
-        assert!(!ended(&["pass a.lua"], None).passed);
+        assert!(!ended(&["skip a.lit: why"], Some(End::Done)).passed);
+        assert!(!ended(&["pass a.lit"], None).passed);
     }
 
     #[test]
     fn reports_a_trap_with_the_case_it_stopped() {
         assert_eq!(
             ended(
-                &["run a.lua", "pass a.lua", "run b.lua"],
+                &["run a.lit", "pass a.lit", "run b.lit"],
                 Some(End::Trap("RuntimeError: unreachable".to_owned()))
             ),
             Tested {
-                report: "pass a.lua\ntrap while checking b.lua: RuntimeError: unreachable\n\
+                report: "pass a.lit\ntrap while checking b.lit: RuntimeError: unreachable\n\
                          wasm32-unknown-unknown: 1 passed, 0 failed, 0 skipped\n"
                     .to_owned(),
                 passed: false,

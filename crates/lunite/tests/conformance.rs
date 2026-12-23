@@ -3,11 +3,13 @@
 //! as `docs/04-quality.md` describes (ADR-0055: every script runs through the embedding API with
 //! the real base library).
 //!
-//! A conformance script, `tests/conformance/<name>.lua`, pairs with its twin in plain Lua 5.5,
+//! A conformance script, `tests/conformance/<name>.lit`, pairs with its twin in plain Lua 5.5,
 //! `tests/conformance/reference/<name>.lua`, and expects `reference/<name>.out`, what PUC-Rio
-//! Lua 5.5.1 printed for the twin. An extension script, `tests/extensions/**/<name>.lua`, expects
-//! `<name>.out` beside it, written from the specs. A script without its expected output, a twin
-//! without a script, and an output without a script each fail the runner.
+//! Lua 5.5.1 printed for the twin, with each `.lua` in it as `.lit`, because the script and its
+//! modules end in `.lit` and the twin's in `.lua` (ADR-0092). An extension script,
+//! `tests/extensions/**/<name>.lit`, expects `<name>.out` beside it, written from the specs, as it
+//! is. A script without its expected output, a twin without a script, and an output without a
+//! script each fail the runner.
 //!
 //! Each script runs twice, each time in a fresh state with hash seed 0, `Libraries::ALL`, every
 //! file of an empty folder of its own under `FileAccess::ReadWrite`, and `package`'s loader
@@ -16,8 +18,8 @@
 //! script's folder. A script names the files it makes by names alone, which reach that folder here
 //! and the twin's own folder under `lua`, and removes them before it ends. The modules it requires
 //! are in a folder named after it beside it, and the twin's copies in one beside the twin, so
-//! `./require/counter.lua` names the same module under both. After the script ends, the state is
-//! dropped, so the finalizers that run then print too.
+//! `./require/counter.lit` here and `./require/counter.lua` there hold the same module. After the
+//! script ends, the state is dropped, so the finalizers that run then print too.
 //! A warning goes into the output as `lua -W` writes one to standard error: `Lua warning: `, the
 //! warning, and a line feed. Warnings start on, a warning of `@off` or `@on` turns them off or on,
 //! and any other that starts with `@` is ignored.
@@ -43,14 +45,17 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use lunite::{Collection, FileAccess, Libraries, Limits, Lua, Options};
+use lunite_testkit::expected_from_twin;
 
 /// A script and the files the runner compares its run with.
 #[derive(Debug, PartialEq, Eq)]
 struct Case {
     /// The script, written in Lunite.
     script: PathBuf,
-    /// The file that holds what it must print.
+    /// The file that holds what it must print, or what its twin printed.
     expected: PathBuf,
+    /// Whether `expected` is the recorded output of a Lua 5.5 twin, as a conformance script's is.
+    from_twin: bool,
     /// The stored collection log of a conformance script, which an extension script hasn't.
     log: Option<PathBuf>,
 }
@@ -119,7 +124,7 @@ fn files(folder: &Path, extension: &str) -> Result<Vec<PathBuf>, String> {
     Ok(found)
 }
 
-/// Returns the file stem of `path`, such as `gc` for `gc.lua`.
+/// Returns the file stem of `path`, such as `gc` for `gc.lit`.
 fn stem(path: &Path) -> String {
     path.file_stem()
         .expect("a script has a file name")
@@ -132,7 +137,7 @@ fn stem(path: &Path) -> String {
 /// output without a script.
 fn conformance_cases(folder: &Path) -> Result<Vec<Case>, String> {
     let reference = folder.join("reference");
-    let scripts: BTreeSet<String> = files(folder, "lua")?
+    let scripts: BTreeSet<String> = files(folder, "lit")?
         .iter()
         .map(|path| stem(path))
         .collect();
@@ -147,10 +152,10 @@ fn conformance_cases(folder: &Path) -> Result<Vec<Case>, String> {
     let mut problems = Vec::new();
     for name in &scripts {
         if !twins.contains(name) {
-            problems.push(format!("{name}.lua has no twin in reference/"));
+            problems.push(format!("{name}.lit has no twin in reference/"));
         }
         if !outputs.contains(name) {
-            problems.push(format!("{name}.lua has no recorded output in reference/"));
+            problems.push(format!("{name}.lit has no recorded output in reference/"));
         }
     }
     for name in twins.difference(&scripts) {
@@ -163,8 +168,9 @@ fn conformance_cases(folder: &Path) -> Result<Vec<Case>, String> {
         Ok(scripts
             .iter()
             .map(|name| Case {
-                script: folder.join(format!("{name}.lua")),
+                script: folder.join(format!("{name}.lit")),
                 expected: reference.join(format!("{name}.out")),
+                from_twin: true,
                 log: Some(folder.join("logs").join(format!("{name}.log"))),
             })
             .collect())
@@ -193,7 +199,7 @@ fn extension_cases(folder: &Path) -> Result<Vec<Case>, String> {
         }
         inner.sort();
         pending.extend(inner.into_iter().rev());
-        let scripts = files(&folder, "lua")?;
+        let scripts = files(&folder, "lit")?;
         let outputs = files(&folder, "out")?;
         for script in &scripts {
             let expected = script.with_extension("out");
@@ -201,6 +207,7 @@ fn extension_cases(folder: &Path) -> Result<Vec<Case>, String> {
                 cases.push(Case {
                     script: script.clone(),
                     expected,
+                    from_twin: false,
                     log: None,
                 });
             } else {
@@ -208,7 +215,7 @@ fn extension_cases(folder: &Path) -> Result<Vec<Case>, String> {
             }
         }
         for output in &outputs {
-            if !scripts.contains(&output.with_extension("lua")) {
+            if !scripts.contains(&output.with_extension("lit")) {
                 problems.push(format!("{} has no script", output.display()));
             }
         }
@@ -313,8 +320,13 @@ fn first_difference(printed: &[u8], expected: &[u8]) -> String {
 /// and give the same log, which must match a conformance script's stored log, or be stored as it
 /// when `LUNITE_RECORD_LOGS` is set. Returns what failed.
 fn check(case: &Case) -> Result<(), String> {
-    let expected = fs::read(&case.expected)
+    let written = fs::read(&case.expected)
         .map_err(|error| format!("{}: {error}", case.expected.display()))?;
+    let expected = if case.from_twin {
+        expected_from_twin(&written)
+    } else {
+        written
+    };
     let runs = [run(&case.script)?, run(&case.script)?];
     for run in &runs {
         if run.output != expected {
@@ -438,8 +450,8 @@ fn conformance_scripts_pair_with_their_twins_outputs_and_logs() {
     touch(
         &folder,
         &[
-            "a.lua",
-            "b.lua",
+            "a.lit",
+            "b.lit",
             "reference/a.lua",
             "reference/a.out",
             "reference/b.lua",
@@ -450,8 +462,9 @@ fn conformance_scripts_pair_with_their_twins_outputs_and_logs() {
         conformance_cases(&folder),
         Ok(["a", "b"]
             .map(|name| Case {
-                script: folder.join(format!("{name}.lua")),
+                script: folder.join(format!("{name}.lit")),
                 expected: folder.join(format!("reference/{name}.out")),
+                from_twin: true,
                 log: Some(folder.join(format!("logs/{name}.log"))),
             })
             .into())
@@ -464,8 +477,8 @@ fn a_script_without_a_twin_fails_the_runner() {
     touch(
         &folder,
         &[
-            "a.lua",
-            "b.lua",
+            "a.lit",
+            "b.lit",
             "reference/a.lua",
             "reference/a.out",
             "reference/b.out",
@@ -473,17 +486,17 @@ fn a_script_without_a_twin_fails_the_runner() {
     );
     assert_eq!(
         conformance_cases(&folder),
-        Err("b.lua has no twin in reference/".to_owned())
+        Err("b.lit has no twin in reference/".to_owned())
     );
 }
 
 #[test]
 fn a_script_without_recorded_output_fails_the_runner() {
     let folder = scratch("no_output");
-    touch(&folder, &["a.lua", "reference/a.lua"]);
+    touch(&folder, &["a.lit", "reference/a.lua"]);
     assert_eq!(
         conformance_cases(&folder),
-        Err("a.lua has no recorded output in reference/".to_owned())
+        Err("a.lit has no recorded output in reference/".to_owned())
     );
 }
 
@@ -500,12 +513,12 @@ fn a_twin_without_a_script_fails_the_runner() {
 #[test]
 fn an_extension_script_without_written_output_fails_the_runner() {
     let folder = scratch("extensions");
-    touch(&folder, &["a.lua", "a.out", "inner/b.lua", "inner/c.out"]);
+    touch(&folder, &["a.lit", "a.out", "inner/b.lit", "inner/c.out"]);
     assert_eq!(
         extension_cases(&folder),
         Err(format!(
             "{} has no written output\n{} has no script",
-            folder.join("inner").join("b.lua").display(),
+            folder.join("inner").join("b.lit").display(),
             folder.join("inner").join("c.out").display()
         ))
     );
@@ -515,13 +528,15 @@ fn an_extension_script_without_written_output_fails_the_runner() {
         extension_cases(&folder),
         Ok(vec![
             Case {
-                script: folder.join("a.lua"),
+                script: folder.join("a.lit"),
                 expected: folder.join("a.out"),
+                from_twin: false,
                 log: None,
             },
             Case {
-                script: folder.join("inner/b.lua"),
+                script: folder.join("inner/b.lit"),
                 expected: folder.join("inner/b.out"),
+                from_twin: false,
                 log: None,
             },
         ])
@@ -531,11 +546,12 @@ fn an_extension_script_without_written_output_fails_the_runner() {
 #[test]
 fn a_script_that_prints_something_else_fails_with_the_first_different_line() {
     let folder = scratch("wrong_output");
-    fs::write(folder.join("a.lua"), "print('one')\nprint('two')\n").expect("written");
+    fs::write(folder.join("a.lit"), "print('one')\nprint('two')\n").expect("written");
     fs::write(folder.join("a.out"), "one\nthree\n").expect("written");
     let case = Case {
-        script: folder.join("a.lua"),
+        script: folder.join("a.lit"),
         expected: folder.join("a.out"),
+        from_twin: false,
         log: None,
     };
     assert_eq!(
@@ -550,18 +566,41 @@ fn a_script_that_prints_something_else_fails_with_the_first_different_line() {
 }
 
 #[test]
+fn a_script_prints_its_own_file_name_where_its_twin_printed_the_twin_s() {
+    let folder = scratch("twin_name");
+    let source = "print(pcall(function() error('stop') end))\n";
+    fs::write(folder.join("a.lit"), source).expect("written");
+    fs::write(folder.join("a.out"), "false\ta.lua:1: stop\n").expect("written");
+    let mut case = Case {
+        script: folder.join("a.lit"),
+        expected: folder.join("a.out"),
+        from_twin: true,
+        log: None,
+    };
+    assert_eq!(check(&case), Ok(()));
+    case.from_twin = false;
+    assert_eq!(
+        check(&case),
+        Err("line 1: printed Some(\"false\\ta.lit:1: stop\\n\"), \
+             expected Some(\"false\\ta.lua:1: stop\\n\")"
+            .to_owned())
+    );
+}
+
+#[test]
 fn a_script_that_stops_with_an_error_fails_the_runner() {
     let folder = scratch("error");
-    fs::write(folder.join("a.lua"), "print('before')\nerror('stop')\n").expect("written");
+    fs::write(folder.join("a.lit"), "print('before')\nerror('stop')\n").expect("written");
     fs::write(folder.join("a.out"), "before\n").expect("written");
     let case = Case {
-        script: folder.join("a.lua"),
+        script: folder.join("a.lit"),
         expected: folder.join("a.out"),
+        from_twin: false,
         log: None,
     };
     assert_eq!(
         check(&case),
-        Err("stopped with: a.lua:2: stop\nafter printing:\nbefore\n".to_owned())
+        Err("stopped with: a.lit:2: stop\nafter printing:\nbefore\n".to_owned())
     );
 }
 

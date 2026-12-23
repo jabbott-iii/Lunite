@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../metamethods.lua. It writes `..` for the script's `+` on strings, `^` for
+-- The Lua 5.5 twin of ../metamethods.lit. It writes `..` for the script's `+` on strings, `^` for
 -- its `**`, `~` for its binary `^`, `~=` for its `!=`, and `c and x or y` for its `x if c else y`,
 -- where `x` is never `false` or `nil`. Every value it prints is the same in both languages: it
 -- prints no table, which `tostring` writes as an address on PUC-Rio, and it observes finalizers

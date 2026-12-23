@@ -22,6 +22,9 @@ works is in [`specs/`](specs/).
 - A conformance script that a task adds comes with its Lua 5.5 twin in
   `tests/conformance/reference/` and the twin's recorded `.out` file, as
   [`04-quality.md`](04-quality.md#conformance-scripts) describes.
+- A Lunite script that a task finished before 2026-12-22 names as `.lua`, such as
+  `tests/extensions/truth.lua`, is now a `.lit` file (ADR-0092: Lunite's files end in `.lit`). Only
+  the Lua 5.5 twins in `tests/conformance/reference/` end in `.lua`.
 
 ## M0 — A workspace where every check runs
 
@@ -3974,7 +3977,7 @@ milestone:
     - The recorded JSON of a workspace of three script crates, one of them renamed by its dependent
       and one a dev-dependency, gives the graph that their `Package` values give.
     - `export` for `exports` gives its `M` diagnostic with a hint naming `exports`, and a crate that
-      holds both `src/a.lua` and `src/a/init.lua` is rejected.
+      holds both `src/a.lit` and `src/a/init.lit` is rejected.
     - A crate whose `lunite-package` isn't compatible with the tool's version is refused, with both
       versions in the message, and so is an optional dependency on a script crate.
     - JSON one past each limit is rejected with its exact message, and one million mutated documents
@@ -3983,9 +3986,9 @@ milestone:
     `cargo xtask fuzz metadata --seed 0 --runs 1000000`
 
 - [ ] **M14.6 — cli: `new`, `init`, `sync`, and `run` in a script crate**
-  - Note (from M14.5): `Chunk::package` makes `src/main.lua` a chunk of its crate, with the ID that
+  - Note (from M14.5): `Chunk::package` makes `src/main.lit` a chunk of its crate, with the ID that
     `ModuleGraph::package` gives. Ask the graph for the ID before `Lua::add_packages` takes it. A
-    crate's code never reaches `package`'s modules, so `main.lua` can't `require` a file that lies
+    crate's code never reaches `package`'s modules, so `main.lit` can't `require` a file that lies
     outside its crate, unlike a script that `lunite run` gets by its path.
   - Note: 2026-12-21, Cargo adds, removes, lists, updates, and fetches dependencies (ADR-0081), so
     this task builds no command for them; it was "cli: `new`, `init`, `add`, `remove`, `tree`, and
@@ -4172,7 +4175,7 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
     (ADR-0085).
   - Depends: M14.6, M15.3, M15.5
   - Do:
-    - Run each `.lua` file directly in `tests/`, or each path given, in a state of its own, in order
+    - Run each `.lit` file directly in `tests/`, or each path given, in a state of its own, in order
       of path, as [`specs/cli.md`](specs/cli.md#lunite-test-adr-0085) describes. A test passes when
       it ends without an error. Take M15.3's flags and `--format json`, and show a test's output
       only when it fails.
@@ -4217,7 +4220,7 @@ the strict checks, as [`specs/language.md`](specs/language.md) defines.
   - Depends: M4.1, M2.14
   - Do:
     - Compile compound assignment, evaluating the target's parts once, and add
-      `tests/extensions/compound_assignment.lua`.
+      `tests/extensions/compound_assignment.lit`.
   - Accept:
     - `t[f()] += g()` calls `f` once and `g` once, in that order, through metamethods too, and
       `s += "!"` joins strings.
@@ -4278,8 +4281,8 @@ the strict checks, as [`specs/language.md`](specs/language.md) defines.
 - [ ] **M4.6 — compiler: undeclared-variable errors in every chunk**
   - Note: 2026-12-22, the owner's choice (ADR-0086): Lunite is strict only, so this task builds no
     `--!strict` directive and no host option, and its title no longer names strict mode.
-  - Note: 2026-12-22, of the 37 scripts in `tests/`, four read an undeclared name: `base.lua` (`x`),
-    `debug.lua` (`gfun`), `errors.lua` (`undefined` and `undefinedfunction`), and `io.lua` (`x`),
+  - Note: 2026-12-22, of the 37 scripts in `tests/`, four read an undeclared name: `base.lit` (`x`),
+    `debug.lit` (`gfun`), `errors.lit` (`undefined` and `undefinedfunction`), and `io.lit` (`x`),
     all in `tests/conformance/`. The chunks inside the Rust tests weren't counted.
   - Note: `generate_program` in `crates/testkit/src/program.rs` reads the names `a`, `b`, and `c`
     without declaring them, so the compiler will refuse most of its programs, and the fuzz targets
@@ -4333,11 +4336,11 @@ the strict checks, as [`specs/language.md`](specs/language.md) defines.
     marks an optional parameter: without it, a function could take an optional argument only through
     `...`.
   - Note: 2026-12-22, in 18 of the 37 scripts in `tests/`, the functions on 68 lines get a wrong
-    count. A script's own call does it on three: line 98 of `debug.lua`, through `__call`, line 14
-    of `table.lua`, and line 19 of `utf8.lua`, in `tests/conformance/`. The VM, a library, or a hook
+    count. A script's own call does it on three: line 98 of `debug.lit`, through `__call`, line 14
+    of `table.lit`, and line 19 of `utf8.lit`, in `tests/conformance/`. The VM, a library, or a hook
     does it on the rest, and on two it passes too few: `__close` gets no error value when its block
-    ends without one, on line 94 of `metamethods.lua`, and `string.gsub` passes two captures to a
-    function of three, on line 84 of `patterns.lua`.
+    ends without one, on line 94 of `metamethods.lit`, and `string.gsub` passes two captures to a
+    function of three, on line 84 of `patterns.lit`.
   - Note: 2026-12-22, the owner's choice (ADR-0087): a call that the VM, a library, or the host
     makes drops its extra arguments, so only those five lines need a change.
   - Note: `Kind` in `crates/vm/src/vm.rs` says who made a call, except in two cases. `TFORCALL`
@@ -5318,5 +5321,5 @@ hints from annotations, within the optimizing JIT budget.
 | Rust functions of a script crate under `lunite run`, which would compile a host for the crate and run its dependencies' build scripts (ADR-0081) | A user reports a script crate with Rust functions that they want to run without writing a host |
 | Module names relative to the requiring module, such as `require(".lexer")`, as Rust's `crate::` and `super::` give (ADR-0038) | A user reports that renaming a script crate meant editing every `require` inside it |
 | `select`, `assert`, `coroutine.resume`, `coroutine.yield`, and the functions `coroutine.wrap` makes, passing on their arguments where they lie; each pushes a copy of each argument, so each takes about half the arguments PUC-Rio's takes (ADR-0069) | A script or a host needs one of them to take more than about 500,000 arguments |
-| A file system in memory that a web host can give `io` and `os`, so `io.lua`, `os.lua`, and `files.lua` run in the browser harness too (ADR-0076) | A web host asks for `io` on files |
+| A file system in memory that a web host can give `io` and `os`, so `io.lit`, `os.lit`, and `files.lit` run in the browser harness too (ADR-0076) | A web host asks for `io` on files |
 | A fixed clock for `lunite run`; `--seed` fixes a script's table order and random numbers (M15.3), but not the time it reads | A user reports a failure that `--seed` doesn't replay because the script reads the time |

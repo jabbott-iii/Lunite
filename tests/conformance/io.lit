@@ -17,7 +17,7 @@
 -- own, so that an error names the function as a method and the line of the call.
 local function show(...) print(select("#", ...), ...) end
 local function fails(f) show(pcall(f)) end
-local A, B, C, MISSING = "io_a.txt", "io_b.txt", "io_chunk.lua", "io_missing.txt"
+local A, B, C, MISSING = "io_a.txt", "io_b.txt", "io_chunk.lit", "io_missing.txt"
 
 -- io.write writes strings as they are and numbers as tostring writes them, and returns the
 -- default output; the standard files' methods return the file; io.type tells an open file, a

@@ -671,7 +671,7 @@ and the rest don't run; the arenas still free every object.
   also read the heap's object count before and after creating and dropping values, including
   100,000 recursive local functions.
 - Invariant 3: tests build loops of each kind in the arena table, drop them, call
-  `collectgarbage()`, and expect the heap back at its size before; `tests/conformance/gc.lua` does
+  `collectgarbage()`, and expect the heap back at its size before; `tests/conformance/gc.lit` does
   the same through weak tables, with output recorded from PUC-Rio. Built in M2.17:
   `crates/vm/tests/collector.rs` frees 100,000 tables that each refer to themselves with one
   collection and finds the heap at its size before, and frees loops of tables, Lua functions,
@@ -712,12 +712,12 @@ and the rest don't run; the arenas still free every object.
   logs, which it reads through `Lua::collections` (ADR-0055).
 - Invariant 9: `tests/extensions/gc/` covers resurrection, re-marking, errors in finalizers, the
   order within a collection, and the order at state drop. Built in M2.10:
-  `tests/extensions/gc/finalizers.lua` covers each of them but the order within a collection, which
-  M2.17 added in `tests/extensions/gc/order.lua`, with §2.5.4 for objects that counting queues in
-  `tests/extensions/gc/resurrected.lua`, and `crates/vm/tests/metamethods.rs` checks finalizers of
+  `tests/extensions/gc/finalizers.lit` covers each of them but the order within a collection, which
+  M2.17 added in `tests/extensions/gc/order.lit`, with §2.5.4 for objects that counting queues in
+  `tests/extensions/gc/resurrected.lit`, and `crates/vm/tests/metamethods.rs` checks finalizers of
   each kind, their errors
   and warnings, a table marked twice, the list of marks that drops what it no longer needs, and the
-  order at state drop. `tests/extensions/gc/weak.lua` and `crates/vm/tests/metatables.rs` check
+  order at state drop. `tests/extensions/gc/weak.lit` and `crates/vm/tests/metatables.rs` check
   weak tables of each mode, a mode set after `setmetatable`, and the removal of dead entries. Since
   M3.26, `crates/vm/tests/userdata.rs` and `crates/lunite/tests/userdata.rs` check that a
   userdata's finalizer runs once, whether counting or a collection finds it, or the state is

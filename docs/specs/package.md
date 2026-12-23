@@ -55,30 +55,31 @@ game/
   src/
     lib.rs            the Rust library, which exposes PACKAGE
     scripts.rs        the list of modules, written by lunite sync
-    init.lua          the root module: require("game")
-    rules.lua         module game.rules
+    init.lit          the root module: require("game")
+    rules.lit         module game.rules
     ai/
-      init.lua        module game.ai
-      planner.lua     module game.ai.planner
-    main.lua          the program that lunite run runs, never a module
+      init.lit        module game.ai
+      planner.lit     module game.ai.planner
+    main.lit          the program that lunite run runs, never a module
   tests/              scripts that use the crate as a dependent would
   examples/           the same, for examples
 ```
 
 - Cargo refuses a package with no Rust target, so `src/lib.rs` is required even in a crate whose
   author writes no Rust. `lunite new` writes it.
-- A module is one file. The module name `a.b` names `src/a/b.lua`, or `src/a/b/init.lua` when
-  that file doesn't exist. A crate that holds both is rejected when it's loaded, so a name never
-  means two files. An `init.lua` always holds its folder's module, so `src/a/init.lua` is `a` and
-  never `a.init`, which names `src/a/init/init.lua`.
+- A module is one file, whose name ends in `.lit` (ADR-0092: Lunite's files end in `.lit`). The
+  module name `a.b` names `src/a/b.lit`, or `src/a/b/init.lit` when that file doesn't exist. A crate
+  that holds both is rejected when it's loaded, so a name never means two files. An `init.lit`
+  always holds its folder's module, so `src/a/init.lit` is `a` and never `a.init`, which names
+  `src/a/init/init.lit`.
 - Each part of a module name is a Lua name: a letter or `_`, then letters, digits, or `_`, all
-  ASCII. File names that aren't, such as `my-module.lua`, aren't modules. A reserved word, such as
+  ASCII. File names that aren't, such as `my-module.lit`, aren't modules. A reserved word, such as
   `end`, is a part like any other, because `require` takes the name in a string.
-- `src/init.lua` is the root module, which `require("game")` returns. A crate without one has no
+- `src/init.lit` is the root module, which `require("game")` returns. A crate without one has no
   root module, and only its exported modules can be required.
-- `src/main.lua` is the crate's program. `lunite run` with no script runs it. No module can require
+- `src/main.lit` is the crate's program. `lunite run` with no script runs it. No module can require
   it, and `PACKAGE` doesn't hold it: like a Rust binary crate, it is a program to run, not a library
-  to use. Only the file directly in `src/` is the program: `src/ai/main.lua` is the module
+  to use. Only the file directly in `src/` is the program: `src/ai/main.lit` is the module
   `ai.main`.
 - Every module of a crate can require every other module of the same crate. Another crate can
   require the root module and the modules in `exports`, and no other: a module is private to its
@@ -86,8 +87,8 @@ game/
   `ai` exports `game.ai` alone, not `game.ai.planner`.
 - Scripts under `tests/` and `examples/` see the crate the way a dependent does, through its root
   module and its exports, plus the crate's dependencies and dev-dependencies. That checks the
-  crate's public interface, as Cargo's integration tests do. Cargo itself ignores the `.lua` files
-  there. From M15.8, `lunite test` runs each `.lua` file directly in `tests/` as a test
+  crate's public interface, as Cargo's integration tests do. Cargo itself ignores the `.lit` files
+  there. From M15.8, `lunite test` runs each `.lit` file directly in `tests/` as a test
   ([`cli.md`](cli.md#lunite-test-adr-0085)), and a subfolder of `tests/` holds the helpers they
   share.
 - A script in none of the folders above, and a script outside every script crate, is a loose
@@ -196,7 +197,7 @@ local host = require("host")          -- a module the host added
   Two different crates of one name given to one graph are refused.
 - An installed crate owns every name that starts with its own. When the crate `json` has no
   exported `json.sream`, the search ends there, even for code outside every crate in a state with
-  `package`, so a file named `json/sream.lua` can't stand in for a crate's module.
+  `package`, so a file named `json/sream.lit` can't stand in for a crate's module.
 - Code in a crate never reaches `package`'s modules, nor a library through `require`: a library such
   as `string` is a global, and `require("string")` isn't found. What a crate can require then
   doesn't depend on which libraries its host grants or which files lie beside the program.
@@ -216,10 +217,10 @@ pub static PACKAGE: Package = Package::new(
     "game",
     env!("CARGO_PKG_VERSION"),
     &[
-        Module::exported("", include_bytes!("init.lua")),
-        Module::exported("ai", include_bytes!("ai/init.lua")),
-        Module::private("ai.planner", include_bytes!("ai/planner.lua")),
-        Module::exported("rules", include_bytes!("rules.lua")),
+        Module::exported("", include_bytes!("init.lit")),
+        Module::exported("ai", include_bytes!("ai/init.lit")),
+        Module::private("ai.planner", include_bytes!("ai/planner.lit")),
+        Module::exported("rules", include_bytes!("rules.lit")),
     ],
     &[
         Dependency::new("json", &json::PACKAGE),
@@ -314,7 +315,7 @@ Built in M14.5 as described here. The code settled what the design left open:
   chunks included, wherever it runs later. A module the host adds with `Lua::add_source_module`
   belongs to no crate, whoever requires it.
 - **The host's chunks.** `Chunk::package(id)` makes a chunk belong to a crate, with an ID from
-  `ModuleGraph::package`. `lunite run` will load a crate's `src/main.lua` this way (M14.6). A chunk
+  `ModuleGraph::package`. `lunite run` will load a crate's `src/main.lit` this way (M14.6). A chunk
   given an ID that the state's graph lacks fails with `Error::UnknownPackage` when it loads.
 - **How a module runs.** Its chunk's name is its whole name, starting with its crate's own, so an
   error shows `json.stream:3:` whatever name the dependent uses. It gets that name and `:crate:` as

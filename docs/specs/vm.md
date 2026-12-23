@@ -874,7 +874,7 @@ left open:
 - **Errors stay typed.** An error that an instruction of a Lua function raises is
   `Error::Runtime`: its kind, such as `Error::NotIndexable`, with a `Position`, the chunk's name
   and the instruction's line, and the `Variable` its message names, if any, whose `Display` is
-  PUC-Rio's message, such as `main.lua:3: attempt to index a nil value (global 'config')`.
+  PUC-Rio's message, such as `main.lit:3: attempt to index a nil value (global 'config')`.
   `Error::kind` gives the kind of either form. `error(v)` raises `Error::Value`, which holds `v`, a
   counted reference that whoever gets the error owns. The VM makes a message string only when a
   script needs the error as a value: as `pcall`'s result, a handler's argument, or `__close`'s
@@ -1169,8 +1169,8 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
     leaves no level, no waiting comparison, and no counted reference behind.
 16. A protected call catches every error raised inside it but an internal one, and leaves no frame,
     no protected call, and no counted reference behind, whether it returns or catches an error.
-17. Every message in `tests/conformance/errors.lua` matches PUC-Rio Lua 5.5.1's, with its position
-    and variable.
+17. Every message in `tests/conformance/errors.lit` matches PUC-Rio Lua 5.5.1's, with its position
+    and variable, but for the file's extension (ADR-0092).
 18. A coroutine yields across `pcall`, `xpcall`, metamethods, tail calls, and a `__close` on a normal
     exit, and a yield where a call that can't yield runs, or from the main thread, raises PUC-Rio
     Lua 5.5.1's error and suspends no Rust frame.
@@ -1186,10 +1186,10 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
 
 - Invariants 1, 4, and 5: the conformance scripts, which print error messages caught with `pcall`
   and lengths of tables with holes. The conformance runner, `crates/lunite/tests/conformance.rs`,
-  runs `tests/conformance/length.lua`, `tests/conformance/arithmetic.lua`,
-  `tests/conformance/tostring.lua`, and `tests/conformance/errors.lua` with the base library and
+  runs `tests/conformance/length.lit`, `tests/conformance/arithmetic.lit`,
+  `tests/conformance/tostring.lit`, and `tests/conformance/errors.lit` with the base library and
   compares what each prints with its twin's recorded output (ADR-0055: every script runs through
-  the embedding API). `crates/vm/tests/tables.rs` also builds the tables of `length.lua` through
+  the embedding API). `crates/vm/tests/tables.rs` also builds the tables of `length.lit` through
   the heap's API and compares each `#` with the twin's recorded output, under four seeds. Unit
   tests in
   `crates/vm/src/table.rs` check node layouts, sizes after a rehash, each path of `#`, and the
@@ -1206,7 +1206,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `crates/vm/tests/hostile_code.rs` runs
   prototypes built by hand that break each rule of the verifier that the interpreter meets, and
   checks that each raises `Error::InvalidCode` or reads `nil`.
-- Invariant 3: `tests/conformance/tail_calls.lua`, once a task writes it for the conformance
+- Invariant 3: `tests/conformance/tail_calls.lit`, once a task writes it for the conformance
   runner, and a unit test that measures the frame count. Built in M2.8:
   `a_chain_of_tail_calls_suspends_no_frame` in `crates/vm/src/vm.rs` runs a chain of 150 tail
   calls and checks that no frame waits, and
@@ -1216,7 +1216,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   compares both outputs and logs (M5.10).
 - Invariant 7: a property test builds strings and lists by `+` with and without other holders and
   compares each result with a copy (M4.9).
-- Invariant 8: `tests/conformance/errors.lua` prints each caught message, which stays its recorded
+- Invariant 8: `tests/conformance/errors.lit` prints each caught message, which stays its recorded
   output, and `crates/lunite/tests/hints.rs` checks that a script that catches an error sees its
   message alone. The same file checks the span of each kind of value at fault and of an error that
   names none, and gives each hint scripts that get it and near misses that get none, with the
@@ -1236,11 +1236,11 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   compares the orders `next` gives; another seed gives another order.
 - Invariant 13: `every_float_reads_back_from_its_text` in `crates/vm/src/number.rs` reads back the
   text of 20,000 floats spread over every exponent, and `floats_print_as_puc_rio_prints_them`
-  compares 26 texts with those PUC-Rio Lua 5.5.1 printed; `tests/conformance/tostring.lua` prints
+  compares 26 texts with those PUC-Rio Lua 5.5.1 printed; `tests/conformance/tostring.lit` prints
   277 lines of numbers, compared with its twin's recorded output.
-- Metamethods: `tests/conformance/metamethods.lua` prints what each event shared with Lua 5.5
+- Metamethods: `tests/conformance/metamethods.lit` prints what each event shared with Lua 5.5
   gives, `__gc` and `__mode` after `collectgarbage()` included, compared with its twin's recorded
-  output, and `tests/extensions/metamethods.lua`, `tests/extensions/truth.lua`, and the scripts in
+  output, and `tests/extensions/metamethods.lit`, `tests/extensions/truth.lit`, and the scripts in
   `tests/extensions/gc/` print their written output for `__contains`, `__bool`, finalizers, and weak
   tables, all run by the conformance runner (ADR-0048). `crates/vm/tests/metamethods.rs`
   checks native metamethods, each error and limit above, `__close` on every exit, and finalizers'
@@ -1248,8 +1248,8 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   and its weak tables.
 - The operators: unit tests in `crates/vm/src/number.rs` check each edge case of the operators on
   numbers above, `crates/vm/tests/operators.rs` runs each operator in the interpreter and checks
-  each error of the table above, and `tests/extensions/operators.lua` and
-  `tests/extensions/truth.lua`, which the conformance runner runs, print their written
+  each error of the table above, and `tests/extensions/operators.lit` and
+  `tests/extensions/truth.lit`, which the conformance runner runs, print their written
   output. `crates/vm/tests/folding.rs` runs 5,000 generated constant expressions twice, folded by
   the compiler and with every operation run by the VM, and compares the values or errors
   (ADR-0045).
@@ -1263,10 +1263,10 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `Heap::list_insert`, `list_pop`, `list_clear`, `list_reverse`, `list_take` with `list_restore`,
   `set_remove`, `set_clear`, `set_is_subset`, and `set_operation`: their results, their errors on a
   stale handle or a member that can't be one, and the bytes the heap counts after each.
-  `tests/extensions/collections.lua`, which the conformance runner runs with the `list`, `tuple`,
+  `tests/extensions/collections.lit`, which the conformance runner runs with the `list`, `tuple`,
   and `set` libraries, prints its written output, and `crates/vm/tests/hostile_code.rs` runs
   `APPEND` and `TUPLE` of values that aren't lists, and `TUPLE` of a list another register holds.
-- Invariants 16 and 17, and the rest of [Errors](#errors): `tests/conformance/errors.lua` prints
+- Invariants 16 and 17, and the rest of [Errors](#errors): `tests/conformance/errors.lit` prints
   each message `pcall` and `xpcall` catch, `error`'s values and levels, handlers, `__close` on an
   error, and protected calls of 900,000 arguments, which the conformance runner compares with its
   twin's recorded output (ADR-0051, ADR-0069). `crates/vm/tests/errors.rs` checks each error's
@@ -1297,7 +1297,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   coroutine waits in one, the close of a paused coroutine and of the coroutines it resumed, and a
   coroutine the host resumed that closes itself. `crates/lunite/tests/tasks.rs` checks them
   through tasks. `crates/stdlib/tests/coroutine.rs` checks the memory errors of wrapped resumes,
-  and `tests/conformance/coroutine.lua` the library against PUC-Rio's output.
+  and `tests/conformance/coroutine.lit` the library against PUC-Rio's output.
 - What the standard library gets (ADR-0054): `crates/vm/tests/library.rs` runs sources through
   `Vm::load_text` with test-written native functions. It checks object IDs, their order and their 32
   bytes, freed with their objects whether the last reference goes or the loop collector frees them;
@@ -1363,9 +1363,9 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `crates/vm/tests/coroutines.rs` does the same inside a coroutine that the host resumes, and
   checks that a coroutine a limit stops is dead. Unit tests in `crates/vm/src/table.rs` check that
   a resize past the memory limit leaves the table as it was.
-- [Debug hooks](#debug-hooks), since M3.11: `tests/conformance/debug.lua` prints the levels,
+- [Debug hooks](#debug-hooks), since M3.11: `tests/conformance/debug.lit` prints the levels,
   names, locals, upvalues, and hook events of the running thread and of coroutines against
-  PUC-Rio's output, and `tests/extensions/debug.lua` where they differ on purpose, as
+  PUC-Rio's output, and `tests/extensions/debug.lit` where they differ on purpose, as
   [`stdlib.md`](stdlib.md#tests) lists. `crates/vm/tests/debug.rs` checks what no script reaches:
   the host's level below a native function the host calls, a freed thread's levels and hook, a
   freed value set as a hook or a local, a native function's arguments as its locals, an upvalue

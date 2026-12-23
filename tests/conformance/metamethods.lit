@@ -4,7 +4,7 @@
 -- The conformance runner compares what this script prints with reference/metamethods.out, which
 -- PUC-Rio Lua 5.5.1 printed for its twin, reference/metamethods.lua, and its collection log with
 -- logs/metamethods.log (ADR-0048, ADR-0049). The metamethods only Lunite has are in
--- ../extensions/metamethods.lua, and `crates/vm/tests/metamethods.rs` checks native metamethods
+-- ../extensions/metamethods.lit, and `crates/vm/tests/metamethods.rs` checks native metamethods
 -- and each event's errors.
 
 -- `__index`: a table, a chain of tables, and a function; `rawget` skips them.

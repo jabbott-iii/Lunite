@@ -4,3 +4,7 @@
 # script's output with its `.out` file byte for byte, and the lexer, the fuzzer's saved inputs, and
 # many tests read files whose bytes matter.
 * -text
+
+# GitHub doesn't know Lunite's extension, so it highlights Lunite's scripts as Lua, which the language
+# derives from (ADR-0092: Lunite's files end in `.lit`).
+*.lit linguist-language=Lua

@@ -39,7 +39,7 @@
 //!   `interpreter` target, as a precompiled chunk for the `chunk` target and as source text for
 //!   the others, and must run without a crash. The inputs of the fuzzer's fixtures, which fail on
 //!   purpose, are left out.
-//! - `tests/conformance/io.lua`, `tests/conformance/os.lua`, and `tests/extensions/files.lua` are
+//! - `tests/conformance/io.lit`, `tests/conformance/os.lit`, and `tests/extensions/files.lit` are
 //!   left out, because they open files (ADR-0076).
 //!
 //! Each script runs in a fresh state with hash seed 0, every library, and no limits, as the

@@ -976,7 +976,7 @@ Each error keeps its code, its message, and its span.
   attributes, the spans a line comes from, every list of events that `build` refuses, and chains
   of 100,000 additions, 100,000 fields, and 100,000 nested parentheses, built and dropped without
   recursion.
-- Invariant 4: `tests/conformance/syntax_errors.lua` loads broken chunks with `load` and prints each
+- Invariant 4: `tests/conformance/syntax_errors.lit` loads broken chunks with `load` and prints each
   message, recorded from its Lua 5.5 twin on PUC-Rio Lua 5.5.1, which the conformance runner
   compares since M2.14, as invariant 11's test does too. For the lexer's errors,
   `crates/syntax/tests/lexer.rs` compares the first error of each of 54 broken chunks with the
@@ -1033,7 +1033,7 @@ Each error keeps its code, its message, and its span.
 - Invariant 8: unit tests in `crates/syntax/src/lexer/numeral.rs` compare 19 hexadecimal floats
   near the limits and ties of rounding with the bits PUC-Rio Lua 5.5.1 gave them, read back 2,000
   floats written exactly in hexadecimal, and compare 2,000 more of 65 to 128 bits, half of them
-  ties, with a model that rounds in a `u128`. `tests/conformance/lexer.lua` prints numerals of each
+  ties, with a model that rounds in a `u128`. `tests/conformance/lexer.lit` prints numerals of each
   form, recorded from its twin on PUC-Rio Lua 5.5.1, which the conformance runner compares since
   M2.14.
 - Invariant 9: a property test in `crates/syntax/tests/tree.rs` gives `SyntaxTree::build` 3,000
@@ -1052,7 +1052,7 @@ Each error keeps its code, its message, and its span.
   errors gets three diagnostics and keeps the statements between them, and that 100,000 broken
   lines give 100,000 diagnostics.
 - Invariant 11: `crates/syntax/tests/recovery.rs` takes each of the 43 chunks that
-  `tests/conformance/syntax_errors.lua` loads, and compares its first error from `source_errors`
+  `tests/conformance/syntax_errors.lit` loads, and compares its first error from `source_errors`
   with the line PUC-Rio Lua 5.5.1 printed for its twin, recorded in
   `tests/conformance/reference/syntax_errors.out`. `crates/syntax/tests/diagnostic.rs` checks that a
   lexical error comes before a syntax error at the same token, and the code, message, span, and

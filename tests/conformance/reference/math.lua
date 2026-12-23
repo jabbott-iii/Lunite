@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../math.lua. It draws each of the script's math.random(m, n) as
+-- The Lua 5.5 twin of ../math.lit. It draws each of the script's math.random(m, n) as
 -- math.random(m, n - 1), which names the last integer the range covers, and each math.random(n)
 -- that returns as math.random(n) - 1, so that each call draws the same numbers from the generator
 -- and prints what the script's prints. It runs each numeric for over the same values, takes

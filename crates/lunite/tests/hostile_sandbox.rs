@@ -1419,7 +1419,7 @@ fn no_file_access_refuses_every_file_but_keeps_the_standard_streams() {
 #[test]
 fn a_directory_policy_as_the_package_loader_finds_no_file_outside_its_directory() {
     let (folder, allowed) = escape_folders("escape-package");
-    fs::write(allowed.join("module.lua"), "return 'module inside'").expect("the module is written");
+    fs::write(allowed.join("module.lit"), "return 'module inside'").expect("the module is written");
     let secret = quoted(&folder.join("secret.txt").to_string_lossy());
     let no_secret = "true\tnil\tno file '../secret.txt'";
     let mut attempts: Vec<(String, String)> = [
@@ -1456,7 +1456,7 @@ fn a_directory_policy_as_the_package_loader_finds_no_file_outside_its_directory(
             "true\tinside.txt",
         ),
         ("package.searchpath('', '')", "true\tnil\tno file ''"),
-        ("require('module')", "true\tmodule inside\t./module.lua"),
+        ("require('module')", "true\tmodule inside\t./module.lit"),
     ]
     .iter()
     .map(|&(expression, expected)| (expression.to_owned(), expected.to_owned()))

@@ -40,7 +40,7 @@ pub enum GraphError {
         /// The limit.
         limit: usize,
     },
-    /// A crate holds two modules of one name, as `src/a.lua` and `src/a/init.lua` both make `a`.
+    /// A crate holds two modules of one name, as `src/a.lit` and `src/a/init.lit` both make `a`.
     DuplicateModule {
         /// The module's name inside its crate, which is empty for the root module.
         name: String,
@@ -218,7 +218,7 @@ impl RequireError {
             }
             Self::UnknownModule { name, package } => match split(name) {
                 (_, None) => Some(format!(
-                    "the crate `{package}` has no root module, `src/init.lua`"
+                    "the crate `{package}` has no root module, `src/init.lit`"
                 )),
                 (_, Some(module)) => is_module_name(name)
                     .then(|| format!("the crate `{package}` has no module `{module}`")),

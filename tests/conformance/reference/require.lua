@@ -1,13 +1,13 @@
--- The Lua 5.5 twin of ../require.lua. Its line of setup, after the helpers, sets package.path to
+-- The Lua 5.5 twin of ../require.lit. Its line of setup, after the helpers, sets package.path to
 -- the script's default and package.cpath to the empty string, and removes PUC-Rio's two C
 -- searchers, so that require searches where the script's searches (ADR-0070). It counts
 -- package.searchers from 1, as Lua's tables do, where the script counts them from 0. Each line
 -- prints what the script's prints, with the chunk name `require.lua` and the lines of this file,
--- which keeps the script's statements line for line. Its other statements are the script's, word
--- for word. `cargo xtask record` runs this script on PUC-Rio Lua 5.5.1 from this folder and saves
--- what it prints to require.out. The modules it requires are in require/, copies of
--- ../require/'s, word for word. The comments above each group of calls are the script's, word for
--- word, and say what the group checks. Like the script, it prints no table, whose text holds an
+-- which keeps the script's statements line for line. Its other statements are the script's, but
+-- for files' `.lua`. `cargo xtask record` runs this script on PUC-Rio Lua 5.5.1 from this folder
+-- and saves what it prints to require.out. The modules it requires are in require/, copies of
+-- ../require/'s but for that extension. The comments above each group of calls are the script's
+-- too, and say what the group checks. Like the script, it prints no table, whose text holds an
 -- address in PUC-Rio and an object ID in Lunite (ADR-0019), and gives require no number, which
 -- Lunite refuses (ADR-0023).
 --

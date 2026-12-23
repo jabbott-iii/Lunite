@@ -133,7 +133,7 @@ pub enum UpvalueDesc {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct DebugInfo {
-    /// The chunk's name, as `load` was given it, such as `@main.lua` or `=stdin`. It is any
+    /// The chunk's name, as `load` was given it, such as `@main.lit` or `=stdin`. It is any
     /// bytes, as a Lua string is. The prototypes of one chunk share one copy of it, so that a
     /// long name, such as the whole text of a string chunk that `load` names after itself, is
     /// stored once (ADR-0073: a chunk's name is shared).

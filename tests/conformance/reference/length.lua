@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../length.lua. Each table has the same entries as the script's, with every
+-- The Lua 5.5 twin of ../length.lit. Each table has the same entries as the script's, with every
 -- integer key one higher, and is built the same way: the same constructors, then the same
 -- assignments in the same order, so that `#` meets the same table. Each length is the same number
 -- in both languages: a border n of the script's table, where t[n - 1] isn't nil and t[n] is, is a

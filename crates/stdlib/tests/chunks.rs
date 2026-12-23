@@ -123,9 +123,9 @@ fn without_the_grant_no_script_loads_or_dumps_a_chunk() {
         print(string.dump)
         print(load(chunk))
         print(load(chunk, '=c', 'b'))
-        local file = io.open('mod.lua', 'wb') file:write(chunk) file:close()
-        print(loadfile('mod.lua'))
-        print(pcall(dofile, 'mod.lua'))
+        local file = io.open('mod.lit', 'wb') file:write(chunk) file:close()
+        print(loadfile('mod.lit'))
+        print(pcall(dofile, 'mod.lit'))
         print(pcall(require, 'mod'))";
     assert_eq!(
         state.call(source, &[chunk], Limits::default()),
@@ -134,7 +134,7 @@ fn without_the_grant_no_script_loads_or_dumps_a_chunk() {
             nil\tattempt to load a binary chunk (mode is '')\n\
             nil\tattempt to load a binary chunk (mode is 't')\n\
             false\tattempt to load a binary chunk (mode is 't')\n\
-            false\terror loading module 'mod' from file './mod.lua':\n\
+            false\terror loading module 'mod' from file './mod.lit':\n\
             \tattempt to load a binary chunk (mode is 't')\n"
             .to_owned())
     );
@@ -167,12 +167,12 @@ fn load_gives_puc_rio_s_message_for_a_bad_chunk() {
         "load_gives_puc_rio_s_message_for_a_bad_chunk",
         "local c = string.dump(function() end)
          print(load(c:sub(0, 17), '=c'))
-         print(load(c:sub(0, 17), '@c.luac'))
+         print(load(c:sub(0, 17), '@c.litc'))
          print(load(c:sub(0, 17)))
          print(load(c + 'x', 'c'))",
         &format!(
             "nil\tc: bad binary format (truncated chunk)\n\
-             nil\tc.luac: bad binary format (truncated chunk)\n\
+             nil\tc.litc: bad binary format (truncated chunk)\n\
              nil\tbinary string: bad binary format (truncated chunk)\n\
              nil\tc: bad binary format (malformed chunk at byte {}: bytes after the main \
              function)\n",
@@ -319,15 +319,15 @@ fn loadfile_dofile_and_require_read_a_precompiled_file() {
         "local function save(name, ...)
             local file = io.open(name, 'wb') file:write(...) file:close()
          end
-         save('add.luac', string.dump(function(a, b) return a + b end))
-         save('script.luac', '#!/usr/bin/env lunite\\n', string.dump(function() return 42 end))
-         save('mod.lua', string.dump(function() return {answer = 'from a chunk'} end))
-         save('bad.luac', string.dump(function() end):sub(0, 12))
-         print(loadfile('add.luac')(1, 2), dofile('script.luac'), require('mod').answer)
-         print(loadfile('add.luac', 't'))
-         print(loadfile('bad.luac'))",
+         save('add.litc', string.dump(function(a, b) return a + b end))
+         save('script.litc', '#!/usr/bin/env lunite\\n', string.dump(function() return 42 end))
+         save('mod.lit', string.dump(function() return {answer = 'from a chunk'} end))
+         save('bad.litc', string.dump(function() end):sub(0, 12))
+         print(loadfile('add.litc')(1, 2), dofile('script.litc'), require('mod').answer)
+         print(loadfile('add.litc', 't'))
+         print(loadfile('bad.litc'))",
         "3\t42\tfrom a chunk\n\
          nil\tattempt to load a binary chunk (mode is 't')\n\
-         nil\tbad.luac: bad binary format (truncated chunk)\n",
+         nil\tbad.litc: bad binary format (truncated chunk)\n",
     );
 }

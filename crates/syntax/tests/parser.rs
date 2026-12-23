@@ -1424,12 +1424,12 @@ fn crate_folder() -> std::path::PathBuf {
 #[test]
 fn gives_back_every_conformance_script_and_its_twin_from_its_parsed_tree() {
     let root = crate_folder().join("../../tests/conformance");
-    let mut scripts = 0;
-    for folder in [root.clone(), root.join("reference")] {
+    for (folder, extension) in [(root.clone(), "lit"), (root.join("reference"), "lua")] {
+        let mut scripts = 0;
         let mut entries: Vec<_> = std::fs::read_dir(&folder)
             .expect("the conformance folder exists")
             .map(|entry| entry.expect("readable").path())
-            .filter(|path| path.extension().is_some_and(|extension| extension == "lua"))
+            .filter(|path| path.extension().is_some_and(|found| found == extension))
             .collect();
         entries.sort();
         for path in entries {
@@ -1441,8 +1441,8 @@ fn gives_back_every_conformance_script_and_its_twin_from_its_parsed_tree() {
             assert_eq!(tree.root().text(), source, "{}", path.display());
             scripts += 1;
         }
+        assert!(scripts >= 4, "found {scripts} `.{extension}` scripts");
     }
-    assert!(scripts >= 4);
 }
 
 /// Pieces of statements and expressions that generated sources are built from: every token that

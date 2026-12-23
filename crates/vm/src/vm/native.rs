@@ -803,9 +803,9 @@ impl NativeCall<'_> {
     /// is a string gets the chunk and line of the Lua function that called this native function
     /// and `: ` before it, as `luaL_where(L, 1)` writes them, unless it is a memory error
     /// ([`Error::OutOfMemory`]) that no `__close` replaced; an error of any other type is raised as
-    /// it is. So a coroutine that raises `"oops"` at line 2 of `main.lua`, wrapped and called at
-    /// line 5, raises `main.lua:5: main.lua:2: oops`, and one called again once it is dead raises
-    /// `main.lua:5: cannot resume dead coroutine`.
+    /// it is. So a coroutine that raises `"oops"` at line 2 of `main.lit`, wrapped and called at
+    /// line 5, raises `main.lit:5: main.lit:2: oops`, and one called again once it is dead raises
+    /// `main.lit:5: cannot resume dead coroutine`.
     ///
     /// # Errors
     ///

@@ -20,87 +20,96 @@ fn are_no_modules(paths: &[&str]) {
 
 #[test]
 fn file_in_a_folder_is_named_with_dots() {
-    is_module("rules.lua", "rules");
-    is_module("a/b.lua", "a.b");
-    is_module("a/b/c.lua", "a.b.c");
+    is_module("rules.lit", "rules");
+    is_module("a/b.lit", "a.b");
+    is_module("a/b/c.lit", "a.b.c");
 }
 
 #[test]
 fn init_file_holds_the_module_of_its_folder() {
-    is_module("init.lua", "");
-    is_module("a/init.lua", "a");
-    is_module("a/b/init.lua", "a.b");
+    is_module("init.lit", "");
+    is_module("a/init.lit", "a");
+    is_module("a/b/init.lit", "a.b");
 }
 
 #[test]
 fn folder_named_init_is_a_part_of_the_name() {
-    is_module("init/init.lua", "init");
-    is_module("a/init/init.lua", "a.init");
-    is_module("init/a.lua", "init.a");
+    is_module("init/init.lit", "init");
+    is_module("a/init/init.lit", "a.init");
+    is_module("init/a.lit", "init.a");
 }
 
 #[test]
 fn name_that_only_ends_in_init_is_a_name_of_its_own() {
-    is_module("reinit.lua", "reinit");
-    is_module("a/_init.lua", "a._init");
-    is_module("Init.lua", "Init");
+    is_module("reinit.lit", "reinit");
+    is_module("a/_init.lit", "a._init");
+    is_module("Init.lit", "Init");
 }
 
 #[test]
 fn parts_are_lua_names() {
-    is_module("_.lua", "_");
-    is_module("_2/B3_c.lua", "_2.B3_c");
-    is_module("end.lua", "end");
+    is_module("_.lit", "_");
+    is_module("_2/B3_c.lit", "_2.B3_c");
+    is_module("end.lit", "end");
     are_no_modules(&[
-        "my-module.lua",
-        "my-folder/a.lua",
-        "2d.lua",
-        "a b.lua",
-        " a.lua",
-        "a.b.lua",
-        "a.b/c.lua",
-        "caf\u{e9}.lua",
-        "\u{e9}t\u{e9}.lua",
-        "a\0.lua",
-        "a\n.lua",
+        "my-module.lit",
+        "my-folder/a.lit",
+        "2d.lit",
+        "a b.lit",
+        " a.lit",
+        "a.b.lit",
+        "a.b/c.lit",
+        "caf\u{e9}.lit",
+        "\u{e9}t\u{e9}.lit",
+        "a\0.lit",
+        "a\n.lit",
     ]);
 }
 
 #[test]
-fn only_files_that_end_in_lua_are_modules() {
-    are_no_modules(&["", "lib.rs", "a", "a.LUA", "a.luac", "a.lua.bak", "alua"]);
+fn only_files_that_end_in_lit_are_modules() {
+    are_no_modules(&[
+        "",
+        "lib.rs",
+        "a",
+        "a.lua",
+        "a.LIT",
+        "a.litc",
+        "a.lit.bak",
+        "alit",
+    ]);
 }
 
 #[test]
 fn main_file_of_the_crate_is_no_module() {
-    are_no_modules(&["main.lua"]);
-    is_module("ai/main.lua", "ai.main");
-    is_module("main/init.lua", "main");
-    is_module("main/a.lua", "main.a");
-    is_module("domain.lua", "domain");
+    are_no_modules(&["main.lit"]);
+    is_module("ai/main.lit", "ai.main");
+    is_module("main/init.lit", "main");
+    is_module("main/a.lit", "main.a");
+    is_module("domain.lit", "domain");
 }
 
 #[test]
 fn paths_with_empty_parts_or_out_of_the_folder_are_no_modules() {
     are_no_modules(&[
-        ".lua",
-        "a/.lua",
-        "/a.lua",
-        "/init.lua",
-        "a//b.lua",
-        "a//init.lua",
-        "./a.lua",
-        "../a.lua",
-        "a/../b.lua",
-        "../init.lua",
-        "a\\b.lua",
-        "C:/a.lua",
+        ".lit",
+        "a/.lit",
+        "/a.lit",
+        "/init.lit",
+        "a//b.lit",
+        "a//init.lit",
+        "./a.lit",
+        "../a.lit",
+        "a/../b.lit",
+        "../init.lit",
+        "a\\b.lit",
+        "C:/a.lit",
     ]);
 }
 
 #[test]
 fn path_with_100_000_folders_gives_its_name() {
-    let path = "a/".repeat(100_000) + "b.lua";
+    let path = "a/".repeat(100_000) + "b.lit";
     let name = "a.".repeat(100_000) + "b";
     assert_eq!(module_name(&path), Some(name));
 }
@@ -113,7 +122,7 @@ struct Case {
 }
 
 /// Builds a path of one to four parts, with the name the rules give it. About two paths in five are
-/// broken, by a first part that isn't a Lua name or by an extension other than `.lua`, and give no
+/// broken, by a first part that isn't a Lua name or by an extension other than `.lit`, and give no
 /// name.
 fn case(source: &mut Source) -> Case {
     const NAMES: [&str; 6] = ["a", "b", "init", "main", "_9", "end"];
@@ -129,12 +138,12 @@ fn case(source: &mut Source) -> Case {
         parts[0] = pick(&OTHERS);
     }
     let extension = if broken == "extension" {
-        pick(&["", ".rs", ".LUA"])
+        pick(&["", ".rs", ".lua", ".LIT"])
     } else {
-        ".lua"
+        ".lit"
     };
     let path = parts.join("/") + extension;
-    let name = (broken.is_empty() && path != "main.lua").then(|| {
+    let name = (broken.is_empty() && path != "main.lit").then(|| {
         let folder = parts.split_last().map_or(&[][..], |(_, folder)| folder);
         let named = if parts.last() == Some(&"init") {
             folder
@@ -157,11 +166,11 @@ fn every_module_name_leads_back_to_its_file() {
         module_name(&case.path).is_none_or(|name| {
             let folder = name.replace('.', "/");
             let init = if name.is_empty() {
-                "init.lua".to_owned()
+                "init.lit".to_owned()
             } else {
-                format!("{folder}/init.lua")
+                format!("{folder}/init.lit")
             };
-            case.path == format!("{folder}.lua") || case.path == init
+            case.path == format!("{folder}.lit") || case.path == init
         })
     });
 }

@@ -18,6 +18,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use lunite_testkit::expected_from_twin;
+
 /// An empty folder of the test's own.
 fn folder(name: &str) -> PathBuf {
     let folder = Path::new(env!("CARGO_TARGET_TMPDIR"))
@@ -30,11 +32,11 @@ fn folder(name: &str) -> PathBuf {
     folder
 }
 
-/// Writes `contents` to `script.lua` in a folder of the test's own, `name`, and returns the
+/// Writes `contents` to `script.lit` in a folder of the test's own, `name`, and returns the
 /// folder.
 fn script(name: &str, contents: impl AsRef<[u8]>) -> PathBuf {
     let folder = folder(name);
-    fs::write(folder.join("script.lua"), contents).expect("the script can be written");
+    fs::write(folder.join("script.lit"), contents).expect("the script can be written");
     folder
 }
 
@@ -136,14 +138,14 @@ fn copy_folder(from: &Path, to: &Path) {
 #[test]
 fn every_conformance_script_prints_what_puc_rio_printed_for_its_twin() {
     // The binary pass of the conformance runner: each script runs under its file name alone, as
-    // `cargo xtask record` runs each twin, so messages name the same chunk, from a copy in a folder
-    // of its own, where the files it makes go, beside a copy of the folder of the modules it
-    // requires, which is named after it.
+    // `cargo xtask record` runs each twin, so messages name the same chunk but for its extension,
+    // from a copy in a folder of its own, where the files it makes go, beside a copy of the folder
+    // of the modules it requires, which is named after it.
     let folder = conformance_folder();
     let mut names: Vec<String> = fs::read_dir(&folder)
         .expect("the folder can be read")
         .map(|entry| entry.expect("the entry can be read").path())
-        .filter(|path| path.extension() == Some(OsStr::new("lua")))
+        .filter(|path| path.extension() == Some(OsStr::new("lit")))
         .map(|path| {
             path.file_name()
                 .expect("a script has a name")
@@ -156,8 +158,9 @@ fn every_conformance_script_prints_what_puc_rio_printed_for_its_twin() {
     let failures: Vec<String> = names
         .iter()
         .filter_map(|name| {
-            let expected = fs::read(folder.join("reference").join(name).with_extension("out"))
+            let recorded = fs::read(folder.join("reference").join(name).with_extension("out"))
                 .expect("the twin's output can be read");
+            let expected = expected_from_twin(&recorded);
             let copy = crate::folder(&format!("conformance-{name}"));
             fs::copy(folder.join(name), copy.join(name)).expect("the script can be copied");
             let modules = Path::new(name).with_extension("");
@@ -190,11 +193,11 @@ fn sets_arg_as_lua_sets_it() {
         "arg",
         "for i = -4, #arg do print(i, arg[i]) end\nprint(#arg)\n",
     );
-    let output = run_in(&folder, &["-W", "--", "script.lua", "a", "--help", ""]);
+    let output = run_in(&folder, &["-W", "--", "script.lit", "a", "--help", ""]);
     assert_eq!(
         stdout(&output),
         format!(
-            "-4\t{}\n-3\trun\n-2\t-W\n-1\t--\n0\tscript.lua\n1\ta\n2\t--help\n3\t\n4\n",
+            "-4\t{}\n-3\trun\n-2\t-W\n-1\t--\n0\tscript.lit\n1\ta\n2\t--help\n3\t\n4\n",
             env!("CARGO_BIN_EXE_lunite")
         )
     );
@@ -205,9 +208,9 @@ fn sets_arg_as_lua_sets_it() {
 #[test]
 fn gives_the_script_the_arguments_after_it_as_varargs() {
     let folder = script("varargs", "print(select('#', ...), ...)\n");
-    let output = run_in(&folder, &["script.lua", "one", "2", "-W"]);
+    let output = run_in(&folder, &["script.lit", "one", "2", "-W"]);
     assert_eq!(stdout(&output), "3\tone\t2\t-W\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "0\n");
     assert_eq!(output.status.code(), Some(0));
 }
@@ -222,7 +225,7 @@ fn passes_arguments_that_are_not_utf8_as_their_bytes() {
     let output = spawn(
         lunite(
             &folder,
-            &[OsStr::new("run"), OsStr::new("script.lua"), byte],
+            &[OsStr::new("run"), OsStr::new("script.lit"), byte],
         )
         .stdout(Stdio::piped())
         .stderr(Stdio::piped()),
@@ -237,11 +240,22 @@ fn passes_arguments_that_are_not_utf8_as_their_bytes() {
 fn names_the_script_as_the_command_line_does() {
     let folder = script("name", "error('stop')\n");
     fs::create_dir(folder.join("inner")).expect("the folder can be made");
-    fs::rename(folder.join("script.lua"), folder.join("inner/script.lua"))
+    fs::rename(folder.join("script.lit"), folder.join("inner/script.lit"))
         .expect("the script can be moved");
-    let output = run_in(&folder, &["inner/script.lua"]);
-    assert_eq!(stderr(&output), "lunite: inner/script.lua:1: stop\n");
+    let output = run_in(&folder, &["inner/script.lit"]);
+    assert_eq!(stderr(&output), "lunite: inner/script.lit:1: stop\n");
     assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn runs_the_file_it_is_given_whatever_its_extension() {
+    let folder = script("extension", "error('stop')\n");
+    for name in ["script", "script.lua", "script.txt"] {
+        fs::copy(folder.join("script.lit"), folder.join(name)).expect("the script can be copied");
+        let output = run_in(&folder, &[name]);
+        assert_eq!(stderr(&output), format!("lunite: {name}:1: stop\n"));
+        assert_eq!(output.status.code(), Some(1));
+    }
 }
 
 #[test]
@@ -250,24 +264,24 @@ fn skips_a_first_line_that_starts_with_a_hash_and_keeps_line_numbers() {
         "hash-line",
         "#!/usr/bin/env lunite run\nprint('ran')\nerror('on line 3')\n",
     );
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "ran\n");
-    assert_eq!(stderr(&output), "lunite: script.lua:3: on line 3\n");
+    assert_eq!(stderr(&output), "lunite: script.lit:3: on line 3\n");
     assert_eq!(output.status.code(), Some(1));
 }
 
 #[test]
 fn skips_a_byte_order_mark() {
     let folder = script("mark", b"\xEF\xBB\xBFprint('ran')\nerror('on line 2')\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "ran\n");
-    assert_eq!(stderr(&output), "lunite: script.lua:2: on line 2\n");
+    assert_eq!(stderr(&output), "lunite: script.lit:2: on line 2\n");
     let folder = script(
         "mark-and-hash-line",
         b"\xEF\xBB\xBF# a comment\nerror('two')\n",
     );
-    let output = run_in(&folder, &["script.lua"]);
-    assert_eq!(stderr(&output), "lunite: script.lua:2: two\n");
+    let output = run_in(&folder, &["script.lit"]);
+    assert_eq!(stderr(&output), "lunite: script.lit:2: two\n");
 }
 
 #[test]
@@ -279,21 +293,21 @@ fn runs_a_precompiled_script_with_no_source_line_in_its_errors() {
         "local function save(name, ...) \
            local file = io.open(name, 'wb') file:write(...) file:close() \
          end \
-         save('compiled.luac', string.dump(load(\"print('compiled', ...)\\nlocal t = nil\\n\
-         print(t.x)\", '@compiled.luac'))) \
-         save('hashed.luac', '#!/usr/bin/env lunite run\\n', \
+         save('compiled.litc', string.dump(load(\"print('compiled', ...)\\nlocal t = nil\\n\
+         print(t.x)\", '@compiled.litc'))) \
+         save('hashed.litc', '#!/usr/bin/env lunite run\\n', \
            string.dump(load(\"print('hashed', ...)\", '=hashed')))",
     );
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stderr(&output), "");
-    let output = run_in(&folder, &["compiled.luac", "a", "b"]);
+    let output = run_in(&folder, &["compiled.litc", "a", "b"]);
     assert_eq!(stdout(&output), "compiled\ta\tb\n");
     assert_eq!(
         stderr(&output),
-        "lunite: compiled.luac:3: attempt to index a nil value (local 't')\n"
+        "lunite: compiled.litc:3: attempt to index a nil value (local 't')\n"
     );
     assert_eq!(output.status.code(), Some(1));
-    let output = run_in(&folder, &["hashed.luac", "c"]);
+    let output = run_in(&folder, &["hashed.litc", "c"]);
     assert_eq!(stdout(&output), "hashed\tc\n");
     assert_eq!(output.status.code(), Some(0));
 }
@@ -301,10 +315,10 @@ fn runs_a_precompiled_script_with_no_source_line_in_its_errors() {
 #[test]
 fn reads_a_hash_after_the_first_byte_as_code() {
     let folder = script("hash-later", " # x\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         stderr(&output),
-        "lunite: script.lua:1: unexpected symbol near '#'\n"
+        "lunite: script.lit:1: unexpected symbol near '#'\n"
     );
     assert_eq!(output.status.code(), Some(1));
 }
@@ -315,12 +329,12 @@ fn prints_a_runtime_error_after_the_output_and_exits_with_status_1() {
         "runtime-error",
         "print('before')\nlocal t = nil\nprint(t.x)\n",
     );
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "before\n");
     assert_eq!(
         stderr(&output),
-        "lunite: script.lua:3: attempt to index a nil value (local 't')\n \
-         --> script.lua:3:7\n\
+        "lunite: script.lit:3: attempt to index a nil value (local 't')\n \
+         --> script.lit:3:7\n\
          3 | print(t.x)\n  \
            |       ^^^\n"
     );
@@ -330,12 +344,12 @@ fn prints_a_runtime_error_after_the_output_and_exits_with_status_1() {
 #[test]
 fn points_at_a_misspelled_name_with_carets_and_a_hint() {
     let folder = script("misspelled", "print('before')\npirnt(\"hi\")\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "before\n");
     assert_eq!(
         stderr(&output),
-        "lunite: script.lua:2: attempt to call a nil value (global 'pirnt')\n \
-         --> script.lua:2:1\n\
+        "lunite: script.lit:2: attempt to call a nil value (global 'pirnt')\n \
+         --> script.lit:2:1\n\
          2 | pirnt(\"hi\")\n  \
            | ^^^^^\n  \
            = hint: did you mean `print`?\n"
@@ -348,11 +362,11 @@ fn points_at_an_operand_on_a_line_after_the_message_s() {
     // The message names the line of the instruction that raised the error, and the place names
     // the line of the operand the error is about.
     let folder = script("operand-line", "local a = 1\nlocal x = a +\n    bb\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         stderr(&output),
-        "lunite: script.lua:2: attempt to perform arithmetic on a nil value (global 'bb')\n \
-         --> script.lua:3:5\n\
+        "lunite: script.lit:2: attempt to perform arithmetic on a nil value (global 'bb')\n \
+         --> script.lit:3:5\n\
          3 |     bb\n  \
            |     ^^\n"
     );
@@ -363,7 +377,7 @@ fn points_at_an_operand_on_a_line_after_the_message_s() {
 fn shows_the_hint_of_an_error_in_a_loaded_chunk_without_a_source_line() {
     // The loaded chunk's source isn't the script's, so the script's line would be the wrong one.
     let folder = script("loaded-chunk", "print('before')\nload('pirnt(1)')()\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         stderr(&output),
         "lunite: [string \"pirnt(1)\"]:1: attempt to call a nil value (global 'pirnt')\n  \
@@ -379,21 +393,21 @@ fn counts_lines_and_columns_of_the_code_after_a_mark_and_a_first_line() {
         "mark-hash-line-place",
         b"\xEF\xBB\xBF#!/usr/bin/env lunite\r\n\tlocal l = [1, 2]\n\treturn l[5]\n",
     );
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         stderr(&output),
-        "lunite: script.lua:3: list index out of range\n \
-         --> script.lua:3:9\n\
+        "lunite: script.lit:3: list index out of range\n \
+         --> script.lit:3:9\n\
          3 | \treturn l[5]\n  \
            | \t       ^^^^\n  \
            = hint: the list has 2 elements, at indexes -2 to 1\n"
     );
     let folder = script("mark-place", b"\xEF\xBB\xBFpirnt(1)\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         stderr(&output),
-        "lunite: script.lua:1: attempt to call a nil value (global 'pirnt')\n \
-         --> script.lua:1:1\n\
+        "lunite: script.lit:1: attempt to call a nil value (global 'pirnt')\n \
+         --> script.lit:1:1\n\
          1 | pirnt(1)\n  \
            | ^^^^^\n  \
            = hint: did you mean `print`?\n"
@@ -407,8 +421,8 @@ fn names_a_long_path_whole_in_the_place_where_the_message_cuts_it() {
     let inner = "a-folder-whose-name-is-long-enough-to-be-cut-from-the-message";
     let folder = script("long-path", "pirnt(1)\n");
     fs::create_dir(folder.join(inner)).expect("the folder can be made");
-    let path = format!("{inner}/script.lua");
-    fs::rename(folder.join("script.lua"), folder.join(&path)).expect("the script can be moved");
+    let path = format!("{inner}/script.lit");
+    fs::rename(folder.join("script.lit"), folder.join(&path)).expect("the script can be moved");
     let output = run_in(&folder, &[&path]);
     assert_eq!(
         stderr(&output),
@@ -431,12 +445,12 @@ fn escapes_and_cuts_a_hostile_source_line_in_a_runtime_error() {
     source.extend_from_slice(&b"1 + ".repeat(5_000));
     source.extend_from_slice(b"1\n");
     let folder = script("hostile-line", &source);
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         stderr(&output),
         format!(
-            "lunite: script.lua:1: attempt to add a 'nil' with a 'string'\n \
-             --> script.lua:1:5\n\
+            "lunite: script.lit:1: attempt to add a 'nil' with a 'string'\n \
+             --> script.lit:1:5\n\
              1 | x = nil + \"\\u{{1b}}[2J\" + {}...\n  \
                |     ^^^^^^^^^^^^^^^^^\n",
             &"1 + ".repeat(21)[..81]
@@ -447,7 +461,7 @@ fn escapes_and_cuts_a_hostile_source_line_in_a_runtime_error() {
 #[test]
 fn prints_an_error_value_as_lua_writes_it() {
     let folder = script("error-value", "error({})\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stderr(&output), "lunite: (error object is a table value)\n");
     assert_eq!(output.status.code(), Some(1));
 }
@@ -455,11 +469,11 @@ fn prints_an_error_value_as_lua_writes_it() {
 #[test]
 fn prints_a_syntax_error_and_exits_with_status_1() {
     let folder = script("syntax-error", "print('never')\nx = = 1\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        "lunite: script.lua:2: unexpected symbol near '='\n"
+        "lunite: script.lit:2: unexpected symbol near '='\n"
     );
     assert_eq!(output.status.code(), Some(1));
 }
@@ -471,7 +485,7 @@ fn runs_the_finalizers_still_waiting_when_the_script_ends() {
         "global kept = setmetatable({}, {__gc = function() print('finalized') end})\n\
          print('ended')\n",
     );
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "ended\nfinalized\n");
     assert_eq!(output.status.code(), Some(0));
 }
@@ -492,7 +506,7 @@ print('done')
 #[test]
 fn starts_with_warnings_off_as_lua_does() {
     let folder = script("warnings-off", "warn('hidden')\nprint('done')\n");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "done\n");
     assert_eq!(stderr(&output), "");
     assert_eq!(output.status.code(), Some(0));
@@ -502,10 +516,10 @@ fn starts_with_warnings_off_as_lua_does() {
 fn writes_warnings_to_standard_error_once_they_are_on() {
     let folder = script("warnings", WARNINGS);
     let expected = "Lua warning: second part\nLua warning: error in __gc (in gc)\n";
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "done\n");
     assert_eq!(stderr(&output), expected);
-    let output = run_in(&folder, &["-W", "script.lua"]);
+    let output = run_in(&folder, &["-W", "script.lit"]);
     assert_eq!(stdout(&output), "done\n");
     assert_eq!(stderr(&output), format!("Lua warning: first\n{expected}"));
     assert_eq!(output.status.code(), Some(0));
@@ -514,13 +528,13 @@ fn writes_warnings_to_standard_error_once_they_are_on() {
 #[test]
 fn exits_with_status_2_for_a_script_that_does_not_exist() {
     let folder = folder("missing");
-    let output = run_in(&folder, &["missing.lua"]);
+    let output = run_in(&folder, &["missing.lit"]);
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
         format!(
-            "lunite: cannot read 'missing.lua': {}\n",
-            read_error(&folder.join("missing.lua"))
+            "lunite: cannot read 'missing.lit': {}\n",
+            read_error(&folder.join("missing.lit"))
         )
     );
     assert_eq!(output.status.code(), Some(2));
@@ -548,16 +562,16 @@ fn runs_a_script_of_16_mb_and_refuses_one_a_byte_longer() {
     let mut source = code.to_vec();
     source.resize(limit, b' ');
     let folder = script("limit", &source);
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "ran\n");
     assert_eq!(output.status.code(), Some(0));
     source.push(b' ');
     let folder = script("past-limit", &source);
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        "lunite: cannot read 'script.lua': the file is longer than the limit of 16777216 \
+        "lunite: cannot read 'script.lit': the file is longer than the limit of 16777216 \
          bytes\n"
     );
     assert_eq!(output.status.code(), Some(2));
@@ -573,7 +587,7 @@ fn shows_each_line_as_the_script_prints_it() {
         "print('first')\nfor i = 0, 20000000 do end\nprint('last')\n",
     );
     let mut child = spawn(
-        lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lua")])
+        lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lit")])
             .stdout(Stdio::piped())
             .stderr(Stdio::null()),
     );
@@ -602,7 +616,7 @@ fn stops_with_status_2_when_the_output_cannot_be_written() {
         let _spawning = lock_spawning();
         let (reader, writer) = io::pipe().expect("a pipe can be made");
         drop(reader);
-        lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lua")])
+        lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lit")])
             .stdout(writer)
             .stderr(Stdio::piped())
             .spawn()
@@ -629,7 +643,7 @@ fn stops_with_status_2_when_a_finalizer_at_the_end_cannot_write() {
         let _spawning = lock_spawning();
         let (reader, writer) = io::pipe().expect("a pipe can be made");
         drop(reader);
-        lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lua")])
+        lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lit")])
             .stdout(writer)
             .stderr(Stdio::piped())
             .spawn()
@@ -643,10 +657,10 @@ fn stops_with_status_2_when_a_finalizer_at_the_end_cannot_write() {
     assert_eq!(output.status.code(), Some(2));
 }
 
-/// Runs `lunite run script.lua` in `folder`, with `input` as its standard input and the
+/// Runs `lunite run script.lit` in `folder`, with `input` as its standard input and the
 /// environment variables `vars` set, and returns what it printed and its status.
 fn run_with(folder: &Path, input: &[u8], vars: &[(&str, &Path)]) -> Output {
-    let mut command = lunite(folder, &[OsStr::new("run"), OsStr::new("script.lua")]);
+    let mut command = lunite(folder, &[OsStr::new("run"), OsStr::new("script.lit")]);
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -674,7 +688,7 @@ fn exits_with_the_status_that_os_exit_gives() {
         ("os.exit(0, true)", 0),
     ] {
         let folder = script("exit", format!("print('before')\n{call}\nprint('after')\n"));
-        let output = run_in(&folder, &["script.lua"]);
+        let output = run_in(&folder, &["script.lit"]);
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),
             ("before\n", "", Some(status)),
@@ -687,7 +701,7 @@ fn exits_with_the_status_that_os_exit_gives() {
 fn passes_on_the_low_8_bits_of_the_status_on_every_system() {
     for (call, status) in [("os.exit(256 + 7)", 7), ("os.exit(-1)", 255)] {
         let folder = script("exit-low-bits", format!("{call}\n"));
-        let output = run_in(&folder, &["script.lua"]);
+        let output = run_in(&folder, &["script.lit"]);
         assert_eq!(output.status.code(), Some(status), "{call}");
     }
 }
@@ -701,7 +715,7 @@ fn runs_the_finalizers_at_os_exit_only_when_the_script_asks_to_close_the_state()
                 "global kept = setmetatable({{}}, {{__gc = function() print('finalized') end}})\n{call}\n"
             ),
         );
-        let output = run_in(&folder, &["script.lua"]);
+        let output = run_in(&folder, &["script.lit"]);
         assert_eq!(
             (stdout(&output), output.status.code()),
             (printed, Some(4)),
@@ -716,7 +730,7 @@ fn writes_what_open_files_hold_before_os_exit_ends_the_binary() {
         "exit-flush",
         "global f = io.open('kept.txt', 'w')\nf:write('kept')\nos.exit(5)\n",
     );
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(output.status.code(), Some(5));
     assert_eq!(
         fs::read_to_string(folder.join("kept.txt")).expect("the file can be read"),
@@ -768,7 +782,7 @@ fn runs_a_script_past_every_default_limit_of_a_state() {
          for i = 0, 270 do t[i] = string.rep(piece, 16) end\n\
          print(n, #t, collectgarbage('count') > 256 * 1024)\n",
     );
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         ("1023410176\t270\ttrue\n", "", Some(0))
@@ -785,7 +799,7 @@ fn reaches_every_file_and_runs_commands() {
     let folder = outer.join("inner");
     fs::create_dir(&folder).expect("the folder can be made");
     fs::write(
-        folder.join("script.lua"),
+        folder.join("script.lit"),
         "local f = assert(io.open('../outside.txt', 'w'))\nf:write('out')\nf:close()\n\
          print(io.open('../outside.txt'):read('a'))\n\
          print(os.execute('exit 3'))\n\
@@ -799,7 +813,7 @@ fn reaches_every_file_and_runs_commands() {
          local t = io.tmpfile()\nt:write('temporary')\nt:seek('set')\nprint(t:read('a'))\n",
     )
     .expect("the script can be written");
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
@@ -828,7 +842,7 @@ fn runs_shell_commands_that_signal_write_and_read_pipes() {
          print(io.open('written.txt'):read('a'))\n\
          print(io.popen('true', 'w'):read())\n",
     );
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
@@ -888,7 +902,7 @@ fn runs_e_and_l_before_the_script_in_the_order_given() {
         "e-and-l",
         "print('script', select('#', ...), ...)\nprint(a, mod.name)\n",
     );
-    fs::write(folder.join("mod.lua"), MODULE).expect("the module can be written");
+    fs::write(folder.join("mod.lit"), MODULE).expect("the module can be written");
     let output = run_in(
         &folder,
         &[
@@ -898,14 +912,14 @@ fn runs_e_and_l_before_the_script_in_the_order_given() {
             "mod",
             "-e",
             "print('third', mod.name)",
-            "script.lua",
+            "script.lit",
             "x",
         ],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
-            "first\t1\tnil\nloading\tmod\t./mod.lua\nthird\tmodule\nscript\t1\tx\n1\tmodule\n",
+            "first\t1\tnil\nloading\tmod\t./mod.lit\nthird\tmodule\nscript\t1\tx\n1\tmodule\n",
             "",
             Some(0)
         )
@@ -915,11 +929,11 @@ fn runs_e_and_l_before_the_script_in_the_order_given() {
 #[test]
 fn reads_the_argument_of_e_and_l_from_the_option_itself() {
     let folder = script("e-and-l-joined", "print(mod.name)\n");
-    fs::write(folder.join("mod.lua"), MODULE).expect("the module can be written");
-    let output = run_in(&folder, &["-eprint('joined')", "-lmod", "script.lua"]);
+    fs::write(folder.join("mod.lit"), MODULE).expect("the module can be written");
+    let output = run_in(&folder, &["-eprint('joined')", "-lmod", "script.lit"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
-        ("joined\nloading\tmod\t./mod.lua\nmodule\n", "", Some(0))
+        ("joined\nloading\tmod\t./mod.lit\nmodule\n", "", Some(0))
     );
 }
 
@@ -948,13 +962,13 @@ fn stores_the_module_of_l_in_the_global_it_names() {
         "l-globals",
         "print(g.name, mod.name, rawget(_G, 'mod-v1'), rawget(_G, 'g=mod'))\n",
     );
-    fs::write(folder.join("mod.lua"), MODULE).expect("the module can be written");
-    fs::write(folder.join("mod-v1.lua"), MODULE).expect("the module can be written");
-    let output = run_in(&folder, &["-l", "g=mod", "-l", "mod-v1", "script.lua"]);
+    fs::write(folder.join("mod.lit"), MODULE).expect("the module can be written");
+    fs::write(folder.join("mod-v1.lit"), MODULE).expect("the module can be written");
+    let output = run_in(&folder, &["-l", "g=mod", "-l", "mod-v1", "script.lit"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
-            "loading\tmod\t./mod.lua\nloading\tmod-v1\t./mod-v1.lua\nmodule\tmodule\tnil\tnil\n",
+            "loading\tmod\t./mod.lit\nloading\tmod-v1\t./mod-v1.lit\nmodule\tmodule\tnil\tnil\n",
             "",
             Some(0)
         )
@@ -964,13 +978,13 @@ fn stores_the_module_of_l_in_the_global_it_names() {
 #[test]
 fn reports_a_module_that_l_cannot_find_with_no_place_and_runs_no_script() {
     let folder = script("l-missing", "print('not run')\n");
-    let output = run_in(&folder, &["-l", "missing", "script.lua"]);
+    let output = run_in(&folder, &["-l", "missing", "script.lit"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "",
             "lunite: module 'missing' not found:\n\tno field package.preload['missing']\n\t\
-             no file './missing.lua'\n\tno file './missing/init.lua'\n",
+             no file './missing.lit'\n\tno file './missing/init.lit'\n",
             Some(1)
         )
     );
@@ -986,7 +1000,7 @@ fn reports_a_require_that_holds_no_function_as_lua_does() {
             "global require; require = nil",
             "-l",
             "mod",
-            "script.lua",
+            "script.lit",
         ],
     );
     assert_eq!(
@@ -998,7 +1012,7 @@ fn reports_a_require_that_holds_no_function_as_lua_does() {
 #[test]
 fn stores_the_module_of_l_through_the_global_table_s_metamethods() {
     let folder = script("l-newindex", "print('not run')\n");
-    fs::write(folder.join("mod.lua"), MODULE).expect("the module can be written");
+    fs::write(folder.join("mod.lit"), MODULE).expect("the module can be written");
     let output = run_in(
         &folder,
         &[
@@ -1006,13 +1020,13 @@ fn stores_the_module_of_l_through_the_global_table_s_metamethods() {
             "setmetatable(_G, {__newindex = function(_, k) error(f'no global {k}', 0) end})",
             "-l",
             "mod",
-            "script.lua",
+            "script.lit",
         ],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
-            "loading\tmod\t./mod.lua\n",
+            "loading\tmod\t./mod.lit\n",
             "lunite: no global mod\n",
             Some(1)
         )
@@ -1024,7 +1038,7 @@ fn reports_an_error_in_e_without_a_source_line_and_runs_no_script() {
     let folder = script("e-error", "print('not run')\n");
     let output = run_in(
         &folder,
-        &["-e", "print('before')", "-e", "print(t.x)", "script.lua"],
+        &["-e", "print('before')", "-e", "print(t.x)", "script.lit"],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
@@ -1034,7 +1048,7 @@ fn reports_an_error_in_e_without_a_source_line_and_runs_no_script() {
             Some(1)
         )
     );
-    let output = run_in(&folder, &["-e", "x = = 1", "script.lua"]);
+    let output = run_in(&folder, &["-e", "x = = 1", "script.lit"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
@@ -1053,7 +1067,7 @@ fn gives_the_script_the_arguments_that_arg_holds_after_the_options() {
         &[
             "-e",
             "arg[1] = 'changed' arg[3] = 'added'",
-            "script.lua",
+            "script.lit",
             "a",
             "b",
         ],
@@ -1064,7 +1078,7 @@ fn gives_the_script_the_arguments_that_arg_holds_after_the_options() {
     );
     for length in ["0", "-5", "1"] {
         let code = format!("setmetatable(arg, {{__len = function() return {length} end}})");
-        let output = run_in(&folder, &["-e", &code, "script.lua", "a", "b"]);
+        let output = run_in(&folder, &["-e", &code, "script.lit", "a", "b"]);
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),
             ("0\n", "", Some(0)),
@@ -1096,7 +1110,7 @@ fn refuses_an_arg_that_is_not_a_table_or_whose_length_is_not_an_integer_in_range
             "stack overflow (too many arguments to script)",
         ),
     ] {
-        let output = run_in(&folder, &["-e", code, "script.lua"]);
+        let output = run_in(&folder, &["-e", code, "script.lit"]);
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),
             ("", format!("lunite: {message}\n").as_str(), Some(1)),
@@ -1113,7 +1127,7 @@ fn gives_the_script_as_many_arguments_as_fit_the_stack_with_its_registers() {
     let folder = script("arg-most", "print('ran', (...))\n");
     let length = |length: &str| {
         let code = format!("setmetatable(arg, {{__len = function() return {length} end}})");
-        let output = run_in(&folder, &["-e", &code, "script.lua"]);
+        let output = run_in(&folder, &["-e", &code, "script.lit"]);
         (
             stdout(&output).to_owned(),
             stderr(&output).to_owned(),
@@ -1142,22 +1156,22 @@ fn reads_the_script_once_e_and_l_have_run() {
         &folder,
         &[
             "-e",
-            "local f = io.open('made.lua', 'w') f:write(\"print('made')\") f:close()",
-            "made.lua",
+            "local f = io.open('made.lit', 'w') f:write(\"print('made')\") f:close()",
+            "made.lit",
         ],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         ("made\n", "", Some(0))
     );
-    let output = run_in(&folder, &["-e", "print('first')", "missing.lua"]);
+    let output = run_in(&folder, &["-e", "print('first')", "missing.lit"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "first\n",
             format!(
-                "lunite: cannot read 'missing.lua': {}\n",
-                read_error(&folder.join("missing.lua"))
+                "lunite: cannot read 'missing.lit': {}\n",
+                read_error(&folder.join("missing.lit"))
             )
             .as_str(),
             Some(2)
@@ -1176,7 +1190,7 @@ fn turns_warnings_off_before_the_options_and_on_at_w_in_order() {
             "-W",
             "-e",
             "warn('after')",
-            "script.lua",
+            "script.lit",
         ],
         &[("LUNITE_INIT", "warn('@on') warn('init')")],
     );
@@ -1195,20 +1209,20 @@ fn runs_the_code_of_lunite_init_after_setting_arg_and_before_the_options() {
     let folder = script("init", "print('script', a)\n");
     let output = run_with_vars(
         &folder,
-        &["-e", "print('option', a)", "script.lua"],
+        &["-e", "print('option', a)", "script.lit"],
         &[("LUNITE_INIT", "global a = arg[0] print('init', a)")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
-            "init\tscript.lua\noption\tscript.lua\nscript\tscript.lua\n",
+            "init\tscript.lit\noption\tscript.lit\nscript\tscript.lit\n",
             "",
             Some(0)
         )
     );
     let output = run_with_vars(
         &folder,
-        &["-e", "print('option')", "script.lua"],
+        &["-e", "print('option')", "script.lit"],
         &[("LUNITE_INIT", "error('stop')")],
     );
     assert_eq!(
@@ -1221,33 +1235,33 @@ fn runs_the_code_of_lunite_init_after_setting_arg_and_before_the_options() {
 fn runs_the_file_that_lunite_init_names_after_an_at_sign() {
     let folder = script("init-file", "print('script')\n");
     fs::write(
-        folder.join("init.lua"),
+        folder.join("init.lit"),
         "#!/usr/bin/env lunite run\nprint('init file', ...)\n",
     )
     .expect("the file can be written");
-    fs::write(folder.join("failing.lua"), "\nerror('stop')\n").expect("the file can be written");
-    let output = run_with_vars(&folder, &["script.lua"], &[("LUNITE_INIT", "@init.lua")]);
+    fs::write(folder.join("failing.lit"), "\nerror('stop')\n").expect("the file can be written");
+    let output = run_with_vars(&folder, &["script.lit"], &[("LUNITE_INIT", "@init.lit")]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         ("init file\nscript\n", "", Some(0))
     );
-    let output = run_with_vars(&folder, &["script.lua"], &[("LUNITE_INIT", "@failing.lua")]);
+    let output = run_with_vars(&folder, &["script.lit"], &[("LUNITE_INIT", "@failing.lit")]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
-        ("", "lunite: failing.lua:2: stop\n", Some(1))
+        ("", "lunite: failing.lit:2: stop\n", Some(1))
     );
     let output = run_with_vars(
         &folder,
-        &["-e", "print('option')", "script.lua"],
-        &[("LUNITE_INIT", "@missing.lua")],
+        &["-e", "print('option')", "script.lit"],
+        &[("LUNITE_INIT", "@missing.lit")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "",
             format!(
-                "lunite: cannot read 'missing.lua': {}\n",
-                read_error(&folder.join("missing.lua"))
+                "lunite: cannot read 'missing.lit': {}\n",
+                read_error(&folder.join("missing.lit"))
             )
             .as_str(),
             Some(2)
@@ -1260,7 +1274,7 @@ fn ignores_the_init_variables_of_lua() {
     let folder = script("lua-init", "print('script')\n");
     let output = run_with_vars(
         &folder,
-        &["script.lua"],
+        &["script.lit"],
         &[
             ("LUA_INIT", "error('LUA_INIT')"),
             ("LUA_INIT_5_5", "error('LUA_INIT_5_5')"),
@@ -1281,15 +1295,15 @@ fn refuses_io_open_with_sandbox() {
     );
     let output = run_with_vars(
         &folder,
-        &["--sandbox", "script.lua"],
+        &["--sandbox", "script.lit"],
         &[("LUNITE_INIT", "print('init', io)")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "init\tnil\nscript\tnil\tnil\tnil\tnil\tnil\tnil\ttrue\n",
-            "lunite: script.lua:2: attempt to index a nil value (global 'io')\n \
-             --> script.lua:2:1\n2 | io.open('x.txt', 'w')\n  | ^^\n",
+            "lunite: script.lit:2: attempt to index a nil value (global 'io')\n \
+             --> script.lit:2:1\n2 | io.open('x.txt', 'w')\n  | ^^\n",
             Some(1)
         )
     );
@@ -1315,7 +1329,7 @@ fn stops_a_script_at_each_default_limit_with_sandbox() {
             "sandbox-limits",
             format!("local piece = string.rep('x', 1 << 16)\n{code}\nprint('not reached')\n"),
         );
-        let output = run_in(&folder, &["--sandbox", "script.lua"]);
+        let output = run_in(&folder, &["--sandbox", "script.lit"]);
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),
             ("", format!("lunite: {message}\n").as_str(), Some(1)),
@@ -1327,8 +1341,8 @@ fn stops_a_script_at_each_default_limit_with_sandbox() {
 #[test]
 fn finds_no_module_file_for_l_with_sandbox() {
     let folder = script("sandbox-l", "print('not run')\n");
-    fs::write(folder.join("mod.lua"), MODULE).expect("the module can be written");
-    let output = run_in(&folder, &["--sandbox", "-l", "mod", "script.lua"]);
+    fs::write(folder.join("mod.lit"), MODULE).expect("the module can be written");
+    let output = run_in(&folder, &["--sandbox", "-l", "mod", "script.lit"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         ("", "lunite: module 'mod' not found\n", Some(1))
@@ -1339,22 +1353,22 @@ fn finds_no_module_file_for_l_with_sandbox() {
 fn reads_a_script_and_the_file_of_lunite_init_as_text_only_with_sandbox() {
     let folder = script(
         "sandbox-binary",
-        "local file = io.open('compiled.luac', 'wb') \
+        "local file = io.open('compiled.litc', 'wb') \
          file:write(string.dump(load(\"print('compiled', ...)\"))) file:close()",
     );
-    let output = run_in(&folder, &["script.lua"]);
+    let output = run_in(&folder, &["script.lit"]);
     assert_eq!(stderr(&output), "");
     let output = run_with_vars(
         &folder,
-        &["compiled.luac", "a"],
-        &[("LUNITE_INIT", "@compiled.luac")],
+        &["compiled.litc", "a"],
+        &[("LUNITE_INIT", "@compiled.litc")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         ("compiled\ncompiled\ta\n", "", Some(0))
     );
     let refused = "lunite: attempt to load a binary chunk (mode is 't')\n";
-    let output = run_in(&folder, &["--sandbox", "compiled.luac"]);
+    let output = run_in(&folder, &["--sandbox", "compiled.litc"]);
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
         ("", refused, Some(1))
@@ -1362,7 +1376,7 @@ fn reads_a_script_and_the_file_of_lunite_init_as_text_only_with_sandbox() {
     let output = run_with_vars(
         &folder,
         &["--sandbox", "-e", "print('option')"],
-        &[("LUNITE_INIT", "@compiled.luac")],
+        &[("LUNITE_INIT", "@compiled.litc")],
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
@@ -1398,7 +1412,7 @@ fn reads_require_arg_and_the_length_of_arg_with_their_metamethods() {
     ] {
         let mut args: Vec<&str> = args.iter().map(String::as_str).collect();
         args.insert(0, "-e");
-        args.push("script.lua");
+        args.push("script.lit");
         let output = run_in(&folder, &args);
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),

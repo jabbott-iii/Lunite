@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../string.lua. It writes each position that counts from 0 in the script as
+-- The Lua 5.5 twin of ../string.lit. It writes each position that counts from 0 in the script as
 -- one that counts from 1: i + 1 for a start i of 0 or more, and j - 1 for a negative end j, since
 -- the script's ranges stop before their end and Lua's include it. So each line prints what the
 -- script's prints: every value is the same in both languages, with the chunk name `string.lua`

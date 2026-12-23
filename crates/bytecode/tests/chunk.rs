@@ -56,7 +56,7 @@ fn everything() -> Prototype {
     main.is_vararg = true;
     main.max_registers = 255;
     let debug = &mut main.debug;
-    debug.source = Arc::from(&b"@main.lua"[..]);
+    debug.source = Arc::from(&b"@main.lit"[..]);
     debug.lines = vec![u32::MAX, 0, 200, 199];
     debug.spans = vec![
         ByteRange {
@@ -103,8 +103,8 @@ fn everything() -> Prototype {
             ty,
         })
         .collect();
-    let mut shared = leaf(b"@main.lua");
-    shared.children = vec![leaf(b"@main.lua"), leaf(b"=other")];
+    let mut shared = leaf(b"@main.lit");
+    shared.children = vec![leaf(b"@main.lit"), leaf(b"=other")];
     main.children = vec![shared, leaf(b"=own")];
     main
 }

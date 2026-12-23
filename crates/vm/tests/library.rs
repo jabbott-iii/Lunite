@@ -822,8 +822,8 @@ fn load_text_names_its_chunk_and_sets_its_env() {
         ("x = = 1", "=input", "input:1: unexpected symbol near '='"),
         (
             "\n\nx = = 1",
-            "@main.lua",
-            "main.lua:3: unexpected symbol near '='",
+            "@main.lit",
+            "main.lit:3: unexpected symbol near '='",
         ),
         (
             "x = = 1",

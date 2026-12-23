@@ -523,7 +523,7 @@ Hints never change what the bytecode does.
   also checks `math.mininteger // -1`, `1 // 0`, `2 ** 63`, `-1 >> 1`, and `1 << -1`.
   `crates/vm/tests/folding.rs` runs the same comparison through the VM's operators, on 5,000
   generated expressions, folded and unfolded (M2.9).
-- Invariant 5: `tests/conformance/compile_errors.lua`, which no task has written yet, will load each
+- Invariant 5: `tests/conformance/compile_errors.lit`, which no task has written yet, will load each
   error case with `load` and print the message, and the conformance runner of M2.14 will run it.
   Until then, `crates/compiler/tests/errors.rs` and
   `crates/compiler/tests/hostile_names.rs` check each message and line against the ones PUC-Rio

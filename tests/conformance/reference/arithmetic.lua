@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../arithmetic.lua. It writes `^` for the script's `**`, `~` for its `^`,
+-- The Lua 5.5 twin of ../arithmetic.lit. It writes `^` for the script's `**`, `~` for its `^`,
 -- `~=` for its `!=`, and `..` for its `+` on strings, and each loop runs over the same values
 -- with Lua's bounds, which include the stop. Every result the script prints is the same in both
 -- languages: the script leaves out integer powers, which give an integer in Lunite and a float

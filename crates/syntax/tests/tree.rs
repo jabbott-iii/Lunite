@@ -557,11 +557,11 @@ fn crate_folder() -> std::path::PathBuf {
 #[test]
 fn gives_back_every_conformance_script_and_its_twin_from_its_tree() {
     let folder = crate_folder().join("../../tests/conformance");
-    let mut scripts = 0;
-    for folder in [folder.clone(), folder.join("reference")] {
+    for (folder, extension) in [(folder.clone(), "lit"), (folder.join("reference"), "lua")] {
+        let mut scripts = 0;
         for entry in std::fs::read_dir(folder).unwrap() {
             let path = entry.unwrap().path();
-            if path.extension().is_some_and(|extension| extension == "lua") {
+            if path.extension().is_some_and(|found| found == extension) {
                 let source = std::fs::read(&path).unwrap();
                 let lexed =
                     lex(&source, SourceId::new(0), Origin::File, &Limits::default()).unwrap();
@@ -570,8 +570,8 @@ fn gives_back_every_conformance_script_and_its_twin_from_its_tree() {
                 scripts += 1;
             }
         }
+        assert!(scripts >= 4, "found {scripts} `.{extension}` scripts");
     }
-    assert!(scripts >= 4, "found {scripts} scripts");
 }
 
 /// Bytes that start or end tokens and trivia, which generated sources are made of, so that

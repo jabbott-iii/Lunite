@@ -1,6 +1,8 @@
 //! The cases the module checks, found among the embedded files as the conformance runner finds
 //! them in the repository's folders.
 
+use lunite_testkit::expected_from_twin;
+
 use crate::files::{Embedded, find};
 
 /// The folder of the conformance scripts.
@@ -15,9 +17,9 @@ const REGRESSIONS: &str = "fuzz/regressions/";
 /// The scripts that open files, which a browser has none of, so the module leaves them out
 /// (ADR-0076).
 const NEEDS_FILES: [&str; 3] = [
-    "tests/conformance/io.lua",
-    "tests/conformance/os.lua",
-    "tests/extensions/files.lua",
+    "tests/conformance/io.lit",
+    "tests/conformance/os.lit",
+    "tests/extensions/files.lit",
 ];
 
 /// Why the module leaves out a script of [`NEEDS_FILES`].
@@ -42,7 +44,7 @@ pub(crate) enum Check {
     /// with `log`, the stored one, which only a conformance script has.
     Script {
         source: &'static [u8],
-        expected: &'static [u8],
+        expected: Vec<u8>,
         log: Option<&'static [u8]>,
     },
     /// Runs a saved fuzz input, which must run without a crash, as a precompiled chunk when
@@ -70,7 +72,7 @@ pub(crate) fn cases(files: &'static [Embedded]) -> Vec<Case> {
                     Check::Missing("has no written output beside it"),
                     |expected| Check::Script {
                         source: file.bytes,
-                        expected,
+                        expected: expected.to_vec(),
                         log: None,
                     },
                 )
@@ -86,28 +88,28 @@ pub(crate) fn cases(files: &'static [Embedded]) -> Vec<Case> {
 }
 
 /// Returns the name of the conformance script at `path`, such as `base` for
-/// `tests/conformance/base.lua`, or `None` for any other file.
+/// `tests/conformance/base.lit`, or `None` for any other file.
 fn conformance_script(path: &str) -> Option<&str> {
     path.strip_prefix(CONFORMANCE)?
-        .strip_suffix(".lua")
+        .strip_suffix(".lit")
         .filter(|name| !name.contains('/'))
 }
 
-/// Returns the path without `.lua` of the extension script at `path`, or `None` for any other
+/// Returns the path without `.lit` of the extension script at `path`, or `None` for any other
 /// file.
 fn extension_script(path: &str) -> Option<&str> {
-    path.strip_prefix(EXTENSIONS).and(path.strip_suffix(".lua"))
+    path.strip_prefix(EXTENSIONS).and(path.strip_suffix(".lit"))
 }
 
-/// The check of the conformance script `file`, named `name`, with its twin's recorded output and
-/// its stored log.
+/// The check of the conformance script `file`, named `name`, with what its twin's recorded output
+/// makes it print and its stored log.
 fn conformance(files: &[Embedded], file: &Embedded, name: &str) -> Check {
     let expected = find(files, &format!("{CONFORMANCE}reference/{name}.out"));
     let log = find(files, &format!("{CONFORMANCE}logs/{name}.log"));
     match (expected, log) {
         (Some(expected), Some(log)) => Check::Script {
             source: file.bytes,
-            expected,
+            expected: expected_from_twin(expected),
             log: Some(log),
         },
         (None, _) => Check::Missing("has no recorded output in reference/"),
@@ -154,7 +156,7 @@ mod tests {
                 bytes: b"text",
             },
             Embedded {
-                path: "tests/conformance/a.lua",
+                path: "tests/conformance/a.lit",
                 bytes: b"a",
             },
             Embedded {
@@ -163,19 +165,19 @@ mod tests {
             },
             Embedded {
                 path: "tests/conformance/reference/a.out",
-                bytes: b"out",
+                bytes: b"a.lua:1: out",
             },
             Embedded {
-                path: "tests/conformance/require/m.lua",
+                path: "tests/conformance/require/m.lit",
                 bytes: b"module",
             },
             Embedded {
-                path: "tests/extensions/g/b.lua",
+                path: "tests/extensions/g/b.lit",
                 bytes: b"b",
             },
             Embedded {
                 path: "tests/extensions/g/b.out",
-                bytes: b"out b",
+                bytes: b"b.lua:1: out",
             },
         ];
         assert_eq!(
@@ -200,18 +202,18 @@ mod tests {
                     },
                 },
                 Case {
-                    path: "tests/conformance/a.lua",
+                    path: "tests/conformance/a.lit",
                     check: Check::Script {
                         source: b"a",
-                        expected: b"out",
+                        expected: b"a.lit:1: out".to_vec(),
                         log: Some(b"log"),
                     },
                 },
                 Case {
-                    path: "tests/extensions/g/b.lua",
+                    path: "tests/extensions/g/b.lit",
                     check: Check::Script {
                         source: b"b",
-                        expected: b"out b",
+                        expected: b"b.lua:1: out".to_vec(),
                         log: None,
                     },
                 },
@@ -223,11 +225,11 @@ mod tests {
     fn fails_a_script_without_its_output_or_log() {
         static FILES: &[Embedded] = &[
             Embedded {
-                path: "tests/conformance/a.lua",
+                path: "tests/conformance/a.lit",
                 bytes: b"a",
             },
             Embedded {
-                path: "tests/conformance/b.lua",
+                path: "tests/conformance/b.lit",
                 bytes: b"b",
             },
             Embedded {
@@ -235,7 +237,7 @@ mod tests {
                 bytes: b"out",
             },
             Embedded {
-                path: "tests/extensions/c.lua",
+                path: "tests/extensions/c.lit",
                 bytes: b"c",
             },
         ];
@@ -243,15 +245,15 @@ mod tests {
             cases(FILES),
             [
                 Case {
-                    path: "tests/conformance/a.lua",
+                    path: "tests/conformance/a.lit",
                     check: Check::Missing("has no recorded output in reference/"),
                 },
                 Case {
-                    path: "tests/conformance/b.lua",
+                    path: "tests/conformance/b.lit",
                     check: Check::Missing("has no stored collection log in logs/"),
                 },
                 Case {
-                    path: "tests/extensions/c.lua",
+                    path: "tests/extensions/c.lit",
                     check: Check::Missing("has no written output beside it"),
                 },
             ]
@@ -262,15 +264,15 @@ mod tests {
     fn leaves_out_the_scripts_that_open_files() {
         static FILES: &[Embedded] = &[
             Embedded {
-                path: "tests/conformance/io.lua",
+                path: "tests/conformance/io.lit",
                 bytes: b"io",
             },
             Embedded {
-                path: "tests/conformance/os.lua",
+                path: "tests/conformance/os.lit",
                 bytes: b"os",
             },
             Embedded {
-                path: "tests/extensions/files.lua",
+                path: "tests/extensions/files.lit",
                 bytes: b"files",
             },
         ];

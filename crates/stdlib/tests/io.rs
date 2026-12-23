@@ -194,14 +194,14 @@ fn dofile_and_loadfile_raise_the_memory_limit_that_reading_or_compiling_meets() 
     let mut state = State::new("load");
     // About 40 KB of source, whose tree takes far more than its bytes.
     let source = format!("return {}1", "1 + ".repeat(10_000));
-    state.write("big.lua", source.as_bytes());
+    state.write("big.lit", source.as_bytes());
     for (call, room) in [
         // Too little room to read the file.
-        ("dofile('big.lua')", 16 << 10),
-        ("loadfile('big.lua')", 16 << 10),
+        ("dofile('big.lit')", 16 << 10),
+        ("loadfile('big.lit')", 16 << 10),
         // Room to read it, but not to compile it.
-        ("dofile('big.lua')", 128 << 10),
-        ("loadfile('big.lua')", 128 << 10),
+        ("dofile('big.lit')", 128 << 10),
+        ("loadfile('big.lit')", 128 << 10),
     ] {
         let mut limit = 0;
         let ran = state.run_under(&format!("print(pcall({call}))"), |bytes| {
@@ -215,7 +215,7 @@ fn dofile_and_loadfile_raise_the_memory_limit_that_reading_or_compiling_meets() 
         );
     }
     assert_eq!(
-        state.run("print(dofile('big.lua'), type(loadfile('big.lua')))"),
+        state.run("print(dofile('big.lit'), type(loadfile('big.lit')))"),
         Ok("10001\tfunction\n".to_owned())
     );
 }

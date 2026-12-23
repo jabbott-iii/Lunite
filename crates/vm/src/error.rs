@@ -362,7 +362,7 @@ impl Error {
 ///
 /// Its `Display` is PUC-Rio's message: the position and `: `, when there is one, then the kind's
 /// message with the variable's description, such as
-/// `main.lua:3: attempt to index a nil value (global 'config')`. The hint isn't part of it, so a
+/// `main.lit:3: attempt to index a nil value (global 'config')`. The hint isn't part of it, so a
 /// script that catches the error sees the message alone.
 #[derive(Clone, Debug, PartialEq)]
 #[non_exhaustive]
@@ -404,7 +404,7 @@ impl RuntimeError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Position {
-    /// The chunk's name, as the prototype's debug information holds it, such as `@main.lua`.
+    /// The chunk's name, as the prototype's debug information holds it, such as `@main.lit`.
     pub source: Box<[u8]>,
     /// The source line of the instruction, or `None` when the debug information has none.
     pub line: Option<u32>,
@@ -980,14 +980,14 @@ mod tests {
     fn a_chunk_s_name_shows_as_puc_rio_shows_it() {
         let shown = |source: &[u8]| String::from_utf8(chunk_id(source)).unwrap();
         assert_eq!(shown(b"=stdin"), "stdin");
-        assert_eq!(shown(b"@main.lua"), "main.lua");
+        assert_eq!(shown(b"@main.lit"), "main.lit");
         assert_eq!(shown(b"x = 1"), "[string \"x = 1\"]");
         assert_eq!(shown(b""), "[string \"\"]");
         assert_eq!(shown(b"x = 1\nreturn x"), "[string \"x = 1...\"]");
         // Each kind keeps what fits in 60 bytes with the C string's zero.
         let long = "a".repeat(70);
         assert_eq!(shown(format!("={long}").as_bytes()), "a".repeat(59));
-        let path = format!("@/{}/end.lua", "d".repeat(70));
+        let path = format!("@/{}/end.lit", "d".repeat(70));
         assert_eq!(
             shown(path.as_bytes()),
             format!("...{}", &path[path.len() - 56..])
@@ -1008,8 +1008,8 @@ mod tests {
 
     #[test]
     fn a_runtime_error_shows_its_position_and_variable_as_puc_rio_does() {
-        let position = Position::new(b"@main.lua", Some(12));
-        assert_eq!(position.chunk(), b"main.lua");
+        let position = Position::new(b"@main.lit", Some(12));
+        assert_eq!(position.chunk(), b"main.lit");
         let local = Variable::new(VariableKind::Local, "x");
         let error = |kind, position, variable| {
             Error::Runtime(Box::new(RuntimeError::new(kind, position, variable))).to_string()
@@ -1020,7 +1020,7 @@ mod tests {
                 Some(position.clone()),
                 Some(local.clone())
             ),
-            "main.lua:12: attempt to call a nil value (local 'x')"
+            "main.lit:12: attempt to call a nil value (local 'x')"
         );
         assert_eq!(
             error(Error::NoIntegerRepresentation, None, Some(local)),
@@ -1108,10 +1108,10 @@ mod tests {
     #[test]
     fn a_position_s_span_leaves_its_text_as_it_is() {
         let span = ByteRange { start: 6, end: 11 };
-        let position = Position::new(b"@main.lua", Some(2)).with_span(Some(span));
+        let position = Position::new(b"@main.lit", Some(2)).with_span(Some(span));
         assert_eq!(position.span, Some(span));
-        assert_eq!(position.to_string(), "main.lua:2");
-        assert_eq!(Position::new(b"@main.lua", Some(2)).span, None);
+        assert_eq!(position.to_string(), "main.lit:2");
+        assert_eq!(Position::new(b"@main.lit", Some(2)).span, None);
     }
 
     #[test]

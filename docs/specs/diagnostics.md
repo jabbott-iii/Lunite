@@ -130,7 +130,7 @@ character of the span on that line, or one caret where an empty span is, such as
 source.
 
 ```text
-broken.lua:2:1: error[P0013]: 'then' expected near 'print'
+broken.lit:2:1: error[P0013]: 'then' expected near 'print'
 2 | print(x)
   | ^^^^^
 ```
@@ -155,8 +155,8 @@ broken.lua:2:1: error[P0013]: 'then' expected near 'print'
   prompt will then show a syntax error's source line, carets, and notes too:
 
   ```text
-  lunite: main.lua:2: syntax error near 'b'
-   --> main.lua:2:6
+  lunite: main.lit:2: syntax error near 'b'
+   --> main.lit:2:6
   2 | elif b then
     |      ^
     = hint: did you mean `elseif`?
@@ -172,8 +172,8 @@ Built in M2.21 as described here, in `render_runtime` in `crates/cli/src/text.rs
 `lunite run`. A runtime error takes up to five lines:
 
 ```text
-lunite: game.lua:1: attempt to call a nil value (global 'pirnt')
- --> game.lua:1:1
+lunite: game.lit:1: attempt to call a nil value (global 'pirnt')
+ --> game.lit:1:1
 1 | pirnt("hi")
   | ^^^^^
   = hint: did you mean `print`?
@@ -211,18 +211,18 @@ which M15.5 settles; from then on they are stable, so a script can rely on them.
 | `traceback` | `error` | A list of frames, the innermost first, each with its `chunk`, `line`, and `function` |
 | `seed` | `error`, `limit` | The state's seed, a string of decimal digits |
 
-For example, `print(t.x)` on line 3 of `main.lua`, where `t` is `nil`, will give this object, shown
+For example, `print(t.x)` on line 3 of `main.lit`, where `t` is `nil`, will give this object, shown
 here on several lines:
 
 ```json
 {
   "type": "error",
-  "message": "main.lua:3: attempt to index a nil value (local 't')",
-  "file": "main.lua",
+  "message": "main.lit:3: attempt to index a nil value (local 't')",
+  "file": "main.lit",
   "line": 3,
   "column": 7,
   "hint": null,
-  "traceback": [{ "chunk": "main.lua", "line": 3, "function": "main chunk" }],
+  "traceback": [{ "chunk": "main.lit", "line": 3, "function": "main chunk" }],
   "seed": "11400714819323198485"
 }
 ```
@@ -270,15 +270,15 @@ S0002 = "error"
 
 [tools]
 # Files for the tools to check; by default, a script crate's src/, tests/, and examples/.
-include = ["src/**/*.lua", "scripts/*.lua"]
+include = ["src/**/*.lit", "scripts/*.lit"]
 exclude = ["src/vendor/**"]
 
 # Where loose scripts find modules; a script crate's modules follow its module graph instead.
-package-path = "./?.lua;./?/init.lua"
+package-path = "./?.lit;./?/init.lit"
 
 # Names the host defines, which the tools can't read from its globals: they run no state (ADR-0088).
 globals = ["game", "log"]
-declarations = ["types/game.d.lua"]
+declarations = ["types/game.d.lit"]
 
 [tools.format]
 indent-width = 2

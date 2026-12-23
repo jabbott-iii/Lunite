@@ -928,10 +928,10 @@ const LOAD: [&str; 3] = ["get /", "get /webtest.wasm", "get /favicon.ico"];
 fn reports_each_case_the_page_posts_and_passes() {
     let mut steps = LOAD.to_vec();
     steps.extend([
-        "post /report run tests/conformance/hello.lua",
-        "post /report pass tests/conformance/hello.lua",
-        "post /report run tests/conformance/io.lua",
-        "post /report skip tests/conformance/io.lua: it opens files",
+        "post /report run tests/conformance/hello.lit",
+        "post /report pass tests/conformance/hello.lit",
+        "post /report run tests/conformance/io.lit",
+        "post /report skip tests/conformance/io.lit: it opens files",
         "post /done",
     ]);
     let scratch = web("web-pass", &steps);
@@ -939,7 +939,7 @@ fn reports_each_case_the_page_posts_and_passes() {
     let output = run(&mut scratch.xtask("wasm32-unknown-unknown"));
     assert_eq!(
         stdout(&output),
-        "pass tests/conformance/hello.lua\nskip tests/conformance/io.lua: it opens files\n\
+        "pass tests/conformance/hello.lit\nskip tests/conformance/io.lit: it opens files\n\
          wasm32-unknown-unknown: 1 passed, 0 failed, 1 skipped\n"
     );
     assert_eq!(output.status.code(), Some(0));
@@ -974,8 +974,8 @@ fn finds_cargo_on_the_path_when_cargo_is_not_set() {
     let scratch = web(
         "web-cargo-on-path",
         &[
-            "post /report run tests/conformance/hello.lua",
-            "post /report pass tests/conformance/hello.lua",
+            "post /report run tests/conformance/hello.lit",
+            "post /report pass tests/conformance/hello.lit",
             "post /done",
         ],
     );
@@ -983,7 +983,7 @@ fn finds_cargo_on_the_path_when_cargo_is_not_set() {
     let output = run(scratch.xtask("wasm32-unknown-unknown").env_remove("CARGO"));
     assert_eq!(
         stdout(&output),
-        "pass tests/conformance/hello.lua\nwasm32-unknown-unknown: 1 passed, 0 failed, 0 skipped\n"
+        "pass tests/conformance/hello.lit\nwasm32-unknown-unknown: 1 passed, 0 failed, 0 skipped\n"
     );
     assert_eq!(output.status.code(), Some(0));
     assert_eq!(
@@ -998,11 +998,11 @@ fn fails_when_a_script_fails_on_the_page() {
         "web-fail",
         &[
             "get /",
-            "post /report run tests/extensions/truth.lua",
-            "post /report fail tests/extensions/truth.lua: line 3 differs\\nexpected: true\\n\
+            "post /report run tests/extensions/truth.lit",
+            "post /report fail tests/extensions/truth.lit: line 3 differs\\nexpected: true\\n\
              printed: false",
-            "post /report run tests/conformance/hello.lua",
-            "post /report pass tests/conformance/hello.lua",
+            "post /report run tests/conformance/hello.lit",
+            "post /report pass tests/conformance/hello.lit",
             "post /done",
         ],
     );
@@ -1013,8 +1013,8 @@ fn fails_when_a_script_fails_on_the_page() {
         .env("LUNITE_BROWSER", &firefox));
     assert_eq!(
         stdout(&output),
-        "fail tests/extensions/truth.lua: line 3 differs\n    expected: true\n    printed: false\n\
-         pass tests/conformance/hello.lua\n\
+        "fail tests/extensions/truth.lit: line 3 differs\n    expected: true\n    printed: false\n\
+         pass tests/conformance/hello.lit\n\
          wasm32-unknown-unknown: 1 passed, 1 failed, 0 skipped\n"
     );
     assert_eq!(output.status.code(), Some(1));
@@ -1034,7 +1034,7 @@ fn fails_when_the_module_traps() {
     let scratch = web(
         "web-trap",
         &[
-            "post /report run tests/conformance/gc.lua",
+            "post /report run tests/conformance/gc.lit",
             "post /trap RuntimeError: unreachable executed",
         ],
     );
@@ -1042,7 +1042,7 @@ fn fails_when_the_module_traps() {
     let output = run(&mut scratch.xtask("wasm32-unknown-unknown"));
     assert_eq!(
         stdout(&output),
-        "trap while checking tests/conformance/gc.lua: RuntimeError: unreachable executed\n\
+        "trap while checking tests/conformance/gc.lit: RuntimeError: unreachable executed\n\
          wasm32-unknown-unknown: 0 passed, 0 failed, 0 skipped\n"
     );
     assert_eq!(output.status.code(), Some(1));

@@ -46,7 +46,7 @@ can't drift between them. Its `argument_error`, public since M3.1, makes the err
 of a native function's call, so the embedding API's Rust functions word their argument errors the
 same way. An argument error is an error value: the string of its message, with the
 chunk and line of the Lua function that called the library function before it, as PUC-Rio's
-`luaL_error` writes them, such as `main.lua:3: bad argument #1 to 'select' (number expected, got
+`luaL_error` writes them, such as `main.lit:3: bad argument #1 to 'select' (number expected, got
 string)`, and with none when a native function or the host called it, as `pcall(select, "x")` does
 (ADR-0054: M2.13's choices). The message in the parentheses says what was wrong:
 
@@ -499,10 +499,10 @@ differences below. The code settled what the design left open:
   `package.loadlib` returns `nil`, `dynamic libraries not enabled; check your Lua installation`,
   and `absent`, as PUC-Rio built without dynamic libraries does. `package.config` is `/`, `;`, `?`,
   `!`, and `-`, a line each, on every target.
-- `package.path` is `./?.lua;./?/init.lua` on every target, and no environment variable changes
-  it: PUC-Rio's default path also searches the folders of a Lua 5.5 installation, whose modules
-  Lunite can't run. A `module 'x' not found` message therefore lists the preload field and the
-  files of the path only.
+- `package.path` is `./?.lit;./?/init.lit` on every target (ADR-0092: Lunite's files end in `.lit`),
+  and no environment variable changes it: PUC-Rio's default path also searches the folders of a Lua
+  5.5 installation, whose modules Lunite can't run. A `module 'x' not found` message therefore lists
+  the preload field and the files of the path only.
 - The Lua searcher, as `package.searchpath` does, replaces each `.` of the name with `/`, and each
   `?` of the path's templates with the name, and opens each file in turn through the loader. A
   file that the loader can't open, for any reason, is a file that isn't there, as one that
@@ -970,50 +970,50 @@ The `#` keeps an ID from reading as a number or as an address.
 
 ## Tests
 
-- Invariant 1: one conformance script per library, `tests/conformance/string_format.lua` and so
+- Invariant 1: one conformance script per library, `tests/conformance/string_format.lit` and so
   on, each with a Lua 5.5 reference twin that PUC-Rio runs
   ([`04-quality.md`](../04-quality.md#conformance-scripts)), with argument errors caught by `pcall`
   and printed. The positions and ranges in the table above are checked against output written from
-  this spec in `tests/extensions/positions.lua`. Built in M3.3 for the string library as
-  `tests/conformance/string.lua` and `tests/conformance/patterns.lua`, and the property test of
+  this spec in `tests/extensions/positions.lit`. Built in M3.3 for the string library as
+  `tests/conformance/string.lit` and `tests/conformance/patterns.lit`, and the property test of
   `string.sub` in `crates/stdlib/tests/sub.rs`
   ([`language.md`](language.md#invariants), invariant 4), and in M3.4 for `string.format` as
-  `tests/conformance/string_format.lua`, which prints every conversion with its flags, subnormal
+  `tests/conformance/string_format.lit`, which prints every conversion with its flags, subnormal
   numbers, the largest and smallest floats, the infinities, and each error, and
-  `tests/extensions/format.lua`, which prints where Lunite differs: every NaN as `nan`, and the
+  `tests/extensions/format.lit`, which prints where Lunite differs: every NaN as `nan`, and the
   errors of a numeric string or a float where PUC-Rio would convert it. Built in M3.5 for
-  `string.pack`, `string.packsize`, and `string.unpack` as `tests/conformance/pack.lua`, which packs
+  `string.pack`, `string.packsize`, and `string.unpack` as `tests/conformance/pack.lit`, which packs
   every option in each byte order and alignment and prints each error, and in
   `crates/stdlib/tests/string.rs`, which checks the errors of a numeric string or a float where
-  PUC-Rio would convert it. Built in M3.6 for the table library as `tests/conformance/table.lua`,
+  PUC-Rio would convert it. Built in M3.6 for the table library as `tests/conformance/table.lit`,
   which runs each function on tables, on tables whose metamethods stand in for elements, and on
   strings, prints the order of equal elements after `sort`, and prints each error;
-  `tests/extensions/positions.lua`, which prints the table functions' positions and the errors of a
+  `tests/extensions/positions.lit`, which prints the table functions' positions and the errors of a
   numeric string or a float where PUC-Rio would convert it; and `crates/stdlib/tests/table.rs`,
   which checks a userdata that stands in for a table, a length that isn't an integer, an error in a
   metamethod partway through each function, an order function that yields, and the count of
   results that fits on the stack. Built in M3.7 for the `math` and `utf8` libraries as
-  `tests/conformance/math.lua`, which prints each float with `%.12g` so a last-bit difference from
-  the C library doesn't show, and `tests/conformance/utf8.lua`, each with every function, its edges,
-  and each error; `tests/extensions/positions.lua`, which prints the `utf8` functions' positions,
-  `utf8.offset`'s characters from 0, and `math.random`'s ranges; `tests/extensions/truth.lua`, which
+  `tests/conformance/math.lit`, which prints each float with `%.12g` so a last-bit difference from
+  the C library doesn't show, and `tests/conformance/utf8.lit`, each with every function, its edges,
+  and each error; `tests/extensions/positions.lit`, which prints the `utf8` functions' positions,
+  `utf8.offset`'s characters from 0, and `math.random`'s ranges; `tests/extensions/truth.lit`, which
   prints `lax` tested by Python's truth; and `crates/stdlib/tests/math.rs` and
   `crates/stdlib/tests/utf8.rs`, which check `math.random`'s seeds from the state's seed and from
   `randomseed`, a draw before a failing call's error, `min` and `max` through `__lt`, the count of
   `utf8.codepoint`'s results that fits on the stack, a `lax` whose `__bool` raises an error, and
   the control value of `codes`'s iteration function. Built in M3.8 for the `coroutine` library as
-  `tests/conformance/coroutine.lua`, which passes values both ways, names the main thread, yields
+  `tests/conformance/coroutine.lit`, which passes values both ways, names the main thread, yields
   across `pcall`, `xpcall`, metamethods, and `__close`, prints the positions of `wrap`'s errors,
   closes coroutines with pending `<close>` variables, and prints each error; and
   `crates/stdlib/tests/coroutine.rs`, which checks memory errors through `wrap`, `resume`, and
   `close`, the functions called by the host, and the main thread's one object under the memory
-  limit. Built in M3.9 for the `io` and `os` libraries as `tests/conformance/io.lua`, which opens
+  limit. Built in M3.9 for the `io` and `os` libraries as `tests/conformance/io.lit`, which opens
   files in each mode, writes them, reads them by every format, seeks, closes them, reads lines
   with formats, sets the default files, loads chunks past a byte order mark and a first line that
   starts with `#`, and prints the system's errors and each argument error, and
-  `tests/conformance/os.lua`, which writes dates by every conversion before, near, and after 1970
+  `tests/conformance/os.lit`, which writes dates by every conversion before, near, and after 1970
   and at the ends of what a date holds, normalizes date tables through `__index` and
-  `__newindex`, and prints each error; `tests/extensions/files.lua`, which prints where `io` and
+  `__newindex`, and prints each error; `tests/extensions/files.lit`, which prints where `io` and
   `os` differ on purpose, against output written from this spec and the sandbox spec: file
   handles' IDs, a count past what is left, date fields that take only integers, `isdst` tested by
   Python's truth, `setlocale`'s C, and the paths and commands a directory's policy refuses;
@@ -1024,12 +1024,12 @@ The `#` keeps an ID from reading as a number or as an address.
   folder and a full one. Since ADR-0069 (protected calls of a native's own arguments),
   `crates/stdlib/tests/base.rs` checks that `pcall` and `xpcall` take as many arguments as fill the
   stack, and that an overflow inside their call is theirs to catch. Built in M3.10 for `package` and
-  `require` as `tests/conformance/require.lua`, which requires the modules of
+  `require` as `tests/conformance/require.lit`, which requires the modules of
   `tests/conformance/require/`, whose twin requires copies of them: modules that load once, as
-  files, folders' `init.lua`, and preload loaders, with the name and data they get; what `require`
+  files, folders' `init.lit`, and preload loaders, with the name and data they get; what `require`
   stores; modules that require themselves or each other; `package.searchpath` with each
   separator; searchers of a script's own; `package`'s fields read through metamethods; and each
-  error; `tests/extensions/package.lua`, which prints where `package` differs on purpose, against
+  error; `tests/extensions/package.lit`, which prints where `package` differs on purpose, against
   output written from this spec: `loadlib`, the defaults, searchers from 0, numbers refused, and
   modules whose value Python's truth calls false; and `crates/stdlib/tests/package.rs`, which
   checks a loader of the host's own and one whose reader fails, a module that is a directory, the
@@ -1041,12 +1041,12 @@ The `#` keeps an ID from reading as a number or as an address.
   is asked, what each of its answers does with `package` and without, the cache, the hints, a
   resolver that takes another's place, and `host_modules`; and `crates/lunite/tests/packages.rs`, as
   [`package.md`](package.md#tests) describes. Built in M3.11 for the `debug` library as
-  `tests/conformance/debug.lua`, which prints tracebacks of the running thread, of a message
+  `tests/conformance/debug.lit`, which prints tracebacks of the running thread, of a message
   handler's error, and of coroutines suspended, running, normal, and ended by an error; `getinfo`
   with each option on levels and functions, with the names callers give functions; locals and
   upvalues read, set, and joined, on levels, on other threads, and of a native function; hooks of each event, a tail
   call's among them, in the running thread and in a coroutine; metatables past `__metatable`; user
-  values; and each argument error; `tests/extensions/debug.lua`, which prints where `debug`
+  values; and each argument error; `tests/extensions/debug.lit`, which prints where `debug`
   differs on purpose, against output written from this spec: `ftransfer` from 0, integer upvalue
   IDs, a number as a traceback's message, the host's level, the names and values of Lunite's
   metamethods and function-wide locals, the active lines that a function-wide local's mark adds,
@@ -1059,7 +1059,7 @@ The `#` keeps an ID from reading as a number or as an address.
   freed thread, freed values set as a hook or a local, an upvalue with no name, and values that
   aren't live functions.
   Since M3.12, `string.dump` and the precompiled chunks of `load`, `loadfile`, `dofile`, and
-  `require` have `tests/extensions/chunks.lua`, which prints a chunk's start, functions loaded back
+  `require` have `tests/extensions/chunks.lit`, which prints a chunk's start, functions loaded back
   with fresh upvalues, each mode, a stripped function's errors and `debug.getinfo`, each refusal of
   the reader, a refusal of the verifier, and a native function that can't be dumped, against
   output written from this spec and [`bytecode.md`](bytecode.md#chunk-format), since Lua 5.5
@@ -1105,10 +1105,10 @@ The `#` keeps an ID from reading as a number or as an address.
   Built in M3.4 as `crates/stdlib/tests/format.rs`: 20,000 floats made from random bits, subnormal
   numbers, numbers near both ends of the exponents, integers, and the special values with any sign
   and payload, and the ends of each class, each of which reads back, or prints its name.
-- Invariant 5: `tests/extensions/object_ids.lua` prints the formats in the table above, and a
+- Invariant 5: `tests/extensions/object_ids.lit` prints the formats in the table above, and a
   test runs every conformance script and checks that no output contains `0x` followed by 12 or
   more hexadecimal digits. Built in M2.14: the conformance runner checks every conformance and
-  extension script's output this way (ADR-0055). Since M3.4, `object_ids.lua` prints `%p` of each
+  extension script's output this way (ADR-0055). Since M3.4, `object_ids.lit` prints `%p` of each
   kind of object and of values with no address.
 - Invariant 6: a test calls every library function with a numeric string where it takes a number,
   and with a number where it takes a string, and checks that each call raises the wrong-type error:
@@ -1119,10 +1119,10 @@ The `#` keeps an ID from reading as a number or as an address.
   the table library, and `no_math_function_converts_a_numeric_string` in
   `crates/stdlib/tests/math.rs` and `no_utf8_function_converts_a_number_or_a_numeric_string` in
   `crates/stdlib/tests/utf8.rs` for the `math` and `utf8` libraries. Since M3.9,
-  `tests/extensions/files.lua` passes a number to each `io` and `os` function that takes a name, a
+  `tests/extensions/files.lit` passes a number to each `io` and `os` function that takes a name, a
   mode, a format, a command, a locale, or an option, and a numeral or a float to each that takes
   an integer, `os.time`'s fields among them.
-- Invariant 7: `tests/extensions/format.lua` formats numbers and strings with each part of the
+- Invariant 7: `tests/extensions/format.lit` formats numbers and strings with each part of the
   mini-language, against output written from Python's documentation of it. Built in M3.4: Python
   3.12 printed the same lines for the script's first part, its f-strings down to NaN, on
   2026-12-05, and the rest checks Lunite's own rules and each error's message. Unit tests in
@@ -1136,8 +1136,8 @@ The `#` keeps an ID from reading as a number or as an address.
 - Invariant 9: `sort_is_stable_by_lt_or_by_key_and_reverses_on_request` in
   `crates/stdlib/tests/collections.rs`, built in M3.15, sorts 50 tuples by a key with five values
   and checks the order Rust's stable sort gives, and sorts by key in reverse, where equal keys keep
-  their order; `tests/extensions/collections.lua` prints the same for a list of words. The other
+  their order; `tests/extensions/collections.lit` prints the same for a list of words. The other
   tests in `collections.rs` check each function's outcomes and errors, an `__eq` that changes the
   list it searches, a `key` or `__lt` that changes or reads the list it sorts, and that every
-  function releases each value it counts, and `collections.lua` prints the results and errors of
+  function releases each value it counts, and `collections.lit` prints the results and errors of
   each function against output written from this spec.

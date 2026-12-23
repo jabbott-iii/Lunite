@@ -59,7 +59,7 @@ table library since M3.6, the `list`, `tuple`, and `set` libraries since M3.15, 
   `Error::Stopped`, which passes every protected call as `Error::Exit` does (ADR-0079: an output
   sink may stop the script).
 - `Lua::load(source)` gives a `Chunk`, which borrows the state and the source. `Chunk::name` sets
-  the chunk's name as `lua_load` takes one, such as `=input` or `@main.lua`; without one, a chunk is
+  the chunk's name as `lua_load` takes one, such as `=input` or `@main.lit`; without one, a chunk is
   named by its source, as `luaL_loadstring` names one, cut to the 60 bytes a message can show,
   except a source that starts with `@`, whose message shows the end of its name.
   `Chunk::exec` compiles and runs the chunk, and `Chunk::eval` returns its first result, or `nil`

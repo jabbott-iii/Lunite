@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../debug.lua. It numbers locals and upvalues from 1, as Lua does, where the
+-- The Lua 5.5 twin of ../debug.lit. It numbers locals and upvalues from 1, as Lua does, where the
 -- script numbers them from 0, joins strings with `..` and appends at `#t + 1`, where the script
 -- uses `+` and `#t`, and its loops run from 1 to their last value, where the script's run from 0
 -- and stop before it, so each line prints what the script's prints, with the chunk name

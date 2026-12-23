@@ -26,14 +26,15 @@ bytes for each byte of source by default, which the lexer, the parser, and the c
 by a fixed charge for each element of each list they fill, refusing a source that would pass it;
 and the diagnostic type that every tool reports,
 with a stable code for each kind of syntax error. The command-line crate builds the `lunite`
-binary. Its `lunite run` runs a script as PUC-Rio's `lua` runs one, with `arg` and `...` set the
-same way and warnings on with `-W`, with every file, the process's standard streams, the
-`debug` library, precompiled chunks, and no limits, and exits with the status the script gives
-`os.exit`. Before the script, it runs the code of `LUNITE_INIT`, then the code of each `-e` and
-the module of each `-l`, as `lua` runs `LUA_INIT`, `-e`, and `-l`, and with `--sandbox` it gives
-the script only the safe libraries and the default limits instead. The
-script may itself be a precompiled chunk. It shows a runtime error that stops the script with its
-source line, carets under the expression at fault, and its hint. Without a command, `lunite`
+binary. A Lunite file's name ends in `.lit`, as in `game.lit`, and `lunite run game.lit` runs it as
+PUC-Rio's `lua` runs a script, with `arg` and `...` set the same way and warnings on with `-W`, with
+every file, the process's standard streams, the `debug` library, precompiled chunks, and no limits,
+and exits with the status the script gives `os.exit`. Before the script, it runs the code of
+`LUNITE_INIT`, then the code of each `-e` and the module of each `-l`, as `lua` runs `LUA_INIT`,
+`-e`, and `-l`, and with `--sandbox` it gives the script only the safe libraries and the default
+limits instead. The script may itself be a precompiled chunk. It shows a runtime error that stops
+the script with its source line, carets under the expression at fault, and its hint. Without a
+command, `lunite`
 starts an interactive prompt when standard input is a terminal or `-i` asks for it: it writes the
 value of each expression typed, continues a chunk that isn't finished after `...`, keeps the names
 each chunk assigns at its top level for the chunks after it, and shows each error with its source
@@ -141,7 +142,7 @@ time functions to every state, with local time from the host's clock, UTC by def
 rest of `os` to a state its host grants it. `os.exit` ends no process: it stops the script with an
 error that no `pcall` catches, and the host decides what to do.
 The `package` library gives `require`, which loads each module once, from a loader in
-`package.preload` or from the first file that `package.path`, `./?.lua;./?/init.lua` by default,
+`package.preload` or from the first file that `package.path`, `./?.lit;./?/init.lit` by default,
 names. A state has it when its host grants a loader, which opens those files: a file access
 policy, or a type of the host's own, such as one over sources built into its binary. A module
 outside a policy's directory is not found, and `package.loadlib` loads no library.
@@ -234,11 +235,11 @@ string, table, `list`, `tuple`, `set`, `math`, `utf8`, `coroutine`, and `debug` 
 functions of `os`, and `io` and `package` with no file access, under a memory limit and an
 instruction limit, so that a program that loops forever stops, and reports each input that makes the
 VM panic, crash, or hang, or gives an internal error. Two more targets test the fuzzer itself. The
-conformance runner runs each of the 22 conformance scripts, `hello.lua`, `lexer.lua`,
-`syntax_errors.lua`, `length.lua`, `arithmetic.lua`, `tostring.lua`, `metamethods.lua`, `gc.lua`,
-`errors.lua`, `base.lua`, `string.lua`, `patterns.lua`, `string_format.lua`, `pack.lua`,
-`table.lua`, `math.lua`, `utf8.lua`, `coroutine.lua`, `io.lua`, `os.lua`, `require.lua`, and
-`debug.lua`, and the 15 extension scripts through the embedding API, twice, compares what each prints with its twin's
+conformance runner runs each of the 22 conformance scripts, `hello.lit`, `lexer.lit`,
+`syntax_errors.lit`, `length.lit`, `arithmetic.lit`, `tostring.lit`, `metamethods.lit`, `gc.lit`,
+`errors.lit`, `base.lit`, `string.lit`, `patterns.lit`, `string_format.lit`, `pack.lit`,
+`table.lit`, `math.lit`, `utf8.lit`, `coroutine.lit`, `io.lit`, `os.lit`, `require.lit`, and
+`debug.lit`, and the 15 extension scripts through the embedding API, twice, compares what each prints with its twin's
 recorded output or its written output, and compares each conformance script's collection log with
 the one stored for it. Its binary pass runs each conformance script through `lunite run` too. The
 continuous integration (CI) workflow runs every check on each pull request, and runs the tests on

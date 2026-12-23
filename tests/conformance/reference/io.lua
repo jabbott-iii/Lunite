@@ -1,8 +1,8 @@
--- The Lua 5.5 twin of ../io.lua. Its many counts the formats it gets from 1, as Lua's tables do,
+-- The Lua 5.5 twin of ../io.lit. Its many counts the formats it gets from 1, as Lua's tables do,
 -- where the script's counts them from 0, so its numeric for runs to 251, the last value it takes,
 -- where the script's stops before 251; each line prints what the script's prints, with the chunk
 -- name `io.lua` and the lines of this file, which keeps the script's statements line for line.
--- Its other statements are the script's, word for word. `cargo xtask record` runs this script on
+-- Its other statements are the script's, but for a file's `.lua`. `cargo xtask record` runs it on
 -- PUC-Rio Lua 5.5.1 from this folder under `TZ=UTC` and saves what it prints to io.out. The
 -- comments above each group of calls are the script's, word for word, and say what the group
 -- checks. Like the script, it prints a file's type, never its text, which holds an address in

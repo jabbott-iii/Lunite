@@ -31,31 +31,31 @@ const RESERVED: [&str; 13] = [
 /// The name is the module's own inside its crate, so scripts call the module `ai.planner` of the
 /// crate `game` `game.ai.planner`:
 ///
-/// - Each folder and the file, without its `.lua`, give one part of the name, joined by dots.
-/// - A file named `init.lua` holds the module of its folder, so `init.lua` itself is the root
-///   module, whose name is empty. `a.lua` and `a/init.lua` both give `a`, and a crate can't hold
+/// - Each folder and the file, without its `.lit`, give one part of the name, joined by dots.
+/// - A file named `init.lit` holds the module of its folder, so `init.lit` itself is the root
+///   module, whose name is empty. `a.lit` and `a/init.lit` both give `a`, and a crate can't hold
 ///   both.
 /// - Each part must be a letter or `_`, then letters, digits, or `_`, all ASCII. A file with any
-///   other part in its path, such as `my-module.lua` or `../a.lua`, isn't a module. A reserved word
+///   other part in its path, such as `my-module.lit` or `../a.lit`, isn't a module. A reserved word
 ///   such as `end` is a part like any other, because `require` takes the name in a string.
-/// - `main.lua` is the crate's program, never a module. In a folder, the name means nothing
+/// - `main.lit` is the crate's program, never a module. In a folder, the name means nothing
 ///   special.
 ///
 /// ```
 /// use lunite_package::module_name;
 ///
-/// assert_eq!(module_name("ai/planner.lua").as_deref(), Some("ai.planner"));
-/// assert_eq!(module_name("ai/init.lua").as_deref(), Some("ai"));
-/// assert_eq!(module_name("init.lua").as_deref(), Some(""));
-/// assert_eq!(module_name("my-module.lua"), None);
-/// assert_eq!(module_name("main.lua"), None);
+/// assert_eq!(module_name("ai/planner.lit").as_deref(), Some("ai.planner"));
+/// assert_eq!(module_name("ai/init.lit").as_deref(), Some("ai"));
+/// assert_eq!(module_name("init.lit").as_deref(), Some(""));
+/// assert_eq!(module_name("my-module.lit"), None);
+/// assert_eq!(module_name("main.lit"), None);
 /// ```
 #[must_use]
 pub fn module_name(path: &str) -> Option<String> {
-    if path == "main.lua" {
+    if path == "main.lit" {
         return None;
     }
-    let mut parts: Vec<&str> = path.strip_suffix(".lua")?.split('/').collect();
+    let mut parts: Vec<&str> = path.strip_suffix(".lit")?.split('/').collect();
     if parts.last() == Some(&"init") {
         parts.pop();
     }

@@ -21,7 +21,7 @@ fn folder(name: &str) -> PathBuf {
 
 /// The file `name` in a folder of the test's own, holding `contents`.
 fn file(name: &str, contents: impl AsRef<[u8]>) -> PathBuf {
-    let path = folder(name).join("source.lua");
+    let path = folder(name).join("source.lit");
     fs::write(&path, contents).expect("the file can be written");
     path
 }
@@ -69,7 +69,7 @@ fn reads_every_conformance_script_with_status_0() {
     let mut scripts: Vec<PathBuf> = fs::read_dir(&conformance)
         .expect("the folder can be read")
         .map(|entry| entry.expect("the entry can be read").path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "lua"))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "lit"))
         .collect();
     scripts.sort();
     assert!(scripts.len() >= 3, "{scripts:?}");
@@ -172,7 +172,7 @@ Chunk
 
 #[test]
 fn exits_with_status_2_for_a_file_that_does_not_exist() {
-    let path = folder("missing").join("missing.lua");
+    let path = folder("missing").join("missing.lit");
     let output = parse(&[], &path);
     assert_eq!(stdout(&output), "");
     assert_eq!(

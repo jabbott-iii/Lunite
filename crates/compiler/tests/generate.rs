@@ -2604,7 +2604,7 @@ fn every_conformance_script_compiles_to_prototypes_that_pass_the_checks() {
     let mut scripts: Vec<_> = std::fs::read_dir(folder)
         .expect("the conformance folder exists")
         .map(|entry| entry.expect("the folder lists").path())
-        .filter(|path| path.extension().is_some_and(|extension| extension == "lua"))
+        .filter(|path| path.extension().is_some_and(|extension| extension == "lit"))
         .collect();
     scripts.sort();
     assert!(scripts.len() >= 4, "{scripts:?}");

@@ -24,7 +24,7 @@ fn folder(name: &str) -> PathBuf {
 
 /// The file `name` in a folder of the test's own, holding `contents`.
 fn file(name: &str, contents: impl AsRef<[u8]>) -> PathBuf {
-    let path = folder(name).join("source.lua");
+    let path = folder(name).join("source.lit");
     fs::write(&path, contents).expect("the file can be written");
     path
 }
@@ -91,14 +91,14 @@ fn names_a_file_whose_name_is_not_utf8_with_the_replacement_character() {
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
 
-    let path = folder("name-not-utf8").join(OsStr::from_bytes(b"caf\xe9.lua"));
+    let path = folder("name-not-utf8").join(OsStr::from_bytes(b"caf\xe9.lit"));
     fs::write(&path, "x = = 1\n").expect("the file can be written");
     let output = parse(&[], &path);
     assert_eq!(
         stderr(&output),
         format!(
             "{}:1:5: error[P0015]: unexpected symbol near '='\n1 | x = = 1\n  |     ^\n",
-            path.with_file_name("caf\u{fffd}.lua").display()
+            path.with_file_name("caf\u{fffd}.lit").display()
         )
     );
     assert_eq!(output.status.code(), Some(1));
@@ -110,7 +110,7 @@ fn names_a_missing_file_whose_name_is_not_utf8_with_the_replacement_character() 
     use std::ffi::OsStr;
     use std::os::unix::ffi::OsStrExt;
 
-    let path = folder("missing-not-utf8").join(OsStr::from_bytes(b"caf\xe9.lua"));
+    let path = folder("missing-not-utf8").join(OsStr::from_bytes(b"caf\xe9.lit"));
     let error = fs::read(&path).expect_err("no file has the name");
     let output = parse(&[], &path);
     assert_eq!(stdout(&output), "");
@@ -118,7 +118,7 @@ fn names_a_missing_file_whose_name_is_not_utf8_with_the_replacement_character() 
         stderr(&output),
         format!(
             "lunite: cannot read '{}': {error}\n",
-            path.with_file_name("caf\u{fffd}.lua").display()
+            path.with_file_name("caf\u{fffd}.lit").display()
         )
     );
     assert_eq!(output.status.code(), Some(2));

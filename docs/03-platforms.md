@@ -169,7 +169,7 @@ CI checks them on every target but `aarch64-linux-android`, whose tests run on a
 each release (ADR-0077).
 
 - Every conformance script prints its recorded output, interpreted and, on targets with a JIT,
-  with the JIT forced on. On the web, `io.lua` and `os.lua`, which open files, are left out,
+  with the JIT forced on. On the web, `io.lit` and `os.lit`, which open files, are left out,
   because a browser has none (ADR-0076).
 - No memory mapping is writable and executable at the same time for any thread. On Linux and
   Android, a test reads `/proc/self/maps` while generated code exists and finds no mapping with

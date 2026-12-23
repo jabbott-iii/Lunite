@@ -844,7 +844,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0023 — Make Lunite a language of its own, with Python's operators and 0-based indexes
 
 - **Status:** Accepted; ADR-0025 adds f-strings, locals by default, lists, tuples, sets, and
-  Python's truth, and ADR-0086 applies the strict checks to every chunk
+  Python's truth, ADR-0086 applies the strict checks to every chunk, and ADR-0092 answers its
+  question about the `.lua` extension
 - **Date:** 2026-11-24
 - **Context:**
   - ADR-0004 made Lunite's language a superset of Lua 5.5, so every valid Lua 5.5 script runs
@@ -1782,8 +1783,8 @@ it is `Proposed`, and no code may depend on it.
 
 - **Status:** Superseded in part by ADR-0081, which makes a package a Rust crate with Cargo's own
   manifest, lock file, and workspaces, in place of `Lunite.toml`'s. Its rules for modules, exports,
-  namespaces, and the cache stay, as the owner chose on 2026-12-21. The owner had accepted it on
-  2026-12-19
+  namespaces, and the cache stay, as the owner chose on 2026-12-21, and ADR-0092 ends the modules'
+  files in `.lit`. The owner had accepted it on 2026-12-19
 - **Date:** 2026-11-25
 - **Context:**
   - Lua finds a module by trying the patterns in `package.path`, such as `./?.lua`. Any file can
@@ -3187,7 +3188,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0055 — Run every script through the embedding API with the real base library, build `set` ahead of M3.15, give hosts the collection log, and write warnings into the runner's output as `lua -W` does
 
 - **Status:** Accepted; ADR-0057 adds `Chunk::args` to the minimal API, for `lunite run`, and
-  ADR-0063 makes `set` the `set` library's table, which builds a set when called
+  ADR-0063 makes `set` the `set` library's table, which builds a set when called, and ADR-0092 has
+  the runner read `.lua` in a twin's output as `.lit`
 - **Date:** 2026-12-03
 - **Context:**
   - M2.14 builds a minimal embedding API and the conformance runner,
@@ -4395,7 +4397,7 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0070 — Grant `package` with a `Loader` the host gives, search `./?.lua;./?/init.lua` by default, and keep two searchers
 
 - **Status:** Accepted; ADR-0074 replaces `Options::package` with `Libraries::PACKAGE` and
-  `Options::loader`
+  `Options::loader`, and ADR-0092 makes the default path `./?.lit;./?/init.lit`
 - **Date:** 2026-12-09
 - **Context:**
   - M3.10 (stdlib: `package` and `require`) builds `require` with the preload and Lua searchers
@@ -5509,7 +5511,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0085 — Run each file in `tests/` as a test, and build the code pages and the primer into the binary
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0092 makes each test a `.lit` file
 - **Date:** 2026-12-21
 - **Context:**
   - A test runner sat in the backlog until the author of a script crate asked for one. On 2026-12-21
@@ -5806,3 +5808,60 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** a host reports that it can't use Lunite without the JIT's speed, or M5.1 and
   M5.10 leave the interpreter over its run-time budget in
   [`00-overview.md`](00-overview.md#budgets).
+
+## ADR-0092 — End the names of Lunite's files in `.lit`, and of precompiled chunks in `.litc`
+
+- **Status:** Accepted
+- **Date:** 2026-12-22
+- **Context:**
+  - ADR-0023 (a language of its own, with Python's operators and 0-based indexes) left one question
+    to the owner: whether Lunite's files keep the `.lua` extension. Until now they did, in the
+    default `package.path` (ADR-0070), in the modules of a script crate (ADR-0038, ADR-0081), in the
+    plans for `lunite test` (ADR-0085) and the tools' settings, and in the test scripts' names.
+  - A Lunite file isn't a Lua file. Lua tools, such as lua-language-server and StyLua, misread one,
+    and a folder that holds both kinds gives no sign of which is which.
+  - Each conformance script has a twin in Lua 5.5, which PUC-Rio Lua runs to record the expected
+    output. That output names the twin's file, as in `errors.lua:12:`, and the runners compared it
+    with the script's byte for byte.
+- **Decision** (the owner's, on 2026-12-22, who chose the second point when the agent asked):
+  - **The names of Lunite's files end in `.lit`.**
+  - **The name of a precompiled chunk's file ends in `.litc`,** as a file that PUC-Rio's `luac`
+    compiled is often named `.luac`. No command writes such a file, and `package.path` names none by
+    default. Lunite tells a chunk from source text by its first byte, never by its file's name.
+  - The agent chose the rest:
+    - **`package.path`** is `./?.lit;./?/init.lit` by default, and doesn't fall back to `.lua`. A
+      script or a host that wants another extension sets the path.
+    - **A script crate's files** are `src/init.lit`, its root module, `src/main.lit`, its program,
+      and the other `.lit` files under `src/`. A `.lua` file there isn't a module.
+    - **Later tasks** look for `.lit` files too: `lunite test`, the commands that check code, and
+      declaration files, such as `types/game.d.lit`.
+    - **A file that is named is read,** whatever its extension: `lunite run`, `lunite parse`,
+      `loadfile`, and `dofile` don't look at it.
+    - **The twins stay `.lua`,** since they are Lua, and so do the outputs recorded from them, byte
+      for byte. A runner reads each `.lua` in a recorded output as `.lit` before it compares, with
+      `expected_from_twin` in `lunite-testkit`. The two extensions have the same length, so no
+      position, length, or counted byte differs.
+    - **Finished records and tasks keep the names they were written with.** Where one names a Lunite
+      script as `.lua`, the file is now `.lit`.
+- **Consequences:**
+  - Good: a file's name says which language it holds, and Lua tools leave Lunite's files alone.
+  - Good: `require` can't load a Lua 5.5 module by mistake from the script's own folder, as ADR-0070
+    already kept it from doing in the folders of a Lua installation.
+  - Good: no recorded output changed, and neither did any stored collection log, so the rename is
+    known to change nothing else about how the scripts run.
+  - Bad: a script that requires `.lua` modules by the default path stops finding them, until its
+    files are renamed or it sets `package.path`. The `module 'x' not found` message lists the `.lit`
+    files it tried.
+  - Bad: editors don't know the extension. On 2026-12-22, GitHub's list of languages, Linguist, had
+    no entry for it, so `.gitattributes` asks GitHub to highlight `.lit` files as Lua.
+  - Bad: Microsoft Reader, an e-book program that Microsoft has ended, used `.lit` for its books, so
+    a computer may show Lunite's files as e-books.
+- **Alternatives considered:**
+  - Keeping `.lua`: editors highlight it, but every Lua tool would misread the files.
+  - `.lit` first and `.lua` as a fallback in `package.path`: old scripts keep working, but a Lua
+    module that the path reaches would load as Lunite, and fail or, worse, run with other results.
+  - Recording the twins' output with `.lit` already in it: the runners would compare plain bytes,
+    but the files would no longer hold what PUC-Rio printed.
+  - `.luac` for precompiled chunks, as the tests named them: it reads as PUC-Rio's format, which
+    Lunite doesn't load (ADR-0010).
+- **Revisit when:** a user reports that another program takes over `.lit` files on a common system.

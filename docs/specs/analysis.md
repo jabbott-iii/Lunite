@@ -42,7 +42,7 @@ A call `require("name")` with a literal string resolves the way the VM resolves 
   that `Cargo.toml` doesn't list, gives an `M` diagnostic at the call, with the hint the VM would
   give.
 - Outside every script crate, through the `package-path` patterns in the `[tools]` table of
-  `Lunite.toml`, or Lua's default `./?.lua;./?/init.lua`.
+  `Lunite.toml`, or `package.path`'s default, `./?.lit;./?/init.lit`.
 
 The returned value of the required file becomes the call's value, so the type checker and the
 language server see a dependency's exports. Calls with a computed name resolve to `any`.

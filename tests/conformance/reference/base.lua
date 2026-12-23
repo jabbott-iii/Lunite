@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../base.lua. It writes `..` for the script's `+` on strings, `^` for its
+-- The Lua 5.5 twin of ../base.lit. It writes `..` for the script's `+` on strings, `^` for its
 -- `**`, `for i = 1` for its 0-based loop, `i - 1` where it prints an index that counts from 0 in
 -- the script, `at[1]` and `parts` from 1 for its `at[0]` and `parts` from 0, and `select(2, ...)`
 -- for its 0-based `select(1, ...)`, so each line prints what the script's prints. Every value it prints is the

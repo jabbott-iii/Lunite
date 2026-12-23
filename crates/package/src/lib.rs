@@ -49,7 +49,7 @@
 //! // Only the crate's own modules can require its private ones.
 //! assert!(graph.resolve_outside("game.ai.planner").is_err());
 //! let planner = graph.resolve(root.package(), "game.ai.planner")?;
-//! assert_eq!(module_name("ai/planner.lua").as_deref(), Some(planner.name()));
+//! assert_eq!(module_name("ai/planner.lit").as_deref(), Some(planner.name()));
 //! # Ok(())
 //! # }
 //! ```

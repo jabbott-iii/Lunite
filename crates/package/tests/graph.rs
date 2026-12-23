@@ -221,7 +221,7 @@ fn crate_without_a_root_module_gives_a_hint_with_the_file() {
         graph.resolve(game, "util"),
         &unknown_module("util", "util"),
         "module 'util' not found",
-        Some("the crate `util` has no root module, `src/init.lua`"),
+        Some("the crate `util` has no root module, `src/init.lit`"),
     );
     assert!(graph.resolve(game, "util.text").is_ok());
 }
@@ -523,8 +523,8 @@ fn refuses_two_modules_of_one_name() {
         "app",
         "0.1.0",
         &[
-            Module::exported("a", b"a.lua"),
-            Module::private("a", b"a/init.lua"),
+            Module::exported("a", b"a.lit"),
+            Module::private("a", b"a/init.lit"),
         ],
         &[],
     );

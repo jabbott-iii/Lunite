@@ -154,8 +154,8 @@ fn runs_empty_standard_input_as_a_script_without_a_command() {
 fn prints_a_usage_error_and_the_help_for_an_argument_or_unknown_option_without_a_command() {
     for (args, error) in [
         (
-            &["-i", "script.lua"][..],
-            "unexpected argument 'script.lua': the prompt takes no file",
+            &["-i", "script.lit"][..],
+            "unexpected argument 'script.lit': the prompt takes no file",
         ),
         (&["--sandbox", "-W"][..], "unknown option '-W'"),
     ] {
@@ -180,7 +180,7 @@ fn prints_the_help_with_help() {
 
 #[test]
 fn prints_the_help_with_help_after_parse() {
-    let output = run(&mut lunite(&["parse", "missing.lua", "--help"]));
+    let output = run(&mut lunite(&["parse", "missing.lit", "--help"]));
     assert_eq!(stdout(&output), USAGE);
     assert_eq!(stderr(&output), "");
     assert_eq!(output.status.code(), Some(0));
@@ -188,7 +188,7 @@ fn prints_the_help_with_help_after_parse() {
 
 #[test]
 fn prints_the_help_with_help_before_the_script_of_run() {
-    let output = run(&mut lunite(&["run", "-W", "--help", "missing.lua"]));
+    let output = run(&mut lunite(&["run", "-W", "--help", "missing.lit"]));
     assert_eq!(stdout(&output), USAGE);
     assert_eq!(stderr(&output), "");
     assert_eq!(output.status.code(), Some(0));
@@ -196,7 +196,7 @@ fn prints_the_help_with_help_before_the_script_of_run() {
 
 #[test]
 fn rejects_an_unknown_command_with_status_2() {
-    let output = run(&mut lunite(&["start", "script.lua"]));
+    let output = run(&mut lunite(&["start", "script.lit"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
@@ -207,7 +207,7 @@ fn rejects_an_unknown_command_with_status_2() {
 
 #[test]
 fn rejects_an_unknown_option_with_status_2() {
-    let output = run(&mut lunite(&["parse", "--json", "script.lua"]));
+    let output = run(&mut lunite(&["parse", "--json", "script.lit"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
@@ -218,7 +218,7 @@ fn rejects_an_unknown_option_with_status_2() {
 
 #[test]
 fn rejects_an_unknown_option_of_run_with_status_2() {
-    let output = run(&mut lunite(&["run", "-w", "script.lua"]));
+    let output = run(&mut lunite(&["run", "-w", "script.lit"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
@@ -242,8 +242,8 @@ fn rejects_run_without_a_script_with_status_2() {
 fn rejects_e_and_l_without_an_argument_with_status_2() {
     for (args, option) in [
         (&["run", "-e"][..], "-e"),
-        (&["run", "-e", "-W", "script.lua"], "-e"),
-        (&["run", "-l", "--sandbox", "script.lua"], "-l"),
+        (&["run", "-e", "-W", "script.lit"], "-e"),
+        (&["run", "-l", "--sandbox", "script.lit"], "-l"),
     ] {
         let output = run(&mut lunite(args));
         assert_eq!(stdout(&output), "", "{args:?}");
@@ -269,11 +269,11 @@ fn rejects_parse_without_a_file_with_status_2() {
 
 #[test]
 fn rejects_a_second_file_with_status_2() {
-    let output = run(&mut lunite(&["parse", "a.lua", "b.lua"]));
+    let output = run(&mut lunite(&["parse", "a.lit", "b.lit"]));
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        format!("lunite: unexpected argument 'b.lua': parse reads one file\n\n{USAGE}")
+        format!("lunite: unexpected argument 'b.lit': parse reads one file\n\n{USAGE}")
     );
     assert_eq!(output.status.code(), Some(2));
 }
@@ -293,7 +293,7 @@ fn stops_with_status_2_when_the_tree_cannot_be_written() {
     // The tree of a long file fills the binary's output buffer, so the write fails while the
     // tree is being written, not only when the buffer is flushed at the end.
     let folder = folder("closed-output");
-    let path = folder.join("long.lua");
+    let path = folder.join("long.lit");
     fs::write(&path, "x = 1\n".repeat(1000)).expect("the file can be written");
     let output = run_with_closed_output(&mut lunite(&[
         "parse",
@@ -310,9 +310,9 @@ fn stops_with_status_2_when_the_tree_cannot_be_written() {
 /// The pieces that the property test builds argument lists from: every command and option, and
 /// files of each kind the `parse` and `run` commands meet.
 fn pieces(folder: &Path) -> Vec<String> {
-    let valid = folder.join("valid.lua");
-    let broken = folder.join("broken.lua");
-    let raising = folder.join("raising.lua");
+    let valid = folder.join("valid.lit");
+    let broken = folder.join("broken.lit");
+    let raising = folder.join("raising.lit");
     fs::write(&valid, "local x = 1\nprint(x)\nwarn('x')\n").expect("the file can be written");
     fs::write(&broken, "if x\nprint(x ~= 1\n").expect("the file can be written");
     fs::write(&raising, "print(arg[1], ...)\nerror('stop')\n").expect("the file can be written");
@@ -341,7 +341,7 @@ fn pieces(folder: &Path) -> Vec<String> {
         path(&broken),
         path(&raising),
         path(folder),
-        path(&folder.join("missing.lua")),
+        path(&folder.join("missing.lit")),
     ]
 }
 

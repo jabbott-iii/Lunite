@@ -54,9 +54,9 @@ describes; the `lunite` crate's scope is `lunite`.
 | `lunite-lsp` | Language server | json, analysis, types, lint, fmt, sast | Yes | [lsp](specs/lsp.md) | M9 |
 | `lunite-dap` | Debug adapter | json, lunite | Yes | [dap](specs/dap.md) | M10 |
 | `lunite-cli` | The `lunite` command, including asking Cargo for a project's crates | all of the above | Yes | [cli](specs/cli.md) | M1.10 |
-| `lunite-testkit` | Seeded random generator, property tests, Lua source generator | — | No: a dev-dependency only | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.2 |
+| `lunite-testkit` | Seeded random generator, property tests, source generators, what a conformance script must print | — | No: a dependency of tests and test tools only | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.2 |
 | `lunite-fuzz` | The fuzzer and its targets, in `fuzz/` | testkit, the crates it targets | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.4 |
-| `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.17 |
+| `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite, testkit | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.17 |
 | `xtask` | `cargo xtask coverage`, `fuzz`, `record`, `test`, and `bench` | — | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.3 |
 
 Four specs cover contracts that span crates: [`language.md`](specs/language.md) (Lunite's
@@ -221,7 +221,7 @@ With `lunite run`:
    crate's folder and dependencies as JSON. It compiles nothing and runs none of the crates' code.
 2. `lunite-package` reads the JSON with `lunite-json` and builds the same graph, reading each module
    from its crate's folder ([`specs/package.md`](specs/package.md#how-lunite-finds-the-crates)).
-3. `lunite run` creates a state, installs the graph, and runs the crate's `src/main.lua`.
+3. `lunite run` creates a state, installs the graph, and runs the crate's `src/main.lit`.
 
 Either way, each `require` resolves in the namespaces of the crate that holds the calling function,
 and each module loads once per state.

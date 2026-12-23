@@ -1,7 +1,7 @@
 -- Where package and require differ from PUC-Rio's on purpose (ADR-0070): no C module loads, so
 -- package.loadlib gives nil, PUC-Rio's message for a build without dynamic libraries, and
 -- "absent", package.cpath is empty, and package.searchers holds the preload searcher and the Lua
--- searcher, at 0 and 1, which require tries from 0; package.path is ./?.lua;./?/init.lua; no
+-- searcher, at 0 and 1, which require tries from 0; package.path is ./?.lit;./?/init.lit; no
 -- number stands in for a string, as a name, as package.path, or as a searcher's message
 -- (ADR-0023); and a module is loaded once package.loaded holds neither nil nor false for it, so a
 -- module whose value Python's truth calls false loads once (ADR-0026). The conformance runner gives
@@ -57,5 +57,5 @@ require("zero_float") require("zero_float")
 show(loads.count, #package.loaded.empty_list, package.loaded.zero_float)
 
 -- The runner's loader opens the files of the script's folder, and a file outside it isn't there.
-show(package.searchpath("package", "./?.lua"))
-show(package.searchpath("hello", "../conformance/?.lua"))
+show(package.searchpath("package", "./?.lit"))
+show(package.searchpath("hello", "../conformance/?.lit"))

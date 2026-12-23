@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../table.lua. It passes each position that counts from 0 in the script as
+-- The Lua 5.5 twin of ../table.lit. It passes each position that counts from 0 in the script as
 -- one that counts from 1, i + 1, and each end of a range, which the script's ranges stop before,
 -- as the last position the range covers, which keeps its number. It gives each element of a table
 -- the script builds a key 1 more, runs each numeric for over the same values, and its show prints

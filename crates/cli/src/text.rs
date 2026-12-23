@@ -3,7 +3,7 @@
 //! then the source line it is on with the span underlined.
 //!
 //! ```text
-//! broken.lua:2:1: error[P0013]: 'then' expected near 'print'
+//! broken.lit:2:1: error[P0013]: 'then' expected near 'print'
 //! 2 | print(x)
 //!   | ^^^^^
 //! ```
@@ -17,8 +17,8 @@
 //! and the hint.
 //!
 //! ```text
-//! lunite: game.lua:1: attempt to call a nil value (global 'pirnt')
-//!  --> game.lua:1:1
+//! lunite: game.lit:1: attempt to call a nil value (global 'pirnt')
+//!  --> game.lit:1:1
 //! 1 | pirnt("hi")
 //!   | ^^^^^
 //!   = hint: did you mean `print`?
@@ -210,13 +210,13 @@ mod tests {
 
     use super::{render, render_runtime};
 
-    /// The text of each diagnostic of `source`, read as the file `test.lua`.
+    /// The text of each diagnostic of `source`, read as the file `test.lit`.
     fn rendered(source: &[u8]) -> String {
         let lexed = lex(source, SourceId::new(0), Origin::File, &Limits::default()).unwrap();
         let events = parse(source, &lexed).expect("the source reads within the budget");
         diagnostics(&lexed, &events)
             .iter()
-            .map(|diagnostic| render(Path::new("test.lua"), source, lexed.lines(), diagnostic))
+            .map(|diagnostic| render(Path::new("test.lit"), source, lexed.lines(), diagnostic))
             .collect()
     }
 
@@ -230,7 +230,7 @@ mod tests {
         let diagnostic =
             Diagnostic::new(Code::new(Tool::Parser, 15), Severity::Error, message, span);
         render(
-            Path::new("test.lua"),
+            Path::new("test.lit"),
             source,
             &LineMap::new(source).unwrap(),
             &diagnostic,
@@ -241,7 +241,7 @@ mod tests {
     fn writes_the_place_code_and_message_then_the_line_with_the_span_underlined() {
         assert_eq!(
             rendered(b"if x\nprint(x)\nend\n"),
-            "test.lua:2:1: error[P0013]: 'then' expected near 'print'\n\
+            "test.lit:2:1: error[P0013]: 'then' expected near 'print'\n\
              2 | print(x)\n  \
                | ^^^^^\n"
         );
@@ -251,10 +251,10 @@ mod tests {
     fn writes_each_diagnostic_in_turn() {
         assert_eq!(
             rendered(b"x = = 1\ny = 0x\n"),
-            "test.lua:1:5: error[P0015]: unexpected symbol near '='\n\
+            "test.lit:1:5: error[P0015]: unexpected symbol near '='\n\
              1 | x = = 1\n  \
                |     ^\n\
-             test.lua:2:5: error[P0001]: malformed number near '0x'\n\
+             test.lit:2:5: error[P0001]: malformed number near '0x'\n\
              2 | y = 0x\n  \
                |     ^^\n"
         );
@@ -264,7 +264,7 @@ mod tests {
     fn puts_one_caret_at_the_end_of_a_source_with_no_line_break_after_it() {
         assert_eq!(
             rendered(b"if x then"),
-            "test.lua:1:10: error[P0013]: 'end' expected near <eof>\n\
+            "test.lit:1:10: error[P0013]: 'end' expected near <eof>\n\
              1 | if x then\n  \
                |          ^\n"
         );
@@ -274,7 +274,7 @@ mod tests {
     fn shows_the_empty_last_line_of_a_source_that_ends_with_a_line_break() {
         assert_eq!(
             rendered(b"if x then\n"),
-            "test.lua:2:1: error[P0014]: 'end' expected (to close 'if' at line 1) near <eof>\n\
+            "test.lit:2:1: error[P0014]: 'end' expected (to close 'if' at line 1) near <eof>\n\
              2 | \n  \
                | ^\n"
         );
@@ -286,7 +286,7 @@ mod tests {
         source.extend_from_slice(b"x = = 1\n");
         assert_eq!(
             rendered(&source),
-            "test.lua:100:5: error[P0015]: unexpected symbol near '='\n\
+            "test.lit:100:5: error[P0015]: unexpected symbol near '='\n\
              100 | x = = 1\n    \
                  |     ^\n"
         );
@@ -296,7 +296,7 @@ mod tests {
     fn ends_the_line_at_a_carriage_return() {
         assert_eq!(
             rendered(b"x = = 1\r\ny = 2\r\n"),
-            "test.lua:1:5: error[P0015]: unexpected symbol near '='\n\
+            "test.lit:1:5: error[P0015]: unexpected symbol near '='\n\
              1 | x = = 1\n  \
                |     ^\n"
         );
@@ -306,13 +306,13 @@ mod tests {
     fn underlines_only_the_first_line_of_a_span_over_several() {
         assert_eq!(
             rendered(b"x = \"ab\ny = 1\n"),
-            "test.lua:1:5: error[P0002]: unfinished string near '\"ab'\n\
+            "test.lit:1:5: error[P0002]: unfinished string near '\"ab'\n\
              1 | x = \"ab\n  \
                |     ^^^\n"
         );
         assert_eq!(
             rendered_at(b"x = [[a\nb]] + 1", 4, 11, "unexpected symbol"),
-            "test.lua:1:5: error[P0015]: unexpected symbol\n\
+            "test.lit:1:5: error[P0015]: unexpected symbol\n\
              1 | x = [[a\n  \
                |     ^^^\n"
         );
@@ -322,7 +322,7 @@ mod tests {
     fn keeps_tabs_before_the_span_so_the_carets_line_up() {
         assert_eq!(
             rendered(b"\tx = = 1\n"),
-            "test.lua:1:6: error[P0015]: unexpected symbol near '='\n\
+            "test.lit:1:6: error[P0015]: unexpected symbol near '='\n\
              1 | \tx = = 1\n  \
                | \t    ^\n"
         );
@@ -332,7 +332,7 @@ mod tests {
     fn counts_a_character_of_several_bytes_as_one_column_of_the_underline() {
         assert_eq!(
             rendered("s = \"é\" = 1\n".as_bytes()),
-            "test.lua:1:10: error[P0015]: unexpected symbol near '='\n\
+            "test.lit:1:10: error[P0015]: unexpected symbol near '='\n\
              1 | s = \"é\" = 1\n  \
                |         ^\n"
         );
@@ -342,7 +342,7 @@ mod tests {
     fn shows_bytes_that_are_not_utf8_as_the_replacement_character() {
         assert_eq!(
             rendered(b"s = \"\xff\" = 1\n"),
-            "test.lua:1:9: error[P0015]: unexpected symbol near '='\n\
+            "test.lit:1:9: error[P0015]: unexpected symbol near '='\n\
              1 | s = \"\u{fffd}\" = 1\n  \
                |         ^\n"
         );
@@ -354,13 +354,13 @@ mod tests {
         // message copies it after `near`.
         assert_eq!(
             rendered(b"local \"\x1b[31m\"\n"),
-            "test.lua:1:7: error[P0013]: <name> expected near '\"\\u{1b}[31m\"'\n\
+            "test.lit:1:7: error[P0013]: <name> expected near '\"\\u{1b}[31m\"'\n\
              1 | local \"\\u{1b}[31m\"\n  \
                |       ^^^^^^^^^^^^\n"
         );
         assert_eq!(
             rendered_at(b"\x07x = 1", 1, 2, "a\nb"),
-            "test.lua:1:2: error[P0015]: a\\nb\n\
+            "test.lit:1:2: error[P0015]: a\\nb\n\
              1 | \\u{7}x = 1\n  \
                |      ^\n"
         );
@@ -371,7 +371,7 @@ mod tests {
         // A file's byte order mark is three bytes on the first line, which the columns count.
         assert_eq!(
             rendered(b"\xef\xbb\xbfx = = 1\n"),
-            "test.lua:1:8: error[P0015]: unexpected symbol near '='\n\
+            "test.lit:1:8: error[P0015]: unexpected symbol near '='\n\
              1 | \\u{feff}x = = 1\n  \
                |             ^\n"
         );
@@ -389,7 +389,7 @@ mod tests {
         assert_eq!(
             rendered_at(&source, 124, 125, "unexpected symbol"),
             format!(
-                "test.lua:1:125: error[P0015]: unexpected symbol\n\
+                "test.lit:1:125: error[P0015]: unexpected symbol\n\
                  1 | ...{before}= {after}...\n  \
                    |    {}^\n",
                 " ".repeat(40)
@@ -405,7 +405,7 @@ mod tests {
         assert_eq!(
             rendered_at(&source, 4, 5, "unexpected symbol"),
             format!(
-                "test.lua:1:5: error[P0015]: unexpected symbol\n\
+                "test.lit:1:5: error[P0015]: unexpected symbol\n\
                  1 | x = = {}...\n  \
                    |     ^\n",
                 &"1 + ".repeat(24)[..94]
@@ -419,7 +419,7 @@ mod tests {
         assert_eq!(
             rendered_at(source.as_bytes(), 4, 208, "unexpected symbol"),
             format!(
-                "test.lua:1:5: error[P0015]: unexpected symbol\n\
+                "test.lit:1:5: error[P0015]: unexpected symbol\n\
                  1 | x = [[{}...\n  \
                    |     {}\n",
                 "a".repeat(94),
@@ -432,12 +432,12 @@ mod tests {
     fn writes_the_place_the_line_and_the_hint_after_a_runtime_error_s_message() {
         assert_eq!(
             render_runtime(
-                Path::new("game.lua"),
+                Path::new("game.lit"),
                 b"print('before')\npirnt('hi')\n",
                 Some(16..21),
                 Some("did you mean `print`?")
             ),
-            " --> game.lua:2:1\n\
+            " --> game.lit:2:1\n\
              2 | pirnt('hi')\n  \
                | ^^^^^\n  \
                = hint: did you mean `print`?\n"
@@ -448,12 +448,12 @@ mod tests {
     fn writes_the_place_and_the_line_alone_without_a_hint() {
         assert_eq!(
             render_runtime(
-                Path::new("game.lua"),
+                Path::new("game.lit"),
                 b"local t\nprint(t.x)\n",
                 Some(14..17),
                 None
             ),
-            " --> game.lua:2:7\n\
+            " --> game.lit:2:7\n\
              2 | print(t.x)\n  \
                |       ^^^\n"
         );
@@ -463,7 +463,7 @@ mod tests {
     fn writes_the_hint_alone_without_a_span() {
         assert_eq!(
             render_runtime(
-                Path::new("game.lua"),
+                Path::new("game.lit"),
                 b"load('pirnt()')()\n",
                 None,
                 Some("did you mean `print`?")
@@ -475,7 +475,7 @@ mod tests {
     #[test]
     fn writes_nothing_without_a_span_or_a_hint() {
         assert_eq!(
-            render_runtime(Path::new("game.lua"), b"error('x')\n", None, None),
+            render_runtime(Path::new("game.lit"), b"error('x')\n", None, None),
             ""
         );
     }
@@ -486,12 +486,12 @@ mod tests {
         source.extend_from_slice(b"x = nil + 1\n");
         assert_eq!(
             render_runtime(
-                Path::new("game.lua"),
+                Path::new("game.lit"),
                 &source,
                 Some(103..110),
                 Some("a hint")
             ),
-            "   --> game.lua:100:5\n\
+            "   --> game.lit:100:5\n\
              100 | x = nil + 1\n    \
                  |     ^^^^^^^\n    \
                  = hint: a hint\n"
@@ -507,9 +507,9 @@ mod tests {
         source.extend_from_slice(&b"1 + ".repeat(40));
         source.push(b'1');
         assert_eq!(
-            render_runtime(Path::new("game.lua"), &source, Some(4..10), None),
+            render_runtime(Path::new("game.lit"), &source, Some(4..10), None),
             format!(
-                " --> game.lua:1:5\n\
+                " --> game.lit:1:5\n\
                  1 | x = \"\\u{{1b}}[2J\" + {}...\n  \
                    |     ^^^^^^^^^^^\n",
                 &"1 + ".repeat(22)[..87]
@@ -520,7 +520,7 @@ mod tests {
     #[test]
     fn escapes_control_characters_in_a_hint() {
         assert_eq!(
-            render_runtime(Path::new("game.lua"), b"", None, Some("a\x1b[31m\nb")),
+            render_runtime(Path::new("game.lit"), b"", None, Some("a\x1b[31m\nb")),
             "  = hint: a\\u{1b}[31m\\nb\n"
         );
     }
@@ -529,7 +529,7 @@ mod tests {
     fn shows_a_span_past_the_source_at_its_end() {
         assert_eq!(
             rendered_at(b"x", 5, 9, "unexpected symbol"),
-            "test.lua:1:2: error[P0015]: unexpected symbol\n\
+            "test.lit:1:2: error[P0015]: unexpected symbol\n\
              1 | x\n  \
                |  ^\n"
         );

@@ -21,7 +21,7 @@ the logic lives.
 | Command | Does | Lands in |
 | :- | :- | :- |
 | `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree, and `--format json` will report the errors as JSON | M1.10, M15.5 |
-| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, and `--jit`, and from M15 `--seed`, `--memory`, `--instructions`, and `--format json`. With no script, inside a script crate, runs its `src/main.lua` | M2.15, M3.14, M14.6, M15.3, M15.5 |
+| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, and `--jit`, and from M15 `--seed`, `--memory`, `--instructions`, and `--format json`. With no script, inside a script crate, runs its `src/main.lit` | M2.15, M3.14, M14.6, M15.3, M15.5 |
 | `lunite test [paths...]` | Runs each script in `tests/`, or each path given, as a test | M15.8 |
 | `lunite check [paths...]` | Type checks files and reports `P`, `C`, and `T` diagnostics | M6.10 |
 | `lunite lint [paths...]` | Runs the lint rules; `--fix` applies certain fixes | M7.6 |
@@ -29,7 +29,7 @@ the logic lives.
 | `lunite sast [paths...]` | Runs the security rules | M8.6 |
 | `lunite lsp` | Starts the language server on standard input and output | M9.7 |
 | `lunite dap` | Starts the debug adapter on standard input and output | M10.5 |
-| `lunite new <path>` | Creates a script crate in a new folder: `Cargo.toml`, `src/lib.rs`, `src/scripts.rs`, `src/init.lua`, and `src/main.lua` | M14.6 |
+| `lunite new <path>` | Creates a script crate in a new folder: `Cargo.toml`, `src/lib.rs`, `src/scripts.rs`, `src/init.lit`, and `src/main.lit` | M14.6 |
 | `lunite init` | Makes the current folder a script crate, leaving its files as they are; in a folder with a `Cargo.toml`, adds the `[package.metadata.lunite]` table and the dependency on `lunite-package`, keeping its comments and layout | M14.6 |
 | `lunite sync` | Writes the crate's `src/scripts.rs` from its `Cargo.toml` and its modules | M14.6 |
 | `lunite explain <code>` | Prints the page of a diagnostic code | M15.6 |
@@ -38,7 +38,7 @@ the logic lives.
 
 The checking commands share `--format text|json|sarif` and `--settings <file>`, which names a
 `Lunite.toml`. With no paths, they check the files that `include` in its `[tools]` names; in a
-script crate without it, its `src/`, `tests/`, and `examples/`; and otherwise every `.lua` file
+script crate without it, its `src/`, `tests/`, and `examples/`; and otherwise every `.lit` file
 under the current directory.
 
 `lunite` has no commands for dependencies: `cargo add`, `remove`, `update`, `tree`, `vendor`, and
@@ -76,7 +76,7 @@ reports each of the file's lexical and syntax errors on standard error, in the t
 [`diagnostics.md`](diagnostics.md#the-text-format):
 
 ```text
-broken.lua:2:1: error[P0013]: 'then' expected near 'print'
+broken.lit:2:1: error[P0013]: 'then' expected near 'print'
 2 | print(x)
   | ^^^^^
 ```
@@ -89,7 +89,7 @@ broken.lua:2:1: error[P0013]: 'then' expected near 'print'
   so a file that never ends, such as `/dev/zero`, takes no more memory than that. A file whose
   lexing and parsing would take more memory than the default budget, 2,952,790,016 bytes, is
   refused the same way, with the syntax crate's message, such as
-  `lunite: cannot read 'f.lua': reading the source takes more memory than the budget of
+  `lunite: cannot read 'f.lit': reading the source takes more memory than the budget of
   2952790016 bytes`, though every kind of 16 MB input measured reads within it
   ([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)).
 - `--tree` prints the lossless tree on standard output, before the errors, for a file with errors
@@ -131,7 +131,7 @@ broken.lua:2:1: error[P0013]: 'then' expected near 'print'
 
 A command's output, such as the help and the tree, goes to standard output, and its diagnostics and
 errors go to standard error once that output is written, as `rustc` and `luac` write theirs. So
-`lunite parse --tree f.lua > tree.txt` saves the tree and still shows the errors. Standard output
+`lunite parse --tree f.lit > tree.txt` saves the tree and still shows the errors. Standard output
 is buffered, and a write to it that fails, such as to a pipe whose reader has closed, ends the
 command with `lunite: cannot write the output:` and the reason, and status 2.
 
@@ -148,31 +148,31 @@ limits, as the next points say.
 
 - The options come before the script: `-e`, `-l`, and `-W`, which the points below describe,
   `--sandbox`, and `--help`, which prints the help. The script's name ends them, and every argument
-  after it goes to the script, whatever it looks like, so `lunite run main.lua --help` gives
-  `--help` to `main.lua`. After `--`, the next argument is the script. Without a script, `run` runs
+  after it goes to the script, whatever it looks like, so `lunite run main.lit --help` gives
+  `--help` to `main.lit`. After `--`, the next argument is the script. Without a script, `run` runs
   the code of its `-e` options and ends, as `lua -e` does; without an `-e` either, it is the usage
-  error `no script to run`, until M14.6 makes it run a script crate's `src/main.lua`. A lone `-`
+  error `no script to run`, until M14.6 makes it run a script crate's `src/main.lit`. A lone `-`
   names a file, as the rule above says, where `lua` reads standard input. `lua`'s `-i`, `-v`, and
   `-E` are not options of `run`, so each is the usage error `unknown option`.
 - It reads the script as `parse` reads a file, so a file over 16 MB is one it can't read, with
   status 2. As `lua` does, it skips a UTF-8 byte order mark and a first line that starts with `#`,
   such as a `#!` line, and keeps that line's line feed, so line numbers stay the file's. The chunk's
   name is `@` and the path as the command line gives it, so messages name the script as the user
-  wrote it: `lunite run src/main.lua` reports `src/main.lua:3:`.
+  wrote it: `lunite run src/main.lit` reports `src/main.lit:3:`.
 - The global `arg` holds the command line as `lua` sets it: the script at `arg[0]`, the arguments
   after it at `arg[1]` and up, and the program's name and the arguments before the script at
   `arg[-1]` and down (ADR-0024: `arg` keeps Lua's layout). Without a script, the program's name is
   at `arg[0]`, and every argument after it at 1 and up, as `lua` puts them. The script also gets
   the arguments after it as `...`, read back from `arg` once `LUNITE_INIT` and the options have
   run, as the points below say. Each is a string of the bytes the operating system gives, so an
-  argument that isn't valid UTF-8 keeps its bytes on Unix. For `lunite run -W main.lua a b`,
+  argument that isn't valid UTF-8 keeps its bytes on Unix. For `lunite run -W main.lit a b`,
   `...` holds `a` and `b`, and `arg` holds:
 
   ```text
   arg[-3]  lunite
   arg[-2]  run
   arg[-1]  -W
-  arg[0]   main.lua
+  arg[0]   main.lit
   arg[1]   a
   arg[2]   b
   ```
@@ -206,7 +206,7 @@ limits, as the next points say.
   writes what the open files' buffers hold first.
 - Built in M3.10 (ADR-0070: the host's loader, the default path, and two searchers): the state gets
   `package` and `require` with `FileAccess::Unrestricted` as its loader, so `require` finds a
-  script's modules in `./?.lua` and `./?/init.lua` from the current folder, as `lua` finds them,
+  script's modules in `./?.lit` and `./?/init.lit` from the current folder, as `lua` finds them,
   but not the modules of a Lua 5.5 installation, which `lua`'s default path also searches.
 - Built in M3.11 (ADR-0072: the `debug` library, granted with `Options::debug`): the state gets
   `debug`, as `lua` has it. `debug.debug` reads its commands from standard input and writes its
@@ -244,7 +244,7 @@ limits, as the next points say.
   `LUA_INIT`.
 - Built in M3.14: the script gets as `...` the values of `arg` from `arg[1]` to `arg[#arg - 1]`,
   read raw, as `lua`'s `pushargs` reads `arg[1]` to `arg[#arg]`, since `#` counts from 0 here
-  (ADR-0023: indexes that start at 0). So `-e "arg[1] = 'x'" main.lua a` gives `main.lua` the
+  (ADR-0023: indexes that start at 0). So `-e "arg[1] = 'x'" main.lit a` gives `main.lit` the
   argument `x`. `arg` is read as a global, and its length with `__len`, as `lua` reads them, so an
   `arg` that isn't a table gives `'arg' is not a table`, and a length that isn't an integer gives
   `object length is not an integer`. `run` reads no more than 1,000,000 arguments, PUC-Rio Lua
@@ -271,8 +271,8 @@ limits, as the next points say.
   line, a caret, and a hint):
 
   ```text
-  lunite: main.lua:3: attempt to index a nil value (local 't')
-   --> main.lua:3:7
+  lunite: main.lit:3: attempt to index a nil value (local 't')
+   --> main.lit:3:7
   3 | print(t.x)
     |       ^^^
   ```
@@ -405,7 +405,7 @@ error will be one JSON object, on one line of standard error, in the form
 ADR-0085 (a test is one file in `tests/`) makes a test an ordinary script, which checks what it
 needs with `assert`. M15.8 will build `lunite test [paths...]`:
 
-- With no paths, it runs each `.lua` file directly in `tests/`: the crate's folder in a script
+- With no paths, it runs each `.lit` file directly in `tests/`: the crate's folder in a script
   crate, and otherwise the one in the current folder. It doesn't look in the subfolders of `tests/`,
   which hold the helpers that tests share, as in Cargo. A path names a file to run, wherever it is.
 - The tests run one after another, in the order of their paths, each in a new state made as

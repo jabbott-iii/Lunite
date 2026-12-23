@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../utf8.lua. It passes each byte position that counts from 0 in the script
+-- The Lua 5.5 twin of ../utf8.lit. It passes each byte position that counts from 0 in the script
 -- as one that counts from 1, i + 1, and each end of a range, which the script's ranges stop
 -- before, as the last position the range covers, which keeps its number, or for a negative end,
 -- j - 1. It passes each of offset's n that counts from 1 in the script, n + 1, since PUC-Rio's

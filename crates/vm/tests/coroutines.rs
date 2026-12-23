@@ -387,7 +387,7 @@ fn global(vm: &mut Vm, name: &str) -> Value {
     value
 }
 
-/// Compiles `source` as the chunk `@test.lua`, and loads it in `vm`.
+/// Compiles `source` as the chunk `@test.lit`, and loads it in `vm`.
 fn load(vm: &mut Vm, source: &str) -> Value {
     let bytes = source.as_bytes();
     let lexed =
@@ -401,7 +401,7 @@ fn load(vm: &mut Vm, source: &str) -> Value {
     let mut prototype = compile(bytes, &lexed, &tree).expect("the source compiles");
     let mut pending = vec![&mut prototype];
     while let Some(prototype) = pending.pop() {
-        prototype.debug.source = Arc::from(&b"@test.lua"[..]);
+        prototype.debug.source = Arc::from(&b"@test.lit"[..]);
         pending.extend(prototype.children.iter_mut());
     }
     vm.load(prototype).expect("the chunk loads")
@@ -545,7 +545,7 @@ fn a_coroutine_yields_across_pcall_and_goes_on_inside_it() {
             "10",
             "inner",
             "false",
-            "test.lua:8: boom",
+            "test.lit:8: boom",
             "true",
             "back",
         ],
@@ -563,7 +563,7 @@ fn a_coroutine_yields_across_xpcall_whose_handler_runs_after_the_resume() {
          end)\n\
          local _, paused = resume(co)\n\
          return paused, resume(co, \"late\")",
-        &["paused", "true", "false", "handled test.lua:4: late"],
+        &["paused", "true", "false", "handled test.lit:4: late"],
     );
 }
 
@@ -692,16 +692,16 @@ fn an_error_ends_a_coroutine_which_keeps_it_for_close() {
         &source,
         &[
             "false",
-            "test.lua:9: boom",
+            "test.lit:9: boom",
             "dead",
             "false",
-            "test.lua:9: boom",
+            "test.lit:9: boom",
             "true",
             "nil",
             "dead",
         ],
     );
-    assert_eq!(logged(), ["x test.lua:9: boom"]);
+    assert_eq!(logged(), ["x test.lit:9: boom"]);
     returns(
         "return resume(create(function() error(nil) end))",
         &["false", "<no error object>"],
@@ -955,7 +955,7 @@ fn a_thread_is_true_a_key_by_identity_and_not_indexable() {
             "nil",
             "true",
             "false",
-            "test.lua:4: attempt to index a thread value (local 'c')",
+            "test.lit:4: attempt to index a thread value (local 'c')",
         ],
     );
 }
@@ -1159,7 +1159,7 @@ fn positions_inside_a_plain_call_reach_the_lua_function_below_it() {
         "local function f() return position(1), position(2), position(3) end\n\
          local function g() return call(f) end\n\
          return g()",
-        &["test.lua:1", "nil", "test.lua:2"],
+        &["test.lit:1", "nil", "test.lit:2"],
     );
     let mut vm = state();
     let values = values_in(
@@ -1173,7 +1173,7 @@ fn positions_inside_a_plain_call_reach_the_lua_function_below_it() {
     let call = global(&mut vm, "call");
     // Called by the host, the native function has no Lua function below it.
     let results = vm.call(call, &[function]).expect("the call runs");
-    assert_eq!(described(&mut vm, results), ["test.lua:1", "nil", "nil"]);
+    assert_eq!(described(&mut vm, results), ["test.lit:1", "nil", "nil"]);
     for value in [function, call] {
         vm.heap_mut().release(value).expect("a release");
     }
@@ -1195,9 +1195,9 @@ fn the_protected_call_that_catches_a_failed_plain_call_closes_its_variables() {
     .concat();
     returns(
         &source,
-        &["false", "test.lua:9: e", "false", "test.lua:12: f"],
+        &["false", "test.lit:9: e", "false", "test.lit:12: f"],
     );
-    assert_eq!(logged(), ["x test.lua:9: e", "y test.lua:12: f"]);
+    assert_eq!(logged(), ["x test.lit:9: e", "y test.lit:12: f"]);
 }
 
 #[test]
@@ -1211,7 +1211,7 @@ fn a_native_function_that_drops_a_plain_call_s_error_goes_on() {
     ]
     .concat();
     let mut vm = state();
-    let expected = ["false", "test.lua:7", "true", "h"].map(str::to_owned);
+    let expected = ["false", "test.lit:7", "true", "h"].map(str::to_owned);
     assert_eq!(run_in(&mut vm, &source), Ok(expected.to_vec()));
     vm.collect().expect("a collection");
     let settled = vm.heap().bytes();
@@ -1454,7 +1454,7 @@ fn a_wrapped_resume_returns_the_values_alone_and_raises_what_resume_returns() {
     );
     returns(
         "local co = create(function() end) wrapped(co) return pcall(function() wrapped(co) end)",
-        &["false", "test.lua:1: cannot resume dead coroutine"],
+        &["false", "test.lit:1: cannot resume dead coroutine"],
     );
 }
 
@@ -1469,8 +1469,8 @@ fn a_wrapped_resume_closes_a_coroutine_an_error_ended_and_raises_the_close_s_err
          local ok, e = pcall(function() return wrapped(co) end)\n\
          return ok, e, status(co)"
     );
-    returns(&source, &["false", "test.lua:12: replaced", "dead"]);
-    assert_eq!(logged(), ["b test.lua:10: first", "a test.lua:10: first"]);
+    returns(&source, &["false", "test.lit:12: replaced", "dead"]);
+    assert_eq!(logged(), ["b test.lit:10: first", "a test.lit:10: first"]);
 }
 
 #[test]
@@ -1492,7 +1492,7 @@ fn a_wrapped_resume_from_the_host_or_a_native_function_adds_no_position() {
         }
         text
     });
-    assert_eq!(raised, Err(b"test.lua:1: oops".to_vec()));
+    assert_eq!(raised, Err(b"test.lit:1: oops".to_vec()));
     let caught = vm.call(pcall, &[wrapped, done]).expect("a protected call");
     let caught = described(&mut vm, caught);
     assert_eq!(caught, ["true"]);
@@ -1576,7 +1576,7 @@ fn the_host_resumes_a_coroutine_until_it_yields_returns_or_fails() {
     let (coroutine, thread) = coroutine_of(&mut vm, "local t = nil\nreturn t.x");
     assert_eq!(
         host_resume(&mut vm, thread, &[], OnLimit::Stop),
-        "failed: test.lua:2: attempt to index a nil value (local 't')"
+        "failed: test.lit:2: attempt to index a nil value (local 't')"
     );
     vm.heap_mut().release(coroutine).expect("a release");
     // `error(nil)` reaches the host as `nil`, and the copy the coroutine keeps for its close is

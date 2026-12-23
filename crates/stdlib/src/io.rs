@@ -1306,8 +1306,8 @@ mod tests {
     fn cannot_names_the_file_and_the_reason() {
         let error = io::Error::from(io::ErrorKind::NotFound);
         assert_eq!(
-            cannot(b"x.lua", "open", Some(&error)),
-            b"cannot open x.lua: No such file or directory"
+            cannot(b"x.lit", "open", Some(&error)),
+            b"cannot open x.lit: No such file or directory"
         );
         assert_eq!(cannot(b"stdin", "read", None), b"cannot read stdin");
     }

@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../pack.lua. It passes each start position that counts from 0 in the script
+-- The Lua 5.5 twin of ../pack.lit. It passes each start position that counts from 0 in the script
 -- as one that counts from 1, i + 1 for an i of 0 or more, and its unpacked prints the position that
 -- unpack returns less 1, so each line prints what the script's prints, with the chunk name
 -- `pack.lua` and the lines of this file, which keeps the script's statements line for line. It

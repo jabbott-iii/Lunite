@@ -1,4 +1,4 @@
--- The Lua 5.5 twin of ../patterns.lua. It writes `..` for the script's `+` on strings, 255 for
+-- The Lua 5.5 twin of ../patterns.lit. It writes `..` for the script's `+` on strings, 255 for
 -- the end of its loop that stops before 256, and each position that counts from 0 in the script
 -- as one that counts from 1: init + 1 for an init of 0 or more, and `places` and `found` take 1
 -- from each position they print, where the script's print it as it is. So each line prints what

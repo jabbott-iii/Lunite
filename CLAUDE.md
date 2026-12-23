@@ -145,7 +145,7 @@ whose files follow the same policy and whose `os.exit` raises the VM's exit erro
 `Os::System`, the rest of §6.9 without the time functions (M3.13), and
 the `package` library and `require`, with the preload searcher and a Lua searcher that opens files
 through the host's `Loader`, which `FileAccess` implements under its policy, the path
-`./?.lua;./?/init.lua`, `package.searchpath`, and `package.loadlib`, which loads no library
+`./?.lit;./?/init.lit`, `package.searchpath`, and `package.loadlib`, which loads no library
 (M3.10), and the host's modules, which `add_module` and `add_source_module` add and `require`
 finds first, in a cache no script reaches, and `open_require`, which gives a state without
 `package` a `require` that finds them alone (M3.23), and the `debug` library: every function of
@@ -247,7 +247,9 @@ libraries, with a `NameError` whose hint says how to rename the crate or the dep
 hint (M14.4), and `ModuleGraph::package_name` and `ModuleGraph::check_host_module`, which refuses a
 host's module that would hide a crate (M14.5);
 `lunite-testkit`, which holds the seeded random generator and the property-test runner (M0.2)
-and the generator of valid programs (M1.9) and of valid TOML documents (M14.9); `lunite-fuzz`,
+and the generator of valid programs (M1.9) and of valid TOML documents (M14.9), and
+`expected_from_twin`, which gives what a conformance script must print from its twin's recorded
+output (ADR-0092); `lunite-fuzz`,
 the fuzzer, with its two fixture
 targets (M0.4), the `lexer` and `parser` targets, which also run generated programs (M1.9), of
 which `parser` also resolves the names of each valid input (M2.5) and compiles it (M2.6), and the
@@ -267,16 +269,17 @@ headless browser through `lunite-webtest`, the web harness's module, which runs 
 and extension scripts but the three that open files, the saved fuzz inputs, and the stored
 collection logs, and reports through repeated calls of its `main` (M3.17; CI runs its iOS runner
 in a booted iPhone simulator on a Mac, M3.18).
-`tests/conformance/` holds 22 scripts, `hello.lua`, `lexer.lua`, `syntax_errors.lua`,
-`length.lua`, `arithmetic.lua`, `tostring.lua`, `metamethods.lua`, `gc.lua`, `errors.lua`,
-`base.lua`, `string.lua`, `patterns.lua`, `string_format.lua`, `pack.lua`, `table.lua`, `math.lua`,
-`utf8.lua`, `coroutine.lua`, `io.lua`, `os.lua`, `require.lua`, and `debug.lua`, with the modules
-of `require.lua` in `require/`, and their Lua 5.5 twins with the twins' recorded `.out` files and a
-copy of `require/`, and the stored collection logs of all 22 in `tests/conformance/logs/`,
-and `tests/extensions/` holds `operators.lua`, `truth.lua`, `metamethods.lua`, `collections.lua`,
-`object_ids.lua`, `positions.lua`, `format.lua`, `files.lua`, `package.lua`, `debug.lua`,
-`chunks.lua`, `gc/finalizers.lua`,
-`gc/weak.lua`, `gc/order.lua`, and `gc/resurrected.lua` with their written `.out` files.
+`tests/conformance/` holds 22 scripts, `hello.lit`, `lexer.lit`, `syntax_errors.lit`,
+`length.lit`, `arithmetic.lit`, `tostring.lit`, `metamethods.lit`, `gc.lit`, `errors.lit`,
+`base.lit`, `string.lit`, `patterns.lit`, `string_format.lit`, `pack.lit`, `table.lit`, `math.lit`,
+`utf8.lit`, `coroutine.lit`, `io.lit`, `os.lit`, `require.lit`, and `debug.lit`, with the modules
+of `require.lit` in `require/`, and their Lua 5.5 twins, whose names end in `.lua` (ADR-0092:
+Lunite's files end in `.lit`), with the twins' recorded `.out` files and a copy of `require/`, and
+the stored collection logs of all 22 in `tests/conformance/logs/`, and `tests/extensions/` holds
+`operators.lit`, `truth.lit`, `metamethods.lit`, `collections.lit`,
+`object_ids.lit`, `positions.lit`, `format.lit`, `files.lit`, `package.lit`, `debug.lit`,
+`chunks.lit`, `gc/finalizers.lit`,
+`gc/weak.lit`, `gc/order.lit`, and `gc/resurrected.lit` with their written `.out` files.
 `.github/workflows/ci.yml` runs a CI job for each automated check and a fuzz job on every pull
 request (M0.6), and, for each target of `docs/03-platforms.md` besides x86-64 Linux, a job that runs
 the tests there with `cargo xtask test`, or for `aarch64-linux-android` only builds them (ADR-0077),

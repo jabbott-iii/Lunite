@@ -1,7 +1,7 @@
 //! Tests of metamethods and finalizers in the interpreter, through the crate's public API: each
 //! compiles a Lunite source, runs it in a `Vm` whose `setmetatable` gives any value a metatable,
 //! as `debug.setmetatable` does, and checks the values it returns, the error it raises, or the
-//! warnings and log its finalizers leave. `tests/conformance/metamethods.lua` and the scripts in
+//! warnings and log its finalizers leave. `tests/conformance/metamethods.lit` and the scripts in
 //! `tests/extensions/` cover what a script can print; these cover native metamethods, the kind of
 //! each error metamethods raise, and the limits.
 
