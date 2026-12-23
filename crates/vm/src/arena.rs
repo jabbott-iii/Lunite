@@ -206,8 +206,13 @@ impl<T: Object> Arena<T> {
     ///
     /// Returns [`Error::StaleHandle`] when `handle` names no live object.
     pub fn get(&self, handle: Handle) -> Result<&T, Error> {
-        live(&self.slots, handle)
-            .and_then(|slot| slot.object.as_ref().ok_or(Error::StaleHandle(handle)))
+        match live(&self.slots, handle) {
+            Ok(Slot {
+                object: Some(object),
+                ..
+            }) => Ok(object),
+            _ => Err(Error::StaleHandle(handle)),
+        }
     }
 
     /// Returns the live object `handle` names, to change it.
@@ -216,8 +221,13 @@ impl<T: Object> Arena<T> {
     ///
     /// Returns [`Error::StaleHandle`] when `handle` names no live object.
     pub fn get_mut(&mut self, handle: Handle) -> Result<&mut T, Error> {
-        live_mut(&mut self.slots, handle)
-            .and_then(|slot| slot.object.as_mut().ok_or(Error::StaleHandle(handle)))
+        match live_mut(&mut self.slots, handle) {
+            Ok(Slot {
+                object: Some(object),
+                ..
+            }) => Ok(object),
+            _ => Err(Error::StaleHandle(handle)),
+        }
     }
 
     /// Returns the number of references to the live object `handle` names.
@@ -519,20 +529,23 @@ impl<T: Object> Default for Arena<T> {
 }
 
 /// Returns the slot `handle` names, if it holds a live object of the handle's generation.
+///
+/// It makes the error only when it returns one, as [`live_mut`] and the callers of both do: an
+/// [`Error`] may own memory, so dropping an unused one runs code, on every access to an object.
 fn live<T>(slots: &[Slot<T>], handle: Handle) -> Result<&Slot<T>, Error> {
-    slots
-        .get(slot_index(handle.index))
-        .filter(|slot| slot.generation == handle.generation && slot.count > 0)
-        .ok_or(Error::StaleHandle(handle))
+    match slots.get(slot_index(handle.index)) {
+        Some(slot) if slot.generation == handle.generation && slot.count > 0 => Ok(slot),
+        _ => Err(Error::StaleHandle(handle)),
+    }
 }
 
 /// Returns the slot `handle` names, to change it, if it holds a live object of the handle's
 /// generation.
 fn live_mut<T>(slots: &mut [Slot<T>], handle: Handle) -> Result<&mut Slot<T>, Error> {
-    slots
-        .get_mut(slot_index(handle.index))
-        .filter(|slot| slot.generation == handle.generation && slot.count > 0)
-        .ok_or(Error::StaleHandle(handle))
+    match slots.get_mut(slot_index(handle.index)) {
+        Some(slot) if slot.generation == handle.generation && slot.count > 0 => Ok(slot),
+        _ => Err(Error::StaleHandle(handle)),
+    }
 }
 
 /// Returns the position in an arena's slots of the slot with `index`. Every target Lunite runs

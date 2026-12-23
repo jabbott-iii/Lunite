@@ -622,8 +622,12 @@ impl Vm {
             .ok()
             .and_then(|proto| proto.code.get(frame.pc).copied());
         frame.pc = frame.pc.saturating_add(1);
-        word.ok_or(Error::InvalidCode)
-            .and_then(|word| Instruction::decode(word).map_err(Error::from))
+        // The error is made only when it is returned, because dropping an unused one on every
+        // instruction takes time.
+        match word {
+            Some(word) => Instruction::decode(word).map_err(Error::from),
+            None => Err(Error::InvalidCode),
+        }
     }
 
     /// Returns the operand of the `EXTRA` word that must come next, and moves past it.
