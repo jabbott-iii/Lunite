@@ -8,14 +8,15 @@
 //! The targets that check Lunite's own code arrive with the code they check: today the lexer and
 //! the parser, in [`syntax`], the compiler, in [`compiler`], the interpreter, in [`interpreter`],
 //! the reader of precompiled chunks with the verifier, in [`chunk`], the TOML crate, in [`toml`],
-//! and the JSON crate, in [`json`]. The two fixtures fail on purpose, so the fuzzer's own tests can
-//! check that it finds, shrinks, saves, and replays a failure.
+//! the JSON crate, in [`json`], and the graph of the crates that Cargo lists, in [`metadata`]. The
+//! two fixtures fail on purpose, so the fuzzer's own tests can check that it finds, shrinks, saves,
+//! and replays a failure.
 
 use std::fmt;
 
 use lunite_testkit::{Source, generate_program};
 
-use crate::{chunk, compiler, interpreter, json, syntax, toml};
+use crate::{chunk, compiler, interpreter, json, metadata, syntax, toml};
 
 /// A function the fuzzer feeds inputs to.
 #[derive(Debug)]
@@ -124,6 +125,13 @@ pub(crate) const TARGETS: &[Target] = &[
         generate: Some(json::generate),
     },
     Target {
+        name: "metadata",
+        about: "reads the input as the output of cargo metadata and checks its module graph",
+        replays_as: Kind::Passed,
+        run: metadata::metadata,
+        generate: Some(metadata::generate),
+    },
+    Target {
         name: "fixture-panic",
         about: "panics on an input that starts with FUZZ, to test the fuzzer",
         replays_as: Kind::Panicked,
@@ -196,7 +204,7 @@ mod tests {
     fn lists_the_target_of_each_part_of_lunite_but_not_the_fixtures() {
         assert_eq!(
             list(TARGETS),
-            "lexer\nparser\ncompiler\ninterpreter\nchunk\ntoml\njson\n"
+            "lexer\nparser\ncompiler\ninterpreter\nchunk\ntoml\njson\nmetadata\n"
         );
     }
 
@@ -221,6 +229,8 @@ mod tests {
             generate(&mut Source::from_seed(3)),
             generate_json(&mut Source::from_seed(3)).into_bytes()
         );
+        let generate = find("metadata").and_then(|target| target.generate).unwrap();
+        assert!(generate(&mut Source::from_seed(3)).starts_with(br#"{"packages":["#));
         for name in ["fixture-panic", "fixture-hang"] {
             assert!(find(name).unwrap().generate.is_none());
         }

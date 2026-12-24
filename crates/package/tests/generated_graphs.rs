@@ -1,13 +1,19 @@
 //! Property tests on generated packages: a graph is made exactly when every rule for names holds,
 //! and then each name means to each crate what a search of the packages themselves says, so no
-//! crate reaches a module it shouldn't. Nothing panics.
+//! crate reaches a module it shouldn't. The output of `cargo metadata` for the same crates gives
+//! the same graph, or the same error. Nothing panics.
+
+mod memory;
 
 use std::collections::{HashMap, HashSet};
 
 use lunite_package::{
-    Dependency, Module, ModuleGraph, ModuleRef, Package, PackageId, RequireError,
+    Dependency, Limits, ManifestErrorKind, MetadataError, Module, ModuleGraph, ModuleRef, Package,
+    PackageId, RequireError,
 };
 use lunite_testkit::{Config, Source};
+
+use memory::Memory;
 
 /// The names of crates and dependencies, few enough that two crates often share one.
 const CRATES: [&str; 4] = ["a", "b", "c", "d"];
@@ -190,6 +196,81 @@ fn said(found: Result<ModuleRef<'_>, RequireError>) -> Meaning {
     }
 }
 
+/// Whether files can hold the modules of `case`: no file is a module of a bad name, and a name that
+/// a package gives two modules has a place for each in `a.lit` and `a/init.lit`, but the root
+/// module has one place.
+fn has_files(case: &Case) -> bool {
+    case.plans.iter().all(|plan| {
+        plan.modules.iter().all(|&(name, _)| {
+            let held = plan.modules.iter().filter(|module| module.0 == name);
+            let places = if name.is_empty() { 1 } else { 2 };
+            MODULES.contains(&name) && held.count() <= places
+        })
+    })
+}
+
+/// Writes what `cargo metadata` prints for a workspace of the packages of `case`, whose members are
+/// the given ones, with the files of each. Each package has the name `p` and its place, and each
+/// dependency a key of its own.
+fn metadata(case: &Case) -> (String, Memory) {
+    let mut files = Memory::default();
+    let mut packages = Vec::new();
+    let mut nodes = Vec::new();
+    for (place, plan) in case.plans.iter().enumerate() {
+        let folder = format!("/p{place}");
+        // A crate can have no modules, but its folder is there.
+        files.add(&folder, "lib.rs", b"");
+        let mut exports = Vec::new();
+        for (at, &(name, exported)) in plan.modules.iter().enumerate() {
+            let path = name.replace('.', "/");
+            let first = plan.modules[..at].iter().all(|module| module.0 != name);
+            let path = match (name, first) {
+                ("", _) => "init.lit".to_owned(),
+                (_, true) => format!("{path}.lit"),
+                (_, false) => format!("{path}/init.lit"),
+            };
+            files.add(&folder, &path, format!("{place} {name}").as_bytes());
+            if exported {
+                exports.push(format!("\"{name}\""));
+            }
+        }
+        let mut declared = vec![r#"{"name": "lunite-package"}"#.to_owned()];
+        let mut resolved = vec![
+            r#"{"name": "lunite_package", "pkg": "lunite", "dep_kinds": [{"kind": null}]}"#
+                .to_owned(),
+        ];
+        for (name, to) in &plan.dependencies {
+            declared.push(format!(r#"{{"name": "p{to}", "rename": "{name}"}}"#));
+            resolved.push(format!(
+                r#"{{"name": "{name}", "pkg": "p{to}", "dep_kinds": [{{"kind": null}}]}}"#
+            ));
+        }
+        let (name, exports) = (plan.name, exports.join(", "));
+        let (declared, resolved) = (declared.join(", "), resolved.join(", "));
+        packages.push(format!(
+            r#"{{"id": "p{place}", "name": "p{place}", "version": "0.1.0",
+                "manifest_path": "{folder}/Cargo.toml",
+                "targets": [{{"kind": ["lib"], "name": "{name}"}}],
+                "metadata": {{"lunite": {{"exports": [{exports}]}}}},
+                "dependencies": [{declared}]}}"#
+        ));
+        nodes.push(format!(r#"{{"id": "p{place}", "deps": [{resolved}]}}"#));
+    }
+    let version = env!("CARGO_PKG_VERSION");
+    packages.push(format!(
+        r#"{{"id": "lunite", "name": "lunite-package", "version": "{version}",
+            "manifest_path": "/lunite/Cargo.toml", "targets": [], "metadata": null,
+            "dependencies": []}}"#
+    ));
+    let members: Vec<String> = case.given.iter().map(|at| format!("\"p{at}\"")).collect();
+    let (packages, nodes, members) = (packages.join(", "), nodes.join(", "), members.join(", "));
+    let json = format!(
+        r#"{{"packages": [{packages}], "workspace_members": [{members}],
+            "resolve": {{"nodes": [{nodes}]}}}}"#
+    );
+    (json, files)
+}
+
 /// Every name worth asking for: each crate and module name that a case uses, and broken ones.
 fn questions() -> Vec<String> {
     let mut names = vec![String::new(), ".".to_owned(), "zz".to_owned()];
@@ -281,6 +362,50 @@ fn every_name_means_what_a_search_of_the_packages_says() {
 }
 
 #[test]
+fn metadata_gives_the_graph_or_the_error_that_the_packages_give() {
+    let config = Config::default().with_cases(2_000);
+    let questions = questions();
+    config.assert(case, |case: &Case| {
+        if !has_files(case) {
+            return Ok(());
+        }
+        let packages = packages(case);
+        let given: Vec<&'static Package> = case.given.iter().map(|&at| packages[at]).collect();
+        let (json, mut files) = metadata(case);
+        let made = ModuleGraph::from_metadata(json.as_bytes(), &mut files, &Limits::default());
+        let (host, tools) = match (ModuleGraph::of(&given), made) {
+            (Ok(host), Ok(tools)) => (host, tools),
+            (Err(expected), Err(MetadataError::Manifest(error)))
+                if *error.kind() == ManifestErrorKind::Graph(expected.clone()) =>
+            {
+                return Ok(());
+            }
+            (host, tools) => return Err(format!("{host:?} in a host, and {tools:?} in the tools")),
+        };
+        let (host_ids, tool_ids) = (ids(case, &host), ids(case, &tools));
+        for name in &questions {
+            let mut answers = vec![(host.resolve_outside(name), tools.resolve_outside(name))];
+            for (place, &id) in &host_ids {
+                answers.push((host.resolve(id, name), tools.resolve(tool_ids[place], name)));
+            }
+            for (host, tools) in answers {
+                let same = match (&host, &tools) {
+                    (Ok(host), Ok(tools)) => {
+                        (host.name(), host.source()) == (tools.name(), tools.source())
+                    }
+                    (Err(host), Err(tools)) => host == tools,
+                    _ => false,
+                };
+                if !same {
+                    return Err(format!("`{name}` means {host:?} and {tools:?}"));
+                }
+            }
+        }
+        Ok(())
+    });
+}
+
+#[test]
 fn generated_packages_make_graphs_and_errors_of_each_kind() {
     let cases: Vec<Case> = (0..1_000)
         .map(|seed| case(&mut Source::from_seed(seed)))
@@ -297,4 +422,12 @@ fn generated_packages_make_graphs_and_errors_of_each_kind() {
         .count();
     assert!((400..=900).contains(&valid), "{valid} of 1,000 are valid");
     assert!(shared >= 50, "{shared} graphs hold two crates of one name");
+    let with_files: Vec<&Case> = cases.iter().filter(|case| has_files(case)).collect();
+    let broken = with_files.iter().filter(|case| !is_valid(case)).count();
+    assert!(broken >= 100, "{broken} broken cases have files");
+    assert!(
+        with_files.len() >= broken + 400,
+        "{} have files",
+        with_files.len()
+    );
 }

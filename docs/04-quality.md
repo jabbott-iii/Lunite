@@ -234,14 +234,19 @@ counters while a program runs. It makes up for that in three ways:
   nested at the parser's limit of 128 levels. The `json` target's corpus holds output in the shape
   of `cargo metadata`'s, a message that an editor sends a language server, a document of every form
   of number, one of every escape, and arrays and objects nested at the parser's limit of 128
-  levels.
+  levels. The `metadata` target's corpus holds the output of Cargo 1.100.1 for a workspace of three
+  script crates, and two shorter workspaces in its shape: one with two versions of one crate, and
+  one with each kind of dependency. Its inputs hold `LUNITE_VERSION` where Cargo prints the version
+  of `lunite-package`, and the target fills in its own, so a release doesn't change the corpus.
 - **Generation:** a target with a generator, which every target that checks Lunite's code has,
   makes each run's input in one of three ways, each about as likely: a valid input, such a valid
   input changed by one to eight edits, or a mutated corpus input, as above. For the `lexer`,
   `parser`, `compiler`, and `interpreter` targets, a valid input is a program that
   `generate_program` writes; for `chunk`, it is the precompiled chunk of the first of up to 16 such
-  programs that compiles, stripped one time in four; and for `toml` and `json`, it is a document
-  that `generate_toml` or `generate_json` writes. A valid input reaches what only valid input
+  programs that compiles, stripped one time in four; for `toml` and `json`, it is a document
+  that `generate_toml` or `generate_json` writes; and for `metadata`, it is a workspace that the
+  target's own generator writes, and most of those make a graph. A valid input reaches what only
+  valid input
   reaches, such as the compact tree that the compiler reads, and an edited one reaches the parser's
   recovery from each error, or each refusal of the chunk reader and the verifier.
 - **Differential checks:** from M5.8, it will run each program interpreted and with the JIT forced
@@ -271,9 +276,10 @@ limits count wall-clock time, because `std` can't read another process's CPU tim
 
 The targets that check Lunite's code today are in `fuzz/src/syntax.rs` (M1.9),
 `fuzz/src/compiler.rs` (M2.16), `fuzz/src/interpreter.rs` (M3.25), `fuzz/src/chunk.rs`
-(M3.12), `fuzz/src/toml.rs` (M14.9), and `fuzz/src/json.rs` (M6.9). Each target that reads Lua
-source or a precompiled chunk reads each input under the default limits of a sandbox, except that
-`interpreter` and `chunk` count the memory of reading it against their own memory limit:
+(M3.12), `fuzz/src/toml.rs` (M14.9), `fuzz/src/json.rs` (M6.9), and `fuzz/src/metadata.rs`
+(M14.10). Each target that reads Lua source or a precompiled chunk reads each input under the
+default limits of a sandbox, except that `interpreter` and `chunk` count the memory of reading it
+against their own memory limit:
 
 - `lexer` lexes the input both as a string and as a file, and checks that the spans of its tokens
   and trivia cover it in order, with no gap and no overlap, so that writing them out gives back
@@ -344,6 +350,15 @@ source or a precompiled chunk reads each input under the default limits of a san
   reads, it checks that the writer's form is on one line, reads back as the same value, and writes
   the same bytes again. A run of 60 s from seed 0 makes about 5.4 million inputs in a debug build on
   an Intel Core i7-11800H.
+- `metadata` reads the input as the output of `cargo metadata` under the default limits of
+  `lunite-package`, for crates whose files the target makes up from the names of their folders. It
+  makes the graph twice and checks that both times agree. For an input it refuses, it checks that a
+  JSON error's offset lies inside the input, that a diagnostic's code is one of the registry's, and
+  that a file's error comes from a crate whose files the target makes fail. For a graph, it looks up
+  names from every crate, from its tests, and from outside every crate, and checks that each module
+  found holds the source of its own file, and that one of another crate is exported. One million
+  runs from seed 0 took about 8 minutes in a debug build on an Intel Core i7-11800H, with other
+  tests running beside it.
 
 At the first input that fails, the fuzzer stops and shrinks the input. It runs each smaller
 candidate in a child process of its own: it deletes runs of bytes and lowers each byte toward 0,
@@ -542,7 +557,7 @@ Each job installs the Rust version that `rust-toolchain.toml` pins, with its com
 read the repository's contents, and fails if it runs longer than 30 minutes. Every action is pinned
 to a full commit hash. A target that checks Lunite's code joins the Fuzz job once it is in
 `TARGETS` in `fuzz/src/target.rs`; today those are the `lexer`, `parser`, `compiler`,
-`interpreter`, `chunk`, `toml`, and `json` targets.
+`interpreter`, `chunk`, `toml`, `json`, and `metadata` targets.
 
 A job for each other target in [`03-platforms.md`](03-platforms.md#targets) runs
 `cargo xtask test --target <triple>` there, or for `aarch64-linux-android` only builds the test

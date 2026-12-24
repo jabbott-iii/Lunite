@@ -1,0 +1,417 @@
+{
+ "packages": [
+  {
+   "id": "game",
+   "name": "game",
+   "version": "0.3.1",
+   "manifest_path": "/game/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "game"
+    }
+   ],
+   "metadata": {
+    "lunite": {
+     "exports": [
+      "ai",
+      "ai.planner"
+     ]
+    }
+   },
+   "dependencies": [
+    {
+     "name": "lunite-package",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "json",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "json",
+     "rename": null,
+     "kind": null,
+     "target": "cfg(unix)",
+     "optional": false
+    },
+    {
+     "name": "json",
+     "rename": null,
+     "kind": "dev",
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "hash",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": true
+    },
+    {
+     "name": "gone",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": true
+    },
+    {
+     "name": "codegen",
+     "rename": null,
+     "kind": "build",
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "game",
+     "rename": null,
+     "kind": "dev",
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "check",
+     "rename": "my-check",
+     "kind": "dev",
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "text",
+     "rename": null,
+     "kind": "dev",
+     "target": "cfg(windows)",
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": "json",
+   "name": "json",
+   "version": "1.4.0",
+   "manifest_path": "/json/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "json"
+    }
+   ],
+   "metadata": {
+    "lunite": {
+     "exports": []
+    }
+   },
+   "dependencies": [
+    {
+     "name": "lunite-package",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": "check",
+   "name": "check",
+   "version": "2.0.0",
+   "manifest_path": "/check/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "check"
+    }
+   ],
+   "metadata": {
+    "lunite": {
+     "exports": []
+    }
+   },
+   "dependencies": [
+    {
+     "name": "lunite-package",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "game",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": "text",
+   "name": "text",
+   "version": "0.1.0",
+   "manifest_path": "/text/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "text"
+    }
+   ],
+   "metadata": {
+    "lunite": {
+     "exports": []
+    }
+   },
+   "dependencies": [
+    {
+     "name": "lunite-package",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": "hash",
+   "name": "hash",
+   "version": "0.1.0",
+   "manifest_path": "/hash/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "hash"
+    }
+   ],
+   "metadata": null,
+   "dependencies": []
+  },
+  {
+   "id": "codegen",
+   "name": "codegen",
+   "version": "0.1.0",
+   "manifest_path": "/codegen/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "codegen"
+    }
+   ],
+   "metadata": {
+    "lunite": {
+     "exports": []
+    }
+   },
+   "dependencies": [
+    {
+     "name": "lunite-package",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": "lunite",
+   "name": "lunite-package",
+   "version": "LUNITE_VERSION",
+   "manifest_path": "/lunite/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "lunite_package"
+    }
+   ],
+   "metadata": null,
+   "dependencies": []
+  }
+ ],
+ "workspace_members": [
+  "game"
+ ],
+ "resolve": {
+  "nodes": [
+   {
+    "id": "game",
+    "deps": [
+     {
+      "name": "json",
+      "pkg": "json",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       },
+       {
+        "kind": null,
+        "target": "cfg(unix)"
+       },
+       {
+        "kind": "dev",
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "lunite_package",
+      "pkg": "lunite",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "hash",
+      "pkg": "hash",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "codegen",
+      "pkg": "codegen",
+      "dep_kinds": [
+       {
+        "kind": "build",
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "game",
+      "pkg": "game",
+      "dep_kinds": [
+       {
+        "kind": "dev",
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "my_check",
+      "pkg": "check",
+      "dep_kinds": [
+       {
+        "kind": "dev",
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "text",
+      "pkg": "text",
+      "dep_kinds": [
+       {
+        "kind": "dev",
+        "target": "cfg(windows)"
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "json",
+    "deps": [
+     {
+      "name": "lunite_package",
+      "pkg": "lunite",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "check",
+    "deps": [
+     {
+      "name": "lunite_package",
+      "pkg": "lunite",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "game",
+      "pkg": "game",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "text",
+    "deps": [
+     {
+      "name": "lunite_package",
+      "pkg": "lunite",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "hash",
+    "deps": []
+   },
+   {
+    "id": "codegen",
+    "deps": [
+     {
+      "name": "lunite_package",
+      "pkg": "lunite",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "lunite",
+    "deps": []
+   }
+  ]
+ }
+}

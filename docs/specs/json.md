@@ -6,10 +6,10 @@ crates, and ADR-0015 (proposed: editor support through servers of Lunite's own) 
 built the values, the parser, and the writer as this spec describes, and the crate's API reference
 gives each item's details. Message framing lands in M9.1.
 
-Nothing uses the crate yet. `lunite-package` will read the JSON of `cargo metadata` with it, from
-M14.10 ([`package.md`](package.md#how-lunite-finds-the-crates)). The command line will write its
-errors with it from M15.5, and later the output of `--format json` and SARIF, and the language and
-debug servers will use it for every message they send and receive.
+`lunite-package` reads the JSON of `cargo metadata` with it
+([`package.md`](package.md#how-lunite-finds-the-crates)). The command line will write its errors
+with it from M15.5, and later the output of `--format json` and SARIF, and the language and debug
+servers will use it for every message they send and receive.
 
 ## Why a small JSON crate of Lunite's own
 
@@ -29,11 +29,23 @@ pub enum Json {
     Array(Vec<Json>),
     Object(Vec<(String, Json)>),   // keeps the order keys arrived in
 }
+
+impl Json {   // M14.10
+    pub fn get(&self, key: &str) -> Option<&Json>;   // an object's value of a key
+    pub fn as_str(&self) -> Option<&str>;            // a string's text
+    pub fn as_array(&self) -> Option<&[Json]>;       // an array's items
+}
 ```
 
 Objects keep their keys in order, so output is stable. A duplicate key is an error. Two values are
 equal when they hold the same data, with each object's keys in the same order. Numbers compare as
 `f64` does, so `0.0` equals `-0.0`.
+
+Each method gives nothing for a value of another kind, so a reader that expects a shape asks for it
+step by step and finds the one place where the document differs. `get` looks through the object's
+keys in order, which takes time in proportion to their number. That suits a reader that asks an
+object for a few keys, and one that needs most of a large object's keys goes through the list once
+instead.
 
 ## Parser and writer
 
@@ -110,6 +122,7 @@ responses, and notifications, matched by `id`.
   reading of the RFC's grammar, written rule by rule and sharing no code with the parser, on every
   document of up to five pieces from each of four sets, 355,082 in all. The `json` fuzz target
   reads mutated documents, as [`04-quality.md`](../04-quality.md#lunite-fuzz) describes.
+- The methods of `Json`: `crates/json/tests/value.rs` calls each on every kind of value (M14.10).
 - The limits: `crates/json/tests/hostile_json.rs` holds documents at the depth and length limits and
   one past each, ten million open brackets, an object of 200,000 keys, numbers of a million
   digits, and every prefix of 50 generated documents.

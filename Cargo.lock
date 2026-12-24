@@ -57,6 +57,7 @@ dependencies = [
  "lunite-bytecode",
  "lunite-compiler",
  "lunite-json",
+ "lunite-package",
  "lunite-stdlib",
  "lunite-syntax",
  "lunite-testkit",
@@ -94,6 +95,7 @@ dependencies = [
 name = "lunite-package"
 version = "0.1.0"
 dependencies = [
+ "lunite-json",
  "lunite-testkit",
 ]
 

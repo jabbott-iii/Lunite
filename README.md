@@ -254,8 +254,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M14.10: the graph of a project's script crates, built from the JSON of
-`cargo metadata` (ADR-0081: packages are Rust crates, managed by Cargo).
+[roadmap](docs/roadmap.md) is M14.6: `lunite new`, `init`, `sync`, and `run` in a script crate, a
+Rust crate that holds Lunite modules (ADR-0081: packages are Rust crates, managed by Cargo).
 
 ## What is planned
 

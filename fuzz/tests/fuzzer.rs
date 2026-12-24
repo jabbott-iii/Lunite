@@ -242,7 +242,7 @@ fn lists_the_target_of_each_part_of_lunite_but_not_the_fixtures() {
     let output = run(&mut fuzzer(&["--list"]));
     assert_eq!(
         stdout(&output),
-        "lexer\nparser\ncompiler\ninterpreter\nchunk\ntoml\njson\n"
+        "lexer\nparser\ncompiler\ninterpreter\nchunk\ntoml\njson\nmetadata\n"
     );
     assert_eq!(stderr(&output), "");
     assert_eq!(output.status.code(), Some(0));
@@ -519,6 +519,7 @@ targets:
   chunk          reads the input as a precompiled chunk, checks its round trip, and loads and runs it
   toml           reads the input as a TOML document, checks its round trips, and edits it
   json           reads the input as a JSON document and checks its round trip
+  metadata       reads the input as the output of cargo metadata and checks its module graph
   fixture-panic  panics on an input that starts with FUZZ, to test the fuzzer
   fixture-hang   loops forever when its input's bytes link back, to test the fuzzer
 "

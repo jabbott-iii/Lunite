@@ -94,6 +94,27 @@ impl GraphError {
             | Self::TooManyModules { .. } => None,
         }
     }
+
+    /// Returns the number of the `M` code under which the tools report the error, as
+    /// [`ManifestError::code`](crate::ManifestError::code) describes. The errors that only a host
+    /// or a [`Package`](crate::Package) written by hand can cause share the code of the closest one
+    /// that a tool reports.
+    pub(crate) fn code(&self) -> u16 {
+        match self {
+            Self::Name(NameError::ReservedCrate { .. } | NameError::HostCrate { .. }) => 9,
+            Self::Name(NameError::ReservedDependency { .. } | NameError::HostDependency { .. }) => {
+                10
+            }
+            Self::InvalidCrateName { .. } => 11,
+            Self::InvalidDependencyName { .. } => 12,
+            Self::DuplicateNamespace { .. } => 13,
+            Self::DuplicatePackage { .. } => 14,
+            Self::DuplicateModule { .. } => 15,
+            Self::ModuleNameTooLong { .. } | Self::InvalidModuleName { .. } => 16,
+            Self::TooManyModules { .. } => 17,
+            Self::TooManyPackages { .. } => 18,
+        }
+    }
 }
 
 impl From<NameError> for GraphError {
@@ -179,6 +200,14 @@ pub enum RequireError {
         /// crate.
         from: Option<String>,
     },
+    /// The name's first part names no crate that the calling code, a script under a crate's
+    /// `tests/` or `examples/` folder, can see.
+    UnknownDevCrate {
+        /// The name.
+        name: String,
+        /// The name of the crate whose folder holds the script.
+        from: String,
+    },
     /// The crate has no such module.
     UnknownModule {
         /// The name.
@@ -216,6 +245,15 @@ impl RequireError {
                     ),
                 })
             }
+            Self::UnknownDevCrate { name, from } => {
+                let (namespace, _) = split(name);
+                can_name_crate(namespace).then(|| {
+                    format!(
+                        "add the script crate `{namespace}` to `[dev-dependencies]` in the \
+                         `Cargo.toml` of `{from}`"
+                    )
+                })
+            }
             Self::UnknownModule { name, package } => match split(name) {
                 (_, None) => Some(format!(
                     "the crate `{package}` has no root module, `src/init.lit`"
@@ -231,7 +269,9 @@ impl RequireError {
 impl fmt::Display for RequireError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::UnknownCrate { name, .. } | Self::UnknownModule { name, .. } => {
+            Self::UnknownCrate { name, .. }
+            | Self::UnknownDevCrate { name, .. }
+            | Self::UnknownModule { name, .. } => {
                 write!(f, "module '{name}' not found")
             }
             Self::Private { name, package } => {

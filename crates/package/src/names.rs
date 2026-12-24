@@ -65,6 +65,22 @@ pub fn module_name(path: &str) -> Option<String> {
         .then(|| parts.join("."))
 }
 
+/// Returns the path of a file that holds the module `name`, a name that a module can have, such as
+/// `a/b.lit` for `a.b`. It is relative to `src/`, and [`module_name`] gives the name back.
+///
+/// An `init.lit` holds its folder's module, and the `main.lit` directly in `src/` is the crate's
+/// program, so modules of those names need a folder.
+pub(crate) fn module_file(name: &str) -> String {
+    let path = name.replace('.', "/");
+    if name.is_empty() {
+        "init.lit".into()
+    } else if name == "main" || path.rsplit('/').next() == Some("init") {
+        format!("{path}/init.lit")
+    } else {
+        format!("{path}.lit")
+    }
+}
+
 /// Returns whether a module can have the name `name` inside its crate: the root module's empty
 /// name, or Lua names joined by dots.
 pub(crate) fn is_module_name(name: &str) -> bool {

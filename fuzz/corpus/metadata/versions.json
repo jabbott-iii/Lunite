@@ -1,0 +1,262 @@
+{
+ "packages": [
+  {
+   "id": "game",
+   "name": "example-game",
+   "version": "0.3.1",
+   "manifest_path": "/game/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "game"
+    }
+   ],
+   "metadata": {
+    "lunite": {
+     "exports": [
+      "rules"
+     ]
+    }
+   },
+   "dependencies": [
+    {
+     "name": "lunite-package",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "example-json",
+     "rename": "json",
+     "kind": null,
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "util",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": "json-1",
+   "name": "example-json",
+   "version": "1.4.0",
+   "manifest_path": "/json-1/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "json"
+    }
+   ],
+   "metadata": {
+    "lunite": {
+     "exports": [
+      "a"
+     ]
+    }
+   },
+   "dependencies": [
+    {
+     "name": "lunite-package",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": "json-2",
+   "name": "example-json",
+   "version": "2.0.0",
+   "manifest_path": "/json-2/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "json"
+    }
+   ],
+   "metadata": {
+    "lunite": {
+     "exports": [
+      "ai"
+     ]
+    }
+   },
+   "dependencies": [
+    {
+     "name": "lunite-package",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": "util",
+   "name": "util",
+   "version": "0.2.0",
+   "manifest_path": "/util/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "util"
+    }
+   ],
+   "metadata": {
+    "lunite": {
+     "exports": [
+      "split"
+     ]
+    }
+   },
+   "dependencies": [
+    {
+     "name": "lunite-package",
+     "rename": null,
+     "kind": null,
+     "target": null,
+     "optional": false
+    },
+    {
+     "name": "example-json",
+     "rename": "json",
+     "kind": null,
+     "target": null,
+     "optional": false
+    }
+   ]
+  },
+  {
+   "id": "lunite",
+   "name": "lunite-package",
+   "version": "LUNITE_VERSION",
+   "manifest_path": "/lunite/Cargo.toml",
+   "targets": [
+    {
+     "kind": [
+      "lib"
+     ],
+     "name": "lunite_package"
+    }
+   ],
+   "metadata": null,
+   "dependencies": []
+  }
+ ],
+ "workspace_members": [
+  "game"
+ ],
+ "resolve": {
+  "nodes": [
+   {
+    "id": "game",
+    "deps": [
+     {
+      "name": "json",
+      "pkg": "json-1",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "lunite_package",
+      "pkg": "lunite",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "util",
+      "pkg": "util",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "json-1",
+    "deps": [
+     {
+      "name": "lunite_package",
+      "pkg": "lunite",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "json-2",
+    "deps": [
+     {
+      "name": "lunite_package",
+      "pkg": "lunite",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "util",
+    "deps": [
+     {
+      "name": "json",
+      "pkg": "json-2",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     },
+     {
+      "name": "lunite_package",
+      "pkg": "lunite",
+      "dep_kinds": [
+       {
+        "kind": null,
+        "target": null
+       }
+      ]
+     }
+    ]
+   },
+   {
+    "id": "lunite",
+    "deps": []
+   }
+  ]
+ }
+}

@@ -1,20 +1,25 @@
 //! The module graph: [`ModuleGraph`], which holds the script crates of a program and says which
 //! module each name in `require` means, depending on the crate that calls it.
 //!
-//! A crate is one node, found by the address of its [`Package`], because two crates can share a
+//! A crate is one node. [`ModuleGraph::of`] finds it by the address of its [`Package`], and
+//! [`ModuleGraph::from_metadata`] by the ID that Cargo gives it, because two crates can share a
 //! name: two versions of one crate always do, and two unrelated crates can. Each node maps the
-//! names its scripts can use to other nodes, so looking up a name never searches the graph.
+//! names its scripts can use to other nodes, so looking up a name never searches the graph. Both
+//! ways to build a graph make their nodes through [`Node`]'s methods, which check the names, so a
+//! crate means the same in a host and in the tools.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::fmt;
+use std::hash::Hash;
 use std::num::NonZeroU32;
 use std::ptr;
 
 use crate::error::{GraphError, RequireError, split};
 use crate::limits::Limits;
-use crate::names::{NameError, is_lua_name, is_module_name};
-use crate::package::{Module, Package};
+use crate::names::{self, NameError, is_lua_name, is_module_name};
+use crate::package::Package;
 
 /// The script crates of a program, with the crates and the modules each one can require.
 ///
@@ -69,18 +74,35 @@ pub struct ModuleGraph {
     /// the rest in the order a breadth-first walk of the dependencies finds them.
     nodes: Vec<Node>,
     /// The crates given to the graph, by name, which code outside every crate can require.
-    given: HashMap<&'static str, PackageId>,
+    given: Namespaces,
 }
+
+/// A name that a graph holds. It borrows the names of a [`Package`] compiled into the program, and
+/// owns those that come from the JSON of `cargo metadata` and from files.
+pub(crate) type Name = Cow<'static, str>;
+
+/// The crates that some code can require, under the names it uses.
+pub(crate) type Namespaces = HashMap<Name, PackageId>;
 
 /// One script crate of a graph.
 #[derive(Clone)]
-struct Node {
+pub(crate) struct Node {
     /// The crate's own name.
-    name: &'static str,
-    /// Each crate its scripts can require, itself included, under the name they use.
-    namespaces: HashMap<&'static str, PackageId>,
+    name: Name,
+    /// Each crate its scripts can require, itself included.
+    namespaces: Namespaces,
+    /// Each crate that only the scripts in its `tests/` and `examples/` can require: its
+    /// dev-dependencies that aren't also dependencies.
+    dev_namespaces: Namespaces,
     /// Its modules, by their name inside the crate.
-    modules: HashMap<&'static str, &'static Module>,
+    modules: HashMap<Name, NodeModule>,
+}
+
+/// One module of a [`Node`].
+#[derive(Clone)]
+struct NodeModule {
+    source: Cow<'static, [u8]>,
+    exported: bool,
 }
 
 /// A script crate of a [`ModuleGraph`]. Two versions of one crate have an ID each.
@@ -152,26 +174,24 @@ impl ModuleGraph {
     ///
     /// Returns the errors of [`ModuleGraph::of`].
     pub fn of_with(packages: &[&'static Package], limits: &Limits) -> Result<Self, GraphError> {
-        let mut found = Found::default();
-        let mut given = HashMap::new();
+        let mut found = Found::new(limits);
+        let mut given = Namespaces::new();
         for &package in packages {
-            let id = found.id(package, limits)?;
-            if given
-                .insert(package.name(), id)
-                .is_some_and(|other| other != id)
-            {
-                return Err(GraphError::DuplicatePackage {
-                    name: package.name().into(),
-                });
-            }
+            let id = found.id(ptr::from_ref(package), package)?;
+            give(&mut given, package.name().into(), id)?;
         }
-        // Each node can find more packages. They wait in a list, not on the call stack, and each
-        // is found once, so a long chain can't overflow the stack and a loop ends.
         let mut nodes = Vec::new();
-        while let Some(&(package, id)) = found.packages.get(nodes.len()) {
-            nodes.push(Node::new(package, id, &mut found, limits)?);
+        while let Some((package, id)) = found.next(nodes.len()) {
+            nodes.push(Node::of(package, id, &mut found, limits)?);
         }
-        Ok(Self { nodes, given })
+        Ok(Self::new(nodes, given))
+    }
+
+    /// Makes the graph of `nodes`, each at the place its ID gives, where `given` holds the crates
+    /// that code outside every crate can require. Every ID that a node or `given` holds must be the
+    /// ID of a node.
+    pub(crate) fn new(nodes: Vec<Node>, given: Namespaces) -> Self {
+        Self { nodes, given }
     }
 
     /// Returns the crate named `name` among those given to the graph, or `None` when there is none.
@@ -184,7 +204,7 @@ impl ModuleGraph {
     /// Returns the own name of the crate `id`, or `None` when the graph has no such crate.
     #[must_use]
     pub fn package_name(&self, id: PackageId) -> Option<&str> {
-        self.nodes.get(id.place()).map(|node| node.name)
+        self.nodes.get(id.place()).map(|node| node.name.as_ref())
     }
 
     /// Checks that `module`, the whole name of a module that a host adds for `require`, hides no
@@ -194,13 +214,15 @@ impl ModuleGraph {
     /// # Errors
     ///
     /// Returns [`NameError::HostCrate`] when a crate of the graph has the first part of `module` as
-    /// its own name, or [`NameError::HostDependency`] when a crate gives that name to a dependency,
-    /// for the first such crate the graph found.
+    /// its own name, or [`NameError::HostDependency`] when a crate gives that name to a dependency
+    /// or a dev-dependency, for the first such crate the graph found.
     pub fn check_host_module(&self, module: &str) -> Result<(), NameError> {
         let (name, _) = split(module);
         self.nodes
             .iter()
-            .find(|node| node.namespaces.contains_key(name))
+            .find(|node| {
+                node.namespaces.contains_key(name) || node.dev_namespaces.contains_key(name)
+            })
             .map_or(Ok(()), |node| {
                 Err(if node.name == name {
                     NameError::HostCrate {
@@ -210,7 +232,7 @@ impl ModuleGraph {
                 } else {
                     NameError::HostDependency {
                         name: name.into(),
-                        dependent: node.name.into(),
+                        dependent: node.name.clone().into_owned(),
                         module: module.into(),
                     }
                 })
@@ -226,13 +248,45 @@ impl ModuleGraph {
     /// own name nor a dependency's, [`RequireError::UnknownModule`] when that crate has no such
     /// module, and [`RequireError::Private`] when the module is another crate's and private.
     pub fn resolve(&self, from: PackageId, name: &str) -> Result<ModuleRef<'_>, RequireError> {
-        match self.nodes.get(from.place()) {
-            Some(node) => self.find(name, &node.namespaces, Some(from)),
-            None => Err(RequireError::UnknownCrate {
+        let Some(node) = self.nodes.get(from.place()) else {
+            return Err(unknown_crate(name, None));
+        };
+        let package = node
+            .namespaces
+            .get(split(name).0)
+            .ok_or_else(|| unknown_crate(name, Some(node)))?;
+        self.find(name, *package, Some(from))
+    }
+
+    /// Returns the module that `name` means to a script under the `tests/` or `examples/` folder of
+    /// the crate `of`. Such a script sees the crate as a dependent does: its root module and its
+    /// exported ones, with those of the crates it depends on and dev-depends on. Only a graph that
+    /// [`ModuleGraph::from_metadata`] makes knows the dev-dependencies, because Cargo doesn't
+    /// compile them into a host.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`ModuleGraph::resolve`], with [`RequireError::UnknownDevCrate`] in
+    /// place of [`RequireError::UnknownCrate`] when the graph holds the crate `of`, and with
+    /// [`RequireError::Private`] for a private module of that crate too.
+    pub fn resolve_in_tests(
+        &self,
+        of: PackageId,
+        name: &str,
+    ) -> Result<ModuleRef<'_>, RequireError> {
+        let Some(node) = self.nodes.get(of.place()) else {
+            return Err(unknown_crate(name, None));
+        };
+        let (namespace, _) = split(name);
+        let package = node
+            .namespaces
+            .get(namespace)
+            .or_else(|| node.dev_namespaces.get(namespace))
+            .ok_or_else(|| RequireError::UnknownDevCrate {
                 name: name.into(),
-                from: None,
-            }),
-        }
+                from: node.name.clone().into_owned(),
+            })?;
+        self.find(name, *package, None)
     }
 
     /// Returns the module that `name` means to code outside every crate, such as a chunk that the
@@ -245,63 +299,78 @@ impl ModuleGraph {
     /// Returns the errors of [`ModuleGraph::resolve`], with no crate in
     /// [`RequireError::UnknownCrate`].
     pub fn resolve_outside(&self, name: &str) -> Result<ModuleRef<'_>, RequireError> {
-        self.find(name, &self.given, None)
+        let package = self
+            .given
+            .get(split(name).0)
+            .ok_or_else(|| unknown_crate(name, None))?;
+        self.find(name, *package, None)
     }
 
-    /// Looks up `name` for the scripts of the crate `from`, or for code outside every crate when
-    /// it is `None`, which see the crates in `namespaces`.
+    /// Looks up `name`, whose first part means the crate `package` to the code that asks: the
+    /// scripts of the crate `from`, or code outside every crate when it is `None`.
     fn find(
         &self,
         name: &str,
-        namespaces: &HashMap<&'static str, PackageId>,
+        package: PackageId,
         from: Option<PackageId>,
     ) -> Result<ModuleRef<'_>, RequireError> {
-        let (namespace, module) = split(name);
-        let Some(&package) = namespaces.get(namespace) else {
-            return Err(RequireError::UnknownCrate {
-                name: name.into(),
-                from: from.map(|from| self.node(from).name.into()),
-            });
-        };
-        let node = self.node(package);
+        // Every ID that the graph holds is the place of a node, since each way to build a graph
+        // makes a node for each crate it finds. The methods check the IDs that callers give.
+        let node = &self.nodes[package.place()];
+        let (_, module) = split(name);
         // An empty name is the root module's only when no dot comes before it.
         let found = match module {
-            None => node.modules.get(""),
+            None => node.modules.get_key_value(""),
             Some("") => None,
-            Some(module) => node.modules.get(module),
+            Some(module) => node.modules.get_key_value(module),
         };
         match found {
             None => Err(RequireError::UnknownModule {
                 name: name.into(),
-                package: node.name.into(),
+                package: node.name.clone().into_owned(),
             }),
             // The root module is never private, whatever a package written by hand says.
-            Some(found) if module.is_none() || found.is_exported() || from == Some(package) => {
+            Some((own, found)) if module.is_none() || found.exported || from == Some(package) => {
                 Ok(ModuleRef {
                     package,
-                    name: found.name(),
-                    source: found.source(),
+                    name: own,
+                    source: &found.source,
                 })
             }
             Some(_) => Err(RequireError::Private {
                 name: name.into(),
-                package: node.name.into(),
+                package: node.name.clone().into_owned(),
             }),
         }
     }
+}
 
-    /// Returns the node of a crate of this graph.
-    fn node(&self, id: PackageId) -> &Node {
-        // Every ID that the graph holds is the place of a node, since `of_with` makes a node for
-        // each package it finds; `resolve` checks the ones that callers give.
-        &self.nodes[id.place()]
+/// The error of a name whose first part names no crate that the scripts of the crate of `from`, or
+/// code outside every crate when it is `None`, can see.
+fn unknown_crate(name: &str, from: Option<&Node>) -> RequireError {
+    RequireError::UnknownCrate {
+        name: name.into(),
+        from: from.map(|node| node.name.clone().into_owned()),
+    }
+}
+
+/// Adds the crate `id`, whose own name is `name`, to the crates given to a graph.
+pub(crate) fn give(given: &mut Namespaces, name: Name, id: PackageId) -> Result<(), GraphError> {
+    match given.entry(name) {
+        Entry::Occupied(entry) if *entry.get() != id => Err(GraphError::DuplicatePackage {
+            name: entry.key().clone().into_owned(),
+        }),
+        entry => {
+            entry.or_insert(id);
+            Ok(())
+        }
     }
 }
 
 impl fmt::Debug for ModuleGraph {
     /// Writes the names of the graph's crates, in the order the graph found them.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let names: Vec<&str> = self.nodes.iter().map(|node| node.name).collect();
+        let names: Vec<&str> = self.nodes.iter().map(|node| node.name.as_ref()).collect();
         f.debug_struct("ModuleGraph")
             .field("packages", &names)
             .finish()
@@ -311,106 +380,198 @@ impl fmt::Debug for ModuleGraph {
 impl Node {
     /// Checks the names of `package`, whose ID is `id`, and makes its node, adding its dependencies
     /// to `found`.
-    fn new(
+    fn of(
         package: &'static Package,
         id: PackageId,
-        found: &mut Found,
+        found: &mut Found<*const Package, &'static Package>,
         limits: &Limits,
     ) -> Result<Self, GraphError> {
-        let name = package.name();
-        if !is_lua_name(name) {
-            return Err(GraphError::InvalidCrateName { name: name.into() });
-        }
-        package.check_names()?;
-        let mut namespaces = HashMap::from([(name, id)]);
+        let mut node = Self::new(package.name().into(), id)?;
         for dependency in package.dependencies() {
-            if !is_lua_name(dependency.name()) {
-                return Err(GraphError::InvalidDependencyName {
-                    name: dependency.name().into(),
-                    dependent: name.into(),
-                });
-            }
-            let id = found.id(dependency.package(), limits)?;
-            if namespaces.insert(dependency.name(), id).is_some() {
-                return Err(GraphError::DuplicateNamespace {
-                    name: dependency.name().into(),
-                    package: name.into(),
-                });
-            }
+            let to = dependency.package();
+            let id = found.id(ptr::from_ref(to), to)?;
+            node.add_dependency(dependency.name().into(), id)?;
         }
+        node.reserve_modules(package.modules().len(), limits)?;
+        for module in package.modules() {
+            let source = module.source().into();
+            node.add_module(module.name().into(), source, module.is_exported(), limits)?;
+        }
+        Ok(node)
+    }
+
+    /// Makes the node of the crate named `name`, whose ID is `id`, with no modules or dependencies
+    /// yet. It checks the name.
+    pub(crate) fn new(name: Name, id: PackageId) -> Result<Self, GraphError> {
+        if !is_lua_name(&name) {
+            return Err(GraphError::InvalidCrateName {
+                name: name.into_owned(),
+            });
+        }
+        names::check_crate(&name)?;
         Ok(Self {
+            namespaces: HashMap::from([(name.clone(), id)]),
+            dev_namespaces: HashMap::new(),
+            modules: HashMap::new(),
             name,
-            namespaces,
-            modules: modules(package, limits)?,
         })
     }
-}
 
-/// Checks the names of the modules of `package`, and returns the modules by name.
-fn modules(
-    package: &'static Package,
-    limits: &Limits,
-) -> Result<HashMap<&'static str, &'static Module>, GraphError> {
-    let count = package.modules().len();
-    if count > limits.modules {
-        return Err(GraphError::TooManyModules {
-            package: package.name().into(),
-            count,
-            limit: limits.modules,
-        });
+    /// Adds a dependency on the crate `id`, which the crate calls `name`. It checks the name.
+    pub(crate) fn add_dependency(&mut self, name: Name, id: PackageId) -> Result<(), GraphError> {
+        self.check_dependency(&name)?;
+        match self.namespaces.entry(name) {
+            Entry::Occupied(entry) => Err(GraphError::DuplicateNamespace {
+                name: entry.key().clone().into_owned(),
+                package: self.name.clone().into_owned(),
+            }),
+            Entry::Vacant(entry) => {
+                entry.insert(id);
+                Ok(())
+            }
+        }
     }
-    let mut modules = HashMap::with_capacity(count);
-    for module in package.modules() {
-        let name = module.name();
+
+    /// Adds a dev-dependency on the crate `id`, which the crate calls `name`, once every dependency
+    /// is added. It checks the name. A crate can be both a dependency and a dev-dependency, and a
+    /// crate can dev-depend on itself, as Cargo allows, so a name may come twice for one crate.
+    pub(crate) fn add_dev_dependency(
+        &mut self,
+        name: Name,
+        id: PackageId,
+    ) -> Result<(), GraphError> {
+        self.check_dependency(&name)?;
+        let known = self.namespaces.get(&name);
+        match known.or_else(|| self.dev_namespaces.get(&name)) {
+            Some(&other) if other != id => Err(GraphError::DuplicateNamespace {
+                name: name.into_owned(),
+                package: self.name.clone().into_owned(),
+            }),
+            Some(_) => Ok(()),
+            None => {
+                self.dev_namespaces.insert(name, id);
+                Ok(())
+            }
+        }
+    }
+
+    /// Checks the name that the crate gives a dependency.
+    fn check_dependency(&self, name: &str) -> Result<(), GraphError> {
+        if !is_lua_name(name) {
+            return Err(GraphError::InvalidDependencyName {
+                name: name.into(),
+                dependent: self.name.clone().into_owned(),
+            });
+        }
+        Ok(names::check_dependency(&self.name, name)?)
+    }
+
+    /// Checks the number of the crate's modules, and makes room for them.
+    pub(crate) fn reserve_modules(
+        &mut self,
+        count: usize,
+        limits: &Limits,
+    ) -> Result<(), GraphError> {
+        if count > limits.modules {
+            return Err(GraphError::TooManyModules {
+                package: self.name.clone().into_owned(),
+                count,
+                limit: limits.modules,
+            });
+        }
+        self.modules.reserve(count);
+        Ok(())
+    }
+
+    /// Adds the module `name`, which other crates can require when it is `exported`. It checks the
+    /// name.
+    pub(crate) fn add_module(
+        &mut self,
+        name: Name,
+        source: Cow<'static, [u8]>,
+        exported: bool,
+        limits: &Limits,
+    ) -> Result<(), GraphError> {
         if name.len() > limits.name_len {
             return Err(GraphError::ModuleNameTooLong {
-                package: package.name().into(),
+                package: self.name.clone().into_owned(),
                 len: name.len(),
                 limit: limits.name_len,
             });
         }
-        if !is_module_name(name) {
+        if !is_module_name(&name) {
             return Err(GraphError::InvalidModuleName {
-                name: name.into(),
-                package: package.name().into(),
+                name: name.into_owned(),
+                package: self.name.clone().into_owned(),
             });
         }
-        if modules.insert(name, module).is_some() {
-            return Err(GraphError::DuplicateModule {
-                name: name.into(),
-                package: package.name().into(),
-            });
+        match self.modules.entry(name) {
+            Entry::Occupied(entry) => Err(GraphError::DuplicateModule {
+                name: entry.key().clone().into_owned(),
+                package: self.name.clone().into_owned(),
+            }),
+            Entry::Vacant(entry) => {
+                entry.insert(NodeModule { source, exported });
+                Ok(())
+            }
         }
     }
-    Ok(modules)
+
+    /// The crate's own name.
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    /// Whether the crate holds the module `name`.
+    pub(crate) fn has_module(&self, name: &str) -> bool {
+        self.modules.contains_key(name)
+    }
 }
 
-/// The packages found so far, each with the ID of its place in the list.
-#[derive(Default)]
-struct Found {
-    packages: Vec<(&'static Package, PackageId)>,
-    ids: HashMap<*const Package, PackageId>,
+/// The crates found so far, each a `T` with the ID of its place in the list, and told from the
+/// others by a key of type `K`.
+///
+/// A node can find more crates. They wait in the list, not on the call stack, and each is found
+/// once, so a long chain can't overflow the stack and a loop ends.
+pub(crate) struct Found<K, T> {
+    crates: Vec<(T, PackageId)>,
+    ids: HashMap<K, PackageId>,
+    /// The most crates the list may hold.
+    limit: usize,
 }
 
-impl Found {
-    /// Returns the ID of `package`, which joins the list the first time it is found.
-    fn id(&mut self, package: &'static Package, limits: &Limits) -> Result<PackageId, GraphError> {
-        match self.ids.entry(ptr::from_ref(package)) {
+impl<K: Eq + Hash, T: Copy> Found<K, T> {
+    /// Makes an empty list, which `limits` bounds.
+    pub(crate) fn new(limits: &Limits) -> Self {
+        Self {
+            crates: Vec::new(),
+            ids: HashMap::new(),
+            limit: limits.packages,
+        }
+    }
+
+    /// Returns the ID of the crate whose key is `key`, which joins the list the first time it is
+    /// found.
+    pub(crate) fn id(&mut self, key: K, found: T) -> Result<PackageId, GraphError> {
+        match self.ids.entry(key) {
             Entry::Occupied(entry) => Ok(*entry.get()),
             Entry::Vacant(entry) => {
-                let place = self.packages.len();
+                let place = self.crates.len();
                 let id = u32::try_from(place)
                     .ok()
-                    .filter(|_| place < limits.packages)
+                    .filter(|_| place < self.limit)
                     .and_then(|place| NonZeroU32::MIN.checked_add(place))
                     .map(PackageId)
-                    .ok_or(GraphError::TooManyPackages {
-                        limit: limits.packages,
-                    })?;
-                self.packages.push((package, id));
+                    .ok_or(GraphError::TooManyPackages { limit: self.limit })?;
+                self.crates.push((found, id));
                 Ok(*entry.insert(id))
             }
         }
+    }
+
+    /// Returns the crate at `place` in the list, counted from 0, with its ID.
+    pub(crate) fn next(&self, place: usize) -> Option<(T, PackageId)> {
+        self.crates.get(place).copied()
     }
 }
 
@@ -436,7 +597,7 @@ impl<'graph> ModuleRef<'graph> {
 
 impl fmt::Debug for ModuleRef<'_> {
     /// Writes the module's crate and name, and the length of its source in place of its bytes, as
-    /// [`Module`] does.
+    /// [`Module`](crate::Module) does.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ModuleRef")
             .field("package", &self.package)

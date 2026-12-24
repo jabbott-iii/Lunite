@@ -80,6 +80,13 @@ first, then the parser's, each in the order its enum lists them. Each message is
 5.5.1's where the syntax is Lua's; [`syntax.md`](syntax.md#syntax-errors) says how the diagnostics
 are made from the errors.
 
+The `M` codes of script crates come from `lunite-package`. Every script crate depends on it, so it
+depends only on `lunite-json` (ADR-0082: what script crates leave open, settled) and can't use
+`Diagnostic` from `lunite-syntax`. Its `ManifestError` gives the number of the code, the message,
+the hint, the path of the crate's `Cargo.toml`, and the path of keys to the value at fault. The tool
+that reports it makes the `Diagnostic`, and finds the span of the key with `lunite-toml` (M14.6).
+M6.3 adds the codes for `Lunite.toml`.
+
 ### Registry
 
 | Code | Name | Meaning | Lands in |
@@ -112,6 +119,24 @@ are made from the errors.
 | `P0026` | `lua-not-equal` | `'~=' is not an operator: use '!=' to test inequality`: Lua's `~=`, with a fix that writes `!=` | M1.6 |
 | `P0027` | `lua-bitwise-xor` | `'~' is not a binary operator: use '^' for bitwise XOR`: Lua's binary `~`, with a fix that writes `^` | M1.6 |
 | `P0028` | `nesting-too-deep` | `C stack overflow`: blocks and expressions nested one level past the parser's limit of 197 levels | M1.8 |
+| `M0001` | `unknown-key` | `[package.metadata.lunite]` holds a key other than `exports`, such as `export` | M14.10 |
+| `M0002` | `wrong-type` | `[package.metadata.lunite]` isn't a table, or its `exports` isn't an array of strings | M14.10 |
+| `M0003` | `unknown-export` | `exports` names a module that the crate doesn't have | M14.10 |
+| `M0004` | `no-library` | A script crate has no Rust library, so nothing can depend on it | M14.10 |
+| `M0005` | `missing-lunite-package` | A script crate doesn't depend on `lunite-package` | M14.10 |
+| `M0006` | `incompatible-lunite` | A script crate depends on a version of `lunite-package` that isn't compatible with the tool's | M14.10 |
+| `M0007` | `optional-dependency` | A dependency on a script crate is optional | M14.10 |
+| `M0008` | `platform-dependency` | A dependency on a script crate is limited to some platforms | M14.10 |
+| `M0009` | `reserved-crate-name` | A script crate has the name of a standard library, such as `string` | M14.10 |
+| `M0010` | `reserved-dependency-name` | A script crate gives a script crate it depends on the name of a standard library | M14.10 |
+| `M0011` | `invalid-crate-name` | A script crate's name isn't a Lua name | M14.10 |
+| `M0012` | `invalid-dependency-name` | The name a script crate gives a script crate it depends on isn't a Lua name | M14.10 |
+| `M0013` | `duplicate-dependency-name` | A script crate uses one name for two crates: for two dependencies, or for a dependency and itself | M14.10 |
+| `M0014` | `duplicate-crate-name` | Two script crates of one workspace have one name | M14.10 |
+| `M0015` | `duplicate-module` | Two files hold one module, such as `src/a.lit` and `src/a/init.lit` | M14.10 |
+| `M0016` | `module-name-too-long` | A module's name is longer than the limit, 256 bytes by default | M14.10 |
+| `M0017` | `too-many-modules` | A script crate holds more modules than the limit, 10,000 by default | M14.10 |
+| `M0018` | `too-many-crates` | A project uses more script crates than the limit, 10,000 by default | M14.10 |
 
 ## Output formats
 
@@ -317,7 +342,8 @@ sinks = ["game.run_command"]
 - Invariant 1: a test in `lunite-cli` collects every code each tool can emit and compares the
   list with the registry table in this file. For the `P` codes, a unit test in
   `crates/syntax/src/source_error.rs` already compares the code of each kind of lexical and syntax
-  error with the `P` rows of the registry, in order.
+  error with the `P` rows of the registry, in order. One in `crates/package/src/metadata/error.rs`
+  does the same for the `M` codes of script crates.
 - Invariant 2: a property test runs every tool on generated programs, valid and broken, and checks
   each span.
 - Invariant 3: tests parse the JSON Lines output with `lunite-json`, and check SARIF logs for the

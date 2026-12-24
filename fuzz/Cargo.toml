@@ -12,6 +12,7 @@ publish = false
 lunite-bytecode.workspace = true
 lunite-compiler.workspace = true
 lunite-json.workspace = true
+lunite-package.workspace = true
 lunite-stdlib.workspace = true
 lunite-syntax.workspace = true
 lunite-testkit.workspace = true

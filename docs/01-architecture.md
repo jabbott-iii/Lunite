@@ -147,7 +147,7 @@ flowchart TB
   types -.-> analysis
   analysis -.-> syntax
   fmt -.-> syntax
-  pkg -.-> json
+  pkg --> json
   api --> pkg
   analysis -.-> pkg
   analysis -.-> toml
@@ -203,8 +203,8 @@ docs/                 these documents
 ## Using script crates
 
 A Rust host and `lunite run` reach the same modules by two paths (ADR-0081: Lunite packages are Rust
-crates, managed by Cargo and published on crates.io). M14.5 built the host's path, and the path of
-`lunite run` lands in M14.6.
+crates, managed by Cargo and published on crates.io). M14.5 built the host's path. Of the path of
+`lunite run`, M14.10 built the graph, and the rest lands in M14.6.
 
 In a host:
 

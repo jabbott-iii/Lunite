@@ -9,7 +9,8 @@ its binary, and `lunite run` reads their modules from the folders Cargo gives. T
 embedding API and the analysis tools alike. It does no input or output of its own: `lunite-cli` runs
 Cargo and reads the files. M14 builds it: M14.1 built the `Package` type and the rules for names as
 this spec describes, M14.4 built the graph of the crates in a host, M14.5 built the states whose
-`require` follows it, and the graph from `cargo metadata` lands in M14.10.
+`require` follows it, and M14.10 built the graph from `cargo metadata`. `lunite` runs Cargo and
+reads the files from M14.6.
 
 ADR-0081 keeps the rules for modules of ADR-0038 (packages and modules, as Cargo has). ADR-0082
 settles the generated file, the tool settings, the commands, and how `lunite` runs Cargo.
@@ -123,7 +124,9 @@ check = { package = "example-check", version = "2.0" }
 
 - `[package.metadata.lunite]` is the only part Lunite defines, and `exports`, an array of module
   names, is its only key. A crate without the table isn't a script crate, and `require` can't reach
-  it. A key the table doesn't define is an error, with a hint naming the closest key that exists.
+  it. A key the table doesn't define is an error, with a hint naming `exports`. So is a name in
+  `exports` that no module of the crate has. The root module can be listed, though it is always
+  exported, and a name can come twice.
 - The library's name is the crate's own name in `require`. Cargo makes it from the package's name,
   with `_` for each `-`, unless `[lib]` gives another.
 - A crate knows a dependency by its library's name, as its Rust code does. With Cargo's `package`
@@ -144,9 +147,10 @@ ADR-0082 adds two rules:
 - Each script crate depends on `lunite-package`, and the version of it that Cargo resolves is the
   version of Lunite the crate needs. `lunite` refuses a crate whose version isn't compatible with
   its own, under Cargo's rule for compatible versions: 1.2.0 and 1.9.3 are compatible, and 0.4.1 and
-  0.5.0 aren't.
+  0.5.0 aren't. A tag for a pre-release, as in 1.0.0-beta.1, changes nothing.
 - A dependency on another script crate can't be optional or limited to some platforms, because the
-  generated file lists every one. Such a dependency is an error at its key.
+  generated file lists every one. Such a dependency is an error at its key. A dev-dependency can be
+  limited, because the generated file lists none, and `require` never finds a build-dependency.
 
 An error in `[package.metadata.lunite]` or in a script crate's layout is a diagnostic with an `M`
 code ([`diagnostics.md`](diagnostics.md#codes)). The values come from the JSON of `cargo metadata`,
@@ -255,7 +259,8 @@ pub use scripts::PACKAGE;
 `lunite` runs `cargo metadata --format-version 1`, which resolves the dependencies, fetches the
 crates it lacks, updates `Cargo.lock` if a choice changed, and prints JSON. For each crate, the
 JSON gives its folder, its `[package.metadata]` table, and the name it gives each dependency.
-`lunite-package` builds the graph from it, and `lunite` reads each module from its crate's folder.
+`lunite-package` builds the graph from it, as "[The API](#the-api)" describes, and `lunite` reads
+each module from its crate's folder. M14.6 builds what this section says of `lunite`.
 
 - **No crate's Rust code runs.** `cargo metadata` compiles nothing and runs no build script, and
   `lunite` compiles no Rust (ADR-0081).
@@ -424,6 +429,7 @@ pub struct ModuleRef<'graph> { /* package, name, source */ }   // each with a me
 #[non_exhaustive]
 pub enum RequireError {   // Display writes the message, and hint() gives an Option<String>
     UnknownCrate { name: String, from: Option<String> },
+    UnknownDevCrate { name: String, from: String },   // M14.10: the hint names dev-dependencies
     UnknownModule { name: String, package: String },
     Private { name: String, package: String },
 }
@@ -444,37 +450,90 @@ pub enum RequireError {   // Display writes the message, and hint() gives an Opt
 - The host's own modules aren't in the graph. The state looks for them first, and gives the graph
   each one's name to check (M14.5).
 
-The sketch of the graph from `cargo metadata` shows its shape; M14.10 settles the names.
+The graph from `cargo metadata`, built in M14.10 as described here:
 
 ```rust
 /// What the graph asks about the files of a crate. The command-line tool implements it with the
-/// file system, and tests with crates held in memory.
+/// file system (M14.6), and tests with crates held in memory.
 pub trait Files {
-    fn modules(&mut self, folder: &Path) -> Result<Vec<String>, Error>;
-    fn read(&mut self, folder: &Path, module: &str) -> Result<Vec<u8>, Error>;
+    /// Every path under the crate's `src/`, relative to it, with `/` between its parts.
+    fn list(&mut self, folder: &Path) -> io::Result<Vec<String>>;
+    fn read(&mut self, folder: &Path, path: &str) -> io::Result<Vec<u8>>;
 }
 
 impl ModuleGraph {
-    /// The graph of the crates that `cargo metadata` lists.
+    /// The graph of the script crates that `cargo metadata` lists.
     pub fn from_metadata(
         json: &[u8],
         files: &mut impl Files,
         limits: &Limits,
-    ) -> Result<ModuleGraph, GraphError>;
+    ) -> Result<ModuleGraph, MetadataError>;
+
+    /// What a name means to the scripts in a crate's `tests/` and `examples/`.
+    pub fn resolve_in_tests(&self, of: PackageId, name: &str)
+        -> Result<ModuleRef<'_>, RequireError>;
+}
+
+#[non_exhaustive]
+pub enum MetadataError {
+    Json(lunite_json::Error),                              // not JSON, or past a limit
+    Format { key: &'static str, expected: &'static str },  // not what Cargo prints
+    Manifest(Box<ManifestError>),                          // a crate breaks a rule
+    Files { path: PathBuf, error: io::Error },             // from `Files`
+}
+
+/// A rule that a crate breaks. `Display` writes the message.
+pub struct ManifestError { /* ... */ }
+impl ManifestError {
+    pub fn code(&self) -> u16;              // 1 for `M0001`
+    pub fn hint(&self) -> Option<String>;
+    pub fn manifest(&self) -> &Path;        // the crate's Cargo.toml
+    pub fn key(&self) -> &[String];         // such as ["dependencies", "json"]
+    pub fn kind(&self) -> &ManifestErrorKind;
 }
 ```
+
+- **Which crates.** The graph is given the members of the workspace that are script crates, and it
+  finds the script crates that they depend on, directly or through other script crates, and those
+  that they dev-depend on. A host that depends on script crates isn't one itself, so a workspace
+  that holds only a host gives an empty graph. Cargo lists the dev-dependencies of the workspace's
+  members only, so no other crate has any here.
+- **One set of rules.** Both ways to build a graph make each crate through the same code, which
+  checks its names and its modules, so an error is the same in a host and in the tools. The nodes
+  borrow what a `Package` holds and own what comes from JSON and files.
+- **Dev-dependencies.** `resolve` never finds a crate that is only a dev-dependency.
+  `resolve_in_tests` finds it, and sees the crate itself as a dependent does. In a graph of
+  `Package` values it finds no dev-dependency, because Cargo compiles none into a host. A crate can
+  be a dependency and a dev-dependency under one name, and a crate can dev-depend on itself, as
+  Cargo allows.
+- **The first error.** The graph stops at the first error, and any crate that breaks a rule stops
+  it, as a broken member of a workspace stops Cargo. It checks a crate's version of `lunite-package`
+  before anything else, because a later version of Lunite can define keys that this one doesn't. It
+  reads the crate's modules in order of name, so the same crates give the same error whatever order
+  their files are listed in.
+- **Optional dependencies.** Cargo leaves out an optional dependency that no feature turns on, so
+  nothing says whether it is a script crate, and the graph can't refuse it. It refuses one that
+  Cargo lists, which includes one that is a dev-dependency too.
+- **The place of an error.** `ManifestError::key` gives the path of keys from the root of
+  `Cargo.toml`, with a dependency under the key that the file gives it, whatever table holds it:
+  `["target", "cfg(windows)", "dependencies", "json"]`. The file can lack the last key, when a
+  dependency is missing or its table comes from the workspace's `Cargo.toml`, and the error is then
+  about the closest key the file has. The path is empty for an error about the crate's files.
+- **What the graph refuses besides.** A script crate without a Rust library, which no crate could
+  depend on, and JSON without a key that Cargo prints, by the key's name.
 
 ## Limits
 
 The crates a project depends on come from other people, so every count has a limit with a named
 default, and each limit has a test one past its value. M14.4 set the limits on crates, modules, and
 names, as the fields `packages`, `modules`, and `name_len` of `Limits`, which `Limits::default()`
-gives these values. The limit on the JSON is proposed; M14.10 sets it. crates.io has a limit of its
+gives these values, and M14.10 those on the JSON, as the field `json`. crates.io has a limit of its
 own: 10 MB for a crate's file.
 
 | Limit | Default |
 | :- | :- |
 | Size of the JSON of `cargo metadata` | 64 MB, the default of [`lunite-json`](json.md#parser-and-writer) |
+| Depth of the JSON's arrays and objects | 128 levels, the most `lunite-json` reads |
 | Script crates in one graph | 10,000 |
 | Modules of one crate | 10,000 |
 | Length of a module name, without its crate's name | 256 bytes |
@@ -495,13 +554,15 @@ own: 10 MB for a crate's file.
 7. With `--locked`, no command changes `Cargo.lock` or `src/scripts.rs`; with `--offline`, no
    command starts a network operation.
 8. No JSON and no set of packages makes the graph panic, and it is built in time proportional to
-   the number of modules and dependencies.
+   the number of modules and dependencies, and to the length of the JSON.
 
 ## Tests
 
 - Invariant 1: hostile-input tests in `crates/package/tests/hostile_metadata.rs` give tables with
-  unknown keys, `export` for `exports`, values of the wrong type, exports that name no module, and
-  each limit one past its value, and expect each exact diagnostic (M14.10).
+  unknown keys, `export` for `exports`, values of the wrong type, and exports that name no module,
+  and expect each exact diagnostic: its code, message, hint, `Cargo.toml`, and key. They do the same
+  for each other rule, and give each limit at its value and one past it, JSON that Cargo never
+  prints, and files that can't be read (M14.10).
 - Invariant 2: `crates/package/tests/graph.rs` checks what each kind of name means to a crate and to
   code outside every crate, with each message and hint, and a property test in
   `crates/package/tests/generated_graphs.rs` compares what each name means in generated graphs with
@@ -513,7 +574,11 @@ own: 10 MB for a crate's file.
   code of `load`, a coroutine, a precompiled chunk, and a Rust function acts for, the limits, and
   each error of `Lua::add_packages` (M14.5). `crates/lunite/tests/hostile_sandbox.rs` runs a hostile
   crate ([`sandbox.md`](sandbox.md#tests), invariant 10).
-- Invariant 3: a test builds each fixture crate's graph both ways and compares them (M14.6).
+- Invariant 3: `crates/package/tests/metadata.rs` builds the graph of a workspace of three script
+  crates from the recorded output of Cargo 1.100.1 and from their `Package` values, and compares
+  what each name means in both. A property test in `crates/package/tests/generated_graphs.rs` does
+  the same for generated packages, and compares the errors of those that break a rule (M14.10). A
+  test builds each fixture crate's graph both ways, from its files and its generated file (M14.6).
 - Invariant 4: a property test writes the file for generated crates whose files are listed in
   different orders, and compares the bytes; an end-to-end test compiles the file of each fixture
   crate (M14.6).
@@ -528,8 +593,9 @@ own: 10 MB for a crate's file.
 - Invariant 8: a property test in `crates/package/tests/generated_graphs.rs` builds graphs from
   generated packages, some of which break a rule, and `crates/package/tests/hostile_graph.rs` checks
   each limit at its value and one past it, a chain of 100,000 crates, and 64 layers of crates that
-  each share the layer below (M14.4). The `metadata` fuzz target does the same for the JSON
-  (M14.10).
+  each share the layer below (M14.4). For the JSON, `hostile_metadata.rs` gives a chain of 10,000
+  crates, and the `metadata` fuzz target reads mutated workspaces, as
+  [`04-quality.md`](../04-quality.md#lunite-fuzz) describes (M14.10).
 - Names: `crates/package/tests/names.rs` checks the name of a file for each rule, and generated
   paths against the names their parts make, and that each name leads back to its file.
   `crates/package/tests/package.rs` checks that a `static` package reaches the modules of the ones

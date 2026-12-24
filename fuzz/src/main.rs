@@ -49,6 +49,7 @@ mod folder;
 mod generate;
 mod interpreter;
 mod json;
+mod metadata;
 mod mutate;
 mod replay;
 mod runner;

@@ -2,14 +2,15 @@
 //! defines it.
 //!
 //! It depends on nothing but the standard library, because Lunite uses no third-party code
-//! (ADR-0002). The package crate will read the output of `cargo metadata` with it, from M14.10, and
-//! the command line will write its errors with it, from M15.5. It will also frame the messages of
-//! the Language Server Protocol and the Debug Adapter Protocol, from M9.1. Lunite's [design
-//! document] for the crate says why it is built this way.
+//! (ADR-0002). `lunite-package` reads the output of `cargo metadata` with it, and the command line
+//! will write its errors with it, from M15.5. It will also frame the messages of the Language
+//! Server Protocol and the Debug Adapter Protocol, from M9.1. Lunite's [design document] for the
+//! crate says why it is built this way.
 //!
 //! # The parts
 //!
-//! - Values: [`Json`] is a value of any kind. An object keeps its keys in order.
+//! - Values: [`Json`] is a value of any kind. An object keeps its keys in order, and [`Json::get`]
+//!   finds the value of one.
 //! - Reading: [`parse`] reads a document under [`Limits`], or returns an [`Error`] that says what
 //!   is wrong, as an [`ErrorKind`], and at which byte.
 //! - Writing: [`write`](fn@write) writes a value on one line, the same on every platform.

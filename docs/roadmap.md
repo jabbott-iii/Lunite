@@ -3959,7 +3959,26 @@ milestone:
     - A dependency named after a host module is refused when the graph is installed.
   - Verify: `cargo test -p lunite --test packages --locked`
 
-- [ ] **M14.10 — package: the graph from `cargo metadata`**
+- [x] **M14.10 — package: the graph from `cargo metadata`**
+  - Note: built on 2026-12-24 in `crates/package/src/metadata.rs` and the folder beside it, as
+    [`specs/package.md`](specs/package.md#the-api) describes. Both ways to build a graph make each
+    crate through the same code, so the names and the modules go through one set of checks.
+  - Note: `lunite-package` depends only on `lunite-json` (ADR-0082), so it can't make a `Diagnostic`
+    of `lunite-syntax`. Its `ManifestError` gives the number of the `M` code, the message, the hint,
+    the `Cargo.toml`, and the path of keys, and M14.6 makes the diagnostic. The codes are `M0001` to
+    `M0018` in the [registry](specs/diagnostics.md#registry).
+  - Note: the spec left these open, and this task settled them. The first error stops the graph, in
+    whichever crate it is. A crate's version of `lunite-package` is checked before its other rules.
+    A dev-dependency can be limited to some platforms, and a build-dependency is ignored.
+    `ModuleGraph::resolve_in_tests` looks up names for `tests/` and `examples/`.
+  - Note: Cargo leaves out an optional dependency that no feature turns on, so the graph can't tell
+    that it is a script crate, and refuses only the optional ones that Cargo lists.
+  - Note: `crates/package/tests/metadata/workspace.json` is the output of Cargo 1.100.1 for a real
+    workspace of three script crates, with its paths shortened. It and the corpus hold
+    `LUNITE_VERSION` for the version of `lunite-package`, so a release changes neither.
+  - Note: one million runs of the `metadata` target from seed 0 took about 8 minutes in a debug
+    build on an Intel Core i7-11800H, with other tests running beside it, and none failed. The
+    target joins CI's Fuzz job.
   - Note (from M14.4): `ModuleGraph` borrows its names and sources for `'static`, from `Package`
     values, so the graph from JSON needs nodes that own them. `ModuleRef` already borrows from the
     graph, so its users won't change. The dependencies that only `tests/` and `examples/` see need a
@@ -3990,6 +4009,21 @@ milestone:
     `cargo xtask fuzz metadata --seed 0 --runs 1000000`
 
 - [ ] **M14.6 — cli: `new`, `init`, `sync`, and `run` in a script crate**
+  - Note (from M14.10): `ModuleGraph::from_metadata` takes the JSON and a `Files`, which this task
+    implements with the file system. Its `list` gives the paths under `src/` with `/` between their
+    parts, and it can leave out what isn't a module. It is the place to refuse a symbolic link that
+    leaves the crate, and a file too long to load, since the graph reads whatever `Files` gives. An
+    error from it becomes `MetadataError::Files`, with the path.
+  - Note (from M14.10): `ManifestError` gives the parts of an `M` diagnostic, and this task makes
+    the `Diagnostic`. The file can lack the last part of its `key`: a dependency can take its table
+    from the workspace's `Cargo.toml`, a missing one has no key, and an error about a crate's files
+    has no keys at all. Point to the closest key that the file holds.
+  - Note (from M14.10): plain `cargo metadata` leaves out an optional dependency that no feature
+    turns on. With `--all-features` it would list those of the workspace's members, so `sync` and
+    `check` could refuse one that is a script crate. That also fetches crates the user didn't turn
+    on, so weigh the two here.
+  - Note (from M14.10): the graph is given every script crate of the workspace, and an error in one
+    member stops them all.
   - Note (from M14.5): `Chunk::package` makes `src/main.lit` a chunk of its crate, with the ID that
     `ModuleGraph::package` gives. Ask the graph for the ID before `Lua::add_packages` takes it. A
     crate's code never reaches `package`'s modules, so `main.lit` can't `require` a file that lies
@@ -4202,6 +4236,10 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
   - Verify: `cargo test -p lunite-cli --locked`
 
 - [ ] **M15.8 — cli: `lunite test`**
+  - Note (from M14.10): `ModuleGraph::resolve_in_tests` gives what a name means to a script in a
+    crate's `tests/`, with its dev-dependencies, and refuses the crate's private modules. A state's
+    `require` asks only `resolve` and `resolve_outside` (M14.5), so this task gives it a way to ask
+    for a test.
   - Note: 2026-12-21, promoted from the backlog, where it waited for the author of a script crate to
     ask. The owner asked for it sooner, because coding agents work by running tests over and over
     (ADR-0085).

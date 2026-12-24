@@ -7,6 +7,9 @@ license.workspace = true
 repository.workspace = true
 description = "The type with which a Rust crate exposes the Lunite modules it holds, and the module graph that Lunite's require follows."
 
+[dependencies]
+lunite-json.workspace = true
+
 [lints]
 workspace = true
 
