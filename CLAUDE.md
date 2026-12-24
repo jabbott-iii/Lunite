@@ -235,7 +235,11 @@ prompt, on a terminal or with `-i`, which writes the value of each expression as
 continues a chunk after `...`, keeps the names each chunk's top level assigns in a table of the
 session, and shows each error with the line of the chunk it points into, and otherwise standard
 input run as a script (M3.19), and shows a syntax error that keeps a chunk from compiling with its
-source line, carets, and hint, as it shows a runtime error (M15.1);
+source line, carets, and hint, as it shows a runtime error (M15.1), and its commands for script
+crates: `new`, which creates one, `init`, which makes the current folder one and keeps the layout of
+its `Cargo.toml`, `sync`, which writes `src/scripts.rs`, and `run` without a script, which does what
+`sync` does and runs `src/main.lit`, with the graph it makes from `cargo metadata`, whose files it
+reads under limits and only inside their crate, with `--locked` and `--offline` (M14.6);
 `lunite-toml`, which holds TOML 1.0.0's values, each with its span, and `Datetime`; `parse`,
 which refuses each document TOML 1.0.0 forbids with an `ErrorKind` and its line and column, under
 `Limits` of 1 MiB and `MAX_DEPTH`, 128 levels, by default; `Document`, which keeps a document's text
@@ -254,7 +258,9 @@ host's module that would hide a crate (M14.5), and `ModuleGraph::from_metadata`,
 same graph of the script crates that the JSON of `cargo metadata` lists, reading their files through
 the trait `Files`, with a `MetadataError`, whose `ManifestError` gives an `M` code, a hint, and the
 path of keys in the crate's `Cargo.toml`, and `ModuleGraph::resolve_in_tests`, which finds a crate's
-dev-dependencies too (M14.10);
+dev-dependencies too (M14.10), and `ModuleGraph::scripts_file`, which gives the text of a crate's
+`src/scripts.rs`, `scripts_file`, which gives that of a new crate, and `ModuleGraph::package_in`,
+which finds a crate by its folder (M14.6);
 `lunite-json`, which holds JSON's values as RFC 8259 defines them, with an object's keys in order;
 `parse`, which refuses each document the RFC forbids, an object with the same key twice, half of a
 surrogate pair, and a number too large for an `f64`, with an `ErrorKind` and its byte offset, under
@@ -307,8 +313,8 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M14.6, `lunite new`, `init`, `sync`, and `run` in a script crate
-(ADR-0081: packages are Rust crates, managed by Cargo).
+(ADR-0080). The next task is M14.8, script crates in a host on every platform (ADR-0081: packages
+are Rust crates, managed by Cargo).
 
 ## Read before working
 

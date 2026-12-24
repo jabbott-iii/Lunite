@@ -9,8 +9,8 @@ its binary, and `lunite run` reads their modules from the folders Cargo gives. T
 embedding API and the analysis tools alike. It does no input or output of its own: `lunite-cli` runs
 Cargo and reads the files. M14 builds it: M14.1 built the `Package` type and the rules for names as
 this spec describes, M14.4 built the graph of the crates in a host, M14.5 built the states whose
-`require` follows it, and M14.10 built the graph from `cargo metadata`. `lunite` runs Cargo and
-reads the files from M14.6.
+`require` follows it, M14.10 built the graph from `cargo metadata`, and M14.6 built the generated
+file and the commands of `lunite` that run Cargo and read the files.
 
 ADR-0081 keeps the rules for modules of ADR-0038 (packages and modules, as Cargo has). ADR-0082
 settles the generated file, the tool settings, the commands, and how `lunite` runs Cargo.
@@ -209,7 +209,8 @@ local host = require("host")          -- a module the host added
 ## The crate's Rust side
 
 A host reaches a crate only through its Rust library, so the library holds the modules, in a file
-that `lunite sync` writes from `Cargo.toml` and the files under `src/` (ADR-0082):
+that `lunite sync` writes from `Cargo.toml` and the files under `src/` (ADR-0082). Built in M14.6 as
+described here, in `crates/package/src/scripts.rs`:
 
 ```rust
 // Written by `lunite sync` from Cargo.toml and the files under src/. Don't edit it by hand.
@@ -217,6 +218,7 @@ that `lunite sync` writes from `Cargo.toml` and the files under `src/` (ADR-0082
 use lunite_package::{Dependency, Module, Package};
 
 /// The Lunite modules of this crate.
+#[rustfmt::skip]
 pub static PACKAGE: Package = Package::new(
     "game",
     env!("CARGO_PKG_VERSION"),
@@ -227,8 +229,8 @@ pub static PACKAGE: Package = Package::new(
         Module::exported("rules", include_bytes!("rules.lit")),
     ],
     &[
-        Dependency::new("json", &json::PACKAGE),
-        Dependency::new("util", &util::PACKAGE),
+        Dependency::new("json", &::json::PACKAGE),
+        Dependency::new("util", &::util::PACKAGE),
     ],
 );
 ```
@@ -245,6 +247,12 @@ pub use scripts::PACKAGE;
 
 - The modules are sorted by name, and so are the dependencies, so the same crate gives the same
   file, byte for byte, on every platform.
+- `rustfmt` skips the `static`. It breaks a line by its length and by the project's settings, so a
+  crate whose author runs `cargo fmt` would otherwise have a stale file.
+- A dependency's path starts with `::`, which means a crate, so that a crate named `Package` isn't
+  taken for the type. One named after a Rust keyword is written as Rust needs it, such as
+  `::r#match::PACKAGE`. The file imports only the types it uses, so it compiles without a warning.
+- The dependencies are the script crates under `[dependencies]`. Dev-dependencies aren't listed.
 - `lunite run` updates the file before it runs a crate. With `--locked`, a stale file is an error
   instead, and `lunite check` reports one as an `M` diagnostic, so CI catches it.
 - `include_bytes!` names each file, so a module that was deleted without `lunite sync` fails to
@@ -260,12 +268,16 @@ pub use scripts::PACKAGE;
 crates it lacks, updates `Cargo.lock` if a choice changed, and prints JSON. For each crate, the
 JSON gives its folder, its `[package.metadata]` table, and the name it gives each dependency.
 `lunite-package` builds the graph from it, as "[The API](#the-api)" describes, and `lunite` reads
-each module from its crate's folder. M14.6 builds what this section says of `lunite`.
+each module from its crate's folder. M14.6 built what this section says of `lunite`, in
+`crates/cli/src/project/`, and [`cli.md`](cli.md#script-crates-new-init-sync-and-run-adr-0082) says
+what each command does with the graph.
 
 - **No crate's Rust code runs.** `cargo metadata` compiles nothing and runs no build script, and
   `lunite` compiles no Rust (ADR-0081).
 - **Flags.** `--locked` and `--offline` go to Cargo as they are: `--locked` fails instead of
-  changing `Cargo.lock`, and `--offline` starts no network operation.
+  changing `Cargo.lock`, and `--offline` starts no network operation. `lunite` doesn't pass
+  `--all-features`, which would list optional dependencies that no feature turns on, because Cargo
+  would then fetch crates that the user didn't ask for.
 - **Errors.** When Cargo fails, `lunite` prints Cargo's own message and exits with 1. When there is
   no `cargo` on the `PATH`, the message says that a script crate needs Cargo and links to rustup.
 
@@ -275,12 +287,18 @@ ADR-0082 adds the rules that keep a hostile project from running a program or re
   folders above it, and that file can name a program for Cargo to run as `rustc`. rustup reads
   `rust-toolchain.toml` the same way, and that file can name a folder with a `cargo` of its own. The
   commands that only read a project, `check`, `lint`, and `sast`, and the language server, start
-  Cargo in its home folder with `--manifest-path`, so neither file of the project applies.
-  `run` and `sync` start it in the crate's folder, because their user already trusts the project
-  enough to run it, and its Cargo settings, such as a vendored source, should apply.
+  Cargo in its home folder with `--manifest-path`, so neither file of the project applies. M14.6
+  built this with the rest, and M6.10 adds the first command that uses it. `run` and `sync` start
+  Cargo in the crate's folder, because their user already trusts the project enough to run it, and
+  its Cargo settings, such as a vendored source, should apply.
 - **Modules stay in the crate's folder.** `lunite` reads only regular files under a crate's `src/`.
   A file or a folder that a symbolic link takes outside the crate is refused, with an error that
-  names it, because a Git dependency can hold such a link.
+  names it, because a Git dependency can hold such a link. A link that stays in the crate is
+  followed. `lunite` looks only in folders whose names can be part of a module's name, and leaves a
+  file that isn't a module alone, wherever it leads.
+- **Refusals.** A module that is a folder, a pipe, or a device is refused without being opened, and
+  a file or a crate that passes a limit of `lunite`'s own, the last three of the [limits](#limits),
+  is refused too. Each is a file that couldn't be read, with status 2.
 
 ## How a state uses the graph
 
@@ -320,7 +338,7 @@ Built in M14.5 as described here. The code settled what the design left open:
   chunks included, wherever it runs later. A module the host adds with `Lua::add_source_module`
   belongs to no crate, whoever requires it.
 - **The host's chunks.** `Chunk::package(id)` makes a chunk belong to a crate, with an ID from
-  `ModuleGraph::package`. `lunite run` will load a crate's `src/main.lit` this way (M14.6). A chunk
+  `ModuleGraph::package`. `lunite run` loads a crate's `src/main.lit` this way (M14.6). A chunk
   given an ID that the state's graph lacks fails with `Error::UnknownPackage` when it loads.
 - **How a module runs.** Its chunk's name is its whole name, starting with its crate's own, so an
   error shows `json.stream:3:` whatever name the dependent uses. It gets that name and `:crate:` as
@@ -522,13 +540,34 @@ impl ManifestError {
 - **What the graph refuses besides.** A script crate without a Rust library, which no crate could
   depend on, and JSON without a key that Cargo prints, by the key's name.
 
+The generated file and the search for a crate, built in M14.6 as described here:
+
+```rust
+/// The text of `src/scripts.rs` for a new crate, which Cargo doesn't list yet: it exports only its
+/// root module and depends on no script crate. `lunite new` and `init` write it.
+pub fn scripts_file(name: &str, paths: &[String]) -> Result<String, GraphError>;
+
+impl ModuleGraph {
+    /// The text of `src/scripts.rs` for a crate of a graph that came from `cargo metadata`.
+    pub fn scripts_file(&self, id: PackageId) -> Option<String>;
+
+    /// The crate whose `Cargo.toml` is in `folder`, which Cargo wrote as an absolute path.
+    pub fn package_in(&self, folder: &Path) -> Option<PackageId>;
+}
+```
+
+- The writer is in `lunite-package` and not in `lunite-cli`, because the text calls this crate's
+  constructors, and a change to one of them must change both.
+- A graph of `Package` values knows no files and no folders, so both methods give nothing there.
+
 ## Limits
 
 The crates a project depends on come from other people, so every count has a limit with a named
 default, and each limit has a test one past its value. M14.4 set the limits on crates, modules, and
 names, as the fields `packages`, `modules`, and `name_len` of `Limits`, which `Limits::default()`
-gives these values, and M14.10 those on the JSON, as the field `json`. crates.io has a limit of its
-own: 10 MB for a crate's file.
+gives these values, and M14.10 those on the JSON, as the field `json`. M14.6 set those that
+`lunite-cli` checks as it reads a crate's files, which the table's last three rows give. crates.io
+has a limit of its own: 10 MB for a crate's file.
 
 | Limit | Default |
 | :- | :- |
@@ -538,6 +577,9 @@ own: 10 MB for a crate's file.
 | Modules of one crate | 10,000 |
 | Length of a module name, without its crate's name | 256 bytes |
 | Bytes of one module | The state's limit on a source's length, 16 MB by default |
+| Modules and folders that `lunite` finds under one crate's `src/` | 50,000 |
+| Length of a path under `src/` | 1,024 bytes, which ends the walk of folders that a symbolic link repeats |
+| Bytes of one file that `lunite` reads from a crate | 16 MB |
 
 ## Invariants
 
@@ -578,18 +620,31 @@ own: 10 MB for a crate's file.
   crates from the recorded output of Cargo 1.100.1 and from their `Package` values, and compares
   what each name means in both. A property test in `crates/package/tests/generated_graphs.rs` does
   the same for generated packages, and compares the errors of those that break a rule (M14.10). A
-  test builds each fixture crate's graph both ways, from its files and its generated file (M14.6).
-- Invariant 4: a property test writes the file for generated crates whose files are listed in
-  different orders, and compares the bytes; an end-to-end test compiles the file of each fixture
-  crate (M14.6).
-- Invariant 5: end-to-end tests in `crates/cli/tests/hostile_crate.rs` run each command on a project
-  with a build script, a `.cargo/config.toml`, and a `rust-toolchain.toml` that would each write a
-  file if they took effect, and check that no file appears where the invariant forbids it (M14.6,
-  and M6.10 onward for the tools).
-- Invariant 6: hostile-input tests give a crate whose `src/` holds a symbolic link to a file and to
-  a folder outside it (M14.6).
-- Invariant 7: end-to-end tests run every command with `--locked` and compare both files before and
-  after. With `--offline`, the tests use crates in local folders and a missing one (M14.6).
+  test in `crates/cli/tests/crates.rs` builds the graph of two crates both ways: a host that
+  Cargo compiles with them describes the graph of their generated files, and the test compares the
+  text with that of the graph from their files (M14.6).
+- Invariant 4: a property test in `crates/package/tests/generated_graphs.rs` writes the file for
+  generated crates whose files are listed in different orders, and compares each with a list of its
+  own. `crates/package/tests/scripts.rs` checks the exact text for each kind of crate, and
+  `crates/cli/tests/crates.rs` has Cargo compile the files of new crates, of crates that depend on
+  others, and of a workspace's members (M14.6).
+- Invariant 5: `crates/cli/tests/hostile_crate.rs` runs `run` and `sync`, alone and with `--locked`,
+  and `run --sandbox` on a crate and a dependency whose build scripts would each write a file. It
+  checks that neither file appears, and that `cargo build` then makes both appear. A unit test in
+  `crates/cli/src/project/cargo.rs` gives a project a `.cargo/config.toml` and a
+  `rust-toolchain.toml` that each name a program that writes a file. It checks that asking Cargo as
+  the commands that only read a project will ask runs neither, and that starting Cargo in the
+  project runs both (M14.6). From M6.10 on, end-to-end tests run each of those commands on such a
+  project.
+- Invariant 6: `crates/cli/tests/hostile_crate.rs` gives a crate, and a crate it depends on, a
+  symbolic link to a file and to a folder outside it, a `src/`, a `src/main.lit`, and a
+  `src/scripts.rs` that are links, a folder that a link repeats without end, and a pipe. On Windows,
+  where a user may lack the right to make a symbolic link, the links to folders are junctions, and
+  the tests of links to files don't run. The file also checks that `lunite init` reads no folder and
+  writes no file through such a link (M14.6).
+- Invariant 7: `crates/cli/tests/crates.rs` runs both commands with `--locked` when `src/scripts.rs`
+  and when `Cargo.lock` are out of date, and compares each file before and after. With `--offline`,
+  the tests use crates in local folders and a missing one (M14.6).
 - Invariant 8: a property test in `crates/package/tests/generated_graphs.rs` builds graphs from
   generated packages, some of which break a rule, and `crates/package/tests/hostile_graph.rs` checks
   each limit at its value and one past it, a chain of 100,000 crates, and 64 layers of crates that

@@ -11,8 +11,8 @@ use crate::names::{self, NameError};
 ///
 /// A script crate is a Rust crate that also holds Lunite modules (ADR-0081: Lunite packages are
 /// Rust crates, managed by Cargo). Its Rust library exposes one `Package`, as a `static` named
-/// `PACKAGE`, in a file that `lunite sync` will write from M14.6 on, so that Cargo compiles the
-/// modules into every program that depends on the crate.
+/// `PACKAGE`, in a file that `lunite sync` writes, so that Cargo compiles the modules into every
+/// program that depends on the crate.
 ///
 /// ```
 /// use lunite_package::{Dependency, Module, Package};
@@ -54,7 +54,7 @@ pub struct Package {
 
 impl Package {
     /// Makes the package of the crate whose library is named `name`, at `version`, which a crate
-    /// gives as `env!("CARGO_PKG_VERSION")`. `lunite sync` will write `modules` and `dependencies`
+    /// gives as `env!("CARGO_PKG_VERSION")`. `lunite sync` writes `modules` and `dependencies`
     /// sorted by name.
     ///
     /// It checks nothing, so that a `static` can call it: [`Package::check_names`] checks the

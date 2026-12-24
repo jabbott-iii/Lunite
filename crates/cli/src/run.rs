@@ -12,6 +12,9 @@
 //! its status. The script may be a precompiled chunk, as `string.dump` writes one, and it may load
 //! and dump them itself (ADR-0073).
 //!
+//! [`run_program`] runs the program of a script crate the same way, with the modules of the crate
+//! and of those it depends on for its `require`.
+//!
 //! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md#lunite-run
 
 use std::cell::RefCell;
@@ -25,7 +28,7 @@ use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use lunite::{ChunkMode, Error, Lua, Options, Value, Variadic};
+use lunite::{ChunkMode, Error, Lua, ModuleGraph, Options, PackageId, Value, Variadic};
 use lunite_syntax::{Diagnostic, Limits, Origin, SourceError, SourceId, lex, source_errors};
 
 use crate::args::{Script, Step, Trust};
@@ -93,13 +96,46 @@ impl From<Error> for Stop {
 /// Returns the error of a write to standard output that failed, such as to a pipe whose reader
 /// has closed, which stopped the script, as [`Output::write`] says.
 pub(crate) fn run(program: &OsStr, script: &Script) -> io::Result<Report> {
+    run_in(program, script, None)
+}
+
+/// The program of a script crate, `src/main.lit`, and the crates whose modules it can require.
+#[derive(Debug)]
+pub(crate) struct Program {
+    /// The crate and all it depends on.
+    pub(crate) graph: ModuleGraph,
+    /// The crate, one of `graph`'s.
+    pub(crate) package: PackageId,
+    /// What the program's file holds.
+    pub(crate) source: Vec<u8>,
+}
+
+/// Runs `main`, the program of a script crate, as [`run`] runs a script, with `script.path` as the
+/// path of its file. The state has the crate's modules and those of the crates it depends on, and
+/// the program is code of its crate, so it requires what the crate's own modules can.
+///
+/// # Errors
+///
+/// Returns the errors that [`run`] returns.
+pub(crate) fn run_program(program: &OsStr, script: &Script, main: Program) -> io::Result<Report> {
+    run_in(program, script, Some(main))
+}
+
+/// Runs `script`, whose code `main` holds when it is the program of a script crate, as [`run`] and
+/// [`run_program`] say.
+fn run_in(program: &OsStr, script: &Script, main: Option<Program>) -> io::Result<Report> {
     let init = env::var_os(INIT);
-    let mut source = None;
+    let package = main.as_ref().map(|main| main.package);
+    let (graph, mut source) = main.map(|main| (main.graph, main.source)).unzip();
     let ran = execute(script.trust, |lua, _| {
-        prepare(lua, program, script, init.as_deref()).and_then(|()| match &script.path {
-            Some(path) => run_script(lua, path, mode(script.trust), &mut source),
-            None => Ok(()),
-        })
+        graph
+            .map_or(Ok(()), |graph| lua.add_packages(graph))
+            .map_err(Stop::Error)
+            .and_then(|()| prepare(lua, program, script, init.as_deref()))
+            .and_then(|()| match &script.path {
+                Some(path) => run_script(lua, path, package, mode(script.trust), &mut source),
+                None => Ok(()),
+            })
     })?;
     Ok(report(ran, |error| {
         let chunk = script.path.as_deref().map(chunk_name);
@@ -360,20 +396,24 @@ fn run_code(lua: &mut Lua, code: &[u8], name: &str) -> Result<(), Stop> {
         .map_err(|error| stopped(error, Path::new(name), code))
 }
 
-/// Reads the script at `path` into `source`, compiles it in `mode`, and only then reads its
-/// arguments from `arg`, as [`script_args`] says, and runs it with them, as `lua`'s
-/// `handle_script` does.
+/// Reads the script at `path` into `source`, unless that holds it already, compiles it in `mode`,
+/// as code of the script crate `package` when it is given, and only then reads its arguments from
+/// `arg`, as [`script_args`] says, and runs it with them, as `lua`'s `handle_script` does.
 fn run_script(
     lua: &mut Lua,
     path: &Path,
+    package: Option<PackageId>,
     mode: ChunkMode,
     source: &mut Option<Vec<u8>>,
 ) -> Result<(), Stop> {
-    let file = source.insert(read(path)?);
-    let function = lua
-        .load(code(file))
-        .name(chunk_name(path))
-        .mode(mode)
+    let file = source.take().map_or_else(|| read(path), Ok)?;
+    let file = source.insert(file);
+    let chunk = lua.load(code(file)).name(chunk_name(path)).mode(mode);
+    let chunk = match package {
+        Some(package) => chunk.package(package),
+        None => chunk,
+    };
+    let function = chunk
         .into_function()
         .map_err(|error| stopped(error, path, code(file)))?;
     let args = script_args(lua)?;

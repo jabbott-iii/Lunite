@@ -1,15 +1,18 @@
 //! Property tests on generated packages: a graph is made exactly when every rule for names holds,
 //! and then each name means to each crate what a search of the packages themselves says, so no
 //! crate reaches a module it shouldn't. The output of `cargo metadata` for the same crates gives
-//! the same graph, or the same error. Nothing panics.
+//! the same graph, or the same error, and each crate the same `src/scripts.rs`, whatever order its
+//! files are listed in. Nothing panics.
 
 mod memory;
 
 use std::collections::{HashMap, HashSet};
+use std::io;
+use std::path::Path;
 
 use lunite_package::{
-    Dependency, Limits, ManifestErrorKind, MetadataError, Module, ModuleGraph, ModuleRef, Package,
-    PackageId, RequireError,
+    Dependency, Files, Limits, ManifestErrorKind, MetadataError, Module, ModuleGraph, ModuleRef,
+    Package, PackageId, RequireError,
 };
 use lunite_testkit::{Config, Source};
 
@@ -271,6 +274,53 @@ fn metadata(case: &Case) -> (String, Memory) {
     (json, files)
 }
 
+/// Files that are listed in another order for each seed.
+struct Shuffled {
+    files: Memory,
+    seed: u64,
+}
+
+impl Files for Shuffled {
+    fn list(&mut self, folder: &Path) -> io::Result<Vec<String>> {
+        let mut paths = self.files.list(folder)?;
+        let mut source = Source::from_seed(self.seed);
+        for last in (1..paths.len()).rev() {
+            paths.swap(last, index(&mut source, last + 1));
+        }
+        Ok(paths)
+    }
+
+    fn read(&mut self, folder: &Path, path: &str) -> io::Result<Vec<u8>> {
+        self.files.read(folder, path)
+    }
+}
+
+/// The lines of `src/scripts.rs` that the modules and the dependencies of `plan` make, worked out
+/// from the plan alone.
+fn listed(plan: &Plan) -> Vec<String> {
+    let mut modules = plan.modules.clone();
+    modules.sort_unstable();
+    let mut dependencies = plan.dependencies.clone();
+    dependencies.sort_unstable();
+    let modules = modules.iter().map(|&(name, exported)| {
+        let path = if name.is_empty() {
+            "init.lit".to_owned()
+        } else {
+            format!("{}.lit", name.replace('.', "/"))
+        };
+        let kind = if name.is_empty() || exported {
+            "exported"
+        } else {
+            "private"
+        };
+        format!("        Module::{kind}(\"{name}\", include_bytes!(\"{path}\")),")
+    });
+    let dependencies = dependencies
+        .iter()
+        .map(|(name, _)| format!("        Dependency::new(\"{name}\", &::{name}::PACKAGE),"));
+    modules.chain(dependencies).collect()
+}
+
 /// Every name worth asking for: each crate and module name that a case uses, and broken ones.
 fn questions() -> Vec<String> {
     let mut names = vec![String::new(), ".".to_owned(), "zz".to_owned()];
@@ -399,6 +449,49 @@ fn metadata_gives_the_graph_or_the_error_that_the_packages_give() {
                 if !same {
                     return Err(format!("`{name}` means {host:?} and {tools:?}"));
                 }
+            }
+        }
+        Ok(())
+    });
+}
+
+#[test]
+fn a_crate_gives_the_same_scripts_file_whatever_order_its_files_are_listed_in() {
+    let config = Config::default().with_cases(1_000);
+    let shuffled = |source: &mut Source| (case(source), source.below(u64::MAX));
+    config.assert(shuffled, |(case, seed): &(Case, u64)| {
+        if !has_files(case) || !is_valid(case) {
+            return Ok(());
+        }
+        let (json, mut files) = metadata(case);
+        let limits = Limits::default();
+        let first = ModuleGraph::from_metadata(json.as_bytes(), &mut files, &limits);
+        let mut files = Shuffled { files, seed: *seed };
+        let second = ModuleGraph::from_metadata(json.as_bytes(), &mut files, &limits);
+        let (Ok(first), Ok(second)) = (first, second) else {
+            return Err("a valid case makes no graph".to_owned());
+        };
+        let reached = reached(case);
+        for (place, plan) in case.plans.iter().enumerate() {
+            let folder = format!("/p{place}");
+            let text = |graph: &ModuleGraph| {
+                let package = graph.package_in(Path::new(&folder))?;
+                graph.scripts_file(package)
+            };
+            let (first, second) = (text(&first), text(&second));
+            if first != second {
+                return Err(format!("{first:?} and then {second:?}"));
+            }
+            if first.is_some() != reached.contains(&place) {
+                return Err(format!("the graph has the wrong crates: {first:?}"));
+            }
+            let text = first.unwrap_or_default();
+            let lines: Vec<&str> = text
+                .lines()
+                .filter(|line| line.starts_with("        "))
+                .collect();
+            if !text.is_empty() && lines != listed(plan) {
+                return Err(format!("{text} for {plan:?}"));
             }
         }
         Ok(())

@@ -151,8 +151,8 @@ flowchart TB
   api --> pkg
   analysis -.-> pkg
   analysis -.-> toml
-  cli -.-> pkg
-  cli -.-> toml
+  cli --> pkg
+  cli --> toml
 ```
 
 ## Source layout
@@ -203,8 +203,8 @@ docs/                 these documents
 ## Using script crates
 
 A Rust host and `lunite run` reach the same modules by two paths (ADR-0081: Lunite packages are Rust
-crates, managed by Cargo and published on crates.io). M14.5 built the host's path. Of the path of
-`lunite run`, M14.10 built the graph, and the rest lands in M14.6.
+crates, managed by Cargo and published on crates.io). M14.5 built the host's path, and M14.10 and
+M14.6 that of `lunite run`.
 
 In a host:
 
@@ -221,7 +221,8 @@ With `lunite run`:
    crate's folder and dependencies as JSON. It compiles nothing and runs none of the crates' code.
 2. `lunite-package` reads the JSON with `lunite-json` and builds the same graph, reading each module
    from its crate's folder ([`specs/package.md`](specs/package.md#how-lunite-finds-the-crates)).
-3. `lunite run` creates a state, installs the graph, and runs the crate's `src/main.lit`.
+3. `lunite run` updates the crate's `src/scripts.rs`, the generated file that holds its `PACKAGE`,
+   creates a state, installs the graph, and runs the crate's `src/main.lit`.
 
 Either way, each `require` resolves in the namespaces of the crate that holds the calling function,
 and each module loads once per state.

@@ -14,12 +14,14 @@ use std::collections::hash_map::Entry;
 use std::fmt;
 use std::hash::Hash;
 use std::num::NonZeroU32;
+use std::path::{Path, PathBuf};
 use std::ptr;
 
 use crate::error::{GraphError, RequireError, split};
 use crate::limits::Limits;
 use crate::names::{self, NameError, is_lua_name, is_module_name};
 use crate::package::Package;
+use crate::scripts;
 
 /// The script crates of a program, with the crates and the modules each one can require.
 ///
@@ -96,6 +98,23 @@ pub(crate) struct Node {
     dev_namespaces: Namespaces,
     /// Its modules, by their name inside the crate.
     modules: HashMap<Name, NodeModule>,
+    /// Where its files are, unless it is compiled into the program.
+    files: Option<Files>,
+}
+
+/// Where the files of a crate are, which only a graph that `cargo metadata` gave knows.
+#[derive(Clone)]
+pub(crate) struct Files {
+    /// The crate's folder, which holds its `Cargo.toml`.
+    folder: PathBuf,
+    /// The name of each module and the path of its file, relative to `src/`, sorted by name.
+    pub(crate) modules: Vec<(String, String)>,
+}
+
+impl Files {
+    pub(crate) fn new(folder: PathBuf, modules: Vec<(String, String)>) -> Self {
+        Self { folder, modules }
+    }
 }
 
 /// One module of a [`Node`].
@@ -116,6 +135,9 @@ struct NodeModule {
 pub struct PackageId(NonZeroU32);
 
 impl PackageId {
+    /// The ID of the first crate of every graph.
+    pub(crate) const FIRST: Self = Self(NonZeroU32::MIN);
+
     /// The place of the crate in its graph's list, counted from 0.
     fn place(self) -> usize {
         // A `usize` holds every `u32` on the targets Lunite runs on.
@@ -205,6 +227,36 @@ impl ModuleGraph {
     #[must_use]
     pub fn package_name(&self, id: PackageId) -> Option<&str> {
         self.nodes.get(id.place()).map(|node| node.name.as_ref())
+    }
+
+    /// Returns the crate whose `Cargo.toml` is in `folder`, or `None` when the graph has no such
+    /// crate. `folder` must be written as `cargo metadata` writes it, as an absolute path without
+    /// `.` or `..`. Only a graph that [`ModuleGraph::from_metadata`] makes knows the folders of its
+    /// crates.
+    #[must_use]
+    pub fn package_in(&self, folder: &Path) -> Option<PackageId> {
+        let is_there = |files: &Files| files.folder == folder;
+        self.nodes
+            .iter()
+            .find(|node| node.files.as_ref().is_some_and(is_there))
+            // Each crate finds itself under its own name.
+            .and_then(|node| node.namespaces.get(&node.name).copied())
+    }
+
+    /// Returns the text of `src/scripts.rs`, the file that gives the crate `id` its
+    /// [`Package`] in a host. `lunite sync` writes it.
+    ///
+    /// The text names each module's file, says which modules are exported, and names each script
+    /// crate that this one depends on, but not its dev-dependencies. Both lists are sorted by name,
+    /// so the same crate gives the same text, byte for byte, on every platform.
+    ///
+    /// It returns `None` when the graph has no such crate, or was made by [`ModuleGraph::of`],
+    /// which knows no files. [`scripts_file`](crate::scripts_file) gives the text for a crate that
+    /// Cargo doesn't list yet, and shows its form.
+    #[must_use]
+    pub fn scripts_file(&self, id: PackageId) -> Option<String> {
+        let node = self.nodes.get(id.place())?;
+        node.files.as_ref().map(|files| scripts::write(node, files))
     }
 
     /// Checks that `module`, the whole name of a module that a host adds for `require`, hides no
@@ -413,6 +465,7 @@ impl Node {
             namespaces: HashMap::from([(name.clone(), id)]),
             dev_namespaces: HashMap::new(),
             modules: HashMap::new(),
+            files: None,
             name,
         })
     }
@@ -525,6 +578,24 @@ impl Node {
     /// Whether the crate holds the module `name`.
     pub(crate) fn has_module(&self, name: &str) -> bool {
         self.modules.contains_key(name)
+    }
+
+    /// Whether other crates can require the module `name`.
+    pub(crate) fn is_exported(&self, name: &str) -> bool {
+        self.modules.get(name).is_some_and(|module| module.exported)
+    }
+
+    /// The names that the crate gives the script crates it depends on, sorted.
+    pub(crate) fn dependencies(&self) -> Vec<&str> {
+        let names = self.namespaces.keys().map(AsRef::as_ref);
+        let mut names: Vec<&str> = names.filter(|name| *name != self.name).collect();
+        names.sort_unstable();
+        names
+    }
+
+    /// Says where the crate's files are.
+    pub(crate) fn set_files(&mut self, files: Files) {
+        self.files = Some(files);
     }
 }
 

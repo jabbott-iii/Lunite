@@ -15,9 +15,9 @@ use std::path::Path;
 
 use lunite_json::Json;
 
-use crate::graph::{Found, ModuleGraph, Namespaces, Node, give};
+use crate::graph::{self, Found, ModuleGraph, Namespaces, Node, give};
 use crate::limits::Limits;
-use crate::names::module_name;
+use crate::scripts;
 
 use cargo::{Declared, Dependencies, Listed, Listing, Resolved};
 pub use error::{ManifestError, ManifestErrorKind, MetadataError};
@@ -42,8 +42,8 @@ const EXPORTS: &str = "exports";
 pub trait Files {
     /// Returns the path of each file under the `src/` folder of the crate in `folder`, in any
     /// order. Each path is relative to `src/`, with `/` between its parts on every platform. It can
-    /// leave out the files that aren't modules, as [`module_name`] tells them, such as one whose
-    /// name isn't UTF-8.
+    /// leave out the files that aren't modules, as [`module_name`](crate::module_name) tells them,
+    /// such as one whose name isn't UTF-8.
     ///
     /// # Errors
     ///
@@ -330,26 +330,23 @@ fn add_modules(
         path: src.clone(),
         error,
     })?;
-    let mut modules: Vec<(String, String)> = paths
-        .into_iter()
-        .filter_map(|path| Some((module_name(&path)?, path)))
-        .collect();
     // Sorted, so that the same files give the same error whatever order they are listed in.
-    modules.sort_unstable();
+    let modules = scripts::modules(paths);
     node.reserve_modules(modules.len(), limits)
         .map_err(|error| package.error(&[], error))?;
     let exported: HashSet<&str> = exports.iter().copied().collect();
-    for (name, path) in modules {
+    for (name, path) in &modules {
         let source = files
-            .read(folder, &path)
+            .read(folder, path)
             .map_err(|error| MetadataError::Files {
-                path: src.join(&path),
+                path: src.join(path),
                 error,
             })?;
         let exported = name.is_empty() || exported.contains(name.as_str());
-        node.add_module(name.into(), source.into(), exported, limits)
+        node.add_module(name.clone().into(), source.into(), exported, limits)
             .map_err(|error| package.error(&[], error))?;
     }
+    node.set_files(graph::Files::new(folder.into(), modules));
     for name in exports {
         if !node.has_module(name) {
             let kind = ManifestErrorKind::UnknownExport {

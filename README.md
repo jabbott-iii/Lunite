@@ -39,7 +39,14 @@ get a hint that says what to write instead, such as ``did you mean `elseif`?``. 
 `lunite` starts an interactive prompt when standard input is a terminal or `-i` asks for it: it
 writes the value of each expression typed, continues a chunk that isn't finished after `...`, keeps
 the names each chunk assigns at its top level for the chunks after it, and shows each error with its
-source line and goes on. Otherwise it runs standard input as a script. Its `lunite parse` reports each
+source line and goes on. Otherwise it runs standard input as a script. `lunite new game` creates a
+script crate, a Rust crate that also holds Lunite modules, and `lunite init` makes the current
+folder one, keeping the comments and layout of its `Cargo.toml`. In a script crate, `lunite run`
+runs the crate's program, whose `require` finds the modules of the crate and of the script crates it
+depends on. It asks Cargo for those crates, runs none of their Rust code, and reads no module from
+outside its crate's folder. It also brings `src/scripts.rs` up to date, the generated Rust file that
+lists the crate's modules for a host, as `lunite sync` does alone; `--locked` fails instead of
+changing a file, and `--offline` keeps Cargo off the network. `lunite parse` reports each
 syntax error of a file with its source line, carets under the mistake, and its hint, and prints the
 file's lossless syntax tree with `--tree`. The bytecode crate defines the instructions that the
 compiler emits and the VM runs, each packed in a 32-bit word, and the prototypes that hold a compiled
@@ -209,15 +216,16 @@ length and a depth of nesting that its caller sets, keeps a document's comments 
 value is set, added, or removed, and writes a table in one fixed layout. The JSON crate reads and
 writes JSON as RFC 8259 defines it: it refuses each document the RFC forbids, and an object with the
 same key twice, with the byte of the problem, stops at a length and a depth of nesting that its
-caller sets, and writes a value on one line. No command uses it yet. The package crate holds the
+caller sets, and writes a value on one line. The package crate holds the
 type with which a Rust crate exposes the Lunite modules it holds, gives the name of the module
 that each file holds, and refuses a crate or a dependency named after a standard library, with a
 hint that says how to rename it. It also builds the graph of such crates, which says which module a
 name in `require` means to each crate: any of its own, and what the crates it depends on export. A
 host installs the graph in a state, and `require` then finds the crates' modules after the host's
 own. Each module runs once, a crate's code can `require` only the modules that the graph gives it
-and the host's, and no crate can replace a module that another loaded. `lunite run` can't use such
-crates yet. The other crates
+and the host's, and no crate can replace a module that another loaded. It builds the same graph from
+what `cargo metadata` prints, for `lunite run`, and writes the text of a crate's `src/scripts.rs`.
+The other crates
 hold only their documentation, except the test tools: the test kit, which has a seeded random
 generator, a property-test runner, and generators of valid Lunite programs and of TOML and JSON
 documents;
@@ -254,8 +262,9 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M14.6: `lunite new`, `init`, `sync`, and `run` in a script crate, a
-Rust crate that holds Lunite modules (ADR-0081: packages are Rust crates, managed by Cargo).
+[roadmap](docs/roadmap.md) is M14.8: script crates in a host on every platform, the web included,
+and crates that `cargo vendor` copied into a project (ADR-0081: packages are Rust crates, managed by
+Cargo).
 
 ## What is planned
 
@@ -279,9 +288,10 @@ Rust crate that holds Lunite modules (ADR-0081: packages are Rust crates, manage
   plans.
 - **Packages that are Rust crates:** a Lunite library is a Rust crate that also holds Lunite
   modules, managed by Cargo and published on crates.io (ADR-0081). A Rust program can install such
-  crates in a state today. `lunite sync` will write the Rust file that lists a crate's modules, and
-  `lunite run` will find the modules through Cargo, as the [package spec](docs/specs/package.md)
-  plans.
+  crates in a state today, and `lunite new`, `init`, `sync`, and `run` work on them, as the
+  [package spec](docs/specs/package.md) describes. Such a crate depends on `lunite-package`, which
+  reaches crates.io with the next release, so until then Cargo must take it from a copy of this
+  repository.
 - **Tools in one binary:** `lunite run`, `check` (types), `lint`, `fmt`, and `sast` (security),
   `new` and `init` to start a crate of Lunite modules, plus a language
   server for editor auto complete and a debug adapter for editor debugging.

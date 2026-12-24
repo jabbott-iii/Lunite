@@ -14,8 +14,11 @@ use std::path::PathBuf;
 /// The help text, which `--help` prints, and a usage error prints after its message.
 pub(crate) const USAGE: &str = "\
 usage: lunite [-i] [--sandbox]
-       lunite run [options] <script> [args...]
+       lunite run [options] [<script> [args...]]
        lunite parse [--tree] <file>
+       lunite new <path>
+       lunite init
+       lunite sync [--locked] [--offline]
        lunite --help
 
 Without a command, lunite starts a prompt when standard input is a terminal,
@@ -23,7 +26,11 @@ and otherwise runs standard input as a script.
 
 commands:
   run <script>   run a Lunite script, which gets the arguments after it
+  run            in a script crate, run its program, src/main.lit
   parse <file>   report the syntax errors in a Lunite file
+  new <path>     create a script crate, a Rust crate that holds Lunite modules
+  init           make the current folder a script crate, keeping its files
+  sync           update src/scripts.rs, the crate's list of its modules
 
 options:
   -i             without a command, start the prompt whatever standard input is
@@ -33,6 +40,9 @@ options:
   -W             with run, turn warnings on
   --sandbox      with run or no command, give the code only the safe libraries,
                  under limits
+  --locked       with run or sync, fail instead of changing Cargo.lock or
+                 src/scripts.rs
+  --offline      with run or sync, keep Cargo off the network
   --tree         with parse, also print the file's lossless syntax tree
   -h, --help     print this help
 ";
@@ -54,6 +64,26 @@ pub(crate) enum Command {
         /// Whether to print the file's lossless tree before its errors.
         tree: bool,
     },
+    /// Do something with a script crate, one that is in the current folder or will be.
+    Crate(CrateCommand),
+}
+
+/// What the command line asks for of a script crate, which the current folder decides.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum CrateCommand {
+    /// Run the program of the crate that the current folder is in, `src/main.lit`.
+    Run {
+        /// The command line, whose `path` is `None`, because the crate gives the script.
+        script: Script,
+        /// How to ask Cargo for the crate.
+        cargo: CargoOptions,
+    },
+    /// Create a crate in a new folder, whose path this is.
+    New(PathBuf),
+    /// Make the current folder a crate.
+    Init,
+    /// Write the `src/scripts.rs` of the crate that the current folder is in.
+    Sync(CargoOptions),
 }
 
 /// A script to run, and the command line around it, which `arg` holds.
@@ -68,10 +98,19 @@ pub(crate) struct Script {
     /// every argument when there is no script.
     pub(crate) before: Vec<OsString>,
     /// The script, as the command line names it, or `None` when `-e` gives code to run without
-    /// one.
+    /// one, or when the script is the program of a script crate.
     pub(crate) path: Option<PathBuf>,
     /// The arguments after the script, which the script gets.
     pub(crate) args: Vec<OsString>,
+}
+
+/// How a command asks Cargo for the crates of a project. Both options go to Cargo as they are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct CargoOptions {
+    /// `--locked`: fail instead of changing `Cargo.lock`, or the crate's `src/scripts.rs`.
+    pub(crate) locked: bool,
+    /// `--offline`: start no network operation.
+    pub(crate) offline: bool,
 }
 
 /// What `lunite` without a command runs, which its options `-i` and `--sandbox` choose.
@@ -130,10 +169,16 @@ pub(crate) enum Usage {
     MissingArgument(&'static str),
     /// `parse` has no file to read.
     NoFile,
-    /// `run` has no script to run.
+    /// `run` has no script to run, and the current folder is in no script crate.
     NoScript,
+    /// `new` has no path for the crate.
+    NoPath,
     /// An argument comes after the file that `parse` reads.
     ExtraArgument(OsString),
+    /// An argument comes after the path that `new` creates.
+    ExtraPath(OsString),
+    /// An argument that isn't an option comes after `init` or `sync`, which the enum holds.
+    CrateArgument(&'static str, OsString),
     /// An argument that isn't an option comes among the options of the prompt.
     PromptArgument(OsString),
 }
@@ -146,9 +191,20 @@ impl fmt::Display for Usage {
             Self::MissingArgument(option) => write!(f, "option '{option}' needs an argument"),
             Self::NoFile => f.write_str("no file to parse"),
             Self::NoScript => f.write_str("no script to run"),
+            Self::NoPath => f.write_str("no path for the new crate"),
             Self::ExtraArgument(argument) => write!(
                 f,
                 "unexpected argument '{}': parse reads one file",
+                argument.display()
+            ),
+            Self::ExtraPath(argument) => write!(
+                f,
+                "unexpected argument '{}': new creates one crate",
+                argument.display()
+            ),
+            Self::CrateArgument(command, argument) => write!(
+                f,
+                "unexpected argument '{}': {command} works on the crate of the current folder",
                 argument.display()
             ),
             Self::PromptArgument(argument) => write!(
@@ -173,6 +229,9 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Command, Usage> {
     match first.to_str() {
         Some("run") => run_command(args),
         Some("parse") => parse_command(rest),
+        Some("new") => new_command(rest),
+        Some("init") => init_command(rest),
+        Some("sync") => sync_command(rest),
         Some("-h" | "--help") => Ok(Command::Help),
         Some("-i" | "--sandbox") => prompt_command(args),
         _ if is_option(first) => Err(Usage::UnknownOption(first.clone())),
@@ -221,16 +280,64 @@ fn parse_command(args: &[OsString]) -> Result<Command, Usage> {
         .ok_or(Usage::NoFile)
 }
 
+/// Reads the arguments of `new`: the path of the crate to create. After `--`, every argument is a
+/// path.
+fn new_command(args: &[OsString]) -> Result<Command, Usage> {
+    let mut path = None;
+    let mut options = true;
+    for arg in args {
+        match arg.to_str() {
+            Some("--") if options => options = false,
+            Some("-h" | "--help") if options => return Ok(Command::Help),
+            _ if options && is_option(arg) => return Err(Usage::UnknownOption(arg.clone())),
+            _ if path.is_none() => path = Some(PathBuf::from(arg)),
+            _ => return Err(Usage::ExtraPath(arg.clone())),
+        }
+    }
+    path.map(|path| Command::Crate(CrateCommand::New(path)))
+        .ok_or(Usage::NoPath)
+}
+
+/// Reads the arguments of `init`, which takes none but `--help`.
+fn init_command(args: &[OsString]) -> Result<Command, Usage> {
+    match args.first() {
+        None => Ok(Command::Crate(CrateCommand::Init)),
+        Some(arg) if arg == "-h" || arg == "--help" => Ok(Command::Help),
+        Some(arg) if is_option(arg) => Err(Usage::UnknownOption(arg.clone())),
+        Some(arg) => Err(Usage::CrateArgument("init", arg.clone())),
+    }
+}
+
+/// Reads the arguments of `sync`, which are all options: `--locked` and `--offline`, in any order,
+/// each as often as given, or `--help`.
+fn sync_command(args: &[OsString]) -> Result<Command, Usage> {
+    let mut cargo = CargoOptions::default();
+    for arg in args {
+        match arg.to_str() {
+            Some("--locked") => cargo.locked = true,
+            Some("--offline") => cargo.offline = true,
+            Some("-h" | "--help") => return Ok(Command::Help),
+            _ if is_option(arg) => return Err(Usage::UnknownOption(arg.clone())),
+            _ => return Err(Usage::CrateArgument("sync", arg.clone())),
+        }
+    }
+    Ok(Command::Crate(CrateCommand::Sync(cargo)))
+}
+
 /// Reads the arguments of `run`, which `args` starts with: its options, then the script, then the
 /// arguments the script gets, whatever they look like. After `--`, the next argument is the
 /// script, so `run -- -W` runs a script named `-W`.
 ///
 /// `-e` and `-l` take the rest of their argument, as in `-eprint(1)`, or else the next argument,
-/// which must not start with `-`, as PUC-Rio's `lua` reads them. With an `-e`, the script may be
-/// left out.
+/// which must not start with `-`, as PUC-Rio's `lua` reads them.
+///
+/// Without a script, an `-e` runs its code alone, as in `lua`, and without either, `run` runs the
+/// program of a script crate. Only that asks Cargo for anything, so `--locked` and `--offline`
+/// change nothing elsewhere.
 fn run_command(args: &[OsString]) -> Result<Command, Usage> {
     let mut steps = Vec::new();
     let mut trust = Trust::Trusted;
+    let mut cargo = CargoOptions::default();
     let mut position = 1;
     let script = loop {
         let Some(arg) = args.get(position) else {
@@ -240,6 +347,8 @@ fn run_command(args: &[OsString]) -> Result<Command, Usage> {
             b"--" => break args.get(position + 1).map(|_| position + 1),
             b"-W" => steps.push(Step::Warnings),
             b"--sandbox" => trust = Trust::Sandboxed,
+            b"--locked" => cargo.locked = true,
+            b"--offline" => cargo.offline = true,
             b"-h" | b"--help" => return Ok(Command::Help),
             [b'-', b'e', rest @ ..] => {
                 let code = option_argument(args, &mut position, rest)
@@ -256,21 +365,24 @@ fn run_command(args: &[OsString]) -> Result<Command, Usage> {
         }
         position += 1;
     };
-    if script.is_none() && !steps.iter().any(|step| matches!(step, Step::Execute(_))) {
-        return Err(Usage::NoScript);
-    }
+    let runs_code = steps.iter().any(|step| matches!(step, Step::Execute(_)));
     let (before, rest) = args.split_at(script.unwrap_or(args.len()));
     let (path, args) = match rest.split_first() {
         Some((path, args)) => (Some(PathBuf::from(path)), args.to_vec()),
         None => (None, Vec::new()),
     };
-    Ok(Command::Run(Script {
+    let script = Script {
         steps,
         trust,
         before: before.to_vec(),
         path,
         args,
-    }))
+    };
+    Ok(if script.path.is_some() || runs_code {
+        Command::Run(script)
+    } else {
+        Command::Crate(CrateCommand::Run { script, cargo })
+    })
 }
 
 /// Returns the argument of the option at `position` in `args`, `-e` or `-l`: `rest`, the bytes
@@ -301,7 +413,9 @@ mod tests {
     use std::ffi::OsString;
     use std::path::PathBuf;
 
-    use super::{Command, Prompt, Script, Start, Step, Trust, Usage, parse};
+    use super::{
+        CargoOptions, Command, CrateCommand, Prompt, Script, Start, Step, Trust, Usage, parse,
+    };
 
     fn parse_args(args: &[&str]) -> Result<Command, Usage> {
         let args: Vec<OsString> = args.iter().map(OsString::from).collect();
@@ -526,15 +640,146 @@ mod tests {
         }
     }
 
+    /// What `run` without a script or an `-e` asks for: the program of a script crate.
+    fn run_crate(
+        steps: Vec<Step>,
+        trust: Trust,
+        cargo: CargoOptions,
+        before: &[&str],
+    ) -> Result<Command, Usage> {
+        let script = Script {
+            steps,
+            trust,
+            before: os_strings(before),
+            path: None,
+            args: vec![],
+        };
+        Ok(Command::Crate(CrateCommand::Run { script, cargo }))
+    }
+
+    /// Asks Cargo with the options `--locked` and `--offline`, each when it is among `given`.
+    fn cargo(given: &[&str]) -> CargoOptions {
+        CargoOptions {
+            locked: given.contains(&"--locked"),
+            offline: given.contains(&"--offline"),
+        }
+    }
+
     #[test]
-    fn rejects_run_without_a_script() {
-        assert_eq!(parse_args(&["run"]), Err(Usage::NoScript));
-        assert_eq!(parse_args(&["run", "-W"]), Err(Usage::NoScript));
-        assert_eq!(parse_args(&["run", "--"]), Err(Usage::NoScript));
+    fn runs_the_program_of_a_script_crate_without_a_script() {
+        for args in [&["run"][..], &["run", "--"]] {
+            assert_eq!(
+                parse_args(args),
+                run_crate(vec![], Trust::Trusted, cargo(&[]), args)
+            );
+        }
+        let args = ["run", "-W", "-l", "m", "--sandbox"];
         assert_eq!(
-            parse_args(&["run", "-l", "m", "--sandbox"]),
-            Err(Usage::NoScript)
+            parse_args(&args),
+            run_crate(
+                vec![Step::Warnings, require("m")],
+                Trust::Sandboxed,
+                cargo(&[]),
+                &args
+            )
         );
+    }
+
+    #[test]
+    fn reads_locked_and_offline_among_the_options_of_run() {
+        for args in [
+            &["run", "--locked"][..],
+            &["run", "--offline"],
+            &["run", "--offline", "--locked", "--offline"],
+        ] {
+            assert_eq!(
+                parse_args(args),
+                run_crate(vec![], Trust::Trusted, cargo(args), args)
+            );
+        }
+        // A script given by its path asks Cargo for nothing, so the options change nothing.
+        assert_eq!(
+            parse_args(&["run", "--locked", "--offline", "a.lit", "--locked"]),
+            Ok(run_script(
+                vec![],
+                &["run", "--locked", "--offline"],
+                "a.lit",
+                &["--locked"]
+            ))
+        );
+        assert_eq!(
+            parse_args(&["run", "--locked", "-e", "x()"]),
+            without_a_script(vec![execute("x()")], &["run", "--locked", "-e", "x()"])
+        );
+    }
+
+    #[test]
+    fn reads_new_and_the_path_of_the_crate() {
+        let new = |path: &str| Ok(Command::Crate(CrateCommand::New(PathBuf::from(path))));
+        assert_eq!(parse_args(&["new", "game"]), new("game"));
+        assert_eq!(parse_args(&["new", "--", "-x"]), new("-x"));
+        assert_eq!(parse_args(&["new", "--", "--"]), new("--"));
+    }
+
+    #[test]
+    fn rejects_new_without_one_path() {
+        assert_eq!(parse_args(&["new"]), Err(Usage::NoPath));
+        assert_eq!(parse_args(&["new", "--"]), Err(Usage::NoPath));
+        assert_eq!(
+            parse_args(&["new", "a", "b"]),
+            Err(Usage::ExtraPath(OsString::from("b")))
+        );
+        assert_eq!(
+            parse_args(&["new", "--bin", "a"]),
+            Err(Usage::UnknownOption(OsString::from("--bin")))
+        );
+    }
+
+    #[test]
+    fn reads_init_and_sync_with_the_options_of_sync() {
+        assert_eq!(
+            parse_args(&["init"]),
+            Ok(Command::Crate(CrateCommand::Init))
+        );
+        for args in [
+            &["sync"][..],
+            &["sync", "--locked"],
+            &["sync", "--offline"],
+            &["sync", "--offline", "--locked", "--locked"],
+        ] {
+            assert_eq!(
+                parse_args(args),
+                Ok(Command::Crate(CrateCommand::Sync(cargo(args))))
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_other_arguments_of_init_and_sync() {
+        for command in ["init", "sync"] {
+            assert_eq!(
+                parse_args(&[command, "game"]),
+                Err(Usage::CrateArgument(command, OsString::from("game")))
+            );
+            assert_eq!(
+                parse_args(&[command, "--lib"]),
+                Err(Usage::UnknownOption(OsString::from("--lib")))
+            );
+        }
+    }
+
+    #[test]
+    fn reads_help_among_the_options_of_new_init_and_sync() {
+        for args in [
+            &["new", "--help"][..],
+            &["new", "a", "-h"],
+            &["init", "--help"],
+            &["init", "-h"],
+            &["sync", "--help"],
+            &["sync", "--locked", "-h"],
+        ] {
+            assert_eq!(parse_args(args), Ok(Command::Help), "{args:?}");
+        }
     }
 
     #[test]
@@ -742,6 +987,15 @@ mod tests {
             ),
             (Usage::NoFile, "no file to parse"),
             (Usage::NoScript, "no script to run"),
+            (Usage::NoPath, "no path for the new crate"),
+            (
+                Usage::ExtraPath(OsString::from("b")),
+                "unexpected argument 'b': new creates one crate",
+            ),
+            (
+                Usage::CrateArgument("init", OsString::from("game")),
+                "unexpected argument 'game': init works on the crate of the current folder",
+            ),
             (
                 Usage::ExtraArgument(OsString::from("b.lit")),
                 "unexpected argument 'b.lit': parse reads one file",

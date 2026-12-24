@@ -13,7 +13,7 @@ use crate::writer::{write_key, write_value};
 use crate::{EditError, Error, Limits, Table, Toml, parse};
 
 /// A TOML document that keeps its text, for edits that change only what they must, such as the
-/// table that the planned `lunite init` will add to a `Cargo.toml`.
+/// table that `lunite init` adds to a `Cargo.toml`.
 ///
 /// Printing a document that wasn't edited gives back its source, byte for byte. Each edit parses
 /// the new text under the limits the document was read with.

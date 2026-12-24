@@ -3,9 +3,8 @@
 //! each Rust crate that holds Lunite modules.
 //!
 //! It depends on nothing but the standard library, because Lunite uses no third-party code
-//! (ADR-0002). `lunite-cli` will read and edit a `Cargo.toml` with it, from M14.6, and
-//! the fuzzer's `toml` target feeds it hostile input. Lunite's [design document] for the crate
-//! says why it is built this way.
+//! (ADR-0002). `lunite-cli` reads and edits a `Cargo.toml` with it, and the fuzzer's `toml` target
+//! feeds it hostile input. Lunite's [design document] for the crate says why it is built this way.
 //!
 //! # The parts
 //!

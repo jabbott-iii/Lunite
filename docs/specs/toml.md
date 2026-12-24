@@ -107,7 +107,7 @@ impl Document {
 `Document` keeps the text of a file with its table: comments, blank lines, whitespace, the order
 of keys, and the form each value was written in, such as `0x1F` or a literal string. A tool can
 change one value, add a key, or remove one, and every other byte of the file stays as it was.
-`lunite init` will edit a `Cargo.toml` through it, from M14.6.
+`lunite init` edits a `Cargo.toml` through it (M14.6).
 
 Each edit works out the bytes to change from the spans and from how each table was written,
 splices the text, and parses the result again under the document's limits, so the table always

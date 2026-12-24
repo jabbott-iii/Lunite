@@ -1,6 +1,7 @@
 //! Runs the `lunite` binary the way a user would, and checks how it reads its command line:
 //! the help, each usage error, a closed standard output, and that no argument list makes it
-//! panic. `tests/parse.rs` and `tests/run.rs` check the `parse` and `run` commands themselves.
+//! panic. `tests/parse.rs` and `tests/run.rs` check the `parse` and `run` commands themselves, and
+//! `tests/crates.rs` checks the commands that work on a script crate.
 //!
 //! Every test starts its processes, and closes the reading end of a pipe, under one lock,
 //! [`SPAWNING`], so that a pipe a test closes is closed in every process.
@@ -16,8 +17,11 @@ use lunite_testkit::{Config, Source};
 /// The help text the binary prints.
 const USAGE: &str = "\
 usage: lunite [-i] [--sandbox]
-       lunite run [options] <script> [args...]
+       lunite run [options] [<script> [args...]]
        lunite parse [--tree] <file>
+       lunite new <path>
+       lunite init
+       lunite sync [--locked] [--offline]
        lunite --help
 
 Without a command, lunite starts a prompt when standard input is a terminal,
@@ -25,7 +29,11 @@ and otherwise runs standard input as a script.
 
 commands:
   run <script>   run a Lunite script, which gets the arguments after it
+  run            in a script crate, run its program, src/main.lit
   parse <file>   report the syntax errors in a Lunite file
+  new <path>     create a script crate, a Rust crate that holds Lunite modules
+  init           make the current folder a script crate, keeping its files
+  sync           update src/scripts.rs, the crate's list of its modules
 
 options:
   -i             without a command, start the prompt whatever standard input is
@@ -35,6 +43,9 @@ options:
   -W             with run, turn warnings on
   --sandbox      with run or no command, give the code only the safe libraries,
                  under limits
+  --locked       with run or sync, fail instead of changing Cargo.lock or
+                 src/scripts.rs
+  --offline      with run or sync, keep Cargo off the network
   --tree         with parse, also print the file's lossless syntax tree
   -h, --help     print this help
 ";
@@ -307,6 +318,39 @@ fn stops_with_status_2_when_the_tree_cannot_be_written() {
     assert_eq!(output.status.code(), Some(2));
 }
 
+/// Writes a script crate in `folder`, the current folder of the property test's commands. Cargo
+/// needs no network for it: its one dependency is in this repository.
+fn write_crate(folder: &Path) {
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).with_file_name("package");
+    let manifest = format!(
+        "\
+[package]
+name = \"game\"
+version = \"0.1.0\"
+edition = \"2024\"
+
+[package.metadata.lunite]
+exports = []
+
+[dependencies]
+lunite-package = {{ path = '{}' }}
+
+# The folder is under Lunite's own workspace, which this table keeps it out of.
+[workspace]
+",
+        package.display()
+    );
+    fs::create_dir_all(folder.join("src")).expect("the folder can be made");
+    for (path, text) in [
+        ("Cargo.toml", manifest.as_str()),
+        ("src/lib.rs", "mod scripts;\n\npub use scripts::PACKAGE;\n"),
+        ("src/init.lit", "return 'game'\n"),
+        ("src/main.lit", "print((require('game')))\nwarn('x')\n"),
+    ] {
+        fs::write(folder.join(path), text).expect("the file can be written");
+    }
+}
+
 /// The pieces that the property test builds argument lists from: every command and option, and
 /// files of each kind the `parse` and `run` commands meet.
 fn pieces(folder: &Path) -> Vec<String> {
@@ -337,6 +381,11 @@ fn pieces(folder: &Path) -> Vec<String> {
         String::from("-l"),
         String::from("--sandbox"),
         String::from("-i"),
+        String::from("new"),
+        String::from("init"),
+        String::from("sync"),
+        String::from("--locked"),
+        String::from("--offline"),
         path(&valid),
         path(&broken),
         path(&raising),
@@ -348,8 +397,11 @@ fn pieces(folder: &Path) -> Vec<String> {
 #[test]
 fn exits_with_a_status_from_the_table_for_every_argument_list() {
     // Invariants 1 and 2 of the command-line spec: every command exits with 0, 1, or 2, and no
-    // argument list makes the binary panic, which would exit with 101.
+    // argument list makes the binary panic, which would exit with 101. The commands run in a
+    // script crate, where `new` may leave crates of its own.
     let folder = folder("argument-lists");
+    let game = folder.join("game");
+    write_crate(&game);
     let pieces = pieces(&folder);
     let count = u64::try_from(pieces.len()).expect("the count fits");
     Config::default().assert(
@@ -366,6 +418,9 @@ fn exits_with_a_status_from_the_table_for_every_argument_list() {
             let output = output(
                 Command::new(env!("CARGO_BIN_EXE_lunite"))
                     .args(args)
+                    .current_dir(&game)
+                    .env("CARGO_HOME", folder.join("home"))
+                    .env("CARGO_NET_OFFLINE", "true")
                     .env_remove("LUNITE_INIT"),
             )
             .map_err(|error| format!("the binary didn't run: {error}"))?;

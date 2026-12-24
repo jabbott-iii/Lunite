@@ -7,9 +7,9 @@
 //! code (ADR-0002). It holds the type a script crate exposes, the rules for names, and the graph
 //! that says which module each name in `require` means. The `lunite` crate, with which a Rust
 //! program embeds Lunite, installs the graph in a state, whose `require` then follows it. The
-//! command-line tool will build the same graph from what Cargo says about a project, and
-//! `lunite sync` will write a script crate's package, both from M14.6. Lunite's [design document]
-//! for the crate says why it is built this way.
+//! command-line tool builds the same graph from what Cargo says about a project, and its
+//! `lunite sync` writes a script crate's package. Lunite's [design document] for the crate says why
+//! it is built this way.
 //!
 //! # The parts
 //!
@@ -30,6 +30,10 @@
 //!   One that a crate's author can fix is a [`ManifestError`], with an `M` code, a hint, and the
 //!   place in the crate's `Cargo.toml`. [`ModuleGraph::resolve_in_tests`] gives the module that a
 //!   name means to the scripts of a crate's tests, which see its dev-dependencies too.
+//! - The generated file: [`ModuleGraph::scripts_file`] gives the text of a crate's
+//!   `src/scripts.rs`, the Rust file that defines its [`Package`], and [`scripts_file`] that of a
+//!   new crate, which Cargo doesn't list yet. [`ModuleGraph::package_in`] finds a crate by its
+//!   folder.
 //!
 //! # Example
 //!
@@ -76,6 +80,7 @@ mod limits;
 mod metadata;
 mod names;
 mod package;
+mod scripts;
 
 pub use error::{GraphError, RequireError};
 pub use graph::{ModuleGraph, ModuleRef, PackageId};
@@ -83,3 +88,4 @@ pub use limits::Limits;
 pub use metadata::{Files, ManifestError, ManifestErrorKind, MetadataError};
 pub use names::{NameError, module_name};
 pub use package::{Dependency, Module, Package};
+pub use scripts::scripts_file;

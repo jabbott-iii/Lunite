@@ -4008,7 +4008,27 @@ milestone:
   - Verify: `cargo test -p lunite-package --locked`;
     `cargo xtask fuzz metadata --seed 0 --runs 1000000`
 
-- [ ] **M14.6 — cli: `new`, `init`, `sync`, and `run` in a script crate**
+- [x] **M14.6 — cli: `new`, `init`, `sync`, and `run` in a script crate**
+  - Note: built on 2026-12-24 in `crates/cli/src/project.rs`, the folder beside it, and
+    `crates/cli/src/create.rs`, as
+    [`specs/cli.md`](specs/cli.md#script-crates-new-init-sync-and-run-adr-0082) describes. The text
+    of `src/scripts.rs` comes from `lunite-package`, whose constructors it calls.
+  - Note: the generated file differs from the sample that the spec held. `rustfmt` skips its
+    `static`, because a crate whose author runs `cargo fmt` would otherwise have a stale file, and
+    each dependency's path starts with `::`, so that a crate can't be taken for one of the types.
+  - Note: the spec left these open, and this task settled them. `new` and `init` don't start Cargo,
+    write `Cargo.toml` last, add no `.gitignore` or Git repository, and don't edit the `members` of
+    a workspace. `init` never edits a Rust library: it prints the two lines to add. `sync` replaces
+    only a file that it wrote. `lunite` doesn't pass `--all-features` to Cargo, which would fetch
+    crates that the user didn't turn on.
+  - Note: a crate's program can't take arguments, since the first argument of `run` that isn't an
+    option is a script. An error in one of the crate's modules shows no source line, as an error in
+    any chunk that `run` doesn't hold.
+  - Note: the function that asks Cargo for a project the tools only read, `Start::Home` in
+    `crates/cli/src/project/cargo.rs`, is tested here, and no command uses it until M6.10.
+  - Note: a crate that `lunite new` creates depends on `lunite-package` 0.1.0, which isn't on
+    crates.io under that name yet (ADR-0080), so Cargo can't resolve it without a `[patch]` until
+    the next release. The tests patch it to this repository's folder.
   - Note (from M14.10): `ModuleGraph::from_metadata` takes the JSON and a `Files`, which this task
     implements with the file system. Its `list` gives the paths under `src/` with `/` between their
     parts, and it can leave out what isn't a module. It is the place to refuse a symbolic link that
@@ -4056,6 +4076,10 @@ milestone:
   - Verify: `cargo test -p lunite-cli --locked`
 
 - [ ] **M14.8 — lunite: script crates in a host on every platform**
+  - Note (from M14.6): `crates/cli/tests/workspace/mod.rs` makes script crates in a temporary
+    folder, with an empty `CARGO_HOME` for each and a `[patch.crates-io]` that takes
+    `lunite-package` from this repository. `cargo vendor` leaves out a crate that a patch takes from
+    a folder, so a vendored project in a test still needs the patch for `lunite-package`.
   - Note (from M14.5): `crates/lunite/tests/packages.rs` runs on every target but the web, whose
     harness runs its own module. The `lunite` crate re-exports `ModuleGraph` but not `Package`,
     `Module`, and `Dependency`, so a fixture crate there depends on `lunite-package` itself, as a
@@ -4236,6 +4260,10 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
   - Verify: `cargo test -p lunite-cli --locked`
 
 - [ ] **M15.8 — cli: `lunite test`**
+  - Note (from M14.6): `Project::find` in `crates/cli/src/project.rs` finds the crate of the current
+    folder and makes its graph. `lunite run` treats a script in `tests/` or `examples/` that it gets
+    by its path as a loose script, which can't require its crate, so decide here whether `run` finds
+    the crate for one too.
   - Note (from M14.10): `ModuleGraph::resolve_in_tests` gives what a name means to a script in a
     crate's `tests/`, with its dev-dependencies, and refuses the crate's private modules. A state's
     `require` asks only `resolve` and `resolve_outside` (M14.5), so this task gives it a way to ask
@@ -4486,6 +4514,9 @@ after it, and reach users in later releases, which follow the same steps
   - Verify: read the rendered document
 
 - [ ] **M12.2 — lunite: API review, READMEs, and docs.rs settings**
+  - Note (from M14.6): `lunite new` and `init` write the version of this repository's
+    `lunite-package` as the dependency of the crate they make, so they need that version on
+    crates.io. After the release, run `lunite new` and `lunite run` with no patch.
   - Note: 2026-12-22, the first release comes before the tools and the JIT (ADR-0091), so eight of
     the 19 crates will hold no code in it: `lunite-jit`, `lunite-analysis`, `lunite-types`,
     `lunite-lint`, `lunite-fmt`, `lunite-sast`, `lunite-lsp`, and `lunite-dap`. The release workflow
@@ -4785,6 +4816,10 @@ annotations, LuaCATS comments, and declarations for the standard library.
   - Verify: `cargo test -p lunite-json --locked`
 
 - [ ] **M6.10 — cli: `lunite check`**
+  - Note (from M14.6): start Cargo with `Start::Home` from `crates/cli/src/project/cargo.rs`, and
+    remove the `expect(dead_code)` on it. `Project::find` starts it in the project's folder, so it
+    needs a parameter for that. `write_scripts` compares `src/scripts.rs` with its text, for the `M`
+    diagnostic of a stale file, and `project/manifest.rs` makes the diagnostic of a `ManifestError`.
   - Note (from M1.10): The text format of `crates/cli/src/text.rs` shows no labels, notes, or fixes,
     because no `P` diagnostic has a label or a note. If the type checker's diagnostics have them,
     the text format needs them too, in the code and in

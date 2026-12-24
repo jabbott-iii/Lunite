@@ -6,8 +6,9 @@ crates, and starts the editor servers, for Linux, Windows, and macOS on x86-64 a
 own arguments, with no third-party parser (ADR-0002). It is the only crate that reads environment
 variables, writes to standard output and standard error, or starts another program: `cargo`, to list
 the crates of a project (ADR-0081: Lunite packages are Rust crates, managed by Cargo). The first
-command, `parse`, came in M1.10, `run` in M2.15, and the interactive prompt, which `lunite`
-starts without a command, in M3.19; each later command lands with its milestone.
+command, `parse`, came in M1.10, `run` in M2.15, the interactive prompt, which `lunite`
+starts without a command, in M3.19, and `new`, `init`, and `sync` in M14.6; each later command lands
+with its milestone.
 
 ## Why one binary
 
@@ -61,7 +62,11 @@ and the help on standard error, and exits with 2. So is an option of `run` that 
 ["The interactive prompt"](#the-interactive-prompt-adr-0033) says. Among its options, `--help`
 prints the help, any other option is the usage error `unknown option`, and an argument that isn't
 an option is the usage error `unexpected argument 'x': the prompt takes no file`, since a script
-runs with `lunite run`.
+runs with `lunite run`. Since M14.6, `new` without a path is the usage error
+`no path for the new crate`, one with two is `unexpected argument 'b': new creates one crate`, and
+an argument of `init` or `sync` is
+`unexpected argument 'game': init works on the crate of the current folder`. A path of `new` that
+starts with `-` goes after `--`.
 
 The arguments are `OsString`s, so a file's name need not be valid UTF-8; a message shows each run
 of bytes in a name that isn't valid UTF-8 as U+FFFD. An argument that starts with `-` and has more
@@ -154,10 +159,12 @@ limits, as the next points say.
   `--sandbox`, and `--help`, which prints the help. The script's name ends them, and every argument
   after it goes to the script, whatever it looks like, so `lunite run main.lit --help` gives
   `--help` to `main.lit`. After `--`, the next argument is the script. Without a script, `run` runs
-  the code of its `-e` options and ends, as `lua -e` does; without an `-e` either, it is the usage
-  error `no script to run`, until M14.6 makes it run a script crate's `src/main.lit`. A lone `-`
-  names a file, as the rule above says, where `lua` reads standard input. `lua`'s `-i`, `-v`, and
-  `-E` are not options of `run`, so each is the usage error `unknown option`.
+  the code of its `-e` options and ends, as `lua -e` does. Since M14.6, without an `-e` either, it
+  runs the program of the script crate that the current folder is in, as
+  ["Script crates"](#script-crates-new-init-sync-and-run-adr-0082) says, and outside one, it is the
+  usage error `no script to run`. A lone `-` names a file, as the rule above says, where `lua` reads
+  standard input. `lua`'s `-i`, `-v`, and `-E` are not options of `run`, so each is the usage error
+  `unknown option`.
 - It reads the script as `parse` reads a file, so a file over 16 MB is one it can't read, with
   status 2. As `lua` does, it skips a UTF-8 byte order mark and a first line that starts with `#`,
   such as a `#!` line, and keeps that line's line feed, so line numbers stay the file's. The chunk's
@@ -307,6 +314,95 @@ limits, as the next points say.
   find the rest, which happens only after an error. An error that the compiler finds and the parser
   doesn't, such as a `goto` with no label, shows its message alone, and so does an error in a
   precompiled chunk or in a file that `require` or `load` reads.
+
+## Script crates: `new`, `init`, `sync`, and `run` (ADR-0082)
+
+A script crate is a Rust crate that also holds Lunite modules
+([`package.md`](package.md#script-crates-and-modules)). ADR-0082 (what script crates leave open,
+settled) gives `lunite` four commands for one, and leaves everything else to Cargo. Built in M14.6
+as described here, in `crates/cli/src/project.rs` and `crates/cli/src/create.rs`.
+
+**Finding the crate.** `sync`, and `run` without a script and without `-e`, work on the crate of the
+closest `Cargo.toml`, in the current folder or a folder above it. When that file has no
+`[package.metadata.lunite]` table, or there is no such file, the folder isn't in a script crate:
+`run` gives its usage error, `sync` fails with a hint that names `lunite init`, and neither starts
+Cargo. A file that `lunite-toml` can't read may still be one that Cargo reads, so `lunite` then asks
+Cargo. In a workspace, the crate is the member whose folder it is, not the whole workspace.
+
+**`lunite new <path>`** creates the folder, and any above it that are missing, and writes five
+files:
+
+| File | Holds |
+| :- | :- |
+| `Cargo.toml` | The package, named after the folder, an empty `exports`, and the dependency on `lunite-package` at the version of this `lunite` |
+| `src/lib.rs` | The two lines that expose the modules: `mod scripts;` and `pub use scripts::PACKAGE;` |
+| `src/scripts.rs` | The list of the modules, as `lunite sync` writes it |
+| `src/init.lit` | The root module, which returns a table with one function, `greeting` |
+| `src/main.lit` | The program, which prints `Hello, world!` with that function |
+
+- It refuses a path that exists, and a folder whose name no script crate can have, such as `my.game`
+  or `string`, before it writes anything.
+- It adds no `.gitignore`, starts no Git repository, and doesn't add the crate to the `members` of a
+  workspace around it. Cargo's own message says how to do the last.
+
+**`lunite init`** makes the current folder a script crate. It changes no file that is there, except
+that it adds two entries to a `Cargo.toml`: the `[package.metadata.lunite]` table with an empty
+`exports`, and `lunite-package` under `[dependencies]` unless it is there. Every other byte of that
+file stays, comments and layout included.
+
+- It writes the files of `new` that are missing. The two `.lit` files go only in a crate that has no
+  module and no program yet.
+- It never edits a Rust library that is there. When the library lacks `mod scripts;`, `init` prints
+  the lines to add. It reads the library's path and name from `[lib]`.
+- It refuses a folder that is a script crate already, a `Cargo.toml` that names no package, such as
+  that of a workspace, one that `lunite-toml` can't read, and a library whose name is a standard
+  library's.
+
+`new` and `init` don't start Cargo, so both work without a network. They write `Cargo.toml` last, so
+a failure before that leaves no crate that is half made. The list that `init` writes names no
+dependency, because only Cargo can say which of them are script crates: the next `run` or `sync`
+adds them.
+
+**`lunite sync`** writes `src/scripts.rs` and says whether that changed it.
+[`package.md`](package.md#the-crates-rust-side) gives the file's text.
+
+- It writes the file only when its text would change. A file whose lines end as on Windows, which
+  Git can cause, counts as the same text.
+- It never replaces a file that doesn't start with the line that `lunite sync` writes, and never
+  writes through a symbolic link.
+- With `--locked`, a file that is out of date is an error that names it, and nothing is written.
+
+**`lunite run`** without a script does what `sync` does, without saying so, and then runs
+`src/main.lit` as it runs a script. The differences from a script are:
+
+- The program belongs to its crate, so its `require` finds the crate's modules, private ones
+  included, those that its dependencies export, and nothing in `package.path`.
+- Its path, in `arg[0]` and in messages, is relative to the current folder when the file is inside
+  it, such as `src/main.lit`. The options of `run` are before it in `arg`, `--locked` and
+  `--offline` included. The command line has no place for arguments to the program, since the first
+  argument that isn't an option is a script.
+- An error in the program shows its source line. An error in one of the crate's modules shows its
+  message and hint alone, as one in any chunk that `run` doesn't hold.
+- A crate without `src/main.lit` fails, with a hint.
+
+`lunite run <script>` runs any script by its path as a loose script, even one inside a script crate.
+
+`--locked` and `--offline` are options of `run` and `sync`. With a script or `-e`, `run` starts no
+Cargo, so they do nothing there.
+
+**Errors.** Cargo writes its messages to standard error itself. When it fails, `lunite` adds nothing
+and exits with 1. An error in a crate's `Cargo.toml` or layout is a diagnostic with an `M` code, at
+the closest key that the file holds:
+
+```text
+Cargo.toml:9:1: error[M0003]: `exports` names `rules`, but the crate `game` has no such module
+9 | exports = ["rules"]
+  | ^^^^^^^
+  = hint: add the file `src/rules.lit`, or take the name out of `exports`
+```
+
+In a `Cargo.toml` that `lunite-toml` can't read, the message ends with the key, such as
+``(at `package.metadata.lunite.exports`)``, and the place is the start of the file.
 
 ## The interactive prompt (ADR-0033)
 
@@ -462,8 +558,8 @@ crate, because Cargo publishes only the files in a crate's folder.
 | Status | Meaning |
 | :- | :- |
 | 0 | Success, and no diagnostic at error severity |
-| 1 | A diagnostic at error severity, a script that raised an error, or a command on a script crate that failed: Cargo missing or failing, or a file that `--locked` kept from changing. From M15.8, a test that failed |
-| 2 | A usage error, a file or standard input that couldn't be read, or output that couldn't be written, such as to a pipe whose reader has closed. From M15.8, no tests to run |
+| 1 | A diagnostic at error severity, a script that raised an error, or a command on a script crate that failed: Cargo missing or failing, a file that `--locked` kept from changing, or a request that `new`, `init`, `sync`, or `run` refused, such as a path that exists. From M15.8, a test that failed |
+| 2 | A usage error, a file or standard input that couldn't be read, a file that couldn't be written, or output that couldn't be written, such as to a pipe whose reader has closed. A file of a script crate that `lunite` refuses to read, such as a link that leaves the crate, counts as one that couldn't be read. From M15.8, no tests to run |
 | n | `lunite run`, and `lunite` without a command, pass on the low 8 bits of the status from `os.exit(n)` |
 
 ## Environment
@@ -472,11 +568,11 @@ crate, because Cargo publishes only the files in a crate's folder.
 for `lunite run`, and since M3.19 for `lunite` without a command, which works as `LUA_INIT` does for PUC-Rio's `lua`: a chunk of Lunite code,
 or `@` followed by a file name, run before the options and the script. It doesn't read
 `LUA_INIT_5_5` or `LUA_INIT`, which hold Lua 5.5 code (ADR-0024: the details Python's operators and
-0-based indexes leave open). In a script crate, from M14.6, `lunite` starts `cargo` from the
-`PATH`, which reads its own variables, such as `CARGO_HOME`. The commands that only read a project
-also read `CARGO_HOME`, and when it isn't set, `HOME`, or `USERPROFILE` on Windows, to find the
-folder they start Cargo in ([`package.md`](package.md#how-lunite-finds-the-crates)). `lunite` reads
-no other environment variable.
+0-based indexes leave open). In a script crate, since M14.6, `lunite` starts `cargo` from the
+`PATH`, which reads its own variables, such as `CARGO_HOME`. The commands that only read a project,
+from M6.10, will also read `CARGO_HOME`, and when it isn't set, `HOME`, or `USERPROFILE` on Windows,
+to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-finds-the-crates)).
+`lunite` reads no other environment variable.
 
 ## Invariants
 
@@ -557,10 +653,22 @@ no other environment variable.
   it, and, since M15.1, the hint for Python's syntax and a compiler's error with its message alone.
   Every test that runs the binary removes `LUNITE_INIT` from its environment, so the
   tests don't depend on the environment they run in.
+- Script crates, since M14.6: `crates/cli/tests/crates.rs` runs `new`, `init`, `sync`, and `run` on
+  crates in folders of its own, whose Cargo takes `lunite-package` from this repository and stays
+  off the network. It checks the template's greeting, that Cargo compiles a new crate, a changed
+  one, and one that `init` adapted, each with warnings as errors, and that `cargo fmt --check`
+  accepts the generated file. It also checks a new module with and without `--locked`; `Cargo.lock`
+  with `--locked`, and a missing dependency with `--offline`; what a program can require, its `arg`,
+  its errors, and its status; a crate without a program; a workspace; a `Cargo.toml` that only Cargo
+  can read; a diagnostic at its key; a `PATH` without `cargo`; and each file that `init` keeps and
+  each request that `new` and `init` refuse. `crates/cli/tests/hostile_crate.rs` gives the commands
+  hostile crates, as [`package.md`](package.md#tests) describes. Unit tests beside the code check
+  each limit on a crate's files at its value and one past it, the place of each kind of diagnostic,
+  the file that `sync` writes, and the folder that Cargo starts in.
 - Invariants 1 and 2: the property test `exits_with_a_status_from_the_table_for_every_argument_list`
-  in `crates/cli/tests/cli.rs` runs the binary on 256 generated lists of up to five arguments, built
-  from every command and option, `-e`, `-l`, `--sandbox`, and `-i` among them, and from files of each kind
-  `parse` and `run` meet, and checks that
+  in `crates/cli/tests/cli.rs` runs the binary in a script crate on 256 generated lists of up to
+  five arguments, built from every command and option, `-e`, `-l`, `--sandbox`, `-i`, `--locked`,
+  and `--offline` among them, and from files of each kind `parse` and `run` meet, and checks that
   each exits with 0, 1, or 2, never with the 101 of a panic.
 - Invariant 3: the conformance runner's binary pass,
   `every_conformance_script_prints_what_puc_rio_printed_for_its_twin` in `crates/cli/tests/run.rs`,
@@ -571,7 +679,7 @@ no other environment variable.
   `crates/compiler/tests/resolve.rs` checks that `TopLevel::Globals` makes what the main function
   assigns global and leaves locals, nested functions, and declarations as they are.
 - Invariants 5 and 6: end-to-end tests run the commands on script crates in local folders that the
-  tests create, as [`package.md`](package.md#tests) describes (M14.6).
+  tests create, as [`package.md`](package.md#tests) describes for its invariants 5 and 7 (M14.6).
 - Invariant 7: end-to-end tests run a script that prints a table's keys and numbers of `math.random`
   twice with one seed and compare the output, and stop an endless loop and a growing table with each
   limit flag (M15.3).

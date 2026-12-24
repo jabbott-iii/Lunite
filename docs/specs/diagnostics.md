@@ -84,7 +84,8 @@ The `M` codes of script crates come from `lunite-package`. Every script crate de
 depends only on `lunite-json` (ADR-0082: what script crates leave open, settled) and can't use
 `Diagnostic` from `lunite-syntax`. Its `ManifestError` gives the number of the code, the message,
 the hint, the path of the crate's `Cargo.toml`, and the path of keys to the value at fault. The tool
-that reports it makes the `Diagnostic`, and finds the span of the key with `lunite-toml` (M14.6).
+that reports it makes the `Diagnostic`, and finds the span of the key with `lunite-toml`, as
+`lunite run` and `sync` do ([`cli.md`](cli.md#script-crates-new-init-sync-and-run-adr-0082), M14.6).
 M6.3 adds the codes for `Lunite.toml`.
 
 ### Registry

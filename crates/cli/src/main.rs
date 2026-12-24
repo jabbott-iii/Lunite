@@ -1,19 +1,26 @@
 //! `lunite-cli` builds `lunite`, the command that runs Lunite scripts, and will check,
 //! lint, format, and scan them and start the editor servers, as the [command-line spec] describes.
-//! Its commands so far are `lunite run`, which runs a script as PUC-Rio's `lua` runs one,
-//! `lunite parse`, which reports the syntax errors of a file and prints its lossless tree, and
-//! `lunite` with no command, which starts an interactive prompt; the [roadmap] adds each later
-//! command with its milestone.
+//! Its commands so far are `lunite run`, which runs a script as PUC-Rio's `lua` runs one, or the
+//! program of a script crate, a Rust crate that also holds Lunite modules; `lunite new`, `init`,
+//! and `sync`, which make a script crate and keep its list of modules up to date; `lunite parse`,
+//! which reports the syntax errors of a file and prints its lossless tree; and `lunite` with no
+//! command, which starts an interactive prompt. The [roadmap] adds each later command with its
+//! milestone.
 //!
 //! It reads its own arguments, with no third-party parser (ADR-0002, which rules out third-party
-//! code), and it is the only Lunite crate that writes to standard output and standard error.
-//! Running a script is the embedding API's, `lunite`, and parsing is `lunite-syntax`'s.
+//! code), and it is the only Lunite crate that writes to standard output and standard error, or
+//! starts another program: `cargo`, to list the crates that a script crate depends on. Running a
+//! script is the embedding API's, `lunite`, parsing is `lunite-syntax`'s, the graph of a project's
+//! crates is `lunite-package`'s, and reading and editing a `Cargo.toml` is `lunite-toml`'s.
 //!
 //! # The parts
 //!
 //! - [`args`] reads the command line into a command, or into the usage error that says what is
 //!   wrong with it, and holds the help text.
 //! - [`run`] runs `lunite run`.
+//! - [`project`] finds the script crate that a command works on, asks Cargo for its dependencies,
+//!   and runs `lunite sync` and `lunite run` without a script.
+//! - [`create`] runs `lunite new` and `lunite init`.
 //! - [`prompt`] runs `lunite` without a command: the interactive prompt, or standard input as a
 //!   script.
 //! - [`parse`] runs `lunite parse`.
@@ -26,26 +33,33 @@
 //! The command's output, such as the help text, the tree, and what a script prints, goes to
 //! standard output. The diagnostics, a usage error with the help text after it, and every other
 //! error go to standard error, after the command's output; a script's warnings go there as it
-//! warns. The binary exits with a [`Status`]: 0 for success, 1 when a diagnostic is an error or a
-//! script raised one, 2 for a usage error, a file that couldn't be read, or output that couldn't
-//! be written, and the low 8 bits of the status a script gave `os.exit`.
+//! warns, and Cargo's messages as Cargo writes them. The binary exits with a [`Status`]: 0 for
+//! success, 1 when a diagnostic is an error, a script raised one, or a command on a script crate
+//! was refused or Cargo failed, 2 for a usage error, a file that couldn't be read, or a file or
+//! output that couldn't be written, and the low 8 bits of the status a script gave `os.exit`.
 //!
 //! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md
 //! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
 mod args;
+mod create;
 mod parse;
+mod project;
 mod prompt;
 mod run;
+#[cfg(test)]
+mod scratch;
 mod text;
 mod tree;
 
 use std::env;
 use std::ffi::{OsStr, OsString};
+use std::fmt;
 use std::io::{self, BufWriter, IsTerminal, Write};
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use crate::args::{Command, USAGE};
+use crate::args::{Command, CrateCommand, USAGE, Usage};
 
 fn main() -> ExitCode {
     let mut args = env::args_os();
@@ -68,9 +82,11 @@ fn main() -> ExitCode {
 enum Status {
     /// 0: the command did what it was asked, and found no error in the source.
     Success,
-    /// 1: a diagnostic is an error, or a script raised one.
+    /// 1: a diagnostic is an error, a script raised one, or a command on a script crate was
+    /// refused or Cargo failed.
     Failure,
-    /// 2: a usage error, a file that couldn't be read, or output that couldn't be written.
+    /// 2: a usage error, a file that couldn't be read, or a file or output that couldn't be
+    /// written.
     Trouble,
     /// The status a script gave `os.exit`, of which the binary passes on the low 8 bits on every
     /// system, as Unix keeps of C's `exit`'s (ADR-0078).
@@ -105,11 +121,36 @@ struct Report {
 }
 
 impl Report {
+    /// Returns a report of [`Status::Success`] with nothing to say.
+    fn success() -> Self {
+        Self {
+            status: Status::Success,
+            errors: String::new(),
+        }
+    }
+
     /// Returns a report of [`Status::Trouble`] with `errors`.
     fn trouble(errors: String) -> Self {
         Self {
             status: Status::Trouble,
             errors,
+        }
+    }
+
+    /// Returns a report of [`Status::Trouble`] that says what is wrong with the command line, with
+    /// the help text after it.
+    fn usage(usage: &Usage) -> Self {
+        Self::trouble(format!("lunite: {usage}\n\n{USAGE}"))
+    }
+
+    /// Returns a report of [`Status::Failure`] that says why a command did nothing, with `hint`,
+    /// which says what to do instead, on a line of its own.
+    fn refused(message: impl fmt::Display, hint: Option<&str>) -> Self {
+        let hint: Vec<String> = hint.map(str::to_owned).into_iter().collect();
+        let details = text::render_details(Path::new(""), b"", None, &hint);
+        Self {
+            status: Status::Failure,
+            errors: format!("lunite: {message}\n{details}"),
         }
     }
 }
@@ -150,23 +191,52 @@ fn command(program: &OsStr, args: &[OsString], out: &mut impl Write) -> io::Resu
     match args::parse(args) {
         Ok(Command::Help) => {
             out.write_all(USAGE.as_bytes())?;
-            Ok(Report {
-                status: Status::Success,
-                errors: String::new(),
-            })
+            Ok(Report::success())
         }
         Ok(Command::Run(script)) => run::run(program, &script),
         Ok(Command::Prompt(prompt)) => prompt::run(program, &prompt, io::stdin().is_terminal()),
         Ok(Command::Parse { path, tree }) => parse::run(&path, tree, out),
-        Err(usage) => Ok(Report::trouble(format!("lunite: {usage}\n\n{USAGE}"))),
+        Ok(Command::Crate(command)) => current_folder(env::current_dir())
+            .map_or_else(Ok, |folder| in_folder(program, command, &folder, out)),
+        Err(usage) => Ok(Report::usage(&usage)),
     }
+}
+
+/// Runs `command`, which works on a script crate, in `folder`, the current folder, writing its
+/// output to `out`.
+///
+/// # Errors
+///
+/// Returns the errors that [`command`] returns.
+fn in_folder(
+    program: &OsStr,
+    command: CrateCommand,
+    folder: &Path,
+    out: &mut impl Write,
+) -> io::Result<Report> {
+    match command {
+        CrateCommand::Run { script, cargo } => project::run(program, script, folder, cargo),
+        CrateCommand::New(path) => create::new(&path, folder, out),
+        CrateCommand::Init => create::init(folder, out),
+        CrateCommand::Sync(cargo) => project::sync(folder, cargo, out),
+    }
+}
+
+/// Returns the current folder, or a report of why the system doesn't give it, such as that another
+/// program removed it.
+fn current_folder(folder: io::Result<PathBuf>) -> Result<PathBuf, Report> {
+    folder.map_err(|error| {
+        Report::trouble(format!("lunite: cannot find the current folder: {error}\n"))
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use std::ffi::{OsStr, OsString};
+    use std::io;
+    use std::path::PathBuf;
 
-    use super::{Status, run};
+    use super::{Report, Status, current_folder, run};
     use crate::args::USAGE;
 
     /// Runs `args` with standard output and standard error in memory, and returns the status,
@@ -214,6 +284,20 @@ mod tests {
                 String::new(),
                 format!("lunite: no script to run\n\n{USAGE}")
             )
+        );
+    }
+
+    #[test]
+    fn says_why_there_is_no_current_folder() {
+        assert_eq!(
+            current_folder(Ok(PathBuf::from("game"))),
+            Ok(PathBuf::from("game"))
+        );
+        assert_eq!(
+            current_folder(Err(io::Error::other("it was removed"))),
+            Err(Report::trouble(
+                "lunite: cannot find the current folder: it was removed\n".into()
+            ))
         );
     }
 
