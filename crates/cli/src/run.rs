@@ -31,7 +31,7 @@ use std::rc::Rc;
 use lunite::{ChunkMode, Error, Lua, ModuleGraph, Options, PackageId, Value, Variadic};
 use lunite_syntax::{Diagnostic, Limits, Origin, SourceError, SourceId, lex, source_errors};
 
-use crate::args::{Script, Step, Trust};
+use crate::args::{Script, StateOptions, Step, Trust};
 use crate::{Report, Status, parse, text};
 
 /// The byte a precompiled chunk starts with: 27, the escape character.
@@ -127,13 +127,13 @@ fn run_in(program: &OsStr, script: &Script, main: Option<Program>) -> io::Result
     let init = env::var_os(INIT);
     let package = main.as_ref().map(|main| main.package);
     let (graph, mut source) = main.map(|main| (main.graph, main.source)).unzip();
-    let ran = execute(script.trust, |lua, _| {
+    let ran = execute(script.state, |lua, _| {
         graph
             .map_or(Ok(()), |graph| lua.add_packages(graph))
             .map_err(Stop::Error)
             .and_then(|()| prepare(lua, program, script, init.as_deref()))
             .and_then(|()| match &script.path {
-                Some(path) => run_script(lua, path, package, mode(script.trust), &mut source),
+                Some(path) => run_script(lua, path, package, mode(script.state.trust), &mut source),
                 None => Ok(()),
             })
     })?;
@@ -297,28 +297,39 @@ fn offset(offset: usize) -> u32 {
     u32::try_from(offset).unwrap_or(u32::MAX)
 }
 
-/// Makes the state, with [`Options::trusted`], every library, every file, and no limits, as `lua`
-/// has them, because a person runs their own code here (ADR-0030), or with [`Options::default`]
-/// for `--sandbox`, as `trust` says, and runs `body` in it, which [`run`] and the prompt give.
-/// What the state prints goes to standard output through the [`Output`] that `body` gets too, what
-/// it writes to `io.stderr` and its warnings to standard error, and `io.stdin` reads standard
-/// input. Dropping the state at the end runs the finalizers still waiting, which may print too,
-/// unless a chunk called `os.exit` without asking to close the state, or the output stopped the
-/// script: the binary then ends with no finalizer run, as `exit` ends `lua`, and as `SIGPIPE`
-/// ends it.
+/// Returns the options of the state that `state` asks for: [`Options::trusted`], every library,
+/// every file, and no limits, as `lua` has them, because a person runs their own code here
+/// (ADR-0030), or [`Options::default`] for `--sandbox`. `--seed` sets the hash seed, and `--memory`
+/// and `--instructions` each set their own limit and leave the others as they are (ADR-0084: flags
+/// for the seed and the limits of `run`).
+fn options(state: StateOptions) -> Options {
+    let mut options = match state.trust {
+        Trust::Trusted => Options::trusted(),
+        Trust::Sandboxed => Options::default(),
+    };
+    options.hash_seed = state.seed;
+    options.limits.memory = state.memory.or(options.limits.memory);
+    options.limits.instructions = state.instructions.or(options.limits.instructions);
+    options
+}
+
+/// Makes the state that `state` asks for, as [`options`] says, and runs `body` in it, which [`run`]
+/// and the prompt give. What the state prints goes to standard output through the [`Output`] that
+/// `body` gets too, what it writes to `io.stderr` and its warnings to standard error, and
+/// `io.stdin` reads standard input. Dropping the state at the end runs the finalizers still
+/// waiting, which may print too, unless a chunk called `os.exit` without asking to close the state,
+/// or the output stopped the script: the binary then ends with no finalizer run, as `exit` ends
+/// `lua`, and as `SIGPIPE` ends it.
 ///
 /// # Errors
 ///
 /// Returns the error of the write to standard output that failed and stopped the script, even
 /// one in a finalizer at the end, in place of how the run ended.
 pub(crate) fn execute(
-    trust: Trust,
+    state: StateOptions,
     body: impl FnOnce(&mut Lua, &Output) -> Result<(), Stop>,
 ) -> io::Result<Result<(), Stop>> {
-    let options = match trust {
-        Trust::Trusted => Options::trusted(),
-        Trust::Sandboxed => Options::default(),
-    };
+    let options = options(state);
     let output = Output::default();
     let ran = Lua::new(options).map_err(Stop::Error).and_then(|mut lua| {
         let sink = output.clone();
@@ -358,7 +369,7 @@ pub(crate) fn prepare(
         .args(arg_values(program, script))
         .exec()
         .map_err(Stop::Error)
-        .and_then(|()| init.map_or(Ok(()), |init| run_init(lua, init, mode(script.trust))))
+        .and_then(|()| init.map_or(Ok(()), |init| run_init(lua, init, mode(script.state.trust))))
         .and_then(|()| run_options(lua, &script.steps))
 }
 
@@ -711,9 +722,59 @@ mod tests {
     use std::ffi::{OsStr, OsString};
     use std::path::PathBuf;
 
-    use lunite::Value;
+    use lunite::{Libraries, Limits, Value};
 
-    use super::{Script, Step, Trust, Warnings, arg_values, chunk_name, code, library_names};
+    use super::{
+        Script, StateOptions, Step, Trust, Warnings, arg_values, chunk_name, code, library_names,
+        options,
+    };
+
+    #[test]
+    fn sets_the_seed_and_only_the_limits_that_the_options_give() {
+        for (trust, libraries, limits) in [
+            (Trust::Trusted, Libraries::ALL, Limits::none()),
+            (Trust::Sandboxed, Libraries::SAFE, Limits::default()),
+        ] {
+            let state = StateOptions {
+                trust,
+                ..StateOptions::default()
+            };
+            for (state, seed, limits) in [
+                (state, None, limits),
+                (
+                    StateOptions {
+                        seed: Some(7),
+                        ..state
+                    },
+                    Some(7),
+                    limits,
+                ),
+                (
+                    StateOptions {
+                        memory: Some(1_000_000),
+                        ..state
+                    },
+                    None,
+                    limits.memory(1_000_000),
+                ),
+                (
+                    StateOptions {
+                        instructions: Some(1000),
+                        ..state
+                    },
+                    None,
+                    limits.instructions(1000),
+                ),
+            ] {
+                let options = options(state);
+                assert_eq!(
+                    (options.libraries, options.hash_seed, options.limits),
+                    (libraries, seed, limits),
+                    "{state:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn reads_a_file_without_a_first_line_or_mark_whole() {
@@ -752,7 +813,7 @@ mod tests {
     fn gives_the_arg_chunk_the_script_s_position_and_every_argument() {
         let script = Script {
             steps: vec![Step::Warnings],
-            trust: Trust::Trusted,
+            state: StateOptions::default(),
             before: vec![OsString::from("run"), OsString::from("-W")],
             path: Some(PathBuf::from("main.lit")),
             args: vec![OsString::from("a"), OsString::from("")],
@@ -775,7 +836,10 @@ mod tests {
     fn puts_the_program_s_name_at_0_without_a_script() {
         let script = Script {
             steps: vec![Step::Execute(b"print(1)".to_vec())],
-            trust: Trust::Sandboxed,
+            state: StateOptions {
+                trust: Trust::Sandboxed,
+                ..StateOptions::default()
+            },
             before: vec![
                 OsString::from("run"),
                 OsString::from("-e"),

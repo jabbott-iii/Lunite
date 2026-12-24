@@ -50,7 +50,9 @@ Two presets cover common cases: `Libraries::SAFE`, the defaults above, and `Libr
 everything, which the `lunite run` command uses because its user runs their own script. Since
 M3.14, `lunite run --sandbox` runs a script in a state made with `Options::default()` instead, so
 a person can see what a script does with the defaults
-([`cli.md`](cli.md#lunite-run)). Since
+([`cli.md`](cli.md#lunite-run)). Since M15.3, `--memory` and `--instructions` each set one limit of
+`lunite run`, with or without `--sandbox`
+([`cli.md`](cli.md#runs-that-repeat-and-their-limits-adr-0084)). Since
 M3.20, `Options::trusted()` grants `Libraries::ALL` with `FileAccess::Unrestricted` and no limits,
 as [Limits](#limits) describes (ADR-0075: a trusted state reaches every file).
 

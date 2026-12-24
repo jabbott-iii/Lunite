@@ -239,7 +239,9 @@ source line, carets, and hint, as it shows a runtime error (M15.1), and its comm
 crates: `new`, which creates one, `init`, which makes the current folder one and keeps the layout of
 its `Cargo.toml`, `sync`, which writes `src/scripts.rs`, and `run` without a script, which does what
 `sync` does and runs `src/main.lit`, with the graph it makes from `cargo metadata`, whose files it
-reads under limits and only inside their crate, with `--locked` and `--offline` (M14.6);
+reads under limits and only inside their crate, with `--locked` and `--offline` (M14.6), and the
+flags `--seed`, `--memory`, and `--instructions`, which set the hash seed and one limit each, with
+or without `--sandbox`, for `run` and without a command (M15.3);
 `lunite-toml`, which holds TOML 1.0.0's values, each with its span, and `Datetime`; `parse`,
 which refuses each document TOML 1.0.0 forbids with an `ErrorKind` and its line and column, under
 `Limits` of 1 MiB and `MAX_DEPTH`, 128 levels, by default; `Document`, which keeps a document's text
@@ -314,8 +316,9 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M15.3, the flags `--seed`, `--memory`, and `--instructions` of `lunite
-run` (ADR-0084: the errors of `run` as JSON with a traceback, and flags for its seed and limits).
+(ADR-0080). The next task is M15.4, `RuntimeError::traceback`, the frames that an error left, for
+errors that reach the host (ADR-0084: the errors of `run` as JSON with a traceback, and flags for
+its seed and limits).
 
 ## Read before working
 

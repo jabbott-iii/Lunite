@@ -1482,6 +1482,124 @@ fn stops_a_script_at_each_default_limit_with_sandbox() {
     }
 }
 
+/// A script that prints a table's keys in the order `pairs` visits them, then numbers from
+/// `math.random`, all of which the state's seed decides.
+const SEEDED: &str = "\
+t, keys = {}, {}
+for i = 0, 40 do t[f'key{i}'] = i end
+for key in pairs(t) do keys[#keys] = key end
+print(table.concat(keys, ' '))
+print(math.random(0), math.random(0), math.random())
+";
+
+#[test]
+fn repeats_the_order_of_a_table_and_the_random_numbers_with_the_same_seed() {
+    let folder = script("seed", SEEDED);
+    let run_with = |args: &[&str]| {
+        let output = run_in(&folder, &[args, &["script.lit"]].concat());
+        assert_eq!((stderr(&output), output.status.code()), ("", Some(0)));
+        stdout(&output).to_owned()
+    };
+    let first = run_with(&["--seed", "7"]);
+    assert_eq!(first.lines().count(), 2, "{first}");
+    assert_eq!(first.split_whitespace().count(), 43, "{first}");
+    assert_eq!(run_with(&["--seed", "7"]), first);
+    assert_eq!(run_with(&["--sandbox", "--seed", "7"]), first);
+    // Another seed gives another order and other numbers.
+    let other = run_with(&["--seed", "8"]);
+    for (line, first) in other.lines().zip(first.lines()) {
+        assert_ne!(line, first);
+    }
+}
+
+#[test]
+fn stops_a_script_at_the_limit_an_option_sets_with_and_without_sandbox() {
+    let folder = folder("limits");
+    fs::write(
+        folder.join("endless.lit"),
+        "print('starts')\nprint(pcall(function() while true do end end))\n",
+    )
+    .expect("the script can be written");
+    fs::write(
+        folder.join("growing.lit"),
+        "print('starts')\nlocal t = {}\n\
+         print(pcall(function() while true do t[#t] = {} end end))\n",
+    )
+    .expect("the script can be written");
+    for (args, message) in [
+        (
+            ["--instructions", "1000", "endless.lit"],
+            "instruction limit of 1000 reached in one call (Limits::instructions)",
+        ),
+        (
+            ["--memory", "1000000", "growing.lit"],
+            "memory limit of 1000000 bytes reached (Limits::memory)",
+        ),
+    ] {
+        for sandbox in [&[][..], &["--sandbox"]] {
+            let args = [sandbox, &args].concat();
+            let output = run_in(&folder, &args);
+            assert_eq!(
+                (stdout(&output), stderr(&output), output.status.code()),
+                ("starts\n", format!("lunite: {message}\n").as_str(), Some(1)),
+                "{args:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn stops_the_code_before_the_script_at_the_limit_an_option_sets() {
+    let folder = script("limits-before", "print('not run')\n");
+    let stopped = "lunite: instruction limit of 1000 reached in one call (Limits::instructions)\n";
+    let endless = "while true do end";
+    for (args, vars) in [
+        (&["-e", endless][..], &[][..]),
+        (&[], &[("LUNITE_INIT", endless)]),
+    ] {
+        let args = [args, &["--instructions", "1000", "script.lit"]].concat();
+        let output = run_with_vars(&folder, &args, vars);
+        assert_eq!(
+            (stdout(&output), stderr(&output), output.status.code()),
+            ("", stopped, Some(1)),
+            "{args:?}"
+        );
+    }
+    // Each `-e` and the script are calls of their own, so each gets the whole instruction limit.
+    let work = "for _ = 0, 300 do end";
+    let args = ["-e", work, "-e", work, "-e", "print('ran')"];
+    let output = run_in(&folder, &[&["--instructions", "1000"][..], &args].concat());
+    assert_eq!(
+        (stdout(&output), stderr(&output), output.status.code()),
+        ("ran\n", "", Some(0))
+    );
+    let output = run_in(
+        &folder,
+        &["--instructions", "1000", "-e", &[work; 4].join(" ")],
+    );
+    assert_eq!(
+        (stdout(&output), stderr(&output), output.status.code()),
+        ("", stopped, Some(1))
+    );
+    // A limit too small for a state to hold anything stops the run before any code.
+    for (option, message) in [
+        (
+            "--memory",
+            "memory limit of 0 bytes reached (Limits::memory)",
+        ),
+        (
+            "--instructions",
+            "instruction limit of 0 reached in one call (Limits::instructions)",
+        ),
+    ] {
+        let output = run_in(&folder, &[option, "0", "script.lit"]);
+        assert_eq!(
+            (stdout(&output), stderr(&output), output.status.code()),
+            ("", format!("lunite: {message}\n").as_str(), Some(1))
+        );
+    }
+}
+
 #[test]
 fn finds_no_module_file_for_l_with_sandbox() {
     let folder = script("sandbox-l", "print('not run')\n");

@@ -314,6 +314,24 @@ fn a_program_runs_as_a_script_does() {
 }
 
 #[test]
+fn a_program_takes_a_seed_and_limits() {
+    let workspace = new_game("limits");
+    workspace.write("game/src/main.lit", "print(math.random(0))\n");
+    workspace.lunite("game", &["sync"]).printed();
+    let seeded = || workspace.lunite("game", &["run", "--seed", "7"]).printed();
+    assert_eq!(seeded(), seeded());
+
+    workspace.write("game/src/main.lit", "while true do end\n");
+    let stopped = workspace
+        .lunite("game", &["run", "--instructions", "1000"])
+        .refused(1);
+    assert_eq!(
+        stopped,
+        "lunite: instruction limit of 1000 reached in one call (Limits::instructions)\n"
+    );
+}
+
+#[test]
 fn an_error_in_a_program_shows_its_line() {
     let workspace = new_game("errors");
     let main = native("src/main.lit");

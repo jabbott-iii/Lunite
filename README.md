@@ -32,7 +32,9 @@ every file, the process's standard streams, the `debug` library, precompiled chu
 and exits with the status the script gives `os.exit`. Before the script, it runs the code of
 `LUNITE_INIT`, then the code of each `-e` and the module of each `-l`, as `lua` runs `LUA_INIT`,
 `-e`, and `-l`, and with `--sandbox` it gives the script only the safe libraries and the default
-limits instead. The script may itself be a precompiled chunk. It shows a runtime error that stops
+limits instead. `--memory` and `--instructions` each set one limit, with or without `--sandbox`, and
+`--seed` fixes the order of a table's keys and the numbers of `math.random`, so that a run can be
+repeated. The script may itself be a precompiled chunk. It shows a runtime error that stops
 the script, or a syntax error that keeps it from running, with its source line, carets under the
 expression or the token at fault, and its hint. Python's `elif`, `def`, and `:` at the end of a line
 get a hint that says what to write instead, such as ``did you mean `elseif`?``. Without a command,
@@ -263,8 +265,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M15.3: flags of `lunite run` for the seed and the limits of a script,
-so that a failure can be replayed.
+[roadmap](docs/roadmap.md) is M15.4: a traceback, the list of calls in progress, in each runtime
+error that reaches the host.
 
 ## What is planned
 

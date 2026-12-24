@@ -22,7 +22,7 @@ the logic lives.
 | Command | Does | Lands in |
 | :- | :- | :- |
 | `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree, and `--format json` will report the errors as JSON | M1.10, M15.5 |
-| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, and `--jit`, and from M15 `--seed`, `--memory`, `--instructions`, and `--format json`. With no script, inside a script crate, runs its `src/main.lit` | M2.15, M3.14, M14.6, M15.3, M15.5 |
+| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, `--seed`, `--memory`, `--instructions`, and `--jit`, and from M15.5 `--format json`. With no script, inside a script crate, runs its `src/main.lit` | M2.15, M3.14, M14.6, M15.3, M15.5 |
 | `lunite test [paths...]` | Runs each script in `tests/`, or each path given, as a test | M15.8 |
 | `lunite check [paths...]` | Type checks files and reports `P`, `C`, and `T` diagnostics | M6.10 |
 | `lunite lint [paths...]` | Runs the lint rules; `--fix` applies certain fixes | M7.6 |
@@ -35,7 +35,7 @@ the logic lives.
 | `lunite sync` | Writes the crate's `src/scripts.rs` from its `Cargo.toml` and its modules | M14.6 |
 | `lunite explain <code>` | Prints the page of a diagnostic code | M15.6 |
 | `lunite primer` | Prints one page on how Lunite differs from Lua and from Python | M15.7 |
-| `lunite [-i] [--sandbox]` | Without a command, starts an interactive prompt when standard input is a terminal or `-i` asks for it, and otherwise runs standard input as a script (ADR-0033) | M3.19 |
+| `lunite [options]` | Without a command, starts an interactive prompt when standard input is a terminal or `-i` asks for it, and otherwise runs standard input as a script (ADR-0033); `--sandbox`, `--seed`, `--memory`, and `--instructions` | M3.19, M15.3 |
 
 The checking commands share `--format text|json|sarif` and `--settings <file>`, which names a
 `Lunite.toml`. With no paths, they check the files that `include` in its `[tools]` names; in a
@@ -57,9 +57,17 @@ command line that names no command `lunite` has, or gives a command an option it
 an argument too many or too few, is a usage error: the binary prints `lunite:`, what is wrong,
 and the help on standard error, and exits with 2. So is an option of `run` that takes an argument,
 `-e` or `-l`, with none after it, or with one that starts with `-`, as in `lua`:
-`option '-e' needs an argument`. Since M3.19, a command line that is empty, or starts with `-i` or
-`--sandbox`, names no command: it starts the prompt or runs standard input, as
-["The interactive prompt"](#the-interactive-prompt-adr-0033) says. Among its options, `--help`
+`option '-e' needs an argument`. Since M15.3, `--seed`, `--memory`, or `--instructions` with nothing
+after it gives the same message. Each takes the next argument, which must be a whole number in
+decimal, digits only, that an unsigned 64-bit integer holds. Any other argument, such as one with a
+sign, a point, an exponent, or a space, is a usage error too:
+`option '--seed' needs a whole number from 0 to 18446744073709551615, not '-1'`. `--seed=7` is an
+unknown option.
+
+Since M3.19, a command line that is empty, or starts with an option of the prompt, names no command:
+it starts the prompt or runs standard input, as
+["The interactive prompt"](#the-interactive-prompt-adr-0033) says. Those options are `-i` and
+`--sandbox`, and since M15.3, `--seed`, `--memory`, and `--instructions`. Among them, `--help`
 prints the help, any other option is the usage error `unknown option`, and an argument that isn't
 an option is the usage error `unexpected argument 'x': the prompt takes no file`, since a script
 runs with `lunite run`. Since M14.6, `new` without a path is the usage error
@@ -156,9 +164,11 @@ state reaches every file). The script's own file is still read under `lunite-syn
 limits, as the next points say.
 
 - The options come before the script: `-e`, `-l`, and `-W`, which the points below describe,
-  `--sandbox`, and `--help`, which prints the help. The script's name ends them, and every argument
-  after it goes to the script, whatever it looks like, so `lunite run main.lit --help` gives
-  `--help` to `main.lit`. After `--`, the next argument is the script. Without a script, `run` runs
+  `--sandbox`, `--help`, which prints the help, and since M15.3, `--seed`, `--memory`, and
+  `--instructions`, which
+  ["Runs that repeat, and their limits"](#runs-that-repeat-and-their-limits-adr-0084) describes. The
+  script's name ends them, and every argument after it goes to the script, whatever it looks like,
+  so `lunite run main.lit --help` gives `--help` to `main.lit`. After `--`, the next argument is the script. Without a script, `run` runs
   the code of its `-e` options and ends, as `lua -e` does. Since M14.6, without an `-e` either, it
   runs the program of the script crate that the current folder is in, as
   ["Script crates"](#script-crates-new-init-sync-and-run-adr-0082) says, and outside one, it is the
@@ -413,7 +423,8 @@ Built in M3.19 as described here, in `crates/cli/src/prompt.rs`:
   `std::io::IsTerminal` tells, or when `-i` asks for it, as `lua -i` does, so tests can pipe lines
   into it. Otherwise it runs standard input as a script, as the last point describes.
 - The state is made as `lunite run` makes it, with `Options::trusted()`, or with the defaults
-  under `--sandbox` (ADR-0030: finite limits by default, with `Options::trusted()` for `run`). Its
+  under `--sandbox` (ADR-0030: finite limits by default, with `Options::trusted()` for `run`), and
+  since M15.3 with the seed and the limits that `--seed`, `--memory`, and `--instructions` set. Its
   `arg` holds the program's name at 0 and the options after it, as `lua` sets it without a script,
   and `LUNITE_INIT` runs before the first prompt; an error in it ends the binary with status 1
   before the prompt starts. Each chunk gets no arguments as `...`.
@@ -482,8 +493,10 @@ Built in M3.19 as described here, in `crates/cli/src/prompt.rs`:
 ## Runs that repeat, and their limits (ADR-0084)
 
 ADR-0084 (the errors of `run` as JSON, with flags for its seed and limits) lets a person or a tool
-repeat a failure, and run code nobody has read yet. M15.3 will add three flags to `lunite run`, and
-to `lunite` when it runs a script on standard input:
+repeat a failure, and run code nobody has read yet. Built in M15.3 as described here, in
+`options` in `crates/cli/src/run.rs`, three flags work with `lunite run`, for a script, the code of
+`-e`, or the program of a script crate, and with `lunite` without a command, for a script on
+standard input and at the interactive prompt:
 
 | Flag | Sets |
 | :- | :- |
@@ -491,12 +504,21 @@ to `lunite` when it runs a script on standard input:
 | `--memory <bytes>` | `Limits::memory`, the most bytes the state may hold |
 | `--instructions <n>` | `Limits::instructions`, the most instructions and work units for each call into the state, such as the one that runs the script |
 
-- Each flag takes a whole number in decimal. A missing or malformed one is a usage error, with
-  status 2.
+- Each flag takes a whole number in decimal, from 0 to 2^64 − 1. A missing or malformed one is a
+  usage error, with status 2. Of a flag given twice, the last counts.
 - Each limit flag sets its own limit and leaves the others as they are: none without `--sandbox`,
   and the defaults with it.
 - A script that passes a limit ends with the limit's message and status 1, and no `pcall` catches
-  the error ([`sandbox.md`](sandbox.md)).
+  the error ([`sandbox.md`](sandbox.md)):
+
+  ```text
+  lunite: instruction limit of 1000 reached in one call (Limits::instructions)
+  ```
+
+- `LUNITE_INIT`, each `-e`, the script, and each chunk at the prompt are calls of their own, so each
+  gets the whole instruction limit. The memory limit is one for the state, and what the state holds
+  before the script counts too, such as its libraries and `arg`. At the prompt, a chunk that passes
+  a limit ends with the message, and the prompt goes on with the next chunk.
 - A seed fixes nothing outside the state. A script that reads the time, a file, or a program's
   output can still differ between two runs with one seed.
 - To run code that nobody has read, use `--sandbox`: the limits alone leave the script every file
@@ -625,7 +647,9 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
   warnings turned off before the options and on at `-W`; `LUNITE_INIT` as code, as a file, as a
   file that fails, and as one that is missing, and `LUA_INIT` and `LUA_INIT_5_5` ignored; and with
   `--sandbox`, `io.open` refused, each default limit, `-l` that finds no file, and precompiled
-  chunks refused. Since M15.1, it checks the place, source line, and hint of a syntax error in a
+  chunks refused. Since M15.3, it checks what invariant 7's point below describes, and each limit
+  flag in the code of `-e` and `LUNITE_INIT` and with a limit of 0. Since M15.1, it checks the
+  place, source line, and hint of a syntax error in a
   script, after a byte order mark and a `#` line, in the code of `-e` and `LUNITE_INIT`, and in the
   file that `LUNITE_INIT` names; the message alone for a compiler's error and a damaged precompiled
   chunk; and a script that uses `elif` and `def` as names. The binary pass runs each conformance
@@ -667,8 +691,9 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
   the file that `sync` writes, and the folder that Cargo starts in.
 - Invariants 1 and 2: the property test `exits_with_a_status_from_the_table_for_every_argument_list`
   in `crates/cli/tests/cli.rs` runs the binary in a script crate on 256 generated lists of up to
-  five arguments, built from every command and option, `-e`, `-l`, `--sandbox`, `-i`, `--locked`,
-  and `--offline` among them, and from files of each kind `parse` and `run` meet, and checks that
+  five arguments, built from every command and option, `-e`, `-l`, `--sandbox`, `-i`, `--seed`,
+  `--memory`, `--instructions`, `--locked`, and `--offline` among them, and from a number and files
+  of each kind `parse` and `run` meet, and checks that
   each exits with 0, 1, or 2, never with the 101 of a panic.
 - Invariant 3: the conformance runner's binary pass,
   `every_conformance_script_prints_what_puc_rio_printed_for_its_twin` in `crates/cli/tests/run.rs`,
@@ -680,9 +705,12 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
   assigns global and leaves locals, nested functions, and declarations as they are.
 - Invariants 5 and 6: end-to-end tests run the commands on script crates in local folders that the
   tests create, as [`package.md`](package.md#tests) describes for its invariants 5 and 7 (M14.6).
-- Invariant 7: end-to-end tests run a script that prints a table's keys and numbers of `math.random`
-  twice with one seed and compare the output, and stop an endless loop and a growing table with each
-  limit flag (M15.3).
+- Invariant 7: end-to-end tests in `tests/run.rs` and `tests/prompt.rs` run a script that prints a
+  table's keys and numbers of `math.random` twice with one seed and compare the output, and stop an
+  endless loop and a growing table with each limit flag, with and without `--sandbox`, inside a
+  `pcall` (M15.3). `tests/crates.rs` does so with the program of a script crate, and `tests/cli.rs`
+  checks each flag with a missing and a malformed number. A unit test in `src/run.rs` checks that
+  each flag changes its own setting of the state and no other.
 - Invariant 8: tests run scripts with and without `--format json`, compare standard output, and
   parse each object, with a message that isn't valid UTF-8 and with a line the script left
   unfinished among them. One replays a failure with the seed its object reports (M15.5).

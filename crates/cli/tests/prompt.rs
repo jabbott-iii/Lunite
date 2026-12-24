@@ -255,6 +255,61 @@ fn gives_the_prompt_only_the_safe_libraries_with_sandbox() {
 }
 
 #[test]
+fn takes_the_seed_and_the_limits_for_a_piped_script() {
+    let code = b"t = {} for i = 0, 40 do t[f'key{i}'] = i end \
+                 for key in pairs(t) do io.write(key, ' ') end print(math.random(0))\n";
+    let first = run_in("piped-seed", &["--seed", "7"], code);
+    assert_eq!(ended(&first).1, "");
+    assert_eq!(ended(&first).2, Some(0));
+    assert_eq!(ended(&first).0.split_whitespace().count(), 41);
+    let second = run_in("piped-seed", &["--seed", "7"], code);
+    assert_eq!(ended(&second), ended(&first));
+    for (args, code, message) in [
+        (
+            ["--instructions", "1000"],
+            "pcall(function() while true do end end)\n",
+            "instruction limit of 1000 reached in one call (Limits::instructions)",
+        ),
+        (
+            ["--memory", "1000000"],
+            "local t = {} pcall(function() while true do t[#t] = {} end end)\n",
+            "memory limit of 1000000 bytes reached (Limits::memory)",
+        ),
+    ] {
+        for sandbox in [&[][..], &["--sandbox"]] {
+            let args = [&args, sandbox].concat();
+            let output = run_in("piped-limits", &args, code.as_bytes());
+            assert_eq!(
+                ended(&output),
+                ("", format!("lunite: {message}\n").as_str(), Some(1)),
+                "{args:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn takes_the_seed_and_the_limits_at_the_prompt() {
+    let args = ["-i", "--seed", "7", "--instructions", "1000"];
+    let input = b"math.random(0)\nwhile true do end\n'after'\n";
+    let first = run_in("prompt-seed", &args, input);
+    let (printed, errors, status) = ended(&first);
+    assert_eq!(printed.lines().nth(1), Some("\"after\""), "{printed}");
+    assert_eq!(
+        (errors, status),
+        (
+            at_prompt(
+                ">>> >>> instruction limit of 1000 reached in one call (Limits::instructions)\n\
+                 >>> >>> \n"
+            )
+            .as_str(),
+            Some(0)
+        )
+    );
+    assert_eq!(ended(&run_in("prompt-seed", &args, input)), ended(&first));
+}
+
+#[test]
 fn goes_on_after_an_error_at_the_prompt() {
     let output = run_in("error", &["-i"], b"error('boom')\n'after'\n");
     assert_eq!(

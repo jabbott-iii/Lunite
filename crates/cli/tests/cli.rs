@@ -16,7 +16,7 @@ use lunite_testkit::{Config, Source};
 
 /// The help text the binary prints.
 const USAGE: &str = "\
-usage: lunite [-i] [--sandbox]
+usage: lunite [options]
        lunite run [options] [<script> [args...]]
        lunite parse [--tree] <file>
        lunite new <path>
@@ -43,6 +43,13 @@ options:
   -W             with run, turn warnings on
   --sandbox      with run or no command, give the code only the safe libraries,
                  under limits
+  --seed <n>     with run or no command, fix the order of a table's keys and the
+                 numbers of math.random, so that a run can be repeated
+  --memory <bytes>
+                 with run or no command, stop code that would hold more memory
+  --instructions <n>
+                 with run or no command, stop code that runs more instructions
+                 in one call, such as the one that runs the script
   --locked       with run or sync, fail instead of changing Cargo.lock or
                  src/scripts.rs
   --offline      with run or sync, keep Cargo off the network
@@ -169,6 +176,11 @@ fn prints_a_usage_error_and_the_help_for_an_argument_or_unknown_option_without_a
             "unexpected argument 'script.lit': the prompt takes no file",
         ),
         (&["--sandbox", "-W"][..], "unknown option '-W'"),
+        (&["-i", "--seed"][..], "option '--seed' needs an argument"),
+        (
+            &["--memory", "1 MB"][..],
+            "option '--memory' needs a whole number from 0 to 18446744073709551615, not '1 MB'",
+        ),
     ] {
         let output = run(&mut lunite(args));
         assert_eq!(
@@ -264,6 +276,36 @@ fn rejects_e_and_l_without_an_argument_with_status_2() {
             "{args:?}"
         );
         assert_eq!(output.status.code(), Some(2), "{args:?}");
+    }
+}
+
+#[test]
+fn rejects_a_missing_or_malformed_number_of_run_with_status_2() {
+    for option in ["--seed", "--memory", "--instructions"] {
+        let output = run(&mut lunite(&["run", option]));
+        assert_eq!(
+            (stdout(&output), stderr(&output), output.status.code()),
+            (
+                "",
+                format!("lunite: option '{option}' needs an argument\n\n{USAGE}").as_str(),
+                Some(2)
+            )
+        );
+        for number in ["", "-1", "1.5", "1e3", "x", "18446744073709551616"] {
+            let output = run(&mut lunite(&["run", option, number, "script.lit"]));
+            assert_eq!(
+                (stdout(&output), stderr(&output), output.status.code()),
+                (
+                    "",
+                    format!(
+                        "lunite: option '{option}' needs a whole number from 0 to \
+                         18446744073709551615, not '{number}'\n\n{USAGE}"
+                    )
+                    .as_str(),
+                    Some(2)
+                )
+            );
+        }
     }
 }
 
@@ -381,6 +423,10 @@ fn pieces(folder: &Path) -> Vec<String> {
         String::from("-l"),
         String::from("--sandbox"),
         String::from("-i"),
+        String::from("--seed"),
+        String::from("--memory"),
+        String::from("--instructions"),
+        String::from("1000"),
         String::from("new"),
         String::from("init"),
         String::from("sync"),

@@ -13,7 +13,7 @@ use std::path::PathBuf;
 
 /// The help text, which `--help` prints, and a usage error prints after its message.
 pub(crate) const USAGE: &str = "\
-usage: lunite [-i] [--sandbox]
+usage: lunite [options]
        lunite run [options] [<script> [args...]]
        lunite parse [--tree] <file>
        lunite new <path>
@@ -40,6 +40,13 @@ options:
   -W             with run, turn warnings on
   --sandbox      with run or no command, give the code only the safe libraries,
                  under limits
+  --seed <n>     with run or no command, fix the order of a table's keys and the
+                 numbers of math.random, so that a run can be repeated
+  --memory <bytes>
+                 with run or no command, stop code that would hold more memory
+  --instructions <n>
+                 with run or no command, stop code that runs more instructions
+                 in one call, such as the one that runs the script
   --locked       with run or sync, fail instead of changing Cargo.lock or
                  src/scripts.rs
   --offline      with run or sync, keep Cargo off the network
@@ -92,8 +99,8 @@ pub(crate) struct Script {
     /// The options `-e`, `-l`, and `-W`, which take effect before the script, in the order the
     /// command line gives them, as PUC-Rio's `lua` handles them.
     pub(crate) steps: Vec<Step>,
-    /// The state the script runs in, which `--sandbox` chooses.
-    pub(crate) trust: Trust,
+    /// The state the script runs in.
+    pub(crate) state: StateOptions,
     /// The arguments before the script, from the command's name on, such as `run` and `-W`, or
     /// every argument when there is no script.
     pub(crate) before: Vec<OsString>,
@@ -113,13 +120,13 @@ pub(crate) struct CargoOptions {
     pub(crate) offline: bool,
 }
 
-/// What `lunite` without a command runs, which its options `-i` and `--sandbox` choose.
+/// What `lunite` without a command runs, which its options choose.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Prompt {
     /// When the prompt starts, which `-i` chooses.
     pub(crate) start: Start,
-    /// The state the code runs in, which `--sandbox` chooses.
-    pub(crate) trust: Trust,
+    /// The state the code runs in.
+    pub(crate) state: StateOptions,
     /// Every argument, which `arg` holds after the program's name, as `lua` puts them when it
     /// runs no script.
     pub(crate) args: Vec<OsString>,
@@ -146,12 +153,29 @@ pub(crate) enum Step {
     Warnings,
 }
 
+/// The state that code runs in, which options of `run`, and of `lunite` without a command, choose.
+/// Without them, it is a trusted state with a random seed and no limits.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct StateOptions {
+    /// What the state grants, and its limits, which `--sandbox` chooses.
+    pub(crate) trust: Trust,
+    /// `--seed`: the seed of the state's string hashes, which fixes the order of a table's keys and
+    /// the numbers of `math.random`, or `None` for a random one.
+    pub(crate) seed: Option<u64>,
+    /// `--memory`: the most bytes the state may hold, or `None` for the limit that `trust` gives.
+    pub(crate) memory: Option<u64>,
+    /// `--instructions`: the most instructions and work units of each call into the state, or
+    /// `None` for the limit that `trust` gives.
+    pub(crate) instructions: Option<u64>,
+}
+
 /// The state a script runs in (ADR-0030: finite limits by default, with `Options::trusted()` for
 /// `run`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Trust {
     /// A state made with `Options::trusted()`: every library, every file, and no limits, as `lua`
     /// has them, because a person runs their own script.
+    #[default]
     Trusted,
     /// A state made with `Options::default()`, which `--sandbox` asks for: the safe libraries, no
     /// file, and finite limits.
@@ -165,8 +189,12 @@ pub(crate) enum Usage {
     UnknownCommand(OsString),
     /// An argument that starts with `-` names no option of its command.
     UnknownOption(OsString),
-    /// `-e` or `-l`, which the enum holds, has no argument after it, or one that starts with `-`.
+    /// An option of `run` that takes an argument, which the enum holds, has none after it, or for
+    /// `-e` or `-l`, one that starts with `-`.
     MissingArgument(&'static str),
+    /// The argument of `--seed`, `--memory`, or `--instructions`, which the enum holds, isn't a
+    /// whole number in decimal that a `u64` holds.
+    NotANumber(&'static str, OsString),
     /// `parse` has no file to read.
     NoFile,
     /// `run` has no script to run, and the current folder is in no script crate.
@@ -189,6 +217,12 @@ impl fmt::Display for Usage {
             Self::UnknownCommand(name) => write!(f, "unknown command '{}'", name.display()),
             Self::UnknownOption(name) => write!(f, "unknown option '{}'", name.display()),
             Self::MissingArgument(option) => write!(f, "option '{option}' needs an argument"),
+            Self::NotANumber(option, argument) => write!(
+                f,
+                "option '{option}' needs a whole number from 0 to {}, not '{}'",
+                u64::MAX,
+                argument.display()
+            ),
             Self::NoFile => f.write_str("no file to parse"),
             Self::NoScript => f.write_str("no script to run"),
             Self::NoPath => f.write_str("no path for the new crate"),
@@ -233,29 +267,36 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Command, Usage> {
         Some("init") => init_command(rest),
         Some("sync") => sync_command(rest),
         Some("-h" | "--help") => Ok(Command::Help),
-        Some("-i" | "--sandbox") => prompt_command(args),
+        Some("-i" | "--sandbox" | "--seed" | "--memory" | "--instructions") => prompt_command(args),
         _ if is_option(first) => Err(Usage::UnknownOption(first.clone())),
         _ => Err(Usage::UnknownCommand(first.clone())),
     }
 }
 
-/// Reads the arguments of `lunite` without a command, which are all options: `-i` and
-/// `--sandbox`, in any order, each as often as given, or `--help`.
+/// Reads the arguments of `lunite` without a command, which are all options: `-i` and those that
+/// choose the state, in any order, each as often as given, or `--help`.
 fn prompt_command(args: &[OsString]) -> Result<Command, Usage> {
     let mut start = Start::OnTerminal;
-    let mut trust = Trust::Trusted;
-    for arg in args {
+    let mut state = StateOptions::default();
+    let mut position = 0;
+    while let Some(arg) = args.get(position) {
         match arg.to_str() {
             Some("-i") => start = Start::Always,
-            Some("--sandbox") => trust = Trust::Sandboxed,
+            Some("--sandbox") => state.trust = Trust::Sandboxed,
+            Some("--seed") => state.seed = Some(number(args, &mut position, "--seed")?),
+            Some("--memory") => state.memory = Some(number(args, &mut position, "--memory")?),
+            Some("--instructions") => {
+                state.instructions = Some(number(args, &mut position, "--instructions")?);
+            }
             Some("-h" | "--help") => return Ok(Command::Help),
             _ if is_option(arg) => return Err(Usage::UnknownOption(arg.clone())),
             _ => return Err(Usage::PromptArgument(arg.clone())),
         }
+        position += 1;
     }
     Ok(Command::Prompt(Prompt {
         start,
-        trust,
+        state,
         args: args.to_vec(),
     }))
 }
@@ -329,14 +370,15 @@ fn sync_command(args: &[OsString]) -> Result<Command, Usage> {
 /// script, so `run -- -W` runs a script named `-W`.
 ///
 /// `-e` and `-l` take the rest of their argument, as in `-eprint(1)`, or else the next argument,
-/// which must not start with `-`, as PUC-Rio's `lua` reads them.
+/// which must not start with `-`, as PUC-Rio's `lua` reads them. `--seed`, `--memory`, and
+/// `--instructions` take the next argument, a number. Of an option given twice, the last counts.
 ///
 /// Without a script, an `-e` runs its code alone, as in `lua`, and without either, `run` runs the
 /// program of a script crate. Only that asks Cargo for anything, so `--locked` and `--offline`
 /// change nothing elsewhere.
 fn run_command(args: &[OsString]) -> Result<Command, Usage> {
     let mut steps = Vec::new();
-    let mut trust = Trust::Trusted;
+    let mut state = StateOptions::default();
     let mut cargo = CargoOptions::default();
     let mut position = 1;
     let script = loop {
@@ -346,7 +388,12 @@ fn run_command(args: &[OsString]) -> Result<Command, Usage> {
         match arg.as_encoded_bytes() {
             b"--" => break args.get(position + 1).map(|_| position + 1),
             b"-W" => steps.push(Step::Warnings),
-            b"--sandbox" => trust = Trust::Sandboxed,
+            b"--sandbox" => state.trust = Trust::Sandboxed,
+            b"--seed" => state.seed = Some(number(args, &mut position, "--seed")?),
+            b"--memory" => state.memory = Some(number(args, &mut position, "--memory")?),
+            b"--instructions" => {
+                state.instructions = Some(number(args, &mut position, "--instructions")?);
+            }
             b"--locked" => cargo.locked = true,
             b"--offline" => cargo.offline = true,
             b"-h" | b"--help" => return Ok(Command::Help),
@@ -373,7 +420,7 @@ fn run_command(args: &[OsString]) -> Result<Command, Usage> {
     };
     let script = Script {
         steps,
-        trust,
+        state,
         before: before.to_vec(),
         path,
         args,
@@ -402,6 +449,22 @@ fn option_argument<'a>(
         .filter(|arg| arg.first() != Some(&b'-'))
 }
 
+/// Returns the number after `option`, the option at `position` in `args`, and leaves `position` at
+/// it. Only digits are a number, so a sign, a decimal point, or a space is an error.
+///
+/// # Errors
+///
+/// Returns [`Usage::MissingArgument`] when nothing follows the option, and [`Usage::NotANumber`]
+/// when what follows isn't a number that a `u64` holds.
+fn number(args: &[OsString], position: &mut usize, option: &'static str) -> Result<u64, Usage> {
+    *position += 1;
+    let arg = args.get(*position).ok_or(Usage::MissingArgument(option))?;
+    arg.to_str()
+        .filter(|text| text.bytes().all(|byte| byte.is_ascii_digit()))
+        .and_then(|text| text.parse().ok())
+        .ok_or_else(|| Usage::NotANumber(option, arg.clone()))
+}
+
 /// Returns whether `arg` reads as an option: `-` and at least one more byte. A lone `-` is a
 /// file's name.
 fn is_option(arg: &OsStr) -> bool {
@@ -414,7 +477,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        CargoOptions, Command, CrateCommand, Prompt, Script, Start, Step, Trust, Usage, parse,
+        CargoOptions, Command, CrateCommand, Prompt, Script, Start, StateOptions, Step, Trust,
+        Usage, parse,
     };
 
     fn parse_args(args: &[&str]) -> Result<Command, Usage> {
@@ -426,10 +490,18 @@ mod tests {
         args.iter().map(OsString::from).collect()
     }
 
+    /// The state that `--sandbox` alone asks for.
+    fn sandboxed() -> StateOptions {
+        StateOptions {
+            trust: Trust::Sandboxed,
+            ..StateOptions::default()
+        }
+    }
+
     fn run_script(steps: Vec<Step>, before: &[&str], path: &str, args: &[&str]) -> Command {
         Command::Run(Script {
             steps,
-            trust: Trust::Trusted,
+            state: StateOptions::default(),
             before: os_strings(before),
             path: Some(PathBuf::from(path)),
             args: os_strings(args),
@@ -593,7 +665,7 @@ mod tests {
     fn without_a_script(steps: Vec<Step>, before: &[&str]) -> Result<Command, Usage> {
         Ok(Command::Run(Script {
             steps,
-            trust: Trust::Trusted,
+            state: StateOptions::default(),
             before: os_strings(before),
             path: None,
             args: vec![],
@@ -621,11 +693,117 @@ mod tests {
             parse_args(&["run", "--sandbox", "-W", "--sandbox", "a.lit", "b"]),
             Ok(Command::Run(Script {
                 steps: vec![Step::Warnings],
-                trust: Trust::Sandboxed,
+                state: sandboxed(),
                 before: os_strings(&["run", "--sandbox", "-W", "--sandbox"]),
                 path: Some(PathBuf::from("a.lit")),
                 args: os_strings(&["b"]),
             }))
+        );
+    }
+
+    #[test]
+    fn reads_the_seed_and_the_limits_before_the_script() {
+        let before = [
+            "run",
+            "--seed",
+            "7",
+            "--memory",
+            "1000000",
+            "--sandbox",
+            "--instructions",
+            "1000",
+        ];
+        let args = [&before[..], &["a.lit", "--seed", "x"]].concat();
+        assert_eq!(
+            parse_args(&args),
+            Ok(Command::Run(Script {
+                steps: vec![],
+                state: StateOptions {
+                    trust: Trust::Sandboxed,
+                    seed: Some(7),
+                    memory: Some(1_000_000),
+                    instructions: Some(1000),
+                },
+                before: os_strings(&before),
+                path: Some(PathBuf::from("a.lit")),
+                args: os_strings(&["--seed", "x"]),
+            }))
+        );
+        // Without a script, they go to the program of a script crate.
+        let args = ["run", "--seed", "7"];
+        assert_eq!(
+            parse_args(&args),
+            run_crate(vec![], seeded(7), cargo(&[]), &args)
+        );
+    }
+
+    /// The state that `--seed` alone asks for.
+    fn seeded(seed: u64) -> StateOptions {
+        StateOptions {
+            seed: Some(seed),
+            ..StateOptions::default()
+        }
+    }
+
+    #[test]
+    fn reads_every_number_a_u64_holds_and_the_last_of_an_option_given_twice() {
+        for (number, seed) in [
+            ("0", 0),
+            ("007", 7),
+            ("18446744073709551615", u64::MAX),
+            ("000000000000000000000000000001", 1),
+        ] {
+            let args = ["run", "--seed", number];
+            assert_eq!(
+                parse_args(&args),
+                run_crate(vec![], seeded(seed), cargo(&[]), &args)
+            );
+        }
+        let args = ["run", "--seed", "1", "--seed", "2"];
+        assert_eq!(
+            parse_args(&args),
+            run_crate(vec![], seeded(2), cargo(&[]), &args)
+        );
+    }
+
+    #[test]
+    fn rejects_an_option_that_takes_a_number_without_one() {
+        for option in ["--seed", "--memory", "--instructions"] {
+            for before in [&["run"][..], &["-i"], &[]] {
+                let args = [before, &[option]].concat();
+                assert_eq!(
+                    parse_args(&args),
+                    Err(Usage::MissingArgument(option)),
+                    "{args:?}"
+                );
+                for number in [
+                    "",
+                    "-1",
+                    "+1",
+                    "1.5",
+                    "1e3",
+                    "0x10",
+                    "1_000",
+                    " 1",
+                    "1 ",
+                    "ten",
+                    "\u{663}",
+                    "--sandbox",
+                    "18446744073709551616",
+                ] {
+                    let args = [before, &[option, number]].concat();
+                    assert_eq!(
+                        parse_args(&args),
+                        Err(Usage::NotANumber(option, OsString::from(number))),
+                        "{args:?}"
+                    );
+                }
+            }
+        }
+        // The number is the next argument, never the rest of the option.
+        assert_eq!(
+            parse_args(&["run", "--seed=7", "a.lit"]),
+            Err(Usage::UnknownOption(OsString::from("--seed=7")))
         );
     }
 
@@ -643,13 +821,13 @@ mod tests {
     /// What `run` without a script or an `-e` asks for: the program of a script crate.
     fn run_crate(
         steps: Vec<Step>,
-        trust: Trust,
+        state: StateOptions,
         cargo: CargoOptions,
         before: &[&str],
     ) -> Result<Command, Usage> {
         let script = Script {
             steps,
-            trust,
+            state,
             before: os_strings(before),
             path: None,
             args: vec![],
@@ -670,7 +848,7 @@ mod tests {
         for args in [&["run"][..], &["run", "--"]] {
             assert_eq!(
                 parse_args(args),
-                run_crate(vec![], Trust::Trusted, cargo(&[]), args)
+                run_crate(vec![], StateOptions::default(), cargo(&[]), args)
             );
         }
         let args = ["run", "-W", "-l", "m", "--sandbox"];
@@ -678,7 +856,7 @@ mod tests {
             parse_args(&args),
             run_crate(
                 vec![Step::Warnings, require("m")],
-                Trust::Sandboxed,
+                sandboxed(),
                 cargo(&[]),
                 &args
             )
@@ -694,7 +872,7 @@ mod tests {
         ] {
             assert_eq!(
                 parse_args(args),
-                run_crate(vec![], Trust::Trusted, cargo(args), args)
+                run_crate(vec![], StateOptions::default(), cargo(args), args)
             );
         }
         // A script given by its path asks Cargo for nothing, so the options change nothing.
@@ -865,10 +1043,10 @@ mod tests {
         );
     }
 
-    fn prompt(start: Start, trust: Trust, args: &[&str]) -> Result<Command, Usage> {
+    fn prompt(start: Start, state: StateOptions, args: &[&str]) -> Result<Command, Usage> {
         Ok(Command::Prompt(Prompt {
             start,
-            trust,
+            state,
             args: os_strings(args),
         }))
     }
@@ -877,7 +1055,7 @@ mod tests {
     fn reads_no_arguments_as_the_prompt_when_input_is_a_terminal() {
         assert_eq!(
             parse_args(&[]),
-            prompt(Start::OnTerminal, Trust::Trusted, &[])
+            prompt(Start::OnTerminal, StateOptions::default(), &[])
         );
     }
 
@@ -885,16 +1063,47 @@ mod tests {
     fn reads_i_and_sandbox_as_options_of_the_prompt_in_any_order() {
         assert_eq!(
             parse_args(&["-i"]),
-            prompt(Start::Always, Trust::Trusted, &["-i"])
+            prompt(Start::Always, StateOptions::default(), &["-i"])
         );
         assert_eq!(
             parse_args(&["--sandbox"]),
-            prompt(Start::OnTerminal, Trust::Sandboxed, &["--sandbox"])
+            prompt(Start::OnTerminal, sandboxed(), &["--sandbox"])
         );
         assert_eq!(
             parse_args(&["--sandbox", "-i", "-i"]),
-            prompt(Start::Always, Trust::Sandboxed, &["--sandbox", "-i", "-i"])
+            prompt(Start::Always, sandboxed(), &["--sandbox", "-i", "-i"])
         );
+    }
+
+    #[test]
+    fn reads_the_seed_and_the_limits_as_options_of_the_prompt() {
+        let args = [
+            "--instructions",
+            "1000",
+            "-i",
+            "--memory",
+            "1000000",
+            "--seed",
+            "7",
+        ];
+        let state = StateOptions {
+            trust: Trust::Trusted,
+            seed: Some(7),
+            memory: Some(1_000_000),
+            instructions: Some(1000),
+        };
+        assert_eq!(parse_args(&args), prompt(Start::Always, state, &args));
+        let args = ["--seed", "7"];
+        assert_eq!(
+            parse_args(&args),
+            prompt(Start::OnTerminal, seeded(7), &args)
+        );
+        let args = ["--memory", "1000000"];
+        let state = StateOptions {
+            memory: Some(1_000_000),
+            ..StateOptions::default()
+        };
+        assert_eq!(parse_args(&args), prompt(Start::OnTerminal, state, &args));
     }
 
     #[test]
@@ -985,6 +1194,10 @@ mod tests {
                 Usage::MissingArgument("-e"),
                 "option '-e' needs an argument",
             ),
+            (
+                Usage::NotANumber("--seed", OsString::from("-1")),
+                "option '--seed' needs a whole number from 0 to 18446744073709551615, not '-1'",
+            ),
             (Usage::NoFile, "no file to parse"),
             (Usage::NoScript, "no script to run"),
             (Usage::NoPath, "no path for the new crate"),
@@ -1029,7 +1242,7 @@ mod tests {
             parse(&args),
             Ok(Command::Run(Script {
                 steps: vec![],
-                trust: Trust::Trusted,
+                state: StateOptions::default(),
                 before: vec![OsString::from("run")],
                 path: Some(PathBuf::from(name.clone())),
                 args: vec![name.clone()],
@@ -1050,7 +1263,7 @@ mod tests {
                     Step::Execute(b"x = '\xff'".to_vec()),
                     Step::Require(b"caf\xe9".to_vec()),
                 ],
-                trust: Trust::Trusted,
+                state: StateOptions::default(),
                 before: args.to_vec(),
                 path: None,
                 args: vec![],

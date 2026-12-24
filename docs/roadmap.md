@@ -4180,9 +4180,14 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
     - A script that defines its own `len` runs it.
   - Verify: `cargo test -p lunite-syntax -p lunite-vm -p lunite --locked`
 
-- [ ] **M15.3 — cli: `--seed`, `--memory`, and `--instructions`**
+- [x] **M15.3 — cli: `--seed`, `--memory`, and `--instructions`**
   - Note: 2026-12-21, the owner asked for it, to replay a failure and to run code nobody has read
     (ADR-0084).
+  - Note: built on 2026-12-24. The parser puts the flags in `StateOptions`, beside `--sandbox`, and
+    `options` in `crates/cli/src/run.rs` makes the state's `Options` from it. They also work at the
+    interactive prompt, as `--sandbox` does, because the same command line starts either the prompt
+    or a script on standard input. The number is the next argument, and `--seed=7` is an unknown
+    option, as `--tree=yes` is.
   - Depends: M3.14, M3.20
   - Do:
     - Set `Options::hash_seed` and `Limits` from the flags, with or without `--sandbox`, for `run`

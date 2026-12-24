@@ -72,7 +72,7 @@ const STDIN: &str = "=stdin";
 pub(crate) fn run(program: &OsStr, prompt: &Prompt, terminal: bool) -> io::Result<Report> {
     let script = Script {
         steps: Vec::new(),
-        trust: prompt.trust,
+        state: prompt.state,
         before: prompt.args.clone(),
         path: None,
         args: Vec::new(),
@@ -107,7 +107,7 @@ const fn reading(start: Start, terminal: bool) -> Reading {
 /// the binary's version, to standard error, as `lua` and Python write theirs when their prompt
 /// starts, and runs the prompt on standard input, as [`session`] says.
 fn interactive(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Result<Report> {
-    let ran = run::execute(script.trust, |lua, output| {
+    let ran = run::execute(script.state, |lua, output| {
         lua.set_input_source(LineAtATime);
         // The session's table is made before `LUNITE_INIT` runs, so the code of the session
         // can't change how it is made.
@@ -135,13 +135,13 @@ fn interactive(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Re
 /// with no arguments, as `lua`'s `dofile` runs it. An error in it shows its source line.
 fn from_stdin(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Result<Report> {
     let mut source = None;
-    let ran = run::execute(script.trust, |lua, _| {
+    let ran = run::execute(script.state, |lua, _| {
         run::prepare(lua, program, script, init).and_then(|()| {
             let input = source.insert(run::read_stdin()?);
             let code = run::code(input);
             lua.load(code)
                 .name(STDIN)
-                .mode(run::mode(script.trust))
+                .mode(run::mode(script.state.trust))
                 .exec()
                 .map_err(|error| run::stopped(error, Path::new("stdin"), code))
         })
