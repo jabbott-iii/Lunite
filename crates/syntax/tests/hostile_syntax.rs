@@ -385,6 +385,27 @@ fn parses_a_source_of_16_mb_at_the_limit() {
     assert_eq!(tree[tree.block()].len(), 1);
 }
 
+#[test]
+fn looks_for_a_headers_colon_in_at_most_8_times_a_sources_tokens() {
+    // Each nested header has a `:` at the end of its line and an error at its end, after a body
+    // that they all hold. Without a limit, the errors of 40 headers would look at the body 40 times.
+    let hints = |levels: usize, statements: usize| {
+        let source = format!(
+            "{}{}{}",
+            "if x:\nf(function() ".repeat(levels),
+            ";".repeat(statements),
+            "end) z then end ".repeat(levels),
+        );
+        let errors = errors(source.as_bytes());
+        assert_eq!(errors.len(), levels, "one error for each header");
+        errors.iter().filter(|error| error.habit.is_some()).count()
+    };
+    // The body holds nearly all the tokens of the source, so 8 errors look at all of it.
+    assert_eq!(hints(40, 100_000), 8);
+    // With 8 headers around it, more than a person writes, every error still has its hint.
+    assert_eq!(hints(8, 100_000), 8);
+}
+
 /// Repeats `unit` to make a source of `len` bytes or a little less.
 fn repeated(unit: &str, len: usize) -> Vec<u8> {
     let count = len / unit.len();

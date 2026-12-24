@@ -132,17 +132,18 @@ fn interactive(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Re
 
 /// Makes the state as `lunite run` makes it, does what comes before a script, then reads
 /// standard input to its end, as `lua` does with no script, and runs it as a script named `stdin`,
-/// with no arguments, as `lua`'s `dofile` runs it. A runtime error in it shows its source line.
+/// with no arguments, as `lua`'s `dofile` runs it. An error in it shows its source line.
 fn from_stdin(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Result<Report> {
     let mut source = None;
     let ran = run::execute(script.trust, |lua, _| {
         run::prepare(lua, program, script, init).and_then(|()| {
             let input = source.insert(run::read_stdin()?);
-            lua.load(run::code(input))
+            let code = run::code(input);
+            lua.load(code)
                 .name(STDIN)
                 .mode(run::mode(script.trust))
                 .exec()
-                .map_err(Stop::Error)
+                .map_err(|error| run::stopped(error, Path::new("stdin"), code))
         })
     })?;
     Ok(run::report(ran, |error| {
@@ -291,7 +292,8 @@ impl Session<'_> {
                 return Ok(());
             }
             number = number.saturating_add(1);
-            let chunk = format!("=<stdin-{number}>");
+            let name = format!("<stdin-{number}>");
+            let chunk = format!("={name}");
             let compiled = loop {
                 match compile(lua, env, &text, chunk.as_bytes()) {
                     Compiled::Ready(function, skip) => break Ok((function, skip)),
@@ -304,11 +306,16 @@ impl Session<'_> {
                     Compiled::Failed(error) => break Err(error),
                 }
             };
-            let ran = compiled.and_then(|(function, skip)| {
-                history.push(chunk.into_bytes(), text, skip);
-                call(lua, &function, self.show, out)
-            });
-            match ran {
+            let (function, skip) = match compiled {
+                Ok(compiled) => compiled,
+                Err(error) => {
+                    let report = run::describe_uncompiled(&error, Path::new(&name), &text);
+                    let _ = err.write_all(report.as_bytes());
+                    continue;
+                }
+            };
+            history.push(chunk.into_bytes(), text, skip);
+            match call(lua, &function, self.show, out) {
                 Ok(()) => {}
                 Err(error @ (Error::Exit { .. } | Error::Stopped)) => {
                     return Err(Stop::Error(error));
@@ -701,7 +708,38 @@ mod tests {
             prompt("x = = 1\n2\n"),
             ended(
                 "2\n",
-                ">>> <stdin-1>:1: unexpected symbol near '='\n>>> >>> \n"
+                ">>> <stdin-1>:1: unexpected symbol near '='\n\
+                 \x20--> <stdin-1>:1:5\n\
+                 1 | x = = 1\n\
+                 \x20 |     ^\n\
+                 >>> >>> \n"
+            )
+        );
+    }
+
+    #[test]
+    fn hints_at_the_fix_for_pythons_syntax() {
+        assert_eq!(
+            prompt("x = 1\nif x == 1:\nx\n"),
+            ended(
+                "1\n",
+                ">>> >>> <stdin-2>:1: 'then' expected near ':'\n\
+                 \x20--> <stdin-2>:1:10\n\
+                 1 | if x == 1:\n\
+                 \x20 |          ^\n\
+                 \x20 = hint: write `then` in place of the `:` at the end of line 1\n\
+                 >>> >>> \n"
+            )
+        );
+    }
+
+    #[test]
+    fn reports_an_error_of_the_compiler_with_its_message_alone() {
+        assert_eq!(
+            prompt("goto nowhere\n"),
+            ended(
+                "",
+                ">>> <stdin-1>:1: no visible label 'nowhere' for <goto> at line 1\n>>> \n"
             )
         );
     }
@@ -710,7 +748,14 @@ mod tests {
     fn reports_a_chunk_that_the_input_ends_inside() {
         assert_eq!(
             prompt("function f()\n"),
-            ended("", ">>> ... <stdin-1>:1: 'end' expected near <eof>\n>>> \n")
+            ended(
+                "",
+                ">>> ... <stdin-1>:1: 'end' expected near <eof>\n\
+                 \x20--> <stdin-1>:1:13\n\
+                 1 | function f()\n\
+                 \x20 |             ^\n\
+                 >>> \n"
+            )
         );
     }
 

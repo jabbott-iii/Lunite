@@ -660,6 +660,7 @@ fn gives_each_lua_operator_error_its_kind_span_and_line_without_near() {
             span: span(7, 9),
             line: 3,
             near: None,
+            habit: None,
         }
     );
     assert_eq!(
@@ -669,6 +670,7 @@ fn gives_each_lua_operator_error_its_kind_span_and_line_without_near() {
             span: span(6, 8),
             line: 1,
             near: None,
+            habit: None,
         }
     );
     assert_eq!(
@@ -678,6 +680,7 @@ fn gives_each_lua_operator_error_its_kind_span_and_line_without_near() {
             span: span(6, 7),
             line: 1,
             near: None,
+            habit: None,
         }
     );
 }

@@ -182,7 +182,31 @@ fn reports_a_syntax_error_in_piped_input() {
     let output = run_in("piped-syntax", &[], b"print(1)\nx = = 1\n");
     assert_eq!(
         ended(&output),
-        ("", "lunite: stdin:2: unexpected symbol near '='\n", Some(1))
+        (
+            "",
+            "lunite: stdin:2: unexpected symbol near '='\n\
+             \x20--> stdin:2:5\n\
+             2 | x = = 1\n\
+             \x20 |     ^\n",
+            Some(1)
+        )
+    );
+}
+
+#[test]
+fn hints_at_the_fix_for_pythons_syntax_in_piped_input() {
+    let output = run_in("piped-python", &[], b"#!lunite\ndef f() end\n");
+    assert_eq!(
+        ended(&output),
+        (
+            "",
+            "lunite: stdin:2: syntax error near 'f'\n\
+             \x20--> stdin:2:5\n\
+             2 | def f() end\n\
+             \x20 |     ^\n\
+             \x20 = hint: did you mean `function`?\n",
+            Some(1)
+        )
     );
 }
 

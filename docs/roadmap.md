@@ -4057,8 +4057,23 @@ records hold the decisions: ADR-0083 (hints for Python's syntax and names, besid
 don't change), ADR-0084 (the errors of `run` as JSON with a traceback, and flags for its seed and
 limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of the binary).
 
-- [ ] **M15.1 — syntax: hints and fixes for Python's syntax**
+- [x] **M15.1 — syntax: hints and fixes for Python's syntax**
   - Note: 2026-12-21, the owner asked for it, and accepted ADR-0083, which keeps every message.
+  - Note: built on 2026-12-23 in `crates/syntax/src/parser/habit.rs`. `ParseError::habit` holds what
+    the parser found, a `Habit` with its `HabitKind`, and `ParseError::diagnostic` adds its note and
+    fix. The table in the spec gained the `elif` after a `return`, which ends the block, so the
+    error is at the `elif` itself.
+  - Note: a `ParseError` grew from 64 to 72 bytes, so 16 MB of lines of `x = = 1` peak at 88 bytes
+    of memory for each byte of source, not 87. A source with no error takes the memory it took, and
+    reads in the same time, within 1% on two inputs of 1 MB, dense code and blocks.
+  - Note: `x;` repeated, an error in every two bytes, peaks at 232.5 bytes per byte, and at 228.5
+    before this task, past the 176 of ADR-0042 (reading a source takes at most 176 bytes per byte),
+    whose measurements held no source that dense with errors. The count refuses it in time, with
+    `Error::OverBudget` in place of its syntax error. That record says to revisit it when such a
+    source is found, which is the owner's decision.
+  - Note: `run` and the prompt read a chunk's text again after `Error::Syntax`, which holds only the
+    message, in `describe_uncompiled` in `crates/cli/src/run.rs`. An error of the compiler's own, or
+    in a file that `require` reads, shows its message alone.
   - Depends: M1.6, M2.21
   - Do:
     - On the parser's error path only, recognize `elif` in an `if` block, `def` before a name, and a
@@ -4123,6 +4138,9 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
 - [ ] **M15.5 — cli: `--format json` for `run` and `parse`**
   - Note: 2026-12-21, the owner asked for it (ADR-0084). It needs the JSON crate of M6.9, listed
     later, which M14.10 needs first, so M6.9 is done before this task starts.
+  - Note (from M15.1): `describe_uncompiled` in `crates/cli/src/run.rs` has the `Diagnostic` of the
+    syntax error that keeps a chunk from compiling, with its notes and fixes, for the object of
+    `run`. A habit's span can be on a line before the diagnostic's own.
   - Depends: M15.1, M15.3, M15.4, M6.9
   - Do:
     - Write one JSON object per line on standard error for each syntax diagnostic, runtime error, or
@@ -4156,6 +4174,8 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
 - [ ] **M15.7 — cli: a one-page primer, and `lunite primer`**
   - Note: 2026-12-21, the owner asked for one page for coding agents, with every example run as a
     test so the page can't drift (ADR-0085).
+  - Note (from M15.1): the habits are `elif`, `def`, and a `:` that ends the line of an `if`,
+    `elseif`, `while`, or `for` header, of an `else`, or of a function's parameters.
   - Depends: M15.1, M15.2
   - Do:
     - Write `crates/cli/pages/primer.md`: what differs from Lua, then what differs from Python, with

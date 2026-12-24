@@ -121,6 +121,9 @@ impl Parser<'_> {
         }
         let mark = self.events.len();
         let line = self.line();
+        if if_after == IfAfter::ConditionalOrStatement {
+            self.scope.start_header(self.pos);
+        }
         self.bump();
         let condition = self.sub_expr(level::NONE);
         // The real token decides, so that after an error in the condition, an `else` at the stop
@@ -157,6 +160,10 @@ impl Parser<'_> {
     /// says, and returns the expression's node.
     fn else_value(&mut self, value: Done, if_after: IfAfter) -> Done {
         let node = self.precede(value);
+        if if_after == IfAfter::ConditionalOrStatement {
+            // The `if` was part of an expression, so what follows is no header.
+            self.scope.start_header(self.pos);
+        }
         self.expect(T::Else);
         // The value after `else` may be another conditional expression, read by a call of its
         // own, so it is a level of nesting that no `sub_expr` counts. The value before `if` was

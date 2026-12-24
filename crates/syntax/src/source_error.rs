@@ -206,6 +206,9 @@ impl ParseError {
     /// message names, `!=` or `^`, in its place, which parses wherever the old one stopped the
     /// parse. The error for `..` has none, because `+` binds more tightly than `..` did and joins
     /// only strings, so writing it could change what the expression computes.
+    ///
+    /// An error that Python's syntax caused, such as `elif`, comes with the note and the fix of its
+    /// [`habit`](ParseError::habit) (ADR-0083).
     #[must_use]
     pub fn diagnostic(&self) -> Diagnostic {
         let mut diagnostic = Diagnostic::new(
@@ -227,6 +230,10 @@ impl ParseError {
                     text: new.as_bytes().to_vec(),
                 }],
             });
+        }
+        if let Some(habit) = &self.habit {
+            diagnostic.notes.push(habit.note());
+            diagnostic.fixes.push(habit.fix());
         }
         diagnostic
     }

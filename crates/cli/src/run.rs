@@ -6,10 +6,11 @@
 //! `lua` has them (ADR-0030, ADR-0068, ADR-0075), or with `--sandbox`, the default state's safe
 //! libraries and finite limits. What the script prints or writes to `io.stdout` goes to standard
 //! output as it writes it, what it writes to `io.stderr` and its warnings, which `-W` turns on, to
-//! standard error, and `io.stdin` reads standard input. A runtime error that stops it shows its
-//! source line, with carets under the expression at fault, and its hint, in the text format of
-//! [`text`]. `os.exit` ends the binary with its status. The script may be a precompiled chunk, as
-//! `string.dump` writes one, and it may load and dump them itself (ADR-0073).
+//! standard error, and `io.stdin` reads standard input. A runtime error that stops it, or a syntax
+//! error that keeps it from compiling, shows its source line, with carets under the expression or
+//! the token at fault, and its hint, in the text format of [`text`]. `os.exit` ends the binary with
+//! its status. The script may be a precompiled chunk, as `string.dump` writes one, and it may load
+//! and dump them itself (ADR-0073).
 //!
 //! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md#lunite-run
 
@@ -25,7 +26,7 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use lunite::{ChunkMode, Error, Lua, Options, Value, Variadic};
-use lunite_syntax::Limits;
+use lunite_syntax::{Diagnostic, Limits, Origin, SourceError, SourceId, lex, source_errors};
 
 use crate::args::{Script, Step, Trust};
 use crate::{Report, Status, parse, text};
@@ -63,6 +64,9 @@ const SET_GLOBAL: &str = "local globals, name, value = ...; globals[name] = valu
 pub(crate) enum Stop {
     /// A file that couldn't be read, with the text that says why, for standard error.
     Unreadable(String),
+    /// A chunk that didn't compile, with the text that says why, for standard error, as
+    /// [`describe_uncompiled`] writes it after `lunite:`.
+    Uncompiled(String),
     /// An error that the state gave.
     Error(Error),
 }
@@ -123,6 +127,10 @@ pub(crate) fn report(ran: Result<(), Stop>, failure: impl FnOnce(&Error) -> Stri
             errors: String::new(),
         },
         Err(Stop::Unreadable(errors)) => Report::trouble(errors),
+        Err(Stop::Uncompiled(errors)) => Report {
+            status: Status::Failure,
+            errors,
+        },
         Err(Stop::Error(Error::Exit { status, .. })) => Report {
             status: Status::Exit(status),
             errors: String::new(),
@@ -162,11 +170,12 @@ pub(crate) fn failure(script: Option<Source<'_>>, error: &Error) -> String {
 }
 
 /// Returns the text that reports `error`: its message, as `lua` writes it, and for a runtime error,
-/// where it points in its chunk and its hint, as [`text::render_runtime`] writes them, each line
+/// where it points in its chunk and its hint, as [`text::render_details`] writes them, each line
 /// ending with a line break.
 ///
 /// The error shows a source line only when its location's chunk is one of `sources`, and that
-/// source is text, not a precompiled chunk, which holds none.
+/// source is text, not a precompiled chunk, which holds none. A syntax error has no location, and
+/// shows its message alone: [`describe_uncompiled`] writes one whose code is at hand.
 pub(crate) fn describe<'a>(error: &Error, sources: impl IntoIterator<Item = Source<'a>>) -> String {
     let mut report = format!("{error}\n");
     if let Error::Runtime(error) = error {
@@ -181,18 +190,69 @@ pub(crate) fn describe<'a>(error: &Error, sources: impl IntoIterator<Item = Sour
             offset(location.start.saturating_sub(source.skip))
                 ..offset(location.end.saturating_sub(source.skip))
         });
-        // Without a span, `render_runtime` reads neither the name nor the code.
+        // Without a span, `render_details` reads neither the name nor the code.
         let (name, code) = found.map_or((Path::new(""), &b""[..]), |(source, _)| {
             (source.name, source.code)
         });
-        report.push_str(&text::render_runtime(
+        report.push_str(&text::render_details(
             name,
             code,
             span,
-            error.hint.as_deref(),
+            error.hint.as_slice(),
         ));
     }
     report
+}
+
+/// Returns the text that reports `error`, which `code`, a chunk shown as `name`, gave instead of a
+/// function: its message, as `lua` writes it, and for a syntax error, its place in the chunk, its
+/// source line with carets, and its notes, as [`text::render_details`] writes them, each line
+/// ending with a line break.
+///
+/// The error holds only its message, so the code is read again for the rest, under the default
+/// [`Limits`], which every chunk the binary reads is within. A precompiled chunk holds no source,
+/// and an error of the compiler's own, such as a `goto` with no label, isn't one the parser finds,
+/// so each shows its message alone, as does an error of a limit.
+pub(crate) fn describe_uncompiled(error: &Error, name: &Path, code: &[u8]) -> String {
+    let mut report = format!("{error}\n");
+    let is_source = matches!(error, Error::Syntax(_)) && code.first() != Some(&CHUNK_START);
+    let found = is_source.then(|| first_error(code)).flatten();
+    if let Some(found) = found {
+        report.push_str(&text::render_details(
+            name,
+            code,
+            Some(found.span.start..found.span.end),
+            &found.notes,
+        ));
+    }
+    report
+}
+
+/// Returns the diagnostic of the first error of `code`, source text, or `None` when it has none.
+fn first_error(code: &[u8]) -> Option<Diagnostic> {
+    lex(code, SourceId::new(0), Origin::String, &Limits::default())
+        .and_then(|lexed| {
+            lunite_syntax::parse(code, &lexed).map(|events| {
+                source_errors(&lexed, &events)
+                    .first()
+                    .map(SourceError::diagnostic)
+            })
+        })
+        .ok()
+        .flatten()
+}
+
+/// Returns how `error`, which stopped the chunk `code`, shown as `name`, stops the run: one that
+/// kept the chunk from compiling with the text that [`describe_uncompiled`] writes, and any other
+/// as it is.
+pub(crate) fn stopped(error: Error, name: &Path, code: &[u8]) -> Stop {
+    match error {
+        Error::Syntax(_) => {
+            let report = describe_uncompiled(&error, name, code);
+            Stop::Uncompiled(format!("lunite: {report}"))
+        }
+        other => Stop::Error(other),
+    }
 }
 
 /// Converts an offset in a script's code to a `u32`, which holds every offset of a script that
@@ -263,7 +323,7 @@ pub(crate) fn prepare(
         .exec()
         .map_err(Stop::Error)
         .and_then(|()| init.map_or(Ok(()), |init| run_init(lua, init, mode(script.trust))))
-        .and_then(|()| run_options(lua, &script.steps).map_err(Stop::Error))
+        .and_then(|()| run_options(lua, &script.steps))
 }
 
 /// Returns the kinds of chunk that a state of `trust` reads from a file or standard input: as text
@@ -280,16 +340,24 @@ pub(crate) const fn mode(trust: Trust) -> ChunkMode {
 /// Takes the options `-e`, `-l`, and `-W` in turn, as `lua`'s `runargs` does, after it turns
 /// warnings off, whatever `LUNITE_INIT` did with them: `-e` runs its code in a chunk named
 /// `=(command line)`, `-l` requires its module as [`require`] says, and `-W` turns warnings on.
-fn run_options(lua: &mut Lua, steps: &[Step]) -> Result<(), Error> {
+fn run_options(lua: &mut Lua, steps: &[Step]) -> Result<(), Stop> {
     lua.set_warning_sink(warning_sink(false));
     for step in steps {
         match step {
-            Step::Execute(code) => lua.load(code).name("=(command line)").exec()?,
+            Step::Execute(code) => run_code(lua, code, "(command line)")?,
             Step::Require(name) => require(lua, name)?,
             Step::Warnings => lua.set_warning_sink(warning_sink(true)),
         }
     }
     Ok(())
+}
+
+/// Runs `code`, from the command line or the environment, in a chunk named `=` and `name`, as text.
+fn run_code(lua: &mut Lua, code: &[u8], name: &str) -> Result<(), Stop> {
+    lua.load(code)
+        .name(format!("={name}"))
+        .exec()
+        .map_err(|error| stopped(error, Path::new(name), code))
 }
 
 /// Reads the script at `path` into `source`, compiles it in `mode`, and only then reads its
@@ -306,7 +374,8 @@ fn run_script(
         .load(code(file))
         .name(chunk_name(path))
         .mode(mode)
-        .into_function()?;
+        .into_function()
+        .map_err(|error| stopped(error, path, code(file)))?;
     let args = script_args(lua)?;
     function
         .call::<_, _, ()>(lua, Variadic(args))
@@ -325,11 +394,11 @@ fn run_init(lua: &mut Lua, init: &OsStr, mode: ChunkMode) -> Result<(), Stop> {
             lua.load(code(&file))
                 .name(chunk_name(&path))
                 .mode(mode)
-                .exec()?;
+                .exec()
+                .map_err(|error| stopped(error, &path, code(&file)))
         }
-        None => lua.load(init).name("=LUNITE_INIT").exec()?,
+        None => run_code(lua, init, "LUNITE_INIT"),
     }
-    Ok(())
 }
 
 /// Runs `-l name` in `lua`, as `lua`'s `dolibrary` does: reads the global `require`, calls it from

@@ -81,6 +81,9 @@ broken.lit:2:1: error[P0013]: 'then' expected near 'print'
   | ^^^^^
 ```
 
+- Since M15.1, an error that Python's syntax caused, such as `elif`, also shows what to write
+  instead, after `= hint:` (ADR-0083: hints for Python's syntax and names, beside messages that
+  don't change). [`syntax.md`](syntax.md#pythons-syntax-adr-0083) lists them.
 - The errors come in the order PUC-Rio Lua 5.5.1's parser meets them, so the first is the one
   PUC-Rio's `lua` reports for the same file. The command exits with 1 when the file has an
   error, and prints nothing and exits with 0 when it has none.
@@ -90,7 +93,8 @@ broken.lit:2:1: error[P0013]: 'then' expected near 'print'
   lexing and parsing would take more memory than the default budget, 2,952,790,016 bytes, is
   refused the same way, with the syntax crate's message, such as
   `lunite: cannot read 'f.lit': reading the source takes more memory than the budget of
-  2952790016 bytes`, though every kind of 16 MB input measured reads within it
+  2952790016 bytes`. Every kind of 16 MB input without an error that was measured reads within it,
+  but one with an error in every two bytes, such as `x;` repeated, doesn't
   ([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)).
 - `--tree` prints the lossless tree on standard output, before the errors, for a file with errors
   too. That is the syntax tree that keeps every byte of the file, which the formatter and the
@@ -285,6 +289,24 @@ limits, as the next points say.
   `LUNITE_INIT`. A chunk that the script loads under the script's own chunk name, `@` and its
   path, can't be told apart from the script, so an error in it shows the script's line at its
   offsets.
+- Built in M15.1, in `describe_uncompiled` in `crates/cli/src/run.rs`: a syntax error that keeps a
+  chunk from compiling shows its place, its source line with carets, and its hint after its message,
+  in the same format:
+
+  ```text
+  lunite: main.lit:4: 'then' expected near 'end'
+   --> main.lit:4:1
+  4 | end
+    | ^^^
+    = hint: write `then` in place of the `:` at the end of line 2
+  ```
+
+  `run` has the text of each chunk that it compiles itself, so the code of `-e` and of
+  `LUNITE_INIT`, and the file that `LUNITE_INIT` names, show theirs too, with the name that the
+  message gives them. The state's error holds only the message, so `run` reads the text again to
+  find the rest, which happens only after an error. An error that the compiler finds and the parser
+  doesn't, such as a `goto` with no label, shows its message alone, and so does an error in a
+  precompiled chunk or in a file that `require` or `load` reads.
 
 ## The interactive prompt (ADR-0033)
 
@@ -329,7 +351,8 @@ Built in M3.19 as described here, in `crates/cli/src/prompt.rs`:
 - Each chunk is named `<stdin-N>`, where N counts the chunks from 1, and a chunk's error is
   written without the program's name, as `lua`'s prompt writes it: its message, then where it
   points, its source line with carets, and its hint (ADR-0029: runtime errors with their source
-  line, a caret, and a hint), as `run` writes a script's error. The prompt keeps the source of the
+  line, a caret, and a hint), as `run` writes a script's error. A chunk that doesn't compile shows
+  its syntax error the same way since M15.1. The prompt keeps the source of the
   newest chunks, up to 16 MB in all, so an error in a function that an earlier chunk defined
   shows that chunk's line. After an error, the prompt goes on with the next chunk.
   `lua` names every chunk `stdin`, and shows no line.
@@ -479,6 +502,7 @@ no other environment variable.
 - End-to-end tests in `crates/cli/tests/` run the built binary with real arguments and files, and
   check its output and exit status. `tests/parse.rs` runs `parse` on valid and broken files, with
   and without `--tree`, every script in `tests/conformance/`, a missing file, and a folder.
+  Since M15.1, it checks the hint under each error that Python's syntax causes.
   `tests/hostile_parse.rs` gives it a file of exactly 16 MB and one a byte longer, `/dev/zero`, a
   file whose name isn't valid UTF-8, a file with a sequence that would clear a terminal, and one
   line of 20,000 errors, whose text stays within a few hundred bytes for each. `tests/run.rs` runs
@@ -505,9 +529,12 @@ no other environment variable.
   warnings turned off before the options and on at `-W`; `LUNITE_INIT` as code, as a file, as a
   file that fails, and as one that is missing, and `LUA_INIT` and `LUA_INIT_5_5` ignored; and with
   `--sandbox`, `io.open` refused, each default limit, `-l` that finds no file, and precompiled
-  chunks refused. The binary pass runs each conformance script from a copy in a folder of its own,
-  where the files it makes go, and since M3.10 beside a copy of the folder of the modules it
-  requires, named after it. `tests/cli.rs` checks the help, each usage error, `-e` and `-l` among
+  chunks refused. Since M15.1, it checks the place, source line, and hint of a syntax error in a
+  script, after a byte order mark and a `#` line, in the code of `-e` and `LUNITE_INIT`, and in the
+  file that `LUNITE_INIT` names; the message alone for a compiler's error and a damaged precompiled
+  chunk; and a script that uses `elif` and `def` as names. The binary pass runs each conformance
+  script from a copy in a folder of its own, where the files it makes go, and since M3.10 beside a
+  copy of the folder of the modules it requires, named after it. `tests/cli.rs` checks the help, each usage error, `-e` and `-l` among
   them, and those of the prompt's options since M3.19, empty standard input without a command, and a
   standard output that is a closed pipe, both when the buffer is flushed and while the tree is
   written. Since M3.19, `tests/prompt.rs` pipes lines into `lunite -i`: a name one line assigns,
@@ -515,7 +542,8 @@ no other environment variable.
   runs and one that fails, `arg`, `io.read` of the lines after a chunk, a chunk of exactly 16 MB and
   one a byte longer, standard input that can't be read, and a standard output that is a closed pipe.
   It also pipes scripts into `lunite`: one that runs, empty input, a runtime error with its line,
-  a syntax error, a `#` line, a precompiled chunk, refused under `--sandbox`, `os.exit`, input of
+  a syntax error with its line, and with its hint since M15.1, a `#` line, a precompiled chunk,
+  refused under `--sandbox`, `os.exit`, input of
   exactly 16 MB and a byte longer, and, since M3.18, a standard output that is a closed pipe. Unit
   tests beside the code check the argument parser, the text format, the tree printer, the bounded
   read, and the parts of `run`: where a script's code starts, what `arg` gets, with and without a
@@ -525,8 +553,9 @@ no other environment variable.
   in a function an earlier chunk defined, the chunks forgotten past the limit, a hint from the
   state's globals, lines that end with a carriage return or with nothing, a chunk of the limit and
   one a byte longer, `os.exit`, input that can't be read, the reads of `io.stdin` that stop at a
-  line's end, and, since M3.18, a value whose write stops the session and a state whose output sink
-  stops it. Every test that runs the binary removes `LUNITE_INIT` from its environment, so the
+  line's end, since M3.18, a value whose write stops the session and a state whose output sink stops
+  it, and, since M15.1, the hint for Python's syntax and a compiler's error with its message alone.
+  Every test that runs the binary removes `LUNITE_INIT` from its environment, so the
   tests don't depend on the environment they run in.
 - Invariants 1 and 2: the property test `exits_with_a_status_from_the_table_for_every_argument_list`
   in `crates/cli/tests/cli.rs` runs the binary on 256 generated lists of up to five arguments, built

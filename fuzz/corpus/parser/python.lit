@@ -1,0 +1,21 @@
+def f(x):
+  return x
+end
+
+if a:
+  y = 1
+elif (b) then
+  return
+elif c then
+  z()
+else:
+  z = f(function(t):
+    while t:
+      t = nil
+    end
+  end)
+end
+
+for i in xs :
+  n = n + i
+end

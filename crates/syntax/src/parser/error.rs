@@ -4,6 +4,7 @@
 
 use std::fmt;
 
+use super::Habit;
 use crate::{Near, Span, TokenKind};
 
 /// A syntax error: a token the parser doesn't expect where it is, or a statement that breaks a
@@ -27,6 +28,11 @@ pub struct ParseError {
     /// attribute error and an unexpected zero byte, which PUC-Rio writes so, and Lua's
     /// operators that Lunite replaced, whose messages name the operator themselves.
     pub near: Option<Near>,
+    /// Python's syntax that caused the error, such as `elif`, or `None` when none of the kinds
+    /// that [`HabitKind`](crate::HabitKind) lists did. The message says nothing of it.
+    ///
+    /// It is behind a `Box` because few errors have one, and a source can have millions of errors.
+    pub habit: Option<Box<Habit>>,
 }
 
 impl ParseError {

@@ -33,15 +33,16 @@ and exits with the status the script gives `os.exit`. Before the script, it runs
 `LUNITE_INIT`, then the code of each `-e` and the module of each `-l`, as `lua` runs `LUA_INIT`,
 `-e`, and `-l`, and with `--sandbox` it gives the script only the safe libraries and the default
 limits instead. The script may itself be a precompiled chunk. It shows a runtime error that stops
-the script with its source line, carets under the expression at fault, and its hint. Without a
-command, `lunite`
-starts an interactive prompt when standard input is a terminal or `-i` asks for it: it writes the
-value of each expression typed, continues a chunk that isn't finished after `...`, keeps the names
-each chunk assigns at its top level for the chunks after it, and shows each error with its source
-line and goes on. Otherwise it runs standard input as a script. Its `lunite parse` reports each
-syntax error of a file with its source line and a caret under the mistake, and prints the file's
-lossless syntax tree with `--tree`. The bytecode crate defines the instructions that the compiler
-emits and the VM runs, each packed in a 32-bit word, and the prototypes that hold a compiled
+the script, or a syntax error that keeps it from running, with its source line, carets under the
+expression or the token at fault, and its hint. Python's `elif`, `def`, and `:` at the end of a line
+get a hint that says what to write instead, such as ``did you mean `elseif`?``. Without a command,
+`lunite` starts an interactive prompt when standard input is a terminal or `-i` asks for it: it
+writes the value of each expression typed, continues a chunk that isn't finished after `...`, keeps
+the names each chunk assigns at its top level for the chunks after it, and shows each error with its
+source line and goes on. Otherwise it runs standard input as a script. Its `lunite parse` reports each
+syntax error of a file with its source line, carets under the mistake, and its hint, and prints the
+file's lossless syntax tree with `--tree`. The bytecode crate defines the instructions that the
+compiler emits and the VM runs, each packed in a 32-bit word, and the prototypes that hold a compiled
 function's code. It writes a function as a precompiled chunk in Lunite's own binary format and
 reads one back, treating each byte as hostile: it allocates at most 64 bytes for each byte of the
 chunk, and refuses a chunk unless its verifier finds that the code keeps each register inside the
@@ -247,9 +248,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M15.1: hints and fixes for Python's syntax, such as `elif` in place of
-`elseif` (ADR-0083: Python's syntax and names get a hint of their own, beside messages that don't
-change).
+[roadmap](docs/roadmap.md) is M15.2: hints for Python's names, such as `len` in place of `#`
+(ADR-0083: Python's syntax and names get a hint of their own, beside messages that don't change).
 
 ## What is planned
 

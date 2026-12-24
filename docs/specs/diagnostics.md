@@ -127,12 +127,17 @@ Built in M1.10 as described here, in `crates/cli/src/text.rs`, for `lunite parse
 takes three lines: its place, severity, code, and message, in the `file:line:column:` shape that
 editors and terminals turn into a link; the source line its span starts on; and a caret under each
 character of the span on that line, or one caret where an empty span is, such as the end of the
-source.
+source. Since M15.1, each of its notes follows on a line of its own, after `= hint:`, with the `=`
+under the bars.
 
 ```text
 broken.lit:2:1: error[P0013]: 'then' expected near 'print'
 2 | print(x)
   | ^^^^^
+main.lit:3:6: error[P0016]: syntax error near 'b'
+3 | elif b then
+  |      ^
+  = hint: did you mean `elseif`?
 ```
 
 - Lines and columns count from 1, and columns count bytes, as `LineMap::line_col` does.
@@ -147,20 +152,22 @@ broken.lit:2:1: error[P0013]: 'then' expected near 'print'
 - A tab before the span stays a tab below it, so the carets line up. A character a terminal shows
   two columns wide, such as `界`, gets one column below it, so carets after one fall a column short:
   measuring each character's width needs the Unicode width tables, which Lunite doesn't hold.
-- It shows no labels, notes, or fixes yet. No `P` diagnostic has a label or a note, and the fix
-  for `~=` or a binary `~` says what the message already says.
-- M15.1 will give the errors that Python's syntax causes a note, and show each note as a line of its
-  own below the carets, `  = hint: ` and the note, as a runtime error's hint shows today (ADR-0083:
-  hints for Python's syntax and names, beside messages that don't change). `lunite run` and the
-  prompt will then show a syntax error's source line, carets, and notes too:
+- It shows no labels or fixes yet. No `P` diagnostic has a label, and a fix says what the message or
+  the note already says. Only the errors that Python's syntax causes have a note (ADR-0083: hints
+  for Python's syntax and names, beside messages that don't change), and its characters are escaped
+  as a message's are.
 
-  ```text
-  lunite: main.lit:2: syntax error near 'b'
-   --> main.lit:2:6
-  2 | elif b then
-    |      ^
-    = hint: did you mean `elseif`?
-  ```
+`lunite run` and the prompt show a syntax error that keeps a chunk from compiling as they show a
+runtime error, below, since M15.1: PUC-Rio's message first, then the place, the source line, the
+carets, and the notes, with no code or severity.
+
+```text
+lunite: main.lit:4: 'then' expected near 'end'
+ --> main.lit:4:1
+4 | end
+  | ^^^
+  = hint: write `then` in place of the `:` at the end of line 2
+```
 
 Runtime errors from a running script aren't diagnostics. They keep PUC-Rio Lua 5.5.1's wording,
 because scripts match on them, and they have no code or severity. The `lunite` command prints
@@ -168,7 +175,7 @@ them in the text format all the same, and the debugger will from M10.3 (ADR-0029
 with their source line, a caret, and a hint). `lunite::RuntimeError` gives them the location and
 the hint ([`lunite.md`](lunite.md#the-minimal-api)).
 
-Built in M2.21 as described here, in `render_runtime` in `crates/cli/src/text.rs`, for
+Built in M2.21 as described here, in `render_details` in `crates/cli/src/text.rs`, for
 `lunite run`. A runtime error takes up to five lines:
 
 ```text

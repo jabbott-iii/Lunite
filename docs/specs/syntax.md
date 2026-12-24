@@ -195,6 +195,7 @@ pub struct ParseError {
     pub span: Span,
     pub line: u32,
     pub near: Option<Near>,   // None for the errors PUC-Rio writes without `near`
+    pub habit: Option<Box<Habit>>,   // Python's syntax that caused the error (M15.1)
 }
 impl ParseError {
     pub fn message(&self) -> Vec<u8>;   // such as `'then' expected near <eof>`
@@ -434,7 +435,7 @@ Built in M1.11. Each entry of the lists takes, on a 64-bit target:
 | :- | -: | :- |
 | A `Token` | 28 | Its kind, its span, and three offsets into the trivia, the middle one shared by its leading and trailing trivia |
 | A `Trivia` | 16 | Its kind and its span |
-| An `Event` | 16 | An `Event::Error` holds its `ParseError` behind a `Box`, which would take 64 bytes in place |
+| An `Event` | 16 | An `Event::Error` holds its `ParseError` behind a `Box`, which would take 72 bytes in place |
 | The parser's own event | 8 | One word: the kind of event in its two lowest bits, and the position of its node, token, or error in the rest |
 | The parser's node | 16 | Its kind, two flags, and the node started around it as an `Option<NonZeroUsize>` |
 | The compact tree builder's item | 24 | A table field's name keeps no source id, a method's or vararg table's name waits in the tree's names, and an f-string field keeps each `Option` as a value and a flag |
@@ -466,7 +467,9 @@ with an error builds no compact tree, so its peak is its parse's.
 | `a=b;` | 880 | 148 |
 | `1,` in one table | 528 | 146 |
 
-Each number is the peak in bytes of heap for each byte of source. Dense code peaks at 1.3 GiB, and
+Each number is the peak in bytes of heap for each byte of source. Since M15.1, whose habit adds 8
+bytes to each `ParseError`, the lines of `x = = 1` peak at 88, measured the same way on 2026-12-23,
+and the inputs with no error as before. Dense code peaks at 1.3 GiB, and
 `f{}` at 2.6 GiB. Most of a peak is in public types: for `f{}`, the tokens, the events, and the
 tree's statements and expressions alone take 163 bytes per byte, so only a change to one of those
 types, such as an `Event` of 2 bytes, would cut it much further. The budget leaves out the lossless
@@ -499,7 +502,8 @@ the build fails on any target where a type is larger than its charge:
 | The parser's own event | 8 | The parser's events, and those of an `if` that it keeps aside |
 | The parser's node | 16 | The parser's nodes |
 | A function's place | 8 | The parser's stack of the functions inside the main chunk that it is inside |
-| A `ParseError` | 64 | Each syntax error, behind its `Box`, and 8 for its place in the parser's list of errors |
+| A `ParseError` | 72 | Each syntax error, behind its `Box`, and 8 for its place in the parser's list of errors |
+| A `Habit` | 20 | What Python's syntax caused an error, for each error that has one, behind a `Box` of its own |
 | A `NodeKind` | 1 | The kinds of the nodes that start at one event, which the parser writes together |
 | An `Event` | 16 | The events that `parse` returns |
 | The builder's open node | 40, or 24 | Its stack of the nodes that are open, and the one it counts the events with |
@@ -529,8 +533,8 @@ The lexer then reads no further token, and the parser moves to the end of the so
 construct that is open finishes there at once. The compact tree's builder checks the count after
 each event, and the refusal comes before any error of that event's own, since a refused part can
 leave a node without a part it needs. Each of the three steps returns `Error::OverBudget` when it
-ends. The one charge that comes after its allocation is a syntax error's `near` text, which the
-parser counts once the error holds it, and which is at most one token.
+ends. The one charge that comes after its allocation is that of a syntax error's `near` text and
+habit, which the parser counts once the error holds them. The text is at most one token.
 
 Each step starts from what the steps before it hold. `lex` starts from nothing, and `Lexed` keeps
 its charge and the budget it was lexed under. `parse` starts from that charge, and
@@ -554,7 +558,7 @@ because each charge is its type's size there and the lists grow much as they did
 | Input, repeated to 16 MB | Charged peak | Heap's peak |
 | :- | -: | -: |
 | Lines of `x = f(a, "s") + t.k[1] * 2` | 83.76 | 84 |
-| Lines of `x = = 1`, an error in each | 86.63 | 87 |
+| Lines of `x = = 1`, an error in each | 87.63 | 88 |
 | Lines of 195 parentheses around `1`, nested at the limit | 91.94 | 92 |
 | `(`, far past the limit | 60.00 | 60 |
 | `do `, far past the limit | 44.00 | 44 |
@@ -565,7 +569,15 @@ because each charge is its type's size there and the lists grow much as they did
 | `a=b;` | 148.00 | 148 |
 | `1,` in one table | 146.00 | 146 |
 
-`f{}` comes closest to the budget, with 11 bytes per byte to spare.
+Of the inputs with no error, `f{}` comes closest to the budget, with 11 bytes per byte to spare.
+The line of `x = = 1` is from 2026-12-23, after M15.1 added 8 bytes to each `ParseError`, and the
+others from 2026-12-04.
+
+A source with an error in every two bytes can take more than the budget. Measured on 2026-12-23,
+16 MB of `);` peaks at 168.5 bytes per byte, and 16 MB of `x;` at 232.5. Before M15.1, they peaked
+at 164.5 and 228.5. The count refuses such a source before it takes more memory than the budget, so
+under a budget of 176 bytes per byte, `x;` repeated gives `Error::OverBudget` in place of its first
+syntax error.
 
 ## Lossless tree
 
@@ -859,7 +871,8 @@ with each sequence of bytes that isn't valid UTF-8 replaced by U+FFFD, and its s
 The diagnostics of Lua's `~=` and binary `~` have a fix that writes `!=` or `^` in their place,
 which parses wherever the old operator stopped the parse. The one for `..` has none, because `+`
 binds more tightly than `..` did and joins only strings, so the edit could change what the
-expression computes.
+expression computes. An error that has a `habit` gets its note and its fix, as
+[Python's syntax](#pythons-syntax-adr-0083) describes.
 
 `ParseError::message` gives the message after the chunk name and the line, as `LexError::message`
 does, and `ParseError::line` gives the line, both as PUC-Rio's `lparser.c` and `llex.c` give them:
@@ -892,23 +905,51 @@ does, and `ParseError::line` gives the line, both as PUC-Rio's `lparser.c` and `
 
 A person or a coding agent who knows Python writes `elif`, `def`, or a `:` at the end of a line, and
 gets a message about the token after it. ADR-0083 (a hint and a fix beside a message that doesn't
-change) has the parser add a note and a fix to such an error's `Diagnostic`. M15.1 will build it.
-Each error keeps its code, its message, and its span.
+change) has the parser add a note and a fix to such an error's `Diagnostic`. Each error keeps its
+code, its message, its line, and its span. Built in M15.1 as described here, in
+`crates/syntax/src/parser/habit.rs`:
+
+```rust
+pub struct Habit {
+    pub kind: HabitKind,
+    pub span: Span,   // the bytes that the fix replaces
+    pub line: u32,    // the line of the word or the `:`, which can come before the error's
+}
+impl Habit {
+    pub fn note(&self) -> String;
+    pub fn fix(&self) -> Fix;
+}
+pub enum HabitKind {
+    Elif, Def, ColonForThen, ColonForDo, ColonAfterElse, ColonAfterParameters,
+}
+```
 
 | Habit | When it applies | Note | Fix |
 | :- | :- | :- | :- |
-| `elif` | A statement in an `if` block starts with the name `elif`, and the error is in it or right after it | did you mean `elseif`? | Writes `elseif` |
-| `def` | The name `def` starts a statement, and another name follows it | did you mean `function`? | Writes `function` |
-| `:` after a condition or a `for` loop's values | The `:` ends its line, in the header of an `if`, `elseif`, `while`, or `for` | The line, and `then` or `do`, which belongs there | Writes `then` or `do` |
-| `:` after `else` or a function's parameters | The `:` ends its line | The line, and that no `:` belongs there | Removes the `:` |
+| `elif` | In the block of an `if` or an `elseif`, a statement starts with the name `elif` and a token that can start a condition, and the error is in the statement or right after it. The `elif` may also follow a `return`, which ends the block | did you mean `elseif`? | Writes `elseif` |
+| `def` | The name `def` starts a statement, and the error is at another name right after it | did you mean `function`? | Writes `function` |
+| `:` after a condition or a `for` loop's values | The error is in the header of an `if`, `elseif`, `while`, or `for`, at or after a `:` that ends its line, outside brackets | write `then` in place of the `:` at the end of line N, or `do` for a loop | Writes ` then` or ` do` in place of the `:` and the blanks before it |
+| `:` after `else` or a function's parameters | The error is at a `:` that is the first token of the block and ends its line | remove the `:` at the end of line N: `else` takes none, or a function's parameters take none | Removes the `:` and the blanks before it |
 
 - **The parser looks only after an error.** `elif` and `def` are ordinary names, so `def = print`,
-  `def("x")`, and `local elif = 1` are valid and stay so. A source with no error takes the path it
-  takes today.
+  `def("x")`, and `local elif = 1` are valid and stay so. While there is no error, the parser only
+  notes, for each block, where the last two statements and the last header start.
 - **The error can come later than the mistake.** In `elif (a) then`, `elif (a)` reads as a call, and
   the error is at `then`. In `if x:` with `print("a")` on the next line, the two lines read as the
-  method call `x:print("a")`, and the error is at the token after it, where `then` should be. So the
-  parser remembers where the statement or the header starts, and the note names the line to change.
+  method call `x:print("a")`, and the error is at the token after it, where `then` should be. After
+  `return x`, the block must end, so the error is at the `elif` itself. The note for a `:` names its
+  line, so it says which line to change.
+- **Each mistake gets one note.** Of two `:` that end lines in one header, the first is the mistake,
+  and the second a method call's. Later errors of the same header look only past the earlier ones.
+  In `elif (a):`, the note is for `elif`; once that is fixed, the next is for the `:`.
+- **Anything less certain gets no note.** An error between brackets is about what they hold. A `:`
+  with more on its line, as in `if x: y() end`, may be a method call, and one in the body of a
+  function that a header holds outside brackets belongs to that body. An `elif` in an `else` block,
+  in a loop, or outside an `if` can't become an `elseif`.
+- **The search has a limit.** To find a `:`, the parser goes back over the header's tokens. A header
+  can hold a function whose block holds a header, and so on, so an error in each of them would go
+  over the innermost tokens once for each level. In all, the parser goes back over at most 8 tokens
+  for each token of the source, after which no error gets a note for such a `:`.
 
 ## Invariants
 
@@ -940,6 +981,8 @@ Each error keeps its code, its message, and its span.
     peak refuses the source with `Error::OverBudget`, and a budget at the peak reads it with the
     same events and tree as no budget. 16 MB of each kind of input that `hostile_syntax.rs` times
     reads within 176 bytes for each byte of source.
+14. An error that Python's syntax caused has the message, line, and span it has without its habit,
+    and a source with no error has none. Making the edit of a habit's fix removes the mistake.
 
 ## Tests
 
@@ -1057,6 +1100,15 @@ Each error keeps its code, its message, and its span.
   `tests/conformance/reference/syntax_errors.out`. `crates/syntax/tests/diagnostic.rs` checks that a
   lexical error comes before a syntax error at the same token, and the code, message, span, and
   fix of the diagnostic of each kind of error.
+- Invariant 14: `crates/syntax/tests/habit.rs` checks the message, note, and fix of each habit on
+  sources with it, among them `elif` before each form of condition and after a `return`, and a `:`
+  whose error is on a later line, before a comment, before a line break of two bytes, and at the end
+  of the source. It makes each fix's edit, compares the source it gives, and checks that it has no
+  error. It also checks that sources close to each habit get no note and no fix, that `elif` and
+  `def` are names in a source with no error, and that a file with several mistakes gets one note for
+  each. `hostile_syntax.rs` checks the limit on the search, with errors in 40 nested headers around
+  100,000 statements. The expected messages of the other tests, recorded before M15.1, didn't
+  change.
 - The memory of reading a source: a test can't measure the heap, because a counting allocator
   needs `unsafe`, so its budget is measured by hand, as
   [the memory of reading a source](#the-memory-of-reading-a-source) records. Unit tests in

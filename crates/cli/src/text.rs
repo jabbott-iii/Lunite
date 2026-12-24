@@ -9,12 +9,13 @@
 //! ```
 //!
 //! The first line has the `file:line:column:` shape that editors and terminals turn into a link
-//! to the place. The source is untrusted, so the text keeps a source line short and shows each
-//! control character and invisible character as an escape, as [`render`] says.
+//! to the place. Each of the diagnostic's notes follows as a line of its own, after `= hint:`. The
+//! source is untrusted, so the text keeps a source line short and shows each control character and
+//! invisible character as an escape, as [`render`] says.
 //!
-//! A runtime error isn't a diagnostic: its message comes first, as PUC-Rio's `lua` writes it, and
-//! [`render_runtime`] writes what follows it, the place, the source line with the span underlined,
-//! and the hint.
+//! An error that stops a script isn't written as a diagnostic: its message comes first, as
+//! PUC-Rio's `lua` writes it, and [`render_details`] writes what follows it, the place, the source
+//! line with the span underlined, and the hints.
 //!
 //! ```text
 //! lunite: game.lit:1: attempt to call a nil value (global 'pirnt')
@@ -40,7 +41,7 @@ const SHOWN: usize = 100;
 /// Returns `diagnostic` in the text format, ending with a line break: its place in `path`, whose
 /// bytes are `source` and whose line map is `lines`, its severity, code, and message, then the
 /// line its span starts on, with a caret under each character of the span on that line, or one
-/// caret where an empty span is.
+/// caret where an empty span is, and then each of its notes, after `= hint:`.
 ///
 /// Columns count bytes, as [`LineMap::line_col`] does. The text shows at most 100 bytes of the
 /// line, of which at most 40 come before the span, and `...` marks each end it cuts, so a source
@@ -72,26 +73,28 @@ pub(crate) fn render(
         (line, column),
         &(diagnostic.span.start..diagnostic.span.end),
     ));
+    push_hints(&diagnostic.notes, &blank_gutter(line), &mut text);
     text
 }
 
-/// Returns what follows a runtime error's message in the text format, each line ending with a line
-/// break, as the [`render`] of a diagnostic writes its own lines after the first.
+/// Returns what follows the message of an error that stopped a script in the text format, each line
+/// ending with a line break, as the [`render`] of a diagnostic writes its own lines after the
+/// first.
 ///
 /// When `span` is given, a range of offsets in `source`, the file at `path`, the text starts with
 /// ` --> `, the path, and the line and column of the span's start, then shows the line it starts
-/// on with the span underlined, as [`render`] shows it. When `hint` is given, `= hint:` and the
-/// hint follow, with the `=` under the bars before the source line, or after two spaces when
-/// there is none. With neither, the text is empty.
+/// on with the span underlined, as [`render`] shows it. Each of `hints`, a runtime error's hint or
+/// a syntax error's notes, follows after `= hint:`, with the `=` under the bars before the source
+/// line, or after two spaces when there is none. With neither, the text is empty.
 ///
 /// The line and column are the span's, counted as [`render`] counts them, which can differ from
-/// the line in the message: that is the line of the instruction that raised the error, and the
-/// span can be an operand on a line of its own.
-pub(crate) fn render_runtime(
+/// the line in the message: a runtime error's is the line of the instruction that raised it, and
+/// the span can be an operand on a line of its own.
+pub(crate) fn render_details(
     path: &Path,
     source: &[u8],
     span: Option<Range<u32>>,
-    hint: Option<&str>,
+    hints: &[String],
 ) -> String {
     // A source too long for a line map is one `run` never loads, as the lexer refuses it.
     let place = span.and_then(|span| {
@@ -107,15 +110,21 @@ pub(crate) fn render_runtime(
         }
         None => (String::new(), blank_gutter(1)),
     };
-    if let Some(hint) = hint {
-        text.push_str(&blank);
+    push_hints(hints, &blank, &mut text);
+    text
+}
+
+/// Appends each of `hints` to `text` as a line of its own, after `blank`, the blank gutter of the
+/// source line above, and `= hint:`, with its characters shown as [`render`] says.
+fn push_hints(hints: &[String], blank: &str, text: &mut String) {
+    for hint in hints {
+        text.push_str(blank);
         text.push_str(" = hint: ");
         for c in hint.chars() {
-            push_shown(c, &mut text);
+            push_shown(c, text);
         }
         text.push('\n');
     }
-    text
 }
 
 /// Returns the line of `source` that `span` starts on, at `line` and `column`, after the line's
@@ -208,7 +217,7 @@ mod tests {
         lex, parse,
     };
 
-    use super::{render, render_runtime};
+    use super::{render, render_details};
 
     /// The text of each diagnostic of `source`, read as the file `test.lit`.
     fn rendered(source: &[u8]) -> String {
@@ -431,11 +440,11 @@ mod tests {
     #[test]
     fn writes_the_place_the_line_and_the_hint_after_a_runtime_error_s_message() {
         assert_eq!(
-            render_runtime(
+            render_details(
                 Path::new("game.lit"),
                 b"print('before')\npirnt('hi')\n",
                 Some(16..21),
-                Some("did you mean `print`?")
+                &["did you mean `print`?".to_owned()]
             ),
             " --> game.lit:2:1\n\
              2 | pirnt('hi')\n  \
@@ -447,11 +456,11 @@ mod tests {
     #[test]
     fn writes_the_place_and_the_line_alone_without_a_hint() {
         assert_eq!(
-            render_runtime(
+            render_details(
                 Path::new("game.lit"),
                 b"local t\nprint(t.x)\n",
                 Some(14..17),
-                None
+                &[]
             ),
             " --> game.lit:2:7\n\
              2 | print(t.x)\n  \
@@ -462,11 +471,11 @@ mod tests {
     #[test]
     fn writes_the_hint_alone_without_a_span() {
         assert_eq!(
-            render_runtime(
+            render_details(
                 Path::new("game.lit"),
                 b"load('pirnt()')()\n",
                 None,
-                Some("did you mean `print`?")
+                &["did you mean `print`?".to_owned()]
             ),
             "  = hint: did you mean `print`?\n"
         );
@@ -475,7 +484,7 @@ mod tests {
     #[test]
     fn writes_nothing_without_a_span_or_a_hint() {
         assert_eq!(
-            render_runtime(Path::new("game.lit"), b"error('x')\n", None, None),
+            render_details(Path::new("game.lit"), b"error('x')\n", None, &[]),
             ""
         );
     }
@@ -485,11 +494,11 @@ mod tests {
         let mut source = b"\n".repeat(99);
         source.extend_from_slice(b"x = nil + 1\n");
         assert_eq!(
-            render_runtime(
+            render_details(
                 Path::new("game.lit"),
                 &source,
                 Some(103..110),
-                Some("a hint")
+                &["a hint".to_owned()]
             ),
             "   --> game.lit:100:5\n\
              100 | x = nil + 1\n    \
@@ -507,7 +516,7 @@ mod tests {
         source.extend_from_slice(&b"1 + ".repeat(40));
         source.push(b'1');
         assert_eq!(
-            render_runtime(Path::new("game.lit"), &source, Some(4..10), None),
+            render_details(Path::new("game.lit"), &source, Some(4..10), &[]),
             format!(
                 " --> game.lit:1:5\n\
                  1 | x = \"\\u{{1b}}[2J\" + {}...\n  \
@@ -520,7 +529,12 @@ mod tests {
     #[test]
     fn escapes_control_characters_in_a_hint() {
         assert_eq!(
-            render_runtime(Path::new("game.lit"), b"", None, Some("a\x1b[31m\nb")),
+            render_details(
+                Path::new("game.lit"),
+                b"",
+                None,
+                &["a\x1b[31m\nb".to_owned()]
+            ),
             "  = hint: a\\u{1b}[31m\\nb\n"
         );
     }

@@ -318,7 +318,10 @@ fn reads_a_hash_after_the_first_byte_as_code() {
     let output = run_in(&folder, &["script.lit"]);
     assert_eq!(
         stderr(&output),
-        "lunite: script.lit:1: unexpected symbol near '#'\n"
+        "lunite: script.lit:1: unexpected symbol near '#'\n \
+         --> script.lit:1:2\n\
+         1 |  # x\n  \
+           |  ^\n"
     );
     assert_eq!(output.status.code(), Some(1));
 }
@@ -473,7 +476,108 @@ fn prints_a_syntax_error_and_exits_with_status_1() {
     assert_eq!(stdout(&output), "");
     assert_eq!(
         stderr(&output),
-        "lunite: script.lit:2: unexpected symbol near '='\n"
+        "lunite: script.lit:2: unexpected symbol near '='\n \
+         --> script.lit:2:5\n\
+         2 | x = = 1\n  \
+           |     ^\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn hints_at_the_fix_for_pythons_syntax_in_a_script() {
+    let cases = [
+        (
+            "elif",
+            "if x then\n  y()\nelif not a then\n  z()\nend\n",
+            "lunite: script.lit:3: syntax error near 'not'\n \
+             --> script.lit:3:6\n\
+             3 | elif not a then\n  \
+               |      ^^^\n  \
+               = hint: did you mean `elseif`?\n",
+        ),
+        (
+            "def",
+            "def f(x)\n  return x\nend\n",
+            "lunite: script.lit:1: syntax error near 'f'\n \
+             --> script.lit:1:5\n\
+             1 | def f(x)\n  \
+               |     ^\n  \
+               = hint: did you mean `function`?\n",
+        ),
+        // The error is on a line after the `:`, which the hint names.
+        (
+            "colon",
+            "local x = true\nif x:\n  print('a')\nend\n",
+            "lunite: script.lit:4: 'then' expected near 'end'\n \
+             --> script.lit:4:1\n\
+             4 | end\n  \
+               | ^^^\n  \
+               = hint: write `then` in place of the `:` at the end of line 2\n",
+        ),
+    ];
+    for (name, code, errors) in cases {
+        let folder = script(&format!("python-{name}"), code);
+        let output = run_in(&folder, &["script.lit"]);
+        assert_eq!(
+            (stdout(&output), stderr(&output), output.status.code()),
+            ("", errors, Some(1)),
+            "{name}"
+        );
+    }
+}
+
+#[test]
+fn runs_a_script_that_uses_elif_and_def_as_names() {
+    let folder = script(
+        "python-names",
+        "def = print\ndef(\"x\")\nlocal elif = 1\nprint(elif)\n",
+    );
+    let output = run_in(&folder, &["script.lit"]);
+    assert_eq!(
+        (stdout(&output), stderr(&output), output.status.code()),
+        ("x\n1\n", "", Some(0))
+    );
+}
+
+#[test]
+fn counts_the_line_of_a_syntax_error_after_a_mark_and_a_first_line() {
+    let folder = script(
+        "syntax-hashed",
+        "\u{feff}#!/usr/bin/env lunite\nif x:\n  y = 1\nend\n",
+    );
+    let output = run_in(&folder, &["script.lit"]);
+    assert_eq!(
+        stderr(&output),
+        "lunite: script.lit:3: function arguments expected near '='\n \
+         --> script.lit:3:5\n\
+         3 |   y = 1\n  \
+           |     ^\n  \
+           = hint: write `then` in place of the `:` at the end of line 2\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn prints_an_error_of_the_compiler_with_its_message_alone() {
+    // The parser reads this script whole, so there is no diagnostic with a place to show.
+    let folder = script("compile-error", "goto nowhere\n");
+    let output = run_in(&folder, &["script.lit"]);
+    assert_eq!(
+        stderr(&output),
+        "lunite: script.lit:1: no visible label 'nowhere' for <goto> at line 1\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn prints_an_error_of_a_damaged_precompiled_script_with_its_message_alone() {
+    let folder = script("damaged-chunk", b"\x1bLua");
+    let output = run_in(&folder, &["script.lit"]);
+    assert_eq!(stdout(&output), "");
+    assert_eq!(
+        stderr(&output),
+        "lunite: script.lit: bad binary format (not a binary chunk)\n"
     );
     assert_eq!(output.status.code(), Some(1));
 }
@@ -1034,7 +1138,7 @@ fn stores_the_module_of_l_through_the_global_table_s_metamethods() {
 }
 
 #[test]
-fn reports_an_error_in_e_without_a_source_line_and_runs_no_script() {
+fn reports_an_error_in_e_and_runs_no_script() {
     let folder = script("e-error", "print('not run')\n");
     let output = run_in(
         &folder,
@@ -1053,7 +1157,47 @@ fn reports_an_error_in_e_without_a_source_line_and_runs_no_script() {
         (stdout(&output), stderr(&output), output.status.code()),
         (
             "",
-            "lunite: (command line):1: unexpected symbol near '='\n",
+            "lunite: (command line):1: unexpected symbol near '='\n \
+             --> (command line):1:5\n\
+             1 | x = = 1\n  \
+               |     ^\n",
+            Some(1)
+        )
+    );
+}
+
+#[test]
+fn hints_at_the_fix_for_pythons_syntax_in_the_code_before_the_script() {
+    let folder = script("python-before", "print('not run')\n");
+    fs::write(folder.join("init.lit"), "# setup\nelse:\n").expect("the file can be written");
+    let hinted = |name: &str| {
+        format!(
+            "lunite: {name}:1: syntax error near 'f'\n \
+             --> {name}:1:5\n\
+             1 | def f() end\n  \
+               |     ^\n  \
+               = hint: did you mean `function`?\n"
+        )
+    };
+    let output = run_in(&folder, &["-e", "def f() end", "script.lit"]);
+    assert_eq!(
+        (stdout(&output), stderr(&output), output.status.code()),
+        ("", hinted("(command line)").as_str(), Some(1))
+    );
+    let output = run_with_vars(&folder, &["script.lit"], &[("LUNITE_INIT", "def f() end")]);
+    assert_eq!(
+        (stdout(&output), stderr(&output), output.status.code()),
+        ("", hinted("LUNITE_INIT").as_str(), Some(1))
+    );
+    let output = run_with_vars(&folder, &["script.lit"], &[("LUNITE_INIT", "@init.lit")]);
+    assert_eq!(
+        (stdout(&output), stderr(&output), output.status.code()),
+        (
+            "",
+            "lunite: init.lit:2: <eof> expected near 'else'\n \
+             --> init.lit:2:1\n\
+             2 | else:\n  \
+               | ^^^^\n",
             Some(1)
         )
     );

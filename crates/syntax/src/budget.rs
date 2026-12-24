@@ -17,7 +17,7 @@ use crate::compact::{
     AttName, Branch, Comparison, Expr, ExprId, FStringPart, Function, Name, Stat, StatId,
     TableField, Target,
 };
-use crate::{Error, Event, LexError, NodeKind, ParseError, Token, Trivia};
+use crate::{Error, Event, Habit, LexError, NodeKind, ParseError, Token, Trivia};
 
 /// The capacity a list takes when it first grows by doubling, as the heap's buffers do.
 const MIN_CAPACITY: usize = 4;
@@ -211,7 +211,8 @@ pub(crate) fn release<T: Charged>(list: Vec<T>, meter: &mut Meter) {
 }
 
 /// Returns the bytes that a parse error counts while it is held, behind its `Box`: the error
-/// itself, and the bytes of its `near` text and of the attribute its kind names.
+/// itself, the bytes of its `near` text and of the attribute its kind names, and its habit, behind
+/// a `Box` of its own.
 pub(crate) fn error_charge(error: &ParseError) -> u64 {
     let near = match &error.near {
         Some(crate::Near::Text(text)) => text.capacity(),
@@ -224,6 +225,7 @@ pub(crate) fn error_charge(error: &ParseError) -> u64 {
     charge_of::<ParseError>(1)
         .saturating_add(charge_of::<u8>(near))
         .saturating_add(charge_of::<u8>(name))
+        .saturating_add(charge_of::<Habit>(usize::from(error.habit.is_some())))
 }
 
 /// Returns the bytes that `events`, as [`parse`](crate::parse) returns them, count: each event,
@@ -256,7 +258,8 @@ charges! {
     LexError => 48,
     Event => 16,
     NodeKind => 1,
-    ParseError => 64,
+    ParseError => 72,
+    Habit => 20,
     Option<Box<ParseError>> => 8,
     Stat => 60,
     Expr => 64,
@@ -379,8 +382,9 @@ mod tests {
             span,
             line: 1,
             near: None,
+            habit: None,
         };
-        assert_eq!(error_charge(&plain), 64);
+        assert_eq!(error_charge(&plain), 72);
         let named = ParseError {
             kind: crate::ParseErrorKind::UnknownAttribute {
                 name: b"abc".to_vec(),
@@ -388,9 +392,14 @@ mod tests {
             near: Some(crate::Near::Text(b"de".to_vec())),
             ..plain.clone()
         };
-        assert_eq!(error_charge(&named), 69);
+        assert_eq!(error_charge(&named), 77);
         let at_end = ParseError {
             near: Some(crate::Near::Eof),
+            habit: Some(Box::new(Habit {
+                kind: crate::HabitKind::Def,
+                span: plain.span,
+                line: 1,
+            })),
             ..plain.clone()
         };
         let events = [
@@ -399,7 +408,7 @@ mod tests {
             Event::Error(Box::new(at_end)),
             Event::Finish,
         ];
-        assert_eq!(events_charge(&events), 4 * 16 + 69 + 64);
+        assert_eq!(events_charge(&events), 4 * 16 + 77 + 92);
     }
 
     // The budget's charges for public types, which `docs/specs/syntax.md` lists. On a 64-bit

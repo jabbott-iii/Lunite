@@ -891,6 +891,7 @@ fn gives_each_syntax_error_its_kind_span_line_and_near_text() {
             span: span(4, 4),
             line: 2,
             near: Some(Near::Eof),
+            habit: None,
         }
     );
     assert_eq!(
@@ -904,6 +905,7 @@ fn gives_each_syntax_error_its_kind_span_line_and_near_text() {
             span: span(10, 10),
             line: 2,
             near: Some(Near::Eof),
+            habit: None,
         }
     );
     assert_eq!(
@@ -913,6 +915,7 @@ fn gives_each_syntax_error_its_kind_span_line_and_near_text() {
             span: span(6, 11),
             line: 1,
             near: Some(Near::Text(b"break".to_vec())),
+            habit: None,
         }
     );
     assert_eq!(
@@ -924,6 +927,7 @@ fn gives_each_syntax_error_its_kind_span_line_and_near_text() {
             span: span(9, 12),
             line: 1,
             near: None,
+            habit: None,
         }
     );
     assert_eq!(
@@ -933,6 +937,7 @@ fn gives_each_syntax_error_its_kind_span_line_and_near_text() {
             span: span(17, 18),
             line: 1,
             near: None,
+            habit: None,
         }
     );
     assert_eq!(
@@ -942,6 +947,7 @@ fn gives_each_syntax_error_its_kind_span_line_and_near_text() {
             span: span(10, 15),
             line: 1,
             near: None,
+            habit: None,
         }
     );
     let wide = error(b"x = 1 '\xFF'");

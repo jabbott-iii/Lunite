@@ -22,7 +22,8 @@
 //! - The parser: [`parse`] reads a source's tokens and returns its [`Event`]s, each of which
 //!   starts a node of a [`NodeKind`], adds a token to it, finishes it, or reports a
 //!   [`ParseError`], with a [`ParseErrorKind`] and the message PUC-Rio Lua 5.5.1 gives where the
-//!   syntax is Lua's.
+//!   syntax is Lua's. An error that Python's syntax caused, such as `elif`, also has a [`Habit`] of
+//!   a [`HabitKind`], with a note and a fix.
 //! - The lossless tree: [`SyntaxTree::build`] builds a [`SyntaxTree`] from a source's tokens and
 //!   its events, and [`SyntaxNode`], [`SyntaxToken`], and [`SyntaxElement`] read it. The typed
 //!   views in [`ast`], such as [`ast::IfStat`], give each kind of node named accessors, and
@@ -137,7 +138,7 @@ pub use error::Error;
 pub use event::{Event, NodeKind};
 pub use lexer::{LexError, LexErrorKind, Lexed, Near, Number, Origin, lex, numeral_value};
 pub use limits::{Limits, MAX_DEPTH};
-pub use parser::{ParseError, ParseErrorKind, parse};
+pub use parser::{Habit, HabitKind, ParseError, ParseErrorKind, parse};
 pub use source::{LineMap, MAX_SOURCE_LEN, SourceId, Span};
 pub use source_error::{SourceError, diagnostics, source_errors};
 pub use token::{Token, TokenKind, Trivia, TriviaKind};

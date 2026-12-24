@@ -3,7 +3,7 @@
 //! function bodies.
 
 use super::expression::IfAfter;
-use super::{Done, Lacking, Marker, ParseErrorKind, Parser, Skip};
+use super::{Done, Holder, Lacking, Marker, ParseErrorKind, Parser, Scope, Skip};
 use crate::budget::release;
 use crate::{MAX_DEPTH, NodeKind, Span, TokenKind};
 
@@ -31,11 +31,11 @@ struct ReadAttrib {
 }
 
 impl Parser<'_> {
-    /// Reads a block: statements up to a token that ends one.
+    /// Reads a block that `holder` holds: statements up to a token that ends one.
     ///
     /// A block started while the parser is unwinding is a part that the broken statement lacks
     /// if no statement fills it, as in `if x` at the end of the source, so it is left out then.
-    pub(super) fn block(&mut self) {
+    pub(super) fn block(&mut self, holder: Holder) {
         let lacking = if self.unwinding {
             Lacking::IfEmpty
         } else {
@@ -43,7 +43,10 @@ impl Parser<'_> {
         };
         let block = self.start();
         let outer = std::mem::replace(&mut self.in_brackets, false);
+        let scope = std::mem::replace(&mut self.scope, Scope::new(holder, self.pos));
         self.statements();
+        self.last_ended = self.scope.last_statement();
+        self.scope = scope;
         self.in_brackets = outer;
         self.complete_as(block, N::Block, lacking);
     }
@@ -97,6 +100,7 @@ impl Parser<'_> {
     /// Each nested block passes through this function, so each kind of statement is read by a
     /// function of its own, whose locals don't make this frame larger.
     fn statement(&mut self) {
+        self.scope.start_statement(self.pos);
         let line = self.line();
         match self.current() {
             T::Semicolon => self.empty_stat(),
@@ -127,7 +131,7 @@ impl Parser<'_> {
     fn do_stat(&mut self, line: u32) {
         let stat = self.start();
         self.bump();
-        self.block();
+        self.block(Holder::Other);
         self.expect_closing(T::End, T::Do, line);
         self.complete(stat, N::DoStat);
     }
@@ -162,7 +166,7 @@ impl Parser<'_> {
     /// Reads the body of a loop: a block in which `break` may appear.
     fn loop_block(&mut self) {
         self.count_loops(|loops| loops.saturating_add(1));
-        self.block();
+        self.block(Holder::Other);
         self.count_loops(|loops| loops.saturating_sub(1));
     }
 
@@ -189,6 +193,8 @@ impl Parser<'_> {
             return false;
         };
         self.depth = self.depth.saturating_add(1);
+        // `conditional` read this `if` as a header, the last one of the statement before.
+        self.scope.start_statement_at_header();
         let stat = self.start();
         for &raw in &pending.events {
             self.push_event(raw);
@@ -206,19 +212,21 @@ impl Parser<'_> {
     /// `elseif` part, the `else` part, and `end`. The `if` ends on `line`.
     fn if_rest(&mut self, stat: Marker, line: u32) {
         self.expect(T::Then);
-        self.block();
+        self.block(Holder::Then);
         while self.at(T::Elseif) {
             let clause = self.start();
+            self.scope.start_header(self.pos);
             self.bump();
             self.expr();
             self.expect(T::Then);
-            self.block();
+            self.block(Holder::Then);
             self.complete(clause, N::ElseifClause);
         }
         if self.at(T::Else) {
             let clause = self.start();
+            self.scope.start_header(self.pos);
             self.bump();
-            self.block();
+            self.block(Holder::Else);
             self.complete(clause, N::ElseClause);
         }
         self.expect_closing(T::End, T::If, line);
@@ -313,7 +321,7 @@ impl Parser<'_> {
         let body = self.start();
         let vararg = self.params();
         let entered = self.enter_function(vararg);
-        self.block();
+        self.block(Holder::Function);
         self.leave_function(entered);
         self.expect_closing(T::End, T::Function, line);
         self.complete(body, N::FuncBody);
@@ -506,6 +514,7 @@ impl Parser<'_> {
 
     /// Reads `return`, its values, and the `;` after them.
     fn return_stat(&mut self) {
+        self.scope.start_statement(self.pos);
         let stat = self.start();
         self.bump();
         if !self.block_ends() && !self.at(T::Semicolon) {

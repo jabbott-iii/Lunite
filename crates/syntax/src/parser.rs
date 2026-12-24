@@ -50,9 +50,12 @@
 
 mod error;
 mod expression;
+mod habit;
 mod statement;
 
 pub use error::{ParseError, ParseErrorKind};
+pub use habit::{Habit, HabitKind};
+use habit::{Holder, Scope};
 
 use std::num::NonZeroUsize;
 
@@ -149,6 +152,12 @@ struct Parser<'s> {
     /// table's fields or a call's arguments, rather than a block, which changes where recovery
     /// stops.
     in_brackets: bool,
+    /// Where the parser is in the innermost block, for the [`Habit`] that causes an error.
+    scope: Scope,
+    /// The first token of the last statement of the block that ended last, for the same purpose.
+    last_ended: usize,
+    /// How many more tokens the parser may look at again to find the `:` that ends a header's line.
+    looks_left: usize,
     /// The events so far, in the parser's own form.
     events: Vec<Raw>,
     /// One entry for each node started, in the order started.
@@ -420,6 +429,9 @@ impl<'s> Parser<'s> {
             unwinding: false,
             recovered_at: None,
             in_brackets: false,
+            scope: Scope::new(Holder::Other, 0),
+            last_ended: 0,
+            looks_left: habit::looks(tokens.len()),
             events,
             nodes,
             errors: Vec::new(),
@@ -711,11 +723,13 @@ impl<'s> Parser<'s> {
         if !quiet {
             let token = self.token();
             let line = self.end_line(token);
+            let habit = self.habit(&kind).map(Box::new);
             self.push_error(ParseError {
                 kind,
                 span: token.span,
                 line,
                 near,
+                habit,
             });
         }
         self.recover(skip, !quiet);
@@ -738,6 +752,7 @@ impl<'s> Parser<'s> {
             span: token.span,
             line,
             near,
+            habit: None,
         });
     }
 
@@ -755,6 +770,7 @@ impl<'s> Parser<'s> {
             span,
             line,
             near: None,
+            habit: None,
         });
     }
 

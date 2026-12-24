@@ -108,6 +108,40 @@ fn prints_each_diagnostic_and_exits_with_status_1_for_a_broken_file() {
 }
 
 #[test]
+fn prints_a_hint_for_each_mistake_that_pythons_syntax_caused() {
+    let path = file(
+        "python",
+        "if x:\n  y = 1\nelif (x) then\n  z()\nend\n\ndef f(x) return x end\n",
+    );
+    let output = parse(&[], &path);
+    let name = path.display();
+    assert_eq!(stdout(&output), "");
+    assert_eq!(
+        stderr(&output),
+        format!(
+            "\
+{name}:2:5: error[P0019]: function arguments expected near '='
+2 |   y = 1
+  |     ^
+  = hint: write `then` in place of the `:` at the end of line 1
+{name}:3:10: error[P0015]: unexpected symbol near 'then'
+3 | elif (x) then
+  |          ^^^^
+  = hint: did you mean `elseif`?
+{name}:7:5: error[P0016]: syntax error near 'f'
+7 | def f(x) return x end
+  |     ^
+  = hint: did you mean `function`?
+{name}:7:19: error[P0013]: <eof> expected near 'end'
+7 | def f(x) return x end
+  |                   ^^^
+"
+        )
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
 fn prints_the_lossless_tree_with_tree() {
     let path = file("tree", "f(\"a\") -- call\n");
     let output = parse(&["--tree"], &path);
