@@ -363,6 +363,109 @@ fn the_suggestion_follows_100_tables_of_index_fields_and_stops_at_a_cycle() {
     );
 }
 
+// Python's names (ADR-0083).
+
+#[test]
+fn an_undefined_global_that_python_defines_hints_what_lunite_has_in_its_place() {
+    check(
+        "local xs = [1, 2]\nreturn len(xs)",
+        "s:2: attempt to call a nil value (global 'len')",
+        "len",
+        Some("use `#x` for the length of `x`"),
+    );
+    check(
+        "return 1 + True",
+        "s:1: attempt to perform arithmetic on a nil value (global 'True')",
+        "True",
+        Some("did you mean `true`?"),
+    );
+    check(
+        "return False | 1",
+        "s:1: attempt to perform bitwise operation on a nil value (global 'False')",
+        "False",
+        Some("did you mean `false`?"),
+    );
+    check(
+        "return None.x",
+        "s:1: attempt to index a nil value (global 'None')",
+        "None",
+        Some("did you mean `nil`?"),
+    );
+    check(
+        "return 'n: ' + str(1)",
+        "s:1: attempt to call a nil value (global 'str')",
+        "str",
+        Some("did you mean `tostring`?"),
+    );
+    check(
+        "for i in range(3) do end",
+        "s:1: attempt to call a nil value (global 'range')",
+        "range",
+        Some("use `for i = 0, n do`"),
+    );
+}
+
+#[test]
+fn the_hint_for_a_name_of_pythons_comes_before_the_closest_name() {
+    check(
+        "local lens = 1\nreturn len('x')",
+        "s:2: attempt to call a nil value (global 'len')",
+        "len",
+        Some("use `#x` for the length of `x`"),
+    );
+}
+
+#[test]
+fn a_name_of_pythons_that_isn_t_an_undefined_global_gets_no_hint_of_its_own() {
+    // A field gets the closest key of its table.
+    check(
+        "local t = {lens = 1}\nreturn t.len()",
+        "s:2: attempt to call a nil value (field 'len')",
+        "t.len",
+        Some("did you mean `lens`?"),
+    );
+    check(
+        "local t = {}\nreturn t:len()",
+        "s:2: attempt to call a nil value (method 'len')",
+        "t:len",
+        None,
+    );
+    check(
+        "local len\nreturn len('x')",
+        "s:2: attempt to call a nil value (local 'len')",
+        "len",
+        None,
+    );
+    // The script defined the global, as something it can't call.
+    check(
+        "global len = 5\nreturn len('x')",
+        "s:2: attempt to call a number value (global 'len')",
+        "len",
+        None,
+    );
+}
+
+#[test]
+fn a_script_that_defines_pythons_names_runs_them() {
+    let mut lua = Lua::new(Options::default().hash_seed(0)).expect("a state");
+    let global: String = lua
+        .load(
+            "global function len(x) return #x end\n\
+             global function str(x) return tostring(x) end\n\
+             global function range(n) return [0, n] end\n\
+             global True, False, None = true, false, 'none'\n\
+             return str(len([1, 2, 3])) + str(range(4)[1]) + str(True) + str(False) + None",
+        )
+        .eval()
+        .expect("each name is the script's own global");
+    assert_eq!(global, "34truefalsenone");
+    let local: i64 = lua
+        .load("local function len(x) return 10 * #x end return len([1, 2])")
+        .eval()
+        .expect("the name is the script's own local");
+    assert_eq!(local, 20);
+}
+
 // nonlocal.
 
 #[test]

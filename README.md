@@ -87,9 +87,10 @@ order. A runtime error has PUC-Rio Lua 5.5.1's message, with the chunk and line 
 the variable it names, as in `attempt to index a nil value (global 'config')`, and any value can be
 raised as an error. Beside the message, which a script sees unchanged, an error that reaches the
 host points at the bytes of the source at fault, such as `pirnt` in `pirnt("hi")`, and may carry a
-hint: the closest defined name, as in ``did you mean `print`?``, `nonlocal` for a local of an
-enclosing function, `tostring` for a string added to a number, `:` for a method called with `.`, or
-the length of a list indexed out of range. A protected call, which a Rust function asks the VM for, as the base library's
+hint: the closest defined name, as in ``did you mean `print`?``, what Lunite has in place of one of
+Python's names, such as `#x` for `len(x)`, `nonlocal` for a local of an enclosing function,
+`tostring` for a string added to a number, `:` for a method called with `.`, or the length of a list
+indexed out of range. A protected call, which a Rust function asks the VM for, as the base library's
 `pcall` does, catches an error, runs its message handler where the error was raised, and
 closes the `<close>` variables the error leaves, each with the error's value. Coroutines run in
 the same loop of the interpreter: a Rust function resumes, yields, or closes one, as the
@@ -248,8 +249,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M15.2: hints for Python's names, such as `len` in place of `#`
-(ADR-0083: Python's syntax and names get a hint of their own, beside messages that don't change).
+[roadmap](docs/roadmap.md) is M15.3: the flags `--seed`, `--memory`, and `--instructions` of
+`lunite run` (ADR-0084: the errors of `run` as JSON, and flags for its seed and limits).
 
 ## What is planned
 

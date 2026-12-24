@@ -237,6 +237,7 @@ pub use heap::Heap;
 pub use limits::Limits;
 pub use lunite_bytecode::{ByteRange, Detail};
 pub use lunite_compiler::TopLevel;
+pub use lunite_syntax::PythonName;
 pub use meta::Event;
 pub use meter::Meter;
 pub use value::Value;

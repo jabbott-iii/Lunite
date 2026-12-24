@@ -6,6 +6,7 @@ use std::collections::TryReserveError;
 use std::fmt;
 
 use lunite_bytecode::ByteRange;
+use lunite_syntax::PythonName;
 
 use crate::{Handle, Value};
 
@@ -525,6 +526,9 @@ pub enum Hint {
     /// also a local or an upvalue, within two edits; or, for [`Error::ModuleNotFound`], the closest
     /// module the host added (ADR-0071).
     DidYouMean(Box<str>),
+    /// What Lunite has in place of the undefined global the message names, which Python defines,
+    /// such as `len`. It comes before the closest name, which would mislead (ADR-0083).
+    Python(PythonName),
     /// The local this name, read before any assignment, would be in the nearest enclosing function
     /// that has a local of the name, which a `nonlocal` declaration reaches.
     Nonlocal(Box<str>),
@@ -549,6 +553,7 @@ impl fmt::Display for Hint {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::DidYouMean(name) => write!(f, "did you mean `{name}`?"),
+            Self::Python(name) => f.write_str(name.hint()),
             Self::Nonlocal(name) => write!(f, "add `nonlocal {name}`"),
             Self::Tostring => f.write_str("convert with `tostring(n)`, or use an f-string"),
             Self::CallWithColon => f.write_str("call it with `:`"),
@@ -1072,6 +1077,7 @@ mod tests {
     fn each_hint_writes_its_fix() {
         let hints = [
             Hint::DidYouMean(Box::from("print")),
+            Hint::Python(PythonName::Len),
             Hint::Nonlocal(Box::from("count")),
             Hint::Tostring,
             Hint::CallWithColon,
@@ -1094,6 +1100,7 @@ mod tests {
             hints,
             [
                 "did you mean `print`?",
+                "use `#x` for the length of `x`",
                 "add `nonlocal count`",
                 "convert with `tostring(n)`, or use an f-string",
                 "call it with `:`",

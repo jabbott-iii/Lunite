@@ -4090,9 +4090,12 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
     - `def = print`, `def("x")`, and `local elif = 1` still run, and every message is unchanged.
   - Verify: `cargo test -p lunite-syntax -p lunite-cli --locked`
 
-- [ ] **M15.2 — vm: hints for Python's names**
+- [x] **M15.2 — vm: hints for Python's names**
   - Note: 2026-12-21, the owner asked for `True`, `False`, `None`, and `len`, and accepted `str` and
     `range` too, because the closest-name hint misleads for them (ADR-0083).
+  - Note: built on 2026-12-24. The table is `PythonName` in `crates/syntax/src/python_name.rs`, and
+    `Hint::Python` holds one of its names. Only a global whose value is `nil` gets such a hint: a
+    field or a method named `len` still gets the closest key of its table.
   - Depends: M2.20
   - Do:
     - In `crates/vm/src/vm/hints.rs`, look up an undefined global named `True`, `False`, `None`,
@@ -4176,6 +4179,8 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
     test so the page can't drift (ADR-0085).
   - Note (from M15.1): the habits are `elif`, `def`, and a `:` that ends the line of an `if`,
     `elseif`, `while`, or `for` header, of an `else`, or of a function's parameters.
+  - Note (from M15.2): the names are `True`, `False`, `None`, `len`, `str`, and `range`. Until M4.6,
+    a read of one that raises no error, such as `while True do`, gives no hint.
   - Depends: M15.1, M15.2
   - Do:
     - Write `crates/cli/pages/primer.md`: what differs from Lua, then what differs from Python, with
@@ -4325,6 +4330,9 @@ the strict checks, as [`specs/language.md`](specs/language.md) defines.
     may change what that test expects, which the owner agrees to first.
   - Note: 2026-12-21, the owner's choice (ADR-0083): the error for one of Python's names also gives
     the hint of M15.2, so this task depends on it.
+  - Note (from M15.2): `PythonName::from_name` in `lunite-syntax` finds the name, and
+    `PythonName::hint` gives its hint. It has no fix yet: this task adds the one for `True`,
+    `False`, and `None`.
   - Depends: M4.1, M15.2
   - Do:
     - Build undeclared-variable errors for every chunk, as

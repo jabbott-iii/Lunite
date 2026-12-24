@@ -37,6 +37,8 @@
 //!   as a [`Diagnostic`], the shape every tool reports a problem in, with its [`Code`],
 //!   [`Severity`], [`Label`]s, and [`Fix`]es, each made of [`Edit`]s. A code's [`Tool`] gives its
 //!   letter.
+//! - [`PythonName`] is a name that Python defines and Lunite doesn't, such as `len`, with a hint
+//!   that says what to write instead, for a tool that finds the name undefined.
 //! - [`Error`] is the error the crate's functions return, and [`MAX_SOURCE_LEN`] is the length of
 //!   the longest source they accept.
 //! - The limits on reading a source: [`Limits`], which [`lex`] takes, sets the longest source a
@@ -127,6 +129,7 @@ mod event;
 mod lexer;
 mod limits;
 mod parser;
+mod python_name;
 mod source;
 mod source_error;
 mod token;
@@ -139,6 +142,7 @@ pub use event::{Event, NodeKind};
 pub use lexer::{LexError, LexErrorKind, Lexed, Near, Number, Origin, lex, numeral_value};
 pub use limits::{Limits, MAX_DEPTH};
 pub use parser::{Habit, HabitKind, ParseError, ParseErrorKind, parse};
+pub use python_name::PythonName;
 pub use source::{LineMap, MAX_SOURCE_LEN, SourceId, Span};
 pub use source_error::{SourceError, diagnostics, source_errors};
 pub use token::{Token, TokenKind, Trivia, TriviaKind};

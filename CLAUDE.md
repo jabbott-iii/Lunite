@@ -28,7 +28,8 @@ reading a source takes (M1.11), and the count of that memory against a budget of
 compact tree's builder fill, which refuses a source with `Error::OverBudget` before a charge would
 pass it (M3.24), and the notes and fixes for Python's `elif`, `def`, and `:` at the end of a header,
 which the parser looks for only once it finds an error, and which leave the error's message as it
-is (M15.1);
+is (M15.1), and `PythonName`, the table of the names that Python defines and Lunite doesn't, such as
+`len`, with a hint for each (M15.2);
 `lunite-bytecode`, which holds the instruction set, each instruction packed in a 32-bit word,
 and the function prototypes that hold the code (M2.1), and precompiled chunks in Lunite's own
 format, whose reader counts what it allocates against 64 bytes for each byte of the chunk, and the
@@ -70,7 +71,8 @@ its results (M2.12), and object IDs, which the text of a table, a function, or a
 the load of source text through the parser and the compiler, the registry, the output sink, and
 the operations of a native function's call that the base library needs (M2.13), and each runtime
 error's span, the value at fault's or else the failing expression's, and the hints it works out
-when an error leaves the script (M2.20), and native functions that run a Rust closure (M3.1),
+when an error leaves the script (M2.20), with those for Python's names before the closest name
+(M15.2), and native functions that run a Rust closure (M3.1),
 and userdata: a host's Rust value with a metatable of its own and user values, in the loop
 collector, weak tables, and finalizers (M3.26), and the limits a host sets: a memory limit checked
 before each allocation, which runs one loop collection before it stops a script, and an
@@ -291,9 +293,9 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M15.2, the hints for Python's names, such as `len`
-(ADR-0083: Python's syntax and names get a hint of their own, beside messages that don't change),
-because the next tasks of M14 wait for M6.9, the JSON crate.
+(ADR-0080). The next task is M15.3, the flags `--seed`, `--memory`, and `--instructions` of
+`lunite run` (ADR-0084: the errors of `run` as JSON, and flags for its seed and limits), because
+the next tasks of M14 wait for M6.9, the JSON crate.
 
 ## Read before working
 

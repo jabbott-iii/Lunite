@@ -11,6 +11,7 @@
 use std::iter;
 
 use lunite_bytecode::Instruction;
+use lunite_syntax::PythonName;
 
 use super::names::Code;
 use super::{Frame, Vm};
@@ -44,7 +45,7 @@ const ENV: &str = "_ENV";
 impl Vm {
     /// Returns the hint for the error of kind `kind`, whose message names `variable`, that the
     /// instruction at `pc` of `frame` raised, reading the value at fault from `register`, if one
-    /// applies, as ADR-0056 lists them.
+    /// applies, as ADR-0056 lists them, and ADR-0083 for Python's names.
     pub(super) fn hint(
         &self,
         frame: &Frame,
@@ -81,7 +82,10 @@ impl Vm {
                         VariableKind::Global | VariableKind::Field | VariableKind::Method
                     ) =>
             {
-                register.and_then(|register| self.did_you_mean(frame, code, pc, register, variable))
+                python_name(variable).or_else(|| {
+                    register
+                        .and_then(|register| self.did_you_mean(frame, code, pc, register, variable))
+                })
             }
             _ => None,
         }
@@ -269,6 +273,15 @@ fn names_nil(kind: &Error) -> bool {
             | Error::Length("nil")
             | Error::Membership("nil")
     )
+}
+
+/// Returns what Lunite has in place of `variable`, whose value is `nil`, if it is a global with one
+/// of the names that Python defines, such as `len`.
+fn python_name(variable: &Variable) -> Option<Hint> {
+    (variable.kind == VariableKind::Global)
+        .then(|| PythonName::from_name(&variable.name))
+        .flatten()
+        .map(Hint::Python)
 }
 
 /// Returns "did you mean" with the candidate closest to `name` among those `accept` takes: one or

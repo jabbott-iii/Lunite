@@ -951,6 +951,25 @@ pub enum HabitKind {
   over the innermost tokens once for each level. In all, the parser goes back over at most 8 tokens
   for each token of the source, after which no error gets a note for such a `:`.
 
+### Python's names (ADR-0083)
+
+A Python programmer also expects names that Lunite doesn't define, such as `len`. They are ordinary
+names, so the parser reads them as any other, and only a tool that has found one undefined looks it
+up. Built in M15.2 as described here, in `crates/syntax/src/python_name.rs`:
+
+```rust
+pub enum PythonName { True, False, None, Len, Str, Range }
+impl PythonName {
+    pub fn from_name(name: &str) -> Option<PythonName>;   // matches case
+    pub const fn hint(self) -> &'static str;              // such as "did you mean `true`?"
+}
+```
+
+[`vm.md`](vm.md#errors) lists each name's hint, and says when a runtime error gets it. The table is
+in this crate because the compiler's undeclared-variable errors (M4.6) will read it too, and
+`lunite-compiler` doesn't depend on `lunite-vm`. Unit tests beside the code check the hint of each
+name, and that a name close to one, such as `Len` or `none`, is none of them.
+
 ## Invariants
 
 1. Printing the lossless tree's tokens and trivia gives back the source, byte for byte, for every

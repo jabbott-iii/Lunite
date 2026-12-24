@@ -836,9 +836,10 @@ error sees the same message ([`stdlib.md`](stdlib.md#libraries)). Since M14.5, `
 hint that a native function words itself, such as the one that names the `Cargo.toml` to change for
 a script crate that isn't listed.
 
-M15.2 will add hints for the names a Python programmer expects (ADR-0083: Python's names get a hint
-of their own, before the closest name). When a message names an undefined global from this table,
-its hint comes from the table, and the VM doesn't look for the closest name:
+Built in M15.2, as ADR-0083 decided (Python's names get a hint of their own, before the closest
+name): `Hint::Python` holds what Lunite has in place of a name that a Python programmer expects.
+When a message names a global from this table whose value is `nil`, its hint comes from the table,
+and the VM doesn't look for the closest name, which misleads: `len` is two edits from `set`.
 
 | Name | Hint |
 | :- | :- |
@@ -847,11 +848,13 @@ its hint comes from the table, and the VM doesn't look for the closest name:
 | `str` | did you mean `tostring`? |
 | `range` | use `for i = 0, n do` |
 
-They are ordinary names, so a script that defines its own `len` calls it and gets no hint. The table
-will be in `lunite-syntax`, because the compiler's undeclared-variable errors (M4.6) read it
-too, and `lunite-compiler` doesn't depend on `lunite-vm`. A read of `True` that raises no error,
-such as `while True do`, gets no hint until M4.6 makes it a compile error in every chunk (ADR-0086:
-Lunite is strict only), because the VM gathers a hint only for an error.
+They are ordinary names, so a script that defines its own `len` calls it and gets no hint, and a
+field or a method named `len` gets the closest key of its table. The table is
+[`PythonName`](syntax.md#pythons-names-adr-0083) in `lunite-syntax`, because the compiler's
+undeclared-variable errors (M4.6) will read it too, and `lunite-compiler` doesn't depend on
+`lunite-vm`. A read of `True` that raises no error, such as `while True do`, gets no hint until M4.6
+makes it a compile error in every chunk (ADR-0086: Lunite is strict only), because the VM gathers a
+hint only for an error.
 
 M15.4 will gather a traceback (ADR-0084: `RuntimeError` holds the frames an error left):
 
@@ -1220,8 +1223,9 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   output, and `crates/lunite/tests/hints.rs` checks that a script that catches an error sees its
   message alone. The same file checks the span of each kind of value at fault and of an error that
   names none, and gives each hint scripts that get it and near misses that get none, with the
-  limits of 64 bytes, 1,000 candidates, and 100 tables at and one past each. `edits` and `is_name`
-  have unit tests in `crates/vm/src/vm/hints.rs`, and `Code::kept` in
+  limits of 64 bytes, 1,000 candidates, and 100 tables at and one past each. It checks that each of
+  Python's names gets its own hint, before a closer name, and that a script that defines them runs
+  them. `edits` and `is_name` have unit tests in `crates/vm/src/vm/hints.rs`, and `Code::kept` in
   `crates/vm/src/vm/names.rs`.
 - Invariant 9: `crates/vm/tests/strings.rs` runs generated sequences of creating, copying, and
   releasing strings against a model, and checks that held short strings with the same bytes share
