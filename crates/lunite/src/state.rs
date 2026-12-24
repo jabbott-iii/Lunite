@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::rc::Rc;
 
-use lunite_vm::{Arenas, Heap, NativeCall, Vm};
+use lunite_vm::{Arenas, Heap, NativeCall, TraceFrame, Vm};
 
 use crate::error::Fault;
 use crate::function::create;
@@ -66,6 +66,10 @@ pub trait Access: fmt::Debug {
         arguments: &[lunite_vm::Value],
     ) -> Result<Vec<lunite_vm::Value>, ErrorKind>;
 
+    /// Returns the frames that the error of the last failed call left, and forgets them, as
+    /// [`Vm::take_traceback`] does.
+    fn take_traceback(&mut self) -> Vec<TraceFrame>;
+
     /// Settles what dropped handles and tasks left for the state that `shared` links to: releases
     /// their values, and, from the host, closes the coroutines of the dropped tasks, which a call
     /// of a native function leaves for the host's next operation.
@@ -85,6 +89,10 @@ impl Access for Vm {
         Self::call(self, function, arguments)
     }
 
+    fn take_traceback(&mut self) -> Vec<TraceFrame> {
+        Self::take_traceback(self)
+    }
+
     fn settle(&mut self, shared: &Rc<Shared>) -> Result<(), ErrorKind> {
         shared.close_tasks(self)
     }
@@ -101,6 +109,10 @@ impl Access for NativeCall<'_> {
         arguments: &[lunite_vm::Value],
     ) -> Result<Vec<lunite_vm::Value>, ErrorKind> {
         Self::call(self, function, arguments)
+    }
+
+    fn take_traceback(&mut self) -> Vec<TraceFrame> {
+        Self::take_traceback(self)
     }
 
     fn settle(&mut self, shared: &Rc<Shared>) -> Result<(), ErrorKind> {
@@ -235,7 +247,7 @@ where
         .settle(shared)
         .map_err(Fault::Vm)
         .and_then(|()| operation(shared, access))
-        .map_err(|fault| fault.into_error(shared, access.heap()))
+        .map_err(|fault| fault.into_error(shared, access))
 }
 
 /// Runs `operation` in `state`, as [`enter`] does.

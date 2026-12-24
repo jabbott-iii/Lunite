@@ -99,6 +99,9 @@
 //!   [`Error::Runtime`], a [`RuntimeError`] with its kind, its [`Position`], and the [`Variable`]
 //!   its message names, of a [`VariableKind`], such as `(global 'x')`. [`Error::Exit`] is the
 //!   error of `os.exit`, which stops a script for its host with a status (ADR-0068).
+//! - [`TraceFrame`] is a call that an error left on its way to the host, with its chunk, its line,
+//!   and its function. [`Vm::take_traceback`] gives those of the last call's error, which the VM
+//!   gathers only for an error that leaves the script (ADR-0084).
 //! - [`Vm::set_output_sink`], [`Vm::set_error_sink`], and [`Vm::set_warning_sink`] take what
 //!   `print` and `io.stdout`, `io.stderr`, and `warn` write, and [`Vm::set_input_source`] gives
 //!   `io.stdin` a reader; a native function reaches them through [`NativeCall`]. An output sink
@@ -242,6 +245,6 @@ pub use meta::Event;
 pub use meter::Meter;
 pub use value::Value;
 pub use vm::{
-    HookSpec, Info, NativeCall, OnLimit, Resumed, SinkFlow, StackLevels, ThreadStatus, Vm, quote,
-    quoted_len,
+    HookSpec, Info, NativeCall, OnLimit, Resumed, SinkFlow, StackLevels, ThreadStatus, TraceFrame,
+    Vm, quote, quoted_len,
 };

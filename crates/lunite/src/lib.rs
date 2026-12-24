@@ -68,8 +68,9 @@
 //!   [`Signature`]'s types, read from its Rust signature. [`Lua::install`] makes the bindings in a
 //!   state, and [`Api::items`] gives each [`Item`] and its [`ItemKind`] (ADR-0035: the host's API
 //!   described once).
-//! - [`Error`] is a syntax error, a [`RuntimeError`] with its message, [`Location`], hint, Lua
-//!   value, and [`ErrorKind`], a refused allocation, an internal error, a value a Rust type can't
+//! - [`Error`] is a syntax error, a [`RuntimeError`] with its message, [`Location`], hint,
+//!   traceback, which is a [`TraceFrame`] for each call the error left, Lua value, and
+//!   [`ErrorKind`], a refused allocation, an internal error, a value a Rust type can't
 //!   hold, a handle used with a state other than its own, or a userdata's Rust value borrowed while
 //!   it was borrowed already.
 //! - [`Lua::record_collections`] and [`Lua::collections`] give the state's log of [`Collection`]s,
@@ -191,7 +192,7 @@ pub use lunite_stdlib::{FileAccess, Loader};
 pub use lunite_vm::Error as ErrorKind;
 #[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
 pub use lunite_vm::SystemClock;
-pub use lunite_vm::{Clock, Collectable, Collection, Limits, SinkFlow, TopLevel, Zone};
+pub use lunite_vm::{Clock, Collectable, Collection, Limits, SinkFlow, TopLevel, TraceFrame, Zone};
 pub use multi::{FromLuaMulti, IntoLuaMulti, Values, Variadic};
 pub use state::{Context, State};
 pub use task::{Poll, Task, Yield};

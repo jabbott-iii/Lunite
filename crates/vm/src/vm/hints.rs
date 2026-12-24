@@ -211,7 +211,7 @@ impl Vm {
     }
 
     /// Returns the bytes of `value`, if it is a string.
-    fn string(&self, value: Value) -> Option<&[u8]> {
+    pub(super) fn string(&self, value: Value) -> Option<&[u8]> {
         match value {
             Value::String(handle) => self.heap.string_bytes(handle).ok(),
             _ => None,

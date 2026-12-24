@@ -140,6 +140,6 @@ where
                 }
             }),
         Err(Failure::Argument { n, extra }) => settled.and(Err(argument_error(call, n, &extra))),
-        Err(Failure::Raise(error)) => settled.and(Err(raise(shared, call.heap(), error))),
+        Err(Failure::Raise(error)) => settled.and(Err(raise(shared, call, error))),
     }
 }

@@ -11,7 +11,8 @@ use lunite_bytecode::Detail;
 use super::compare::Question;
 use super::metamethods::MAX_NESTED;
 use super::{
-    FRAME_CHARGE, Frame, HookSpec, Info, Kind, StackLevels, ThreadStatus, Vm, position_at_level,
+    FRAME_CHARGE, Frame, HookSpec, Info, Kind, StackLevels, ThreadStatus, TraceFrame, Vm,
+    position_at_level,
 };
 use crate::error::{Hint, Position, RuntimeError, Variable};
 use crate::meter;
@@ -67,6 +68,8 @@ pub struct NativeCall<'a> {
     /// began: its frames stay until the native function returns, so that the protected call that
     /// catches the error closes their `<close>` variables.
     pub(super) failed: Option<(usize, usize)>,
+    /// The frames that the native function gave the error it returns, if any.
+    pub(super) traceback: Vec<TraceFrame>,
 }
 
 /// What a native function's call ends with, once the native function returns.
@@ -117,6 +120,7 @@ impl<'a> NativeCall<'a> {
             caller,
             request: None,
             failed: None,
+            traceback: Vec::new(),
         }
     }
 }
@@ -153,7 +157,7 @@ impl NativeCall<'_> {
     fn settle(&mut self) -> Result<(), Error> {
         self.failed
             .take()
-            .map_or(Ok(()), |(at, frames)| self.vm.unwind(at, frames))
+            .map_or(Ok(()), |failed| self.vm.leave_failed(failed))
     }
 
     /// Adds `value`, a counted reference that the call takes over, to the call's results, after
@@ -1022,6 +1026,24 @@ impl NativeCall<'_> {
     #[must_use]
     pub fn error_leaves_script(&self) -> bool {
         self.vm.error_leaves_script()
+    }
+
+    /// Returns the frames that the error of the plain call which failed last left, the innermost
+    /// first, and forgets them, as [`Vm::take_traceback`] does for the host: none when a protected
+    /// call, a finalizer, or a coroutine of the script would catch the error. An error that this
+    /// native function returns after that gets the frames of the calls in progress here, unless it
+    /// gives the error its frames back with [`NativeCall::set_traceback`].
+    pub fn take_traceback(&mut self) -> Vec<TraceFrame> {
+        self.vm.take_traceback()
+    }
+
+    /// Gives the error that this native function returns the frames `frames`, in place of those of
+    /// the calls in progress here, when the error leaves the script: the frames that
+    /// [`NativeCall::take_traceback`] took, for the same error made anew. An empty list changes
+    /// nothing. An error that the function returns as [`NativeCall::call`] gave it keeps its frames
+    /// without this call.
+    pub fn set_traceback(&mut self, frames: Vec<TraceFrame>) {
+        self.traceback = frames;
     }
 
     /// Returns the hint "did you mean" with the string key closest to `name` among the keys of the

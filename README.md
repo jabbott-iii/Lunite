@@ -99,11 +99,12 @@ host points at the bytes of the source at fault, such as `pirnt` in `pirnt("hi")
 hint: the closest defined name, as in ``did you mean `print`?``, what Lunite has in place of one of
 Python's names, such as `#x` for `len(x)`, `nonlocal` for a local of an enclosing function,
 `tostring` for a string added to a number, `:` for a method called with `.`, or the length of a list
-indexed out of range. A protected call, which a Rust function asks the VM for, as the base library's
-`pcall` does, catches an error, runs its message handler where the error was raised, and
-closes the `<close>` variables the error leaves, each with the error's value. Coroutines run in
-the same loop of the interpreter: a Rust function resumes, yields, or closes one, as the
-`coroutine` library does, and a coroutine yields across protected calls and metamethods,
+indexed out of range. It also has a traceback: the chunk, the line, and the function of each call
+that was in progress when the error was raised. A protected call, which a Rust function asks the VM
+for, as the base library's `pcall` does, catches an error, runs its message handler where the error
+was raised, and closes the `<close>` variables the error leaves, each with the error's value.
+Coroutines run in the same loop of the interpreter: a Rust function resumes, yields, or closes one,
+as the `coroutine` library does, and a coroutine yields across protected calls and metamethods,
 with PUC-Rio Lua 5.5.1's error for a yield where Lua 5.5 forbids one. A Rust function can also call
 a Lua function and go on with its results, and keep Lua values between its calls, which the VM
 counts and the loop collector follows. The VM compiles source text, as `load` needs, with
@@ -265,8 +266,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M15.4: a traceback, the list of calls in progress, in each runtime
-error that reaches the host.
+[roadmap](docs/roadmap.md) is M15.5: `--format json`, which makes `lunite run` and `lunite parse`
+write each error as a JSON object on one line.
 
 ## What is planned
 

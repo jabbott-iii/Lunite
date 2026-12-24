@@ -8,9 +8,9 @@ use std::fmt;
 use std::rc::Rc;
 
 use lunite_package::GraphError;
-use lunite_vm::Heap;
+use lunite_vm::{Heap, NativeCall, TraceFrame};
 
-use crate::state::Shared;
+use crate::state::{Access, Shared};
 use crate::{ErrorKind, Value};
 
 /// An error from the embedding API.
@@ -125,15 +125,16 @@ impl Error {
             message,
             location: None,
             hint: None,
+            traceback: Vec::new(),
             raised: None,
         }))
     }
 }
 
 /// A runtime error that reached the host: its message, unchanged from what a script that caught
-/// it would see, and beside it, where the error points in the source and a hint, a likely fix
-/// (ADR-0029: runtime errors with their source line, a caret, and a hint; ADR-0056), and its Lua
-/// value.
+/// it would see, and beside it, where the error points in the source, a hint, which is a likely fix
+/// (ADR-0029: runtime errors with their source line, a caret, and a hint; ADR-0056), the frames the
+/// error left (ADR-0084), and its Lua value.
 ///
 /// The struct may gain fields, so a host reads its fields and never builds one; a Rust function
 /// that raises an error of its own returns [`Error::runtime`].
@@ -153,6 +154,45 @@ pub struct RuntimeError {
     /// works it out only for an error that no protected call, coroutine, or finalizer in the
     /// script can catch, so a script that catches its errors never pays for one (ADR-0056).
     pub hint: Option<String>,
+    /// The frames that the error left, the innermost first: the calls that were in progress when it
+    /// was raised, each with its chunk, line, and function, as [`TraceFrame`] describes. They are
+    /// the lines that `debug.traceback` gives at that point, without its last, `[C]: in ?`, which
+    /// stands for the host, and a host gets them without granting scripts the `debug` library.
+    ///
+    /// An error that `error`, a library function, or a Rust function raised has frames too, the
+    /// first of them that function's own, so the first frame with a line says where the script
+    /// raised it. A stack of more than 22 levels, the host's included, gives the first 10 and the
+    /// last 11.
+    ///
+    /// Empty for an error that no call raised, such as [`Error::runtime`]'s before a script gets
+    /// it, and for one that a protected call, a coroutine, or a finalizer of the script would have
+    /// caught, which a Rust function may get from a call it makes. An error that a Rust function
+    /// returns as it got it keeps its frames.
+    ///
+    /// ```
+    /// use lunite::{Error, Lua, Options};
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// let mut lua = Lua::new(Options::default())?;
+    /// let script = "local function check(n)\n  assert(n > 0, 'too small')\nend\ncheck(0)";
+    /// if let Err(Error::Runtime(error)) = lua.load(script).name("@main.lit").exec() {
+    ///     let frames: Vec<String> = error.traceback.iter().map(ToString::to_string).collect();
+    ///     assert_eq!(
+    ///         frames,
+    ///         [
+    ///             "[C]: in global 'assert'",
+    ///             "main.lit:2: in local 'check'",
+    ///             "main.lit:4: in main chunk",
+    ///         ]
+    ///     );
+    ///     // The error has no location, but its first frame with a line says where it was raised.
+    ///     assert_eq!(error.location, None);
+    ///     assert_eq!(error.traceback.iter().find_map(|frame| frame.line), Some(2));
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub traceback: Vec<TraceFrame>,
     /// The error's Lua value, as a protected call in the script would get it: the value that
     /// `error` raised, such as a table, or the message's string for any other error.
     pub value: Value,
@@ -277,18 +317,32 @@ pub(crate) enum Fault {
 }
 
 impl Fault {
-    /// Returns the failure as the API's error, converting the VM's error with the state's heap.
-    pub(crate) fn into_error(self, shared: &Rc<Shared>, heap: &mut Heap) -> Error {
+    /// Returns the failure as the API's error, converting the VM's error, which left the frames
+    /// that
+    /// `access`, the state's part that ran the operation, gives.
+    pub(crate) fn into_error<A>(self, shared: &Rc<Shared>, access: &mut A) -> Error
+    where
+        A: Access + ?Sized,
+    {
         match self {
-            Self::Vm(error) => convert(shared, heap, error),
+            Self::Vm(error) => {
+                let traceback = access.take_traceback();
+                convert(shared, access.heap(), error, traceback)
+            }
             Self::Api(error) => error,
         }
     }
 }
 
-/// Returns the VM's `error`, which reached the host, as the API's error. The counted reference of
-/// an error value becomes the handle in [`RuntimeError::value`].
-pub(crate) fn convert(shared: &Rc<Shared>, heap: &mut Heap, error: ErrorKind) -> Error {
+/// Returns the VM's `error`, which reached the host after leaving the frames of `traceback`, as the
+/// API's error. The counted reference of an error value becomes the handle in
+/// [`RuntimeError::value`].
+pub(crate) fn convert(
+    shared: &Rc<Shared>,
+    heap: &mut Heap,
+    error: ErrorKind,
+    traceback: Vec<TraceFrame>,
+) -> Error {
     match error {
         ErrorKind::Value(value) => {
             let message = heap.error_text(&ErrorKind::Value(value));
@@ -297,18 +351,28 @@ pub(crate) fn convert(shared: &Rc<Shared>, heap: &mut Heap, error: ErrorKind) ->
                     message,
                     location: None,
                     hint: None,
+                    traceback,
                     value,
                     raised: None,
                 }))
             })
         }
-        other => bare(other),
+        other => with_traceback(bare(other), traceback),
     }
+}
+
+/// Returns `error` with the frames of `traceback`, when it is a runtime error, the only kind that
+/// has them.
+fn with_traceback(mut error: Error, traceback: Vec<TraceFrame>) -> Error {
+    if let Error::Runtime(runtime) = &mut error {
+        runtime.traceback = traceback;
+    }
+    error
 }
 
 /// Returns the VM's `error`, which holds no Lua value, as the API's error: a syntax error, not
 /// enough memory, a limit's error, an internal error, or else a runtime error with its message as
-/// its value, its location, and its hint.
+/// its value, its location, and its hint, but no frames.
 pub(crate) fn bare(error: ErrorKind) -> Error {
     match error.kind() {
         ErrorKind::Syntax(message) => Error::Syntax(message.to_vec()),
@@ -348,35 +412,46 @@ fn runtime(error: ErrorKind) -> Error {
         message,
         location,
         hint,
+        traceback: Vec::new(),
         raised: Some(error),
     }))
 }
 
-/// Returns `error`, which a Rust function returned, as the error its caller gets: a runtime error
-/// as it was raised, with its kind, or its value again; not enough memory, a limit's error,
-/// `os.exit`'s, and an internal error as the VM's own; and any other error as the string of its
-/// message.
-pub(crate) fn raise(shared: &Rc<Shared>, heap: &mut Heap, error: Error) -> ErrorKind {
+/// Returns `error`, which a Rust function returned from `call`, as the error its caller gets: a
+/// runtime error as it was raised, with its frames and its kind, or its value again; not enough
+/// memory, a limit's error, `os.exit`'s, and an internal error as the VM's own; and any other error
+/// as the string of its message.
+pub(crate) fn raise(shared: &Rc<Shared>, call: &mut NativeCall<'_>, error: Error) -> ErrorKind {
     match error {
-        Error::Runtime(error) => match *error {
-            RuntimeError {
-                raised: Some(raised),
+        Error::Runtime(error) => {
+            let RuntimeError {
+                traceback,
+                value,
+                raised,
                 ..
-            } => raised,
-            RuntimeError { value, .. } => value.to_counted(shared, heap).map_or_else(
-                |fault| {
-                    let error = fault.into_error(shared, heap);
-                    raise(shared, heap, error)
-                },
-                ErrorKind::Value,
-            ),
-        },
+            } = *error;
+            let raised = raised.map_or_else(
+                || value.to_counted(shared, call.heap()).map(ErrorKind::Value),
+                Ok,
+            );
+            match raised {
+                Ok(raised) => {
+                    call.set_traceback(traceback);
+                    raised
+                }
+                Err(fault) => {
+                    let error = fault.into_error(shared, call);
+                    raise(shared, call, error)
+                }
+            }
+        }
         Error::Memory => ErrorKind::OutOfMemory,
         Error::Limit(limit) => limit.kind(),
         Error::Exit { status, close } => ErrorKind::Exit { status, close },
         Error::Stopped => ErrorKind::Stopped,
         Error::Internal(kind) => kind,
-        other => heap
+        other => call
+            .heap()
             .create_string(other.to_string().as_bytes())
             .map_or_else(identity, ErrorKind::Value),
     }

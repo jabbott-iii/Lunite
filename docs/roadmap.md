@@ -4199,9 +4199,14 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
       status 1. A missing or malformed number is a usage error, with status 2.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M15.4 — vm: a traceback for errors that reach the host**
+- [x] **M15.4 — vm: a traceback for errors that reach the host**
   - Note: 2026-12-21, the owner asked for the traceback in the JSON of `run`. `RuntimeError` has
     none today, so this task adds it (ADR-0084).
+  - Note: built on 2026-12-24. `crates/vm/src/vm/traceback.rs` gathers each frame as a `TraceFrame`,
+    which `lunite` exports. The list leaves out the host's level, `[C]: in ?`, which
+    `debug.traceback` shows last, because the error reaches the host and doesn't leave it. That
+    level still counts toward the 22, so past them the main thread keeps the first 10 frames and the
+    last 10, and a task's coroutine, which has no such level, keeps the last 11.
   - Depends: M2.20, M3.11
   - Do:
     - Add `RuntimeError::traceback`, a list of frames with each one's chunk, line, and function
@@ -4224,6 +4229,9 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
   - Note (from M6.9): `lunite_json::write` puts a value on one line, so each object needs only a
     line feed after it. Its strings are Rust `String`s, so a message that isn't UTF-8 needs
     converting first.
+  - Note (from M15.4): each `TraceFrame` of `RuntimeError::traceback` has a `chunk` and a `function`
+    in bytes, which need converting too, and a `line` that is `None` for a native function, whose
+    chunk is `[C]`. Nothing in the list marks where a long stack's middle was left out.
   - Depends: M15.1, M15.3, M15.4, M6.9
   - Do:
     - Write one JSON object per line on standard error for each syntax diagnostic, runtime error, or

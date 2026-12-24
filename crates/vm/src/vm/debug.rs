@@ -203,7 +203,7 @@ impl Info {
 
 /// What a level of a stack is.
 #[derive(Clone, Copy, Debug)]
-enum Place {
+pub(super) enum Place {
     /// A Lua function's frame.
     Lua(Frame),
     /// A native function whose call is in progress.
@@ -214,7 +214,7 @@ enum Place {
 
 impl Place {
     /// Returns the stack slot of the level's function, which is 0 for the host's.
-    const fn slot(&self) -> usize {
+    pub(super) const fn slot(&self) -> usize {
         match self {
             Self::Lua(frame) => frame.func,
             Self::Native(native) => native.slot,
@@ -244,6 +244,10 @@ struct Level {
 
 /// A thread's stack, suspended frames, native functions' calls in progress, and hook.
 type Parts<'a> = (&'a Stack, &'a [Frame], &'a [NativeLevel], &'a Hook);
+
+/// The suspended frames and the native functions' calls in progress of the running thread, each
+/// from the lowest, and the running frame, if it is a Lua function's.
+type Running<'a> = (&'a [Frame], &'a [NativeLevel], Option<Frame>);
 
 /// Which thread's stack.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -395,15 +399,8 @@ impl Vm {
         self.heap.make_room(bytes)?;
         self.heap.spend(count)?;
         let (stack, frames, natives, hook) = self.parts(target)?;
-        // The frames and native calls of a plain call that failed lie above this function's.
         let (frames, natives, caller) = if target == Target::Running {
-            let (at, kept) = failed.unwrap_or((usize::MAX, frames.len()));
-            let below = natives.partition_point(|level| level.slot < at);
-            (
-                frames.get(..kept).unwrap_or(frames),
-                natives.get(..below).unwrap_or(natives),
-                Some(*caller).filter(|caller| caller.kind != Kind::Base),
-            )
+            self.levels_of(caller, failed)
         } else {
             (frames, natives, None)
         };
@@ -448,6 +445,19 @@ impl Vm {
         })
     }
 
+    /// Returns the levels of the running thread's stack while `caller` runs, or a native function
+    /// it called, without the frames and native calls that a plain call which failed left above
+    /// that function's, as `failed` says.
+    pub(super) fn levels_of(&self, caller: &Frame, failed: Option<(usize, usize)>) -> Running<'_> {
+        let (at, kept) = failed.unwrap_or((usize::MAX, self.frames.len()));
+        let below = self.natives.partition_point(|level| level.slot < at);
+        (
+            self.frames.get(..kept).unwrap_or(&self.frames),
+            self.natives.get(..below).unwrap_or(&self.natives),
+            Some(*caller).filter(|caller| caller.kind != Kind::Base),
+        )
+    }
+
     /// Returns the first slot that level `place` uses, past which the temporaries of the level below
     /// it end: its function's slot, or for a Lua function that takes extra arguments, the slot of
     /// its register 0, above the arguments, where PUC-Rio Lua 5.5.1's `luaT_adjustvarargs` moves
@@ -470,7 +480,19 @@ impl Vm {
     /// Returns what `debug.getinfo` gives of level `level` of `levels`, or `None` past the last.
     pub(super) fn level_info(&self, levels: &StackLevels, level: usize) -> Option<Info> {
         let at = levels.levels.get(level)?;
-        let info = match at.place {
+        let below = levels.levels.get(level + 1).map(|below| below.place);
+        let transfer = levels
+            .hooked
+            .filter(|&(hooked, _)| hooked == level)
+            .map_or((0, 0), |(_, transfer)| transfer);
+        self.place_info(at.place, below)
+            .map(|info| Info { transfer, ..info })
+    }
+
+    /// Returns what `debug.getinfo` gives of the level `place`, above the level `below`, but for
+    /// the values that a hook's call or return passes.
+    pub(super) fn place_info(&self, place: Place, below: Option<Place>) -> Option<Info> {
+        let info = match place {
             Place::Lua(frame) => {
                 self.heap
                     .function_info(Value::Function(frame.closure))
@@ -491,29 +513,24 @@ impl Vm {
             }
             Place::Host => Some(Info::native(Value::Nil, 0)),
         };
-        let transfer = levels
-            .hooked
-            .filter(|&(hooked, _)| hooked == level)
-            .map_or((0, 0), |(_, transfer)| transfer);
         info.map(|info| Info {
-            name: self.level_name(at, levels.levels.get(level + 1)),
-            transfer,
+            name: self.level_name(place, below),
             ..info
         })
     }
 
-    /// Returns the name the caller of the level `at`, the level `below`, gave its function, as
+    /// Returns the name the caller of the level `place`, the level `below`, gave its function, as
     /// PUC-Rio Lua 5.5.1's `getfuncname` finds it: none for a level a tail call made; `__gc` as a
     /// metamethod for a finalizer, and `?` as a hook for a hook's function; and for a function a
     /// Lua function called, the variable its call read it from, or the event of the metamethod it
     /// is.
-    fn level_name(&self, at: &Level, below: Option<&Level>) -> Option<Variable> {
-        let (kind, tail) = at.place.call()?;
+    fn level_name(&self, place: Place, below: Option<Place>) -> Option<Variable> {
+        let (kind, tail) = place.call()?;
         match kind {
             _ if tail => None,
             Kind::Finalizer => Some(Variable::new(VariableKind::Metamethod, "__gc")),
             Kind::Hook => Some(Variable::new(VariableKind::Hook, "?")),
-            _ => match below?.place {
+            _ => match below? {
                 Place::Lua(caller) => self.called_as(&caller),
                 Place::Native(_) | Place::Host => None,
             },

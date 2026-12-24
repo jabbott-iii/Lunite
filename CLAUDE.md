@@ -72,8 +72,9 @@ the load of source text through the parser and the compiler, the registry, the o
 the operations of a native function's call that the base library needs (M2.13), and each runtime
 error's span, the value at fault's or else the failing expression's, and the hints it works out
 when an error leaves the script (M2.20), with those for Python's names before the closest name
-(M15.2), and native functions that run a Rust closure (M3.1),
-and userdata: a host's Rust value with a metatable of its own and user values, in the loop
+(M15.2), and its traceback, a `TraceFrame` for each call the error left, gathered as a hint is, for
+every runtime error that leaves the script (M15.4), and native functions that run a Rust closure
+(M3.1), and userdata: a host's Rust value with a metatable of its own and user values, in the loop
 collector, weak tables, and finalizers (M3.26), and the limits a host sets: a memory limit checked
 before each allocation, which runs one loop collection before it stops a script, and an
 instruction limit for each call from the host that counts work units and finalizers too, whose
@@ -167,7 +168,8 @@ functions of `os`, its options,
 output and warning sinks, and collection log, chunks of source text that `exec` runs and `eval`
 converts the result of through `FromLua`, and its errors, and the conformance runner in its tests,
 which runs every conformance and extension script through it, and the numeric `for` property test
-(M2.14), a runtime error's location and hint in `RuntimeError` (M2.20), `Chunk::args`, the values a
+(M2.14), a runtime error's location and hint in `RuntimeError` (M2.20) and its `traceback` (M15.4),
+`Chunk::args`, the values a
 chunk gets as `...` (M2.15), and handles to tables, functions, lists, tuples, sets, and threads,
 checked against their state, `IntoLua` and `FromLua`, with `Vec`, `HashSet`, and `HashMap`, Rust
 functions and their `Context`, the globals and the registry, `Lua::collect` and the loop collector's
@@ -316,9 +318,9 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M15.4, `RuntimeError::traceback`, the frames that an error left, for
-errors that reach the host (ADR-0084: the errors of `run` as JSON with a traceback, and flags for
-its seed and limits).
+(ADR-0080). The next task is M15.5, `--format json` for `run` and `parse`, which writes each syntax
+diagnostic, runtime error, or limit error as one JSON object per line on standard error (ADR-0084:
+the errors of `run` as JSON with a traceback, and flags for its seed and limits).
 
 ## Read before working
 

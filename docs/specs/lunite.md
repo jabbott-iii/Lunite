@@ -226,11 +226,15 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
 - `RuntimeError` adds `value`, the error's Lua value as a `pcall` in the script would get it, and
   `kind()`, the VM's error for one that an instruction or the VM raised, and `None` for an error
   value.
-- M15.4 will add `traceback` to `RuntimeError`: the frames the error left, the innermost first, each
-  with its chunk, line, and function name, as [`vm.md`](vm.md#errors) describes (ADR-0084: a
-  traceback in `RuntimeError`). A host gets it without granting the `debug` library, and an error
-  value, which has no `location`, has one too. The struct is `#[non_exhaustive]`, so the new field
-  breaks no host.
+- Since M15.4, `RuntimeError` has a `traceback`: a `TraceFrame` for each call the error left, the
+  innermost first, with its `chunk`, `line`, and `function`, as [`vm.md`](vm.md#errors) describes
+  (ADR-0084: a traceback in `RuntimeError`). A host gets it without granting the `debug` library,
+  and an error value, which has no `location`, has one too. The chunk and the function are bytes, as
+  the message is. The struct is `#[non_exhaustive]`, so the new field breaks no host.
+- A Rust function that gets a `RuntimeError` from a call it makes sees its frames, and keeps them
+  when it returns the error. The list is empty where a protected call, a coroutine, or a finalizer
+  of the script would catch the error, and an error made with `Error::runtime` gets the frames of
+  the Rust function's own call once the function returns it.
 
 ## Userdata as M3.26 built it
 
@@ -661,7 +665,11 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   `crates/lunite/tests/numeric_for.rs` checks invariant 4 of
   [`language.md`](language.md#invariants) for the numeric `for`. `crates/lunite/tests/hints.rs`
   checks the location and the hint of runtime errors, each hint with scripts that get it and near
-  misses that get none.
+  misses that get none. Since M15.4, `crates/lunite/tests/tracebacks.rs` checks their frames: of a
+  failed `assert`, an instruction, `error`, library functions, and a function of `coroutine.wrap`;
+  against `debug.traceback` at the same point, in functions, methods, metamethods, a hook, and calls
+  from the library; of a stack overflow, on the main thread and in a task; and of the errors that a
+  Rust function passes on, replaces, or drops, and that a finalizer raises.
 - The API of M3.1: `crates/lunite/tests/handles.rs` checks that `Lua::collect` frees a loop the
   host dropped and never a value the host holds, that a dropped handle's object is released at the
   state's next operation, each handle type's conversions and equality, the globals, the registry,

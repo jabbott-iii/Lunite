@@ -856,17 +856,35 @@ undeclared-variable errors (M4.6) will read it too, and `lunite-compiler` doesn'
 makes it a compile error in every chunk (ADR-0086: Lunite is strict only), because the VM gathers a
 hint only for an error.
 
-M15.4 will gather a traceback (ADR-0084: `RuntimeError` holds the frames an error left):
+Built in M15.4, as ADR-0084 decided (`RuntimeError` holds the frames an error left): the VM gathers
+a traceback of each error that reaches the host as a runtime error, in
+`crates/vm/src/vm/traceback.rs`, and `Vm::take_traceback` gives it to the host.
 
-- A frame gives its chunk's name, its line, and its function's name, as `debug.traceback` finds
-  them.
+- A `TraceFrame` gives its chunk's name, its line, and its function's name, as `debug.traceback`
+  finds them, and its `Display` is that function's line, such as `main.lit:2: in local 'check'`. A
+  native function's frame has the chunk `[C]` and no line. The host's level, which
+  `debug.traceback` shows last as `[C]: in ?`, is no frame that the error left, so the list leaves
+  it out, and a function that made a tail call has no frame.
 - The VM gathers the frames where it gathers a hint: when the error is raised, before any frame is
-  left, and only for an error that leaves the script. So an error that `pcall` catches costs only
-  the test it costs today.
-- It covers every error that reaches the host, one from `error`, a library function, or a Rust
-  function included, which has no location.
-- Past 22 levels it keeps the first 10 and the last 11, as `debug.traceback` does, so an error from
-  a stack overflow stays small.
+  left, and only for an error that leaves the script. So an error that `pcall` catches costs only a
+  few tests, and gathers none.
+- It covers one from `error`, a library function, or a host's native function too, which has no
+  location. A limit's error, `os.exit`'s, the host's stop, an internal error, and a refused
+  allocation aren't runtime errors, so they have none.
+- Of more than 22 levels, the host's included, it keeps the first 10 and the last 11, as
+  `debug.traceback` does. It reads only the two ends of the stack, so an error from a stack overflow
+  costs no more than another.
+- A native function that returns the error of a call it made, as `table.sort` does with its
+  comparator's, passes on the frames gathered inside that call. Any other error it returns gets the
+  frames of its own call, and an error it drops takes its frames with it. A native function that
+  makes the error anew, as the embedding API does from a Rust value, takes the frames with
+  `NativeCall::take_traceback` and gives them back with `NativeCall::set_traceback`. The VM tells
+  the first case by comparing the two errors, and NaN isn't equal to itself, so an error whose value
+  is NaN gets the frames of the native function's own call.
+- As `describe` does, it changes nothing in the state: no count, no counted byte, and no work unit.
+  So it bounds what it takes: at most 21 frames, each with at most 200 bytes of a name, which a
+  script may make as long as its source, and one walk of the loaded modules for the names of the
+  functions that no Lua function called by a name.
 
 Built in M2.11, as ADR-0051 decided (the script checked in the VM's tests, protected calls as
 frames of the one loop, runtime errors kept typed, and `pcall` catching all but internal errors).
@@ -1283,6 +1301,12 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   replaced or cancelled, and as many arguments as fill the stack, with an overflow inside the call
   caught by it. Unit tests in
   `crates/vm/src/error.rs` check chunk names and each message's form.
+- Tracebacks, since M15.4: `crates/vm/tests/tracebacks.rs` checks which errors have frames and which
+  have none, what native functions that pass on, replace, or drop an error leave of them, the frames
+  of a coroutine the host resumes and of a function without debug information, and a name cut at 200
+  bytes. `crates/lunite/tests/tracebacks.rs` compares the frames with what `debug.traceback` gives
+  at the same point, for 19 scripts and at 22 levels and past them, as
+  [`lunite.md`](lunite.md#tests) lists.
 - Invariants 18 and 19, and the rest of [Coroutines](#coroutines): `crates/vm/tests/coroutines.rs`
   runs scripts with test-written `create`, `resume`, `yield`, `status`, `close`, and a `sort` whose
   comparator runs in plain calls (ADR-0053). They check the values passed both ways, each status,

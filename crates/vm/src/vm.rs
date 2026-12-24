@@ -21,11 +21,13 @@ mod protect;
 mod task;
 mod text;
 mod thread;
+mod traceback;
 
 use std::convert::identity;
 use std::fmt;
 use std::io::{self, Read};
 use std::iter;
+use std::mem;
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
@@ -42,12 +44,14 @@ use metamethods::Finish;
 use native::{Called, Request};
 use protect::Protection;
 use thread::State;
+use traceback::Traceback;
 
 pub use debug::{HookSpec, Info, StackLevels};
 pub use native::NativeCall;
 pub use text::{quote, quoted_len};
 pub(crate) use thread::Thread;
 pub use thread::{OnLimit, Resumed, ThreadStatus};
+pub use traceback::TraceFrame;
 
 /// The bytes each frame of the list of suspended frames counts.
 const FRAME_CHARGE: u64 = 64;
@@ -217,6 +221,9 @@ pub struct Vm {
     /// value the instruction gave it, not about a value its `__index` or `__newindex` led to, so
     /// that the error names the instruction's operand.
     operand_fault: bool,
+    /// The traceback of the error that is leaving the script, until the host takes it or its next
+    /// call starts (ADR-0084).
+    traceback: Option<Traceback>,
     /// The levels of the comparisons of lists and tuples in progress, the latest last.
     levels: Vec<compare::Level>,
     /// The comparisons that wait for a metamethod's result, the latest last.
@@ -585,6 +592,7 @@ impl Vm {
                 natives: Vec::new(),
                 hook: Hook::default(),
                 operand_fault: false,
+                traceback: None,
                 levels: Vec::new(),
                 waiting: Vec::new(),
                 warnings: Sink::default(),
@@ -774,6 +782,7 @@ impl Vm {
         start: impl FnOnce(&mut Self, &mut Frame, usize) -> Result<Flow, Error>,
     ) -> Result<Vec<Value>, Error> {
         self.heap.start_budget();
+        self.traceback = None;
         let func = self.stack.len();
         // An error leaves the metamethods it stopped uncounted as they return, so the count goes
         // back to what it was when the call ends either way.
@@ -998,6 +1007,7 @@ impl Vm {
         let end = first + count;
         let mut request = None;
         let mut failed = None;
+        let mut traceback = Vec::new();
         let called = self
             .stack
             .truncate(end, &mut self.heap)
@@ -1014,11 +1024,12 @@ impl Vm {
                 let called = function.run(&mut call);
                 request = call.request.take();
                 failed = call.failed.take();
+                traceback = mem::take(&mut call.traceback);
                 called
             });
         match called {
             Ok(()) => failed
-                .map_or(Ok(()), |(at, frames)| self.unwind(at, frames))
+                .map_or(Ok(()), |failed| self.leave_failed(failed))
                 .map(|()| {
                     // A protected call of the native's arguments counts them as values it pushed.
                     let start = match request {
@@ -1036,6 +1047,7 @@ impl Vm {
                 } else {
                     error.raised_by_native()
                 };
+                self.raised_by_native(caller, failed, traceback, &error);
                 // The handler of a protected call the native asked for is the request's to release.
                 match request {
                     Some(Request::Protected {

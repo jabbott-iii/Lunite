@@ -179,7 +179,7 @@ impl Vm {
         frame: &mut Frame,
         error: Error,
     ) -> Result<Option<usize>, Error> {
-        let mut error = self.describe(frame, error);
+        let mut error = self.raised(frame, error);
         loop {
             if error.is_uncatchable() {
                 return Err(error);
@@ -206,7 +206,7 @@ impl Vm {
             };
             match flow.and_then(|flow| self.proceed(frame, flow)) {
                 Ok(done) => return Ok(done),
-                Err(next) => error = self.describe(frame, next),
+                Err(next) => error = self.raised(frame, next),
             }
         }
     }

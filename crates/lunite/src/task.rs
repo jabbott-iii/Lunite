@@ -220,11 +220,14 @@ impl Task {
                 })
             })
             .and_then(|resumed| {
+                let traceback = vm.take_traceback();
                 let heap = vm.heap_mut();
                 match resumed {
                     Resumed::Yielded(values) => owned_all(shared, heap, values).map(Poll::Yielded),
                     Resumed::Returned(values) => owned_all(shared, heap, values).map(Poll::Done),
-                    Resumed::Failed(error) => Ok(Poll::Failed(convert(shared, heap, error))),
+                    Resumed::Failed(error) => {
+                        Ok(Poll::Failed(convert(shared, heap, error, traceback)))
+                    }
                     Resumed::Paused => Ok(Poll::OutOfBudget),
                 }
             })
