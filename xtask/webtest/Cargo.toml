@@ -10,6 +10,7 @@ publish = false
 
 [dependencies]
 lunite.workspace = true
+lunite-fixture.workspace = true
 lunite-testkit.workspace = true
 
 [lints]

@@ -1,12 +1,13 @@
 //! Runs a case's script or saved input through `lunite`'s API, and checks what it printed, as
-//! the conformance runner in `crates/lunite/tests/conformance.rs` does.
+//! the conformance runner in `crates/lunite/tests/conformance.rs` does. It also uses the script
+//! crate compiled into the module, as a host does.
 
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::rc::Rc;
 use std::time::Duration;
 
-use lunite::{ChunkMode, Clock, Libraries, Limits, Lua, Options};
+use lunite::{ChunkMode, Clock, Libraries, Limits, Lua, ModuleGraph, Options};
 
 use crate::files::{Embedded, FolderLoader};
 
@@ -18,10 +19,29 @@ const INPUT_LIMITS: Limits = Limits::none().memory(1 << 20).instructions(10_000)
 /// then the module can't go on.
 const OPENS: &str = "a state opens unless the system refuses memory";
 
-/// The clock of every state the module makes: always at the Unix epoch, since no script it runs
-/// reads the time. A state in a browser has no clock of its own, and without one its `os` library
-/// would lack the time functions, so it would hold fewer values, and count fewer bytes, than the
-/// conformance runner's states, whose clock is the standard library's.
+/// What a host runs to use the script crate `lunite-fixture`. It requires the crate's root module
+/// and the one it exports, which require the crate's other modules, then asks for its private one,
+/// which only the crate can require. A default state has neither `package` nor `io`, so nothing
+/// here can come from a file.
+const USES_THE_CRATE: &[u8] = b"\
+print(require('lunite_fixture').greeting('web'))
+print((require('lunite_fixture.shout'))('web'))
+print(select(1, pcall(require, 'lunite_fixture.words')))
+print(package, io)
+";
+
+/// What [`USES_THE_CRATE`] prints.
+const THE_CRATE_PRINTS: &[u8] = b"\
+Hello, web!
+HELLO, WEB!
+module 'lunite_fixture.words' is private to crate 'lunite_fixture'
+nil\tnil
+";
+
+/// The clock of every state that runs a script of the repository or a saved input: always at the
+/// Unix epoch, since none of them reads the time. A state in a browser has no clock of its own, and
+/// without one its `os` library would lack the time functions, so it would hold fewer values, and
+/// count fewer bytes, than the conformance runner's states, whose clock is the standard library's.
 #[derive(Debug)]
 struct Epoch;
 
@@ -95,17 +115,45 @@ pub(crate) fn run(
     source: &[u8],
 ) -> Result<Run, String> {
     let (folder, file) = path.rsplit_once('/').unwrap_or(("", path));
-    let printed = Rc::new(RefCell::new(Printed {
-        output: Vec::new(),
-        warnings_on: true,
-    }));
     let options = Options::default()
         .hash_seed(0)
         .limits(Limits::none())
         .clock(Epoch)
         .libraries(Libraries::ALL)
         .loader(FolderLoader { files, folder });
-    let mut lua = Lua::new(options).expect(OPENS);
+    run_in(Lua::new(options).expect(OPENS), file, source)
+}
+
+/// Checks that a host can use the script crate `lunite-fixture`, as [`with_the_crate`] runs
+/// [`USES_THE_CRATE`]. Returns what failed.
+pub(crate) fn script_crate() -> Result<(), String> {
+    with_the_crate(USES_THE_CRATE, THE_CRATE_PRINTS)
+}
+
+/// Runs `source` twice, each time in a fresh state that has the script crate `lunite-fixture`, hash
+/// seed 0, and otherwise the default options: no loader, no file access, and in a browser no clock.
+/// Both runs must print `expected`, hold no memory address, and give the same collection log.
+/// Returns what failed.
+fn with_the_crate(source: &[u8], expected: &[u8]) -> Result<(), String> {
+    let mut runs = Vec::with_capacity(2);
+    for _ in 0..2 {
+        let mut lua = Lua::new(Options::default().hash_seed(0)).expect(OPENS);
+        let graph = ModuleGraph::of(&[&lunite_fixture::PACKAGE])
+            .expect("the crate has a name that isn't reserved, and is within the limits");
+        lua.add_packages(graph)
+            .expect("a fresh state has no graph yet, and has room for this one");
+        runs.push(run_in(lua, "host.lit", source)?);
+    }
+    compare(&runs, expected, None)
+}
+
+/// Runs `source` in `lua`, a fresh state, under the chunk name `@` and `file`, and returns what
+/// [`run`] does.
+fn run_in(mut lua: Lua, file: &str, source: &[u8]) -> Result<Run, String> {
+    let printed = Rc::new(RefCell::new(Printed {
+        output: Vec::new(),
+        warnings_on: true,
+    }));
     lua.record_collections();
     let sink = Rc::clone(&printed);
     lua.set_output_sink(move |text| sink.borrow_mut().output.extend_from_slice(text));
@@ -214,7 +262,9 @@ fn first_difference(printed: &[u8], expected: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{Printed, Run, compare, holds_an_address, input, run, script};
+    use super::{
+        Printed, Run, compare, holds_an_address, input, run, script, script_crate, with_the_crate,
+    };
     use crate::files::Embedded;
 
     const NONE: &[Embedded] = &[];
@@ -345,6 +395,32 @@ mod tests {
             )
         );
         assert_eq!(compare(&runs, b"", Some(b"logged\n")), Ok(()));
+    }
+
+    #[test]
+    fn a_default_state_uses_the_script_crate_with_no_file_system() {
+        assert_eq!(script_crate(), Ok(()));
+    }
+
+    #[test]
+    fn the_script_crate_fails_when_a_host_gets_an_error_or_other_output_from_it() {
+        assert_eq!(
+            with_the_crate(b"require('lunite_fixture.words')", b""),
+            Err(
+                "stopped with: host.lit:1: module 'lunite_fixture.words' is private to crate \
+                 'lunite_fixture'\nafter printing:\n"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            with_the_crate(
+                b"print(require('lunite_fixture').greeting('you'))",
+                b"Hello!\n"
+            ),
+            Err(
+                "line 1: printed Some(\"Hello, you!\\n\"), expected Some(\"Hello!\\n\")".to_owned()
+            )
+        );
     }
 
     #[test]

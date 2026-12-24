@@ -56,7 +56,8 @@ describes; the `lunite` crate's scope is `lunite`.
 | `lunite-cli` | The `lunite` command, including asking Cargo for a project's crates | all of the above | Yes | [cli](specs/cli.md) | M1.10 |
 | `lunite-testkit` | Seeded random generator, property tests, source generators, what a conformance script must print | — | No: a dependency of tests and test tools only | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.2 |
 | `lunite-fuzz` | The fuzzer and its targets, in `fuzz/` | testkit, the crates it targets | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.4 |
-| `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite, testkit | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.17 |
+| `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite, testkit, fixture | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.17 |
+| `lunite-fixture` | The script crate that the browser harness runs, in `xtask/webtest/fixture/` | package | No | [04-quality](04-quality.md#lunite-webtest) | M14.8 |
 | `xtask` | `cargo xtask coverage`, `fuzz`, `record`, `test`, and `bench` | — | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.3 |
 
 Four specs cover contracts that span crates: [`language.md`](specs/language.md) (Lunite's
@@ -168,6 +169,7 @@ crates/<name>/        one folder per crate in the crate map
 fuzz/                 lunite-fuzz, with corpus/ and regressions/
 xtask/                coverage, conformance recording, test runners, and benchmarks
   webtest/            lunite-webtest, and the page the browser harness opens
+    fixture/          lunite-fixture, the script crate that lunite-webtest runs
 tests/conformance/    Lunite scripts for behavior kept from Lua 5.5
   reference/          their Lua 5.5 twins, each with the .out file PUC-Rio Lua 5.5.1 printed
 tests/extensions/     scripts for Lunite's own behavior, with .out files written from the specs

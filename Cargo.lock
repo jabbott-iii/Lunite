@@ -49,6 +49,13 @@ name = "lunite-dap"
 version = "0.1.0"
 
 [[package]]
+name = "lunite-fixture"
+version = "0.1.0"
+dependencies = [
+ "lunite-package",
+]
+
+[[package]]
 name = "lunite-fmt"
 version = "0.1.0"
 
@@ -152,6 +159,7 @@ name = "lunite-webtest"
 version = "0.1.0"
 dependencies = [
  "lunite",
+ "lunite-fixture",
  "lunite-testkit",
 ]
 

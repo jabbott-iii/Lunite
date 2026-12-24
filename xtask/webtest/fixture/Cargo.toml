@@ -1,0 +1,18 @@
+[package]
+name = "lunite-fixture"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+# The crate map in `docs/01-architecture.md` keeps the test tools off crates.io.
+publish = false
+
+[package.metadata.lunite]
+exports = ["shout"]
+
+[dependencies]
+lunite-package.workspace = true
+
+[lints]
+workspace = true

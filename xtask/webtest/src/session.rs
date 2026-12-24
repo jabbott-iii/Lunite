@@ -4,11 +4,11 @@
 use std::collections::VecDeque;
 use std::vec;
 
-use crate::cases::{Case, Check, cases};
+use crate::cases::{Case, Check};
 use crate::check;
 use crate::files::Embedded;
 
-/// A run through every case among the embedded files, which writes its report as lines of text:
+/// A run through the module's cases, which writes its report as lines of text:
 ///
 /// - `run <path>` before it checks a case, so that the page can name the case if the module
 ///   traps while checking it;
@@ -29,11 +29,11 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// Starts a session through the cases among `files`.
-    pub(crate) fn new(files: &'static [Embedded]) -> Session {
+    /// Starts a session through `cases`, whose scripts find their modules among `files`.
+    pub(crate) fn new(files: &'static [Embedded], cases: Vec<Case>) -> Session {
         Session {
             files,
-            cases: cases(files).into_iter(),
+            cases: cases.into_iter(),
             current: None,
             queue: VecDeque::new(),
         }
@@ -71,6 +71,7 @@ impl Session {
                 check::input(bytes, *binary);
                 Ok(())
             }
+            Check::ScriptCrate => check::script_crate(),
             Check::Skip(why) => return format!("skip {}: {why}\n", case.path),
             Check::Missing(problem) => Err((*problem).to_owned()),
         };
@@ -99,13 +100,13 @@ pub(crate) fn escape(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::{Session, escape};
-    use crate::cases::{FIXTURE, NO_FILE_SYSTEM};
+    use crate::cases::{Case, FIXTURE, NO_FILE_SYSTEM, cases, every_case};
     use crate::files::{Embedded, FILES};
 
-    /// Returns the whole report of a session through `files`, which must end within `limit`
-    /// bytes.
-    fn report(files: &'static [Embedded], limit: usize) -> String {
-        let mut session = Session::new(files);
+    /// Returns the whole report of a session through `cases`, found among `files`, which must end
+    /// within `limit` bytes.
+    fn report(files: &'static [Embedded], cases: Vec<Case>, limit: usize) -> String {
+        let mut session = Session::new(files, cases);
         let mut bytes = Vec::new();
         loop {
             let byte = session.next_byte();
@@ -152,7 +153,7 @@ mod tests {
             },
         ];
         assert_eq!(
-            report(FILES, 1000),
+            report(FILES, cases(FILES), 1000),
             "run fuzz/regressions/fixture-panic/1.bin\n\
              skip fuzz/regressions/fixture-panic/1.bin: a fixture of the fuzzer fails on purpose\n\
              run fuzz/regressions/interpreter/2.bin\n\
@@ -169,12 +170,12 @@ mod tests {
 
     #[test]
     fn a_session_without_cases_ends_at_once() {
-        assert_eq!(report(&[], 0), "");
+        assert_eq!(report(&[], cases(&[]), 0), "");
     }
 
     #[test]
     fn every_case_passes_natively_but_those_left_out() {
-        let report = report(FILES, 1 << 20);
+        let report = report(FILES, every_case(), 1 << 20);
         let lines: Vec<&str> = report.lines().collect();
         let count = |start: &str| lines.iter().filter(|line| line.starts_with(start)).count();
         let failed: Vec<&str> = lines
@@ -183,8 +184,8 @@ mod tests {
             .filter(|line| line.starts_with("fail "))
             .collect();
         assert_eq!(failed, Vec::<&str>::new());
-        assert_eq!(count("run "), 39);
-        assert_eq!(count("pass "), 35);
+        assert_eq!(count("run "), 40);
+        assert_eq!(count("pass "), 36);
         let skipped: Vec<&str> = lines
             .iter()
             .copied()

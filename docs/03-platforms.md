@@ -109,10 +109,11 @@ needs installed.
 - **Web:** Rust's test harness can't run in a browser, so `xtask` builds a test module of
   Lunite's own, `lunite-webtest`, that runs scripts through `lunite`'s API, serves it with
   a small page from a local HTTP server written with the standard library, and opens the page in a
-  headless browser. The page runs every conformance and extension script except the three that
-  open files, the saved fuzz inputs, and the stored collection logs, and posts each result back to
-  the server (ADR-0076: a report through repeated calls of the module's `main`, and no files in a
-  browser). Rust's unit tests run natively.
+  headless browser. The page runs the conformance and extension scripts (all but the three that
+  open files), the saved fuzz inputs, the stored collection logs, and a script crate that Cargo
+  compiles into the module, and posts each result back to the server (ADR-0076: a report through
+  repeated calls of the module's `main`, and no files in a browser). Rust's unit tests run
+  natively.
 
 On Android and iOS, the command-line tool, the language server, the debug adapter, and the test
 tools that run on the host are left out, and each test program runs with `CARGO_MANIFEST_DIR`

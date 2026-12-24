@@ -4075,7 +4075,17 @@ milestone:
       project's `.cargo/config.toml` or `rust-toolchain.toml` names.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M14.8 — lunite: script crates in a host on every platform**
+- [x] **M14.8 — lunite: script crates in a host on every platform**
+  - Note: built on 2026-12-24. The fixture is `lunite-fixture`, in `xtask/webtest/fixture/`, a
+    member of the workspace that `lunite-webtest` depends on. The module checks it after the
+    embedded files, as the case `xtask/webtest/fixture`. In Chrome 159 on x86-64 Linux, the web run
+    reported 36 passed and 4 skipped. With one word of a module of the fixture changed on purpose,
+    it reported the case as failed and exited with status 1.
+  - Note: `cargo vendor` copies crates from a registry or a Git repository, not from a folder, so
+    the test makes a Git repository in a temporary folder, with `git`, and Cargo clones it by its
+    `file://` URL. Without a lock file, Cargo asks crates.io's index for `lunite-package` even when
+    a patch gives it, so until the lock file exists, the test's settings replace crates.io with an
+    empty folder.
   - Note (from M14.6): `crates/cli/tests/workspace/mod.rs` makes script crates in a temporary
     folder, with an empty `CARGO_HOME` for each and a `[patch.crates-io]` that takes
     `lunite-package` from this repository. `cargo vendor` leaves out a crate that a patch takes from

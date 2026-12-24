@@ -235,16 +235,17 @@ runs its targets on mutated and generated inputs and saves each input that makes
 `cargo xtask fuzz` runs the fuzzer, whose `cargo xtask record` saves what PUC-Rio Lua 5.5.1
 prints for the Lua 5.5 twin of each conformance script, and whose `cargo xtask test` runs the tests
 on a target: natively, on an Android emulator or device, in the iOS simulator, or in a headless
-browser, where a WebAssembly module of Lunite's own runs the conformance and extension scripts,
-except the three that open files, and the saved fuzz inputs. Seven of the fuzzer's targets check
-Lunite's code: the lexer, the parser, whose target also resolves and compiles each valid input,
-the compiler, the interpreter, the chunk reader, the TOML crate, whose target checks that each
-document it reads prints back byte for byte, writes and reads back as the same table, and takes an
-edit that changes only what it should, and the JSON crate, whose target checks that each document it
-reads writes and reads back as the same value. The compiler's target checks the bytecode of
-each input that compiles against the rules of the verifier, both itself and through the verifier,
-and that the VM loads exactly the inputs that compile. The chunk reader's target reads mutated
-precompiled chunks, checks that each one it reads writes back the same, and runs each in the
+browser, where a WebAssembly module of Lunite's own runs the conformance and extension scripts (all
+but the three that open files), the saved fuzz inputs, and a script crate compiled into it. Seven of
+the fuzzer's targets check Lunite's code: the lexer, the parser, whose target also resolves and
+compiles each valid input, the compiler, the interpreter, the chunk reader, the TOML crate, whose
+target checks that each document it reads prints back byte for byte, writes and reads back as the
+same table, and takes an edit that changes only what it should, and the JSON crate, whose target
+checks that each document it reads writes and reads back as the same value. The compiler's target
+checks the bytecode of each input that compiles against the rules of the verifier, both itself and
+through the verifier, and that the VM loads exactly the inputs that compile. The chunk reader's
+target reads mutated precompiled chunks, checks that each one it reads writes back the same, and
+runs each in the
 interpreter's state, reporting each that makes the VM panic, crash, or hang. The interpreter's target runs each input with the base,
 string, table, `list`, `tuple`, `set`, `math`, `utf8`, `coroutine`, and `debug` libraries, the time
 functions of `os`, and `io` and `package` with no file access, under a memory limit and an
@@ -262,9 +263,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M14.8: script crates in a host on every platform, the web included,
-and crates that `cargo vendor` copied into a project (ADR-0081: packages are Rust crates, managed by
-Cargo).
+[roadmap](docs/roadmap.md) is M15.3: flags of `lunite run` for the seed and the limits of a script,
+so that a failure can be replayed.
 
 ## What is planned
 

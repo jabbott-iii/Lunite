@@ -1,0 +1,8 @@
+-- The root module, which a host requires by the crate's name.
+local words = require("lunite_fixture.words")
+
+local function greeting(name)
+  return words.hello + ", " + name + "!"
+end
+
+return { greeting = greeting }

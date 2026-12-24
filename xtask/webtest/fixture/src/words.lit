@@ -1,0 +1,2 @@
+-- A private module: `exports` in `Cargo.toml` doesn't name it, so only this crate can require it.
+return { hello = "Hello" }

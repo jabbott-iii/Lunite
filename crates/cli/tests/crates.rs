@@ -10,10 +10,11 @@ mod describe;
 use std::fs;
 use std::io;
 use std::path::Path;
+use std::process::Command;
 
 use lunite_package::{Files, Limits, ModuleGraph};
 
-use workspace::{Workspace, native};
+use workspace::{Ran, Workspace, native};
 
 /// The lines that expose a crate's modules, which `lunite init` asks for in a library that lacks
 /// them.
@@ -136,6 +137,109 @@ fn locked_keeps_the_lock_file_and_offline_keeps_cargo_off_the_network() {
         let refused = workspace.lunite("game", &[command, "--offline"]).refused(1);
         assert!(refused.contains("--offline"), "{refused}");
     }
+}
+
+/// Makes the folder `folder` of `workspace` a Git repository with one commit, which holds every
+/// file there, and returns the repository's URL. Git reads no settings but the workspace's.
+fn commit(workspace: &Workspace, folder: &str) -> String {
+    workspace.write(
+        "gitconfig",
+        "[user]\nname = Test\nemail = test@example.com\n",
+    );
+    for args in [
+        &["init", "--quiet"][..],
+        &["add", "."],
+        &["commit", "--quiet", "--message", "Add the crates"],
+    ] {
+        let mut git = Command::new("git");
+        git.args(args)
+            .current_dir(workspace.path(folder))
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env("GIT_CONFIG_GLOBAL", workspace.path("gitconfig"));
+        // Git sets these for the hooks it runs. Tests that a hook runs would change its repository.
+        for variable in ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE"] {
+            git.env_remove(variable);
+        }
+        Ran::of(&mut git).printed();
+    }
+    let path = workspace.path(folder).display().to_string();
+    format!(
+        "file:///{}",
+        path.replace('\\', "/").trim_start_matches('/')
+    )
+}
+
+#[test]
+fn a_project_with_vendored_crates_runs_and_compiles_with_nothing_fetched() {
+    let workspace = Workspace::new("vendored");
+    // `cargo vendor` copies no crate that a path leads to, so these two come from a repository.
+    let words = "words = { path = \"../words\" }\n";
+    workspace.add_crate("library/text", "text", "[\"split\"]", words);
+    workspace.write("library/text/src/init.lit", "return require('words')\n");
+    workspace.write(
+        "library/text/src/split.lit",
+        "return require('text.lexer')\n",
+    );
+    workspace.write("library/text/src/lexer.lit", "return 'lexer'\n");
+    workspace.add_crate("library/words", "words", "[]", "");
+    workspace.write("library/words/src/init.lit", "return 'words'\n");
+    for library in ["library/text", "library/words"] {
+        workspace.lunite(library, &["sync"]).printed();
+    }
+    let url = commit(&workspace, "library");
+    let text = format!("text = {{ git = \"{url}\" }}\n");
+    workspace.add_crate("game", "game", "[]", &text);
+    workspace.write(
+        "game/src/main.lit",
+        "\
+print((require('text')), (require('text.split')))
+print(select(1, pcall(require, 'text.lexer')))
+",
+    );
+    let printed = "words\tlexer\nmodule 'text.lexer' is private to crate 'text'\n";
+
+    // Cargo clones the repository only when it isn't told to stay off the network. An empty folder
+    // stands in for crates.io, so it reaches no other machine.
+    workspace.write("nothing/README.md", "This folder holds no crate.\n");
+    workspace.write(
+        ".cargo/config.toml",
+        &format!(
+            "{}[source.crates-io]\nreplace-with = \"nothing\"\n\
+             [source.nothing]\ndirectory = \"nothing\"\n",
+            workspace::patch()
+        ),
+    );
+    assert_eq!(workspace.lunite("game", &["run"]).printed(), printed);
+    let vendor = ["vendor", "--locked", "--offline"];
+    let settings = workspace.cargo("game", &vendor).printed();
+
+    // The repository is gone, and Cargo's home folder is empty, as on a machine that has only the
+    // project. Nothing else holds the crates.
+    fs::rename(workspace.path("library"), workspace.path("moved")).expect("it can be moved");
+    fs::rename(workspace.path("home"), workspace.path("old-home")).expect("it can be moved");
+    fs::create_dir(workspace.path("home")).expect("the folder can be made");
+    workspace.write(".cargo/config.toml", &workspace::patch());
+    let refused = workspace.lunite("game", &["run", "--offline"]).refused(1);
+    assert!(refused.contains(&url), "{refused}");
+
+    // With the settings that `cargo vendor` prints, Cargo reads the copies in the project.
+    workspace.write("game/.cargo/config.toml", &settings);
+    for args in [&["run", "--offline"][..], &["run", "--offline", "--locked"]] {
+        assert_eq!(workspace.lunite("game", args).printed(), printed);
+    }
+    let build = ["build", "--offline", "--locked"];
+    workspace.cargo("game", &build).printed();
+}
+
+#[test]
+fn the_script_crate_of_the_web_harness_lists_its_modules() {
+    let workspace = Workspace::new("web-harness");
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../xtask/webtest/fixture");
+    let mut sync = workspace.command("", &["sync", "--locked", "--offline"]);
+    assert_eq!(
+        Ran::of(sync.current_dir(folder)).printed(),
+        format!("'{}' is up to date\n", native("src/scripts.rs"))
+    );
 }
 
 #[test]

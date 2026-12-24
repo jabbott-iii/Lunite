@@ -25,18 +25,20 @@ members = [
     "crates/testkit",
     "fuzz",
     "xtask/webtest",
+    "xtask/webtest/fixture",
     "xtask",
 ]
 
 # The crates that other members depend on, declared once so that each member refers to them with
 # `workspace = true`. A published crate's dependency on another names its version too, which must
-# be the workspace's version, because crates.io resolves it there. `lunite-testkit` has no
-# version: it stays off crates.io, and Cargo drops a dev-dependency without a version from the
-# crates it publishes.
+# be the workspace's version, because crates.io resolves it there. `lunite-testkit` and
+# `lunite-fixture` have no version: they stay off crates.io, and Cargo drops a dev-dependency
+# without a version from the crates it publishes.
 [workspace.dependencies]
 lunite = { path = "crates/lunite", version = "0.1.0" }
 lunite-bytecode = { path = "crates/bytecode", version = "0.1.0" }
 lunite-compiler = { path = "crates/compiler", version = "0.1.0" }
+lunite-fixture = { path = "xtask/webtest/fixture" }
 lunite-json = { path = "crates/json", version = "0.1.0" }
 lunite-math = { path = "crates/math", version = "0.1.0" }
 lunite-package = { path = "crates/package", version = "0.1.0" }

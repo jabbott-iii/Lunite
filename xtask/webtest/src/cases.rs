@@ -1,9 +1,9 @@
-//! The cases the module checks, found among the embedded files as the conformance runner finds
-//! them in the repository's folders.
+//! The cases the module checks: those found among the embedded files, as the conformance runner
+//! finds them in the repository's folders, and the script crate compiled into the module.
 
 use lunite_testkit::expected_from_twin;
 
-use crate::files::{Embedded, find};
+use crate::files::{Embedded, FILES, find};
 
 /// The folder of the conformance scripts.
 const CONFORMANCE: &str = "tests/conformance/";
@@ -22,16 +22,19 @@ const NEEDS_FILES: [&str; 3] = [
     "tests/extensions/files.lit",
 ];
 
+/// The folder of `lunite-fixture`, the script crate compiled into the module.
+const SCRIPT_CRATE: &str = "xtask/webtest/fixture";
+
 /// Why the module leaves out a script of [`NEEDS_FILES`].
 pub(crate) const NO_FILE_SYSTEM: &str = "it opens files, and a browser has no file system";
 
 /// Why the module leaves out the saved inputs of the fuzzer's fixtures.
 pub(crate) const FIXTURE: &str = "a fixture of the fuzzer fails on purpose";
 
-/// One thing the module checks, by the path of its file.
+/// One thing the module checks, by the path of its file or folder.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Case {
-    /// The file's path from the repository's root, which names the case in the report.
+    /// The path from the repository's root, which names the case in the report.
     pub(crate) path: &'static str,
     /// What the module does with it.
     pub(crate) check: Check,
@@ -50,10 +53,23 @@ pub(crate) enum Check {
     /// Runs a saved fuzz input, which must run without a crash, as a precompiled chunk when
     /// `binary` is set and as source text otherwise.
     Input { bytes: &'static [u8], binary: bool },
+    /// Uses the script crate compiled into the module, as a host does.
+    ScriptCrate,
     /// Leaves the case out, for the reason given.
     Skip(&'static str),
     /// Fails the case at once, for the problem given, such as a script without its output.
     Missing(&'static str),
+}
+
+/// Returns every case of the module: those among the embedded files, then the script crate, which
+/// Cargo compiles into the module as it does into any host, so it isn't an embedded file.
+pub(crate) fn every_case() -> Vec<Case> {
+    let mut every = cases(FILES);
+    every.push(Case {
+        path: SCRIPT_CRATE,
+        check: Check::ScriptCrate,
+    });
+    every
 }
 
 /// Returns the cases among `files`, which are in the order of their paths, in that order: each
@@ -133,7 +149,7 @@ fn input(file: &Embedded) -> Option<Check> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Case, Check, FIXTURE, NO_FILE_SYSTEM, cases};
+    use super::{Case, Check, FIXTURE, NO_FILE_SYSTEM, cases, every_case};
     use crate::files::{Embedded, FILES};
 
     #[test]
@@ -300,5 +316,18 @@ mod tests {
         assert_eq!(count("tests/conformance/"), 22);
         assert_eq!(count("tests/extensions/"), 15);
         assert_eq!(count("fuzz/regressions/"), 2);
+    }
+
+    #[test]
+    fn checks_the_script_crate_after_every_embedded_file() {
+        let mut every = every_case();
+        assert_eq!(
+            every.pop(),
+            Some(Case {
+                path: "xtask/webtest/fixture",
+                check: Check::ScriptCrate,
+            })
+        );
+        assert_eq!(every, cases(FILES));
     }
 }

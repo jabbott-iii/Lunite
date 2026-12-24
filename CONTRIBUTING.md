@@ -115,7 +115,7 @@ rustup target add wasm32-unknown-unknown
   `chromium-browser`, `google-chrome`, `google-chrome-stable`, `chrome`, `microsoft-edge`, `msedge`,
   and `firefox` that it finds on the `PATH`, or the program that `LUNITE_BROWSER` names, with no
   window and a profile of its own in `target/webtest/profile`. It ends with
-  `wasm32-unknown-unknown: 35 passed, 0 failed, 4 skipped`: the run leaves out the saved input of
+  `wasm32-unknown-unknown: 36 passed, 0 failed, 4 skipped`: the run leaves out the saved input of
   a fuzzer fixture, which fails on purpose, and the three scripts that open files, as ADR-0076 in
   [`docs/decisions.md`](docs/decisions.md) describes.
 

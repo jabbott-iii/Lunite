@@ -28,7 +28,7 @@ and the JIT last).
 
 The 19 crates that the crate map in [`01-architecture.md`](01-architecture.md#crate-map) marks for
 crates.io, each at the workspace's version, with the code it holds at the tagged commit. The test
-tools, `lunite-testkit`, `lunite-fuzz`, `lunite-webtest`, and `xtask`, set
+tools, `lunite-testkit`, `lunite-fuzz`, `lunite-webtest`, `lunite-fixture`, and `xtask`, set
 `publish = false`, and Cargo leaves them out. Cargo also drops `lunite-testkit` from the
 published crates' dev-dependencies, because its entry in `[workspace.dependencies]` has no version.
 

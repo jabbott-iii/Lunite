@@ -140,7 +140,8 @@ pub(crate) struct Ran {
 }
 
 impl Ran {
-    fn of(command: &mut Command) -> Self {
+    /// Runs `command` to its end.
+    pub(crate) fn of(command: &mut Command) -> Self {
         let Output {
             status,
             stdout,

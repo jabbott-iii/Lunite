@@ -291,9 +291,10 @@ the `metadata` target, which makes the module graph of each input read as the ou
 `cargo xtask record` (M0.5), and `cargo xtask test --target <triple>`, which runs the tests
 natively, on Android through `adb`, in the iOS simulator through `xcrun simctl spawn`, and in a
 headless browser through `lunite-webtest`, the web harness's module, which runs the conformance
-and extension scripts but the three that open files, the saved fuzz inputs, and the stored
-collection logs, and reports through repeated calls of its `main` (M3.17; CI runs its iOS runner
-in a booted iPhone simulator on a Mac, M3.18).
+and extension scripts but the three that open files, the saved fuzz inputs, the stored
+collection logs, and `lunite-fixture`, a script crate compiled into it (M14.8), and reports through
+repeated calls of its `main` (M3.17; CI runs its iOS runner in a booted iPhone simulator on a Mac,
+M3.18).
 `tests/conformance/` holds 22 scripts, `hello.lit`, `lexer.lit`, `syntax_errors.lit`,
 `length.lit`, `arithmetic.lit`, `tostring.lit`, `metamethods.lit`, `gc.lit`, `errors.lit`,
 `base.lit`, `string.lit`, `patterns.lit`, `string_format.lit`, `pack.lit`, `table.lit`, `math.lit`,
@@ -313,8 +314,8 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M14.8, script crates in a host on every platform (ADR-0081: packages
-are Rust crates, managed by Cargo).
+(ADR-0080). The next task is M15.3, the flags `--seed`, `--memory`, and `--instructions` of `lunite
+run` (ADR-0084: the errors of `run` as JSON with a traceback, and flags for its seed and limits).
 
 ## Read before working
 

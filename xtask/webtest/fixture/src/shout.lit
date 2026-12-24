@@ -1,0 +1,6 @@
+-- An exported module, which uses the crate's root module.
+local fixture = require("lunite_fixture")
+
+return function(name)
+  return fixture.greeting(name):upper()
+end

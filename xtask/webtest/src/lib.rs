@@ -1,7 +1,7 @@
 //! `lunite-webtest` is the WebAssembly module that the browser test harness runs. It checks the
-//! conformance and extension scripts, their stored collection logs, and the saved fuzz inputs
-//! through the API of the `lunite` crate, in a browser, and hands its report to the page that
-//! loaded it, as the [quality document] describes.
+//! conformance and extension scripts, their stored collection logs, the saved fuzz inputs, and a
+//! script crate compiled into it through the API of the `lunite` crate, in a browser, and hands its
+//! report to the page that loaded it, as the [quality document] describes.
 //!
 //! `cargo xtask test --target wasm32-unknown-unknown` builds the crate's binary for
 //! `wasm32-unknown-unknown`, serves it with the page `xtask/webtest/page.html` from a local HTTP
@@ -42,14 +42,19 @@
 //! - `tests/conformance/io.lit`, `tests/conformance/os.lit`, and `tests/extensions/files.lit` are
 //!   left out, because they open files (ADR-0076).
 //!
-//! Each script runs in a fresh state with hash seed 0, every library, and no limits, as the
-//! conformance runner's states have them, under the chunk name `@` and its file name alone. Its
-//! clock stays at the Unix epoch: a state in a browser has no clock of its own, and without one
-//! its `os` library would lack the time functions, so it would count fewer bytes than the
-//! runner's. Its
-//! `package` loader gives the embedded files of its own folder and the folders inside it, as the
-//! runner's read-only file access policy on the script's folder gives them, and it has no other
-//! file access. Warnings go into the output as `lua -W` writes them.
+//! The last case is `xtask/webtest/fixture`, the folder of `lunite-fixture`, a script crate: a Rust
+//! crate that also holds Lunite modules, which Cargo compiles into this module as it does into any
+//! host (ADR-0081). A script requires its modules, twice, each time in a fresh state with hash seed
+//! 0 and otherwise the default options, which grant no file access and no loader. It must get the
+//! modules that the crate exports, and be refused its private one.
+//!
+//! Each script of the other cases runs in a fresh state with hash seed 0, every library, and no
+//! limits, as the conformance runner's states have them, under the chunk name `@` and its file name
+//! alone. Its clock stays at the Unix epoch: a state in a browser has no clock of its own, and
+//! without one its `os` library would lack the time functions, so it would count fewer bytes than
+//! the runner's. Its `package` loader gives the embedded files of its own folder and the folders
+//! inside it, as the runner's read-only file access policy on the script's folder gives them, and
+//! it has no other file access. Warnings go into the output as `lua -W` writes them.
 //!
 //! [quality document]: https://github.com/jabbott-iii/Lunite/blob/main/docs/04-quality.md#lunite-webtest
 
@@ -60,16 +65,17 @@ mod session;
 
 use std::cell::RefCell;
 
+use crate::cases::every_case;
 use crate::files::FILES;
 use crate::session::Session;
 
 thread_local! {
-    /// The run through the embedded cases, kept from one call of `main` to the next.
-    static SESSION: RefCell<Session> = RefCell::new(Session::new(FILES));
+    /// The run through every case, kept from one call of `main` to the next.
+    static SESSION: RefCell<Session> = RefCell::new(Session::new(FILES, every_case()));
 }
 
-/// Returns the next byte of the report of the run through the embedded cases, or 0 after its end,
-/// checking the next case when the bytes so far run out.
+/// Returns the next byte of the report of the run through every case, or 0 after its end, checking
+/// the next case when the bytes so far run out.
 ///
 /// The first call starts the run, and the run lives as long as the thread, so a module calls this
 /// once from each call of its `main`.

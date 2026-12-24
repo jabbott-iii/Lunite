@@ -315,7 +315,7 @@ lua.load("print(require('game').title)").exec()?;
 ```
 
 - The modules are in the host's binary, so the same crates run on every platform, iOS and the web
-  included, with no file system and no loader.
+  included, with no file system and no loader. M14.8 checks it in a browser.
 - Each chunk records the crate it belongs to when it is loaded, and `require` resolves names in
   the namespaces of the crate that holds the calling function. The graph sets the crate, and the
   bytecode never stores it, so a precompiled chunk can't claim another crate's namespace.
@@ -656,4 +656,14 @@ has a limit of its own: 10 MB for a crate's file.
   `crates/package/tests/package.rs` checks that a `static` package reaches the modules of the ones
   it depends on, and each reserved name's error and hint (M14.1).
 
-Tests reach no network: their crates are folders, which depend on each other by path.
+- Platforms: `crates/lunite/tests/packages.rs` runs on every target but the web, where Rust's test
+  harness can't run. There, `lunite-webtest` runs a script crate that Cargo compiled into it, in a
+  state with no file access and no loader, as
+  [`04-quality.md`](../04-quality.md#lunite-webtest) describes (M14.8).
+- Vendored crates: a test in `crates/cli/tests/crates.rs` has `cargo vendor` copy a crate, and the
+  one it depends on, from a Git repository into a project. With the repository gone and an empty
+  `CARGO_HOME`, `lunite run --offline` fails, then runs the project once it has the settings that
+  `cargo vendor` printed, and `cargo build --offline` compiles it (M14.8).
+
+Tests reach no network: their crates are folders, which depend on each other by path, or come from a
+Git repository that the test makes in a folder.

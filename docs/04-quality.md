@@ -399,8 +399,8 @@ next, because a child runs many inputs, and shrinking runs one again alone.
 
 The WebAssembly test module of the browser harness, in `xtask/webtest/` (M3.17). Rust's test harness
 can't run in a browser, so this module, built for `wasm32-unknown-unknown`, runs the conformance and
-extension scripts, the saved fuzz inputs, and the stored collection logs through `lunite`'s API,
-and reports each result to the page that loaded it, `xtask/webtest/page.html`.
+extension scripts, the saved fuzz inputs, the stored collection logs, and a script crate through
+`lunite`'s API, and reports each result to the page that loaded it, `xtask/webtest/page.html`.
 `cargo xtask test --target wasm32-unknown-unknown` serves the module and the page from a local HTTP
 server written with the standard library, opens the page in a headless browser, and collects the
 results (ADR-0027: a browser harness of Lunite's own). ADR-0076 settles how it reports and what
@@ -416,6 +416,12 @@ it leaves out:
   input of the `chunk` target as a precompiled chunk, and passes it when it doesn't trap. It
   reports the inputs of the fuzzer's two fixtures, and `io.lit`, `os.lit`, and `files.lit`, which
   open files, as skipped.
+- It uses a script crate last (M14.8): `lunite-fixture`, in `xtask/webtest/fixture/`, which it
+  depends on, as any host depends on a script crate, so Cargo compiles the crate's modules into it.
+  A script requires the root module and the exported one, and is refused the private one. It runs
+  twice, each time in a state with the default options and the hash seed 0, which has no file
+  access, no loader, and in a browser no clock. The report names the case by the crate's folder. A
+  test in `crates/cli/tests/crates.rs` checks that the crate's `src/scripts.rs` is up to date.
 - It exports only `main`, and each call returns the next byte of its report, or 0 after its end.
   The report is a line `run <path>` before each case, then `pass <path>`, `fail <path>: <why>`, or
   `skip <path>: <why>`, with the line feeds and other control characters of `<why>` escaped. The
