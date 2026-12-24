@@ -9,3 +9,6 @@ description = "JSON values, parser, and writer for Lunite, with the message fram
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+lunite-testkit.workspace = true

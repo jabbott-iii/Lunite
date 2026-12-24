@@ -108,7 +108,7 @@ flowchart TB
   compiler["lunite-compiler<br/>(M2.5)"]
   bytecode["lunite-bytecode<br/>(M2.1)"]
   syntax["lunite-syntax<br/>(M1)"]
-  json["lunite-json<br/>(M6.9)"]:::planned
+  json["lunite-json<br/>(M6.9)"]
   toml["lunite-toml<br/>(M14.9)"]
   pkg["lunite-package<br/>(M14.1)"]
   math["lunite-math<br/>(M2.19)"]

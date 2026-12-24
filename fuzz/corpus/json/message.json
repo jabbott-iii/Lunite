@@ -1,0 +1,26 @@
+{
+  "jsonrpc": "2.0",
+  "id": 7,
+  "method": "textDocument/didChange",
+  "params": {
+    "textDocument": {
+      "uri": "file:///work/hello.lit",
+      "version": 3
+    },
+    "contentChanges": [
+      {
+        "range": {
+          "start": {
+            "line": 0,
+            "character": 6
+          },
+          "end": {
+            "line": 0,
+            "character": 11
+          }
+        },
+        "text": "\"héllo\"\n\tprint(1)"
+      }
+    ]
+  }
+}

@@ -3967,6 +3967,10 @@ milestone:
   - Note: added on 2026-12-21 with ADR-0081. It is listed where it is to be done, after M14.5 and
     before M14.6, which runs Cargo and hands this task's code the JSON. It needs the JSON crate, so
     M6.9 is done before it.
+  - Note (from M6.9): `lunite_json::parse` gives a `Json` whose objects are lists of keys and values
+    in order, with no lookup by key, so this task adds the accessors it needs to `lunite-json`. Its
+    errors give a byte offset and no line. Reading takes up to 28 bytes of memory for each byte of
+    JSON, so the default limit of 64 MB allows about 1.8 GB.
   - Depends: M14.4, M6.9
   - Do:
     - Add `lunite-json` to `lunite-package`'s dependencies, and build `ModuleGraph::from_metadata`
@@ -4144,6 +4148,9 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
   - Note (from M15.1): `describe_uncompiled` in `crates/cli/src/run.rs` has the `Diagnostic` of the
     syntax error that keeps a chunk from compiling, with its notes and fixes, for the object of
     `run`. A habit's span can be on a line before the diagnostic's own.
+  - Note (from M6.9): `lunite_json::write` puts a value on one line, so each object needs only a
+    line feed after it. Its strings are Rust `String`s, so a message that isn't UTF-8 needs
+    converting first.
   - Depends: M15.1, M15.3, M15.4, M6.9
   - Do:
     - Write one JSON object per line on standard error for each syntax diagnostic, runtime error, or
@@ -4711,9 +4718,27 @@ annotations, LuaCATS comments, and declarations for the standard library.
       diagnostic.
   - Verify: `cargo test -p lunite-types --locked`
 
-- [ ] **M6.9 — json: values, parser, and writer**
+- [x] **M6.9 — json: values, parser, and writer**
   - Note: 2026-12-21, M14.10 reads the JSON of `cargo metadata` with this crate (ADR-0081), so this
     task is done before M14.10. It keeps its ID and its place in M6.
+  - Note: built on 2026-12-24 in `crates/json/src/`, as
+    [`specs/json.md`](specs/json.md#parser-and-writer) describes, with no dependencies but
+    `lunite-testkit` for its tests. `Limits::default()` is 64 MB and `MAX_DEPTH`, 128 levels, which
+    `Limits::depth` can only lower.
+  - Note: the parser refuses three things that RFC 8259's grammar allows and leaves the meaning of
+    open: an object with the same key twice, as the spec says, half of a surrogate pair, and a
+    number too large for an `f64`. The writer gives `null` for an infinity or NaN, which no
+    document gives, as JavaScript's `JSON.stringify` does.
+  - Note: `crates/json/tests/grammar.rs` compares the parser with a second reading of the RFC's
+    grammar on 355,082 short documents. The number of valid ones among them is the one that
+    Python 3's `json` module gives.
+  - Note: Rust's `parse` misreads an exponent of 655,360 or more, so it reads 1 followed by a
+    million zeros and `e-1000000` as an infinity instead of 1. The JSON parser rewrites such
+    numbers first. The script lexer (`crates/syntax/src/lexer/numeral.rs`) and `lunite-toml` hand
+    their numbers to `parse` as they are, so they still misread them.
+  - Note: `generate_json`, in `lunite-testkit`, writes valid documents for the property tests and
+    the `json` fuzz target, which joins CI's Fuzz job. 5,433,000 runs from seed 0 took 60 s in a
+    debug build on an Intel Core i7-11800H, and none failed.
   - Depends: M0.2
   - Do:
     - Build [`specs/json.md`](specs/json.md) without message framing, plus the `json` fuzz target.
@@ -4921,6 +4946,9 @@ and sees the flow reported, in the terminal and in GitHub's code scanning.
 navigation, rename, and formatting from `lunite lsp`.
 
 - [ ] **M9.1 — json: message framing and JSON-RPC**
+  - Note (from M6.9): `lunite_json::parse` refuses a document past `Limits::len`, but only once the
+    caller holds it, so framing checks the header's length against the limit before it reads the
+    body.
   - Depends: M6.9
   - Do:
     - Build the framing and JSON-RPC layer of [`specs/json.md`](specs/json.md#message-framing).

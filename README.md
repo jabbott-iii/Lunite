@@ -206,7 +206,10 @@ assigns globals. The TOML crate reads, edits, and writes TOML 1.0.0, the format 
 `Cargo.toml` and of the tools' settings file to come: it gives each value with the bytes it came
 from, refuses each document TOML 1.0.0 forbids with the line and column of the problem, stops at a
 length and a depth of nesting that its caller sets, keeps a document's comments and layout when a
-value is set, added, or removed, and writes a table in one fixed layout. The package crate holds the
+value is set, added, or removed, and writes a table in one fixed layout. The JSON crate reads and
+writes JSON as RFC 8259 defines it: it refuses each document the RFC forbids, and an object with the
+same key twice, with the byte of the problem, stops at a length and a depth of nesting that its
+caller sets, and writes a value on one line. No command uses it yet. The package crate holds the
 type with which a Rust crate exposes the Lunite modules it holds, gives the name of the module
 that each file holds, and refuses a crate or a dependency named after a standard library, with a
 hint that says how to rename it. It also builds the graph of such crates, which says which module a
@@ -216,7 +219,8 @@ own. Each module runs once, a crate's code can `require` only the modules that t
 and the host's, and no crate can replace a module that another loaded. `lunite run` can't use such
 crates yet. The other crates
 hold only their documentation, except the test tools: the test kit, which has a seeded random
-generator, a property-test runner, and generators of valid Lunite programs and TOML documents;
+generator, a property-test runner, and generators of valid Lunite programs and of TOML and JSON
+documents;
 the fuzzer, which
 runs its targets on mutated and generated inputs and saves each input that makes one fail; and
 `xtask`, whose `cargo xtask coverage` measures which lines and regions of code the tests run, whose
@@ -224,11 +228,12 @@ runs its targets on mutated and generated inputs and saves each input that makes
 prints for the Lua 5.5 twin of each conformance script, and whose `cargo xtask test` runs the tests
 on a target: natively, on an Android emulator or device, in the iOS simulator, or in a headless
 browser, where a WebAssembly module of Lunite's own runs the conformance and extension scripts,
-except the three that open files, and the saved fuzz inputs. Six of the fuzzer's targets check
+except the three that open files, and the saved fuzz inputs. Seven of the fuzzer's targets check
 Lunite's code: the lexer, the parser, whose target also resolves and compiles each valid input,
-the compiler, the interpreter, the chunk reader, and the TOML crate, whose target checks that each
+the compiler, the interpreter, the chunk reader, the TOML crate, whose target checks that each
 document it reads prints back byte for byte, writes and reads back as the same table, and takes an
-edit that changes only what it should. The compiler's target checks the bytecode of
+edit that changes only what it should, and the JSON crate, whose target checks that each document it
+reads writes and reads back as the same value. The compiler's target checks the bytecode of
 each input that compiles against the rules of the verifier, both itself and through the verifier,
 and that the VM loads exactly the inputs that compile. The chunk reader's target reads mutated
 precompiled chunks, checks that each one it reads writes back the same, and runs each in the
@@ -249,8 +254,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M15.3: the flags `--seed`, `--memory`, and `--instructions` of
-`lunite run` (ADR-0084: the errors of `run` as JSON, and flags for its seed and limits).
+[roadmap](docs/roadmap.md) is M14.10: the graph of a project's script crates, built from the JSON of
+`cargo metadata` (ADR-0081: packages are Rust crates, managed by Cargo).
 
 ## What is planned
 

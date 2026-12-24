@@ -251,8 +251,14 @@ libraries, with a `NameError` whose hint says how to rename the crate or the dep
 `resolve_outside` gives the one it means to other code, or a `RequireError` with the message and a
 hint (M14.4), and `ModuleGraph::package_name` and `ModuleGraph::check_host_module`, which refuses a
 host's module that would hide a crate (M14.5);
+`lunite-json`, which holds JSON's values as RFC 8259 defines them, with an object's keys in order;
+`parse`, which refuses each document the RFC forbids, an object with the same key twice, half of a
+surrogate pair, and a number too large for an `f64`, with an `ErrorKind` and its byte offset, under
+`Limits` of 64 MB and `MAX_DEPTH`, 128 levels, by default; and `write`, which writes a value on one
+line (M6.9);
 `lunite-testkit`, which holds the seeded random generator and the property-test runner (M0.2)
-and the generator of valid programs (M1.9) and of valid TOML documents (M14.9), and
+and the generators of valid programs (M1.9), of valid TOML documents (M14.9), and of valid JSON
+documents (M6.9), and
 `expected_from_twin`, which gives what a conformance script must print from its twin's recorded
 output (ADR-0092); `lunite-fuzz`,
 the fuzzer, with its two fixture
@@ -266,7 +272,8 @@ under a memory limit and an instruction limit (M3.25, M3.3, M3.6, M3.15, M3.7, M
 M3.10, M3.11), and the `chunk` target, which reads mutated precompiled chunks, checks their round
 trip, and runs each that the verifier accepts (M3.12), and the `toml` target, which checks that
 `parse` and `Document` agree, that each document prints back, that the writer's form reads back
-as the same table, and that edits change only what they should (M14.9); and
+as the same table, and that edits change only what they should (M14.9), and the `json` target, which
+checks that each document it reads writes on one line and reads back as the same value (M6.9); and
 `xtask`, which holds `cargo xtask coverage` (M0.3), `cargo xtask fuzz` (M0.4),
 `cargo xtask record` (M0.5), and `cargo xtask test --target <triple>`, which runs the tests
 natively, on Android through `adb`, in the iOS simulator through `xcrun simctl spawn`, and in a
@@ -293,9 +300,8 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M15.3, the flags `--seed`, `--memory`, and `--instructions` of
-`lunite run` (ADR-0084: the errors of `run` as JSON, and flags for its seed and limits), because
-the next tasks of M14 wait for M6.9, the JSON crate.
+(ADR-0080). The next task is M14.10, the graph of a project's script crates built from the JSON of
+`cargo metadata` (ADR-0081: packages are Rust crates, managed by Cargo), which `lunite-json` reads.
 
 ## Read before working
 

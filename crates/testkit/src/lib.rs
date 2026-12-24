@@ -1,7 +1,7 @@
 //! `lunite-testkit` holds the test tools that Lunite writes for itself: a seeded random
 //! generator, a property-test runner that shrinks a failing case, generators of valid Lunite
-//! programs and TOML documents, and what a conformance script must print. ADR-0002 (Lunite uses no
-//! third-party code) rules out test libraries, so these take their place.
+//! programs and of TOML and JSON documents, and what a conformance script must print. ADR-0002
+//! (Lunite uses no third-party code) rules out test libraries, so these take their place.
 //!
 //! The other crates use it only as a dev-dependency, and the fuzzer, `lunite-fuzz`, and the web
 //! harness's module, `lunite-webtest`, as a dependency. It is never published, as the [quality document] describes, and it
@@ -19,6 +19,8 @@
 //!   [`Source::from_seed`].
 //! - TOML documents: [`generate_toml`] writes a valid TOML 1.0.0 document from a [`Source`]'s
 //!   choices, for the property tests of the TOML crate and for the fuzzer.
+//! - JSON documents: [`generate_json`] writes a valid JSON document, as RFC 8259 defines one, from
+//!   a [`Source`]'s choices, for the property tests of the JSON crate and for the fuzzer.
 //! - Conformance scripts: [`expected_from_twin`] gives what a script must print from the output that
 //!   PUC-Rio Lua printed for its Lua 5.5 twin, for the three runners of those scripts.
 //!
@@ -69,12 +71,14 @@
 //!
 //! [quality document]: https://github.com/jabbott-iii/Lunite/blob/main/docs/04-quality.md#lunite-testkit
 
+mod json;
 mod program;
 mod property;
 mod rng;
 mod toml;
 mod twin;
 
+pub use json::generate_json;
 pub use program::generate_program;
 pub use property::{Config, Failure, Outcome, Source};
 pub use rng::{SplitMix64, Xoshiro256StarStar};

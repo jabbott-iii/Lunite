@@ -48,6 +48,7 @@ mod error;
 mod folder;
 mod generate;
 mod interpreter;
+mod json;
 mod mutate;
 mod replay;
 mod runner;

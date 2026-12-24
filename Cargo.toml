@@ -37,6 +37,7 @@ members = [
 lunite = { path = "crates/lunite", version = "0.1.0" }
 lunite-bytecode = { path = "crates/bytecode", version = "0.1.0" }
 lunite-compiler = { path = "crates/compiler", version = "0.1.0" }
+lunite-json = { path = "crates/json", version = "0.1.0" }
 lunite-math = { path = "crates/math", version = "0.1.0" }
 lunite-package = { path = "crates/package", version = "0.1.0" }
 lunite-stdlib = { path = "crates/stdlib", version = "0.1.0" }

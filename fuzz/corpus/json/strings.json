@@ -1,0 +1,7 @@
+{
+  "": "",
+  "plain": "a b/c'd é € 😀   ",
+  "escapes": "\" \\ \/ \b \f \n \r \t",
+  "unicode": "\u0000 \u001f \u00e9 \u20AC \ud83d\ude00 \uD800\uDC00 \uDBFF\uDFFF \uffff",
+  "\u006bey": ["\u0022", "\u005c"]
+}

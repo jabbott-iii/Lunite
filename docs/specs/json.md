@@ -1,11 +1,15 @@
 # Subsystem: `lunite-json`
 
-`lunite-json` reads and writes JSON, as RFC 8259 defines it, and frames the messages of the
-Language Server Protocol and the Debug Adapter Protocol. The command line uses it for
-`--format json` and SARIF output, and the language and debug servers for every message they send
-and receive. It exists because ADR-0002 rules out JSON crates, and ADR-0015 (proposed: editor
-support through servers of Lunite's own) needs JSON. It lands in M6.9; message framing lands in
-M9.1.
+`lunite-json` reads and writes JSON, as RFC 8259 defines it. It will also frame the messages of the
+Language Server Protocol and the Debug Adapter Protocol. It exists because ADR-0002 rules out JSON
+crates, and ADR-0015 (proposed: editor support through servers of Lunite's own) needs JSON. M6.9
+built the values, the parser, and the writer as this spec describes, and the crate's API reference
+gives each item's details. Message framing lands in M9.1.
+
+Nothing uses the crate yet. `lunite-package` will read the JSON of `cargo metadata` with it, from
+M14.10 ([`package.md`](package.md#how-lunite-finds-the-crates)). The command line will write its
+errors with it from M15.5, and later the output of `--format json` and SARIF, and the language and
+debug servers will use it for every message they send and receive.
 
 ## Why a small JSON crate of Lunite's own
 
@@ -27,9 +31,19 @@ pub enum Json {
 }
 ```
 
-Objects keep their keys in order, so output is stable. A duplicate key is an error.
+Objects keep their keys in order, so output is stable. A duplicate key is an error. Two values are
+equal when they hold the same data, with each object's keys in the same order. Numbers compare as
+`f64` does, so `0.0` equals `-0.0`.
 
 ## Parser and writer
+
+```rust
+pub fn parse(source: &[u8], limits: &Limits) -> Result<Json, Error>;
+pub fn write(value: &Json) -> String;
+
+pub struct Limits { pub len: usize, pub depth: u32 }   // 64 MB and MAX_DEPTH by default
+pub const MAX_DEPTH: u32 = 128;
+```
 
 - The parser accepts exactly RFC 8259: no comments, no trailing commas, no leading zeros, no `NaN`.
   It checks that strings are valid UTF-8 and that `\u` escapes pair surrogates correctly.
@@ -37,6 +51,37 @@ Objects keep their keys in order, so output is stable. A duplicate key is an err
   offset.
 - The writer escapes control characters, `"`, and `\`, and writes numbers in the shortest form that
   reads back the same.
+
+M6.9 settled these details:
+
+- `Error` gives an `ErrorKind` and the byte offset, counted from 0. It gives no line, because most
+  JSON that programs send each other is on one line.
+- The parser refuses three things that RFC 8259's grammar allows, because the RFC leaves their
+  meaning open: an object with the same key twice, a `\u` escape for half of a surrogate pair, and a
+  number too large for an `f64`, such as `1e999`. It also refuses a byte order mark, which the RFC
+  lets a parser do.
+- An object's keys are compared once it closes, through a set of them, so an object of n keys takes
+  time proportional to n rather than n², and any other mistake inside the object is reported first.
+  The error is at the second of the two keys.
+- A number is the nearest `f64` to its text, however many digits it has. Rust's own `parse` misreads
+  an exponent of 655,360 or more, which matters only when as many digits cancel it, so the parser
+  rewrites a number of 10,000 bytes or more before it hands it over.
+- A document longer than `Limits::len` is refused before it is read. Each array and each object is
+  one level, and `Limits::depth` can lower the limit but not raise it past `MAX_DEPTH`. The parser
+  and the writer call themselves only for arrays and objects, so no document overflows the stack:
+  a thread with a stack of 512 KB reads, writes, and drops one of 128 levels.
+- Reading takes memory in proportion to the document's length. A `Json` is 32 bytes on a 64-bit
+  target, and an array or an object makes room for one item first and then doubles it. `Vec` makes
+  room for four first, which took 71 bytes for each byte of a document of arrays that each hold one
+  item, nested to the limit. On x86-64 Linux, the most that any shape tried takes is 28 bytes for
+  each byte, which is about 1.8 GB for a document at the default length limit. A caller that can't
+  afford that sets a lower one.
+- The writer puts a document on one line, with no spaces, so a program can write one document per
+  line. It escapes `"`, `\`, and the characters below U+0020, and writes every other character as
+  itself.
+- A number has an exponent below 10⁻⁷ and from 10²¹ up, and otherwise only digits, as `1000` and
+  `0.5` do. JSON has no infinity or NaN, so the writer gives `null` for one, as JavaScript's
+  `JSON.stringify` does. The parser never gives such a number.
 
 ## Message framing
 
@@ -47,15 +92,26 @@ responses, and notifications, matched by `id`.
 
 ## Invariants
 
-1. Writing any `Json` and parsing the result gives the same value.
+1. Writing any `Json` and parsing the result gives the same value, as long as its numbers are
+   finite, no object has the same key twice, and the limits allow its length and depth. Every value
+   that the parser gives is such a value.
 2. The parser accepts every valid document and rejects every invalid one, with an error and never a
-   panic.
+   panic. The only valid documents it rejects are those past a limit and the three kinds above.
 3. No message larger than the limit is read into memory.
 
 ## Tests
 
-- Invariant 1: a property test on generated values, including every escape and surrogate pair.
-- Invariant 2: test files of valid and invalid documents written for each rule of RFC 8259, and the
-  `json` fuzz target.
-- Invariant 3: hostile-input tests with lengths of 0, the limit, one past it, and a header that
-  lies about its length.
+- Invariant 1: `crates/json/tests/generated.rs` writes and reads back 20,000 generated values,
+  5,000 documents that `generate_json` in `lunite-testkit` writes, and a string of every character;
+  `crates/json/tests/writer.rs` checks the text of each escape and each form of number.
+- Invariant 2: `crates/json/tests/rules.rs` holds valid and invalid documents for each rule of
+  RFC 8259, each invalid one with its error's kind and offset, every character as a `\u` escape, and
+  every half of a surrogate pair. `crates/json/tests/grammar.rs` compares the parser with a second
+  reading of the RFC's grammar, written rule by rule and sharing no code with the parser, on every
+  document of up to five pieces from each of four sets, 355,082 in all. The `json` fuzz target
+  reads mutated documents, as [`04-quality.md`](../04-quality.md#lunite-fuzz) describes.
+- The limits: `crates/json/tests/hostile_json.rs` holds documents at the depth and length limits and
+  one past each, ten million open brackets, an object of 200,000 keys, numbers of a million
+  digits, and every prefix of 50 generated documents.
+- Invariant 3, in M9.1: hostile-input tests with lengths of 0, the limit, one past it, and a header
+  that lies about its length.

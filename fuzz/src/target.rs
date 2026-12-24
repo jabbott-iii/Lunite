@@ -7,15 +7,15 @@
 //!
 //! The targets that check Lunite's own code arrive with the code they check: today the lexer and
 //! the parser, in [`syntax`], the compiler, in [`compiler`], the interpreter, in [`interpreter`],
-//! the reader of precompiled chunks with the verifier, in [`chunk`], and the TOML crate, in
-//! [`toml`]. The two fixtures fail on purpose, so the fuzzer's own tests can check that it finds,
-//! shrinks, saves, and replays a failure.
+//! the reader of precompiled chunks with the verifier, in [`chunk`], the TOML crate, in [`toml`],
+//! and the JSON crate, in [`json`]. The two fixtures fail on purpose, so the fuzzer's own tests can
+//! check that it finds, shrinks, saves, and replays a failure.
 
 use std::fmt;
 
 use lunite_testkit::{Source, generate_program};
 
-use crate::{chunk, compiler, interpreter, syntax, toml};
+use crate::{chunk, compiler, interpreter, json, syntax, toml};
 
 /// A function the fuzzer feeds inputs to.
 #[derive(Debug)]
@@ -117,6 +117,13 @@ pub(crate) const TARGETS: &[Target] = &[
         generate: Some(toml::generate),
     },
     Target {
+        name: "json",
+        about: "reads the input as a JSON document and checks its round trip",
+        replays_as: Kind::Passed,
+        run: json::json,
+        generate: Some(json::generate),
+    },
+    Target {
         name: "fixture-panic",
         about: "panics on an input that starts with FUZZ, to test the fuzzer",
         replays_as: Kind::Panicked,
@@ -174,7 +181,7 @@ fn fixture_hang(input: &[u8]) {
 #[cfg(test)]
 mod tests {
     use lunite_bytecode::SIGNATURE;
-    use lunite_testkit::{Source, generate_program, generate_toml};
+    use lunite_testkit::{Source, generate_json, generate_program, generate_toml};
 
     use super::{Kind, TARGETS, Target, find, list};
 
@@ -186,10 +193,10 @@ mod tests {
     }
 
     #[test]
-    fn lists_the_lexer_the_parser_the_compiler_the_interpreter_the_chunk_reader_and_toml() {
+    fn lists_the_target_of_each_part_of_lunite_but_not_the_fixtures() {
         assert_eq!(
             list(TARGETS),
-            "lexer\nparser\ncompiler\ninterpreter\nchunk\ntoml\n"
+            "lexer\nparser\ncompiler\ninterpreter\nchunk\ntoml\njson\n"
         );
     }
 
@@ -208,6 +215,11 @@ mod tests {
         assert_eq!(
             generate(&mut Source::from_seed(3)),
             generate_toml(&mut Source::from_seed(3)).into_bytes()
+        );
+        let generate = find("json").and_then(|target| target.generate).unwrap();
+        assert_eq!(
+            generate(&mut Source::from_seed(3)),
+            generate_json(&mut Source::from_seed(3)).into_bytes()
         );
         for name in ["fixture-panic", "fixture-hang"] {
             assert!(find(name).unwrap().generate.is_none());
