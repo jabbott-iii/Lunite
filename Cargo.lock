@@ -28,6 +28,7 @@ name = "lunite-cli"
 version = "0.1.0"
 dependencies = [
  "lunite",
+ "lunite-json",
  "lunite-package",
  "lunite-syntax",
  "lunite-testkit",

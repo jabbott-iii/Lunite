@@ -20,6 +20,7 @@ workspace = true
 
 [dependencies]
 lunite.workspace = true
+lunite-json.workspace = true
 lunite-package.workspace = true
 lunite-syntax.workspace = true
 lunite-toml.workspace = true

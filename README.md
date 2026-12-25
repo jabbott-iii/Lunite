@@ -50,7 +50,10 @@ outside its crate's folder. It also brings `src/scripts.rs` up to date, the gene
 lists the crate's modules for a host, as `lunite sync` does alone; `--locked` fails instead of
 changing a file, and `--offline` keeps Cargo off the network. `lunite parse` reports each
 syntax error of a file with its source line, carets under the mistake, and its hint, and prints the
-file's lossless syntax tree with `--tree`. The bytecode crate defines the instructions that the
+file's lossless syntax tree with `--tree`. With `--format json`, `run` and `parse` write each error
+as a JSON object on one line of standard error, for a program to read: a syntax error with its code
+and fixes, and a runtime error with its place, hint, traceback, and the seed that repeats the
+run. The bytecode crate defines the instructions that the
 compiler emits and the VM runs, each packed in a 32-bit word, and the prototypes that hold a compiled
 function's code. It writes a function as a precompiled chunk in Lunite's own binary format and
 reads one back, treating each byte as hostile: it allocates at most 64 bytes for each byte of the
@@ -266,8 +269,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M15.5: `--format json`, which makes `lunite run` and `lunite parse`
-write each error as a JSON object on one line.
+[roadmap](docs/roadmap.md) is M15.6: `lunite explain`, which prints a page for each diagnostic code,
+with its meaning, code that gives it, and the fixed code.
 
 ## What is planned
 

@@ -4220,7 +4220,13 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
     - An error that `pcall` catches gathers none.
   - Verify: `cargo test -p lunite-vm -p lunite --locked`
 
-- [ ] **M15.5 — cli: `--format json` for `run` and `parse`**
+- [x] **M15.5 — cli: `--format json` for `run` and `parse`**
+  - Note: built on 2026-12-24. `crates/cli/src/json.rs` writes the objects, whose fields
+    [`specs/diagnostics.md`](specs/diagnostics.md#the-json-format) now settles. An error with no
+    code, such as a `goto` with no label, is an `error` with no place and no frames. A place and the
+    offsets of a fix count from the start of the file, so they include a byte order mark and a first
+    line that starts with `#`, which the columns of `run`'s text leave out. `run` can't end a line
+    that a program the script started left unfinished on standard error.
   - Note: 2026-12-21, the owner asked for it (ADR-0084). It needs the JSON crate of M6.9, listed
     later, which M14.10 needs first, so M6.9 is done before this task starts.
   - Note (from M15.1): `describe_uncompiled` in `crates/cli/src/run.rs` has the `Diagnostic` of the
@@ -4294,6 +4300,9 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
   - Note: 2026-12-21, promoted from the backlog, where it waited for the author of a script crate to
     ask. The owner asked for it sooner, because coding agents work by running tests over and over
     (ADR-0085).
+  - Note (from M15.5): `run::report` and `json::error` in `crates/cli/src/` make the text or the
+    object of the error that stopped a run, as a line for standard error. What a script writes there
+    goes through `run::Output`, which can keep a test's output until the test ends.
   - Depends: M14.6, M15.3, M15.5
   - Do:
     - Run each `.lit` file directly in `tests/`, or each path given, in a state of its own, in order
@@ -4849,6 +4858,9 @@ annotations, LuaCATS comments, and declarations for the standard library.
     [`specs/diagnostics.md`](specs/diagnostics.md#the-text-format).
   - Note: 2026-12-21, M15.1 shows notes in the text format, and M15.5 writes diagnostics as JSON
     Lines, so this task reuses both and adds labels and fixes to the text if it needs them.
+  - Note (from M15.5): `json::diagnostic` in `crates/cli/src/json.rs` writes a diagnostic's object.
+    It has no field for labels, because no `P` diagnostic has one, so this task adds the field, with
+    each label's place, if the type checker's diagnostics have them.
   - Depends: M6.6, M6.9, M15.5
   - Do:
     - Build `lunite check` with text and JSON Lines output, and the diagnostic registry test of

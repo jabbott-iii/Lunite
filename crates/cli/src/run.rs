@@ -8,7 +8,8 @@
 //! output as it writes it, what it writes to `io.stderr` and its warnings, which `-W` turns on, to
 //! standard error, and `io.stdin` reads standard input. A runtime error that stops it, or a syntax
 //! error that keeps it from compiling, shows its source line, with carets under the expression or
-//! the token at fault, and its hint, in the text format of [`text`]. `os.exit` ends the binary with
+//! the token at fault, and its hint, in the text format of [`text`], or with `--format json`, as
+//! one object in the JSON format of [`json`], with the state's seed. `os.exit` ends the binary with
 //! its status. The script may be a precompiled chunk, as `string.dump` writes one, and it may load
 //! and dump them itself (ADR-0073).
 //!
@@ -17,21 +18,25 @@
 //!
 //! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md#lunite-run
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::env;
 use std::ffi::OsStr;
 use std::fmt;
+use std::hash::{BuildHasher, RandomState};
 use std::io::{self, Write};
 use std::iter;
 use std::mem;
-use std::ops::ControlFlow;
+use std::ops::{ControlFlow, Range};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use lunite::{ChunkMode, Error, Lua, ModuleGraph, Options, PackageId, Value, Variadic};
-use lunite_syntax::{Diagnostic, Limits, Origin, SourceError, SourceId, lex, source_errors};
+use lunite_syntax::{
+    Diagnostic, Limits, LineMap, Origin, SourceError, SourceId, lex, source_errors,
+};
 
-use crate::args::{Script, StateOptions, Step, Trust};
+use crate::args::{Format, Script, StateOptions, Step, Trust};
+use crate::json::{self, Place};
 use crate::{Report, Status, parse, text};
 
 /// The byte a precompiled chunk starts with: 27, the escape character.
@@ -67,9 +72,8 @@ const SET_GLOBAL: &str = "local globals, name, value = ...; globals[name] = valu
 pub(crate) enum Stop {
     /// A file that couldn't be read, with the text that says why, for standard error.
     Unreadable(String),
-    /// A chunk that didn't compile, with the text that says why, for standard error, as
-    /// [`describe_uncompiled`] writes it after `lunite:`.
-    Uncompiled(String),
+    /// A chunk that didn't compile.
+    Uncompiled(Uncompiled),
     /// An error that the state gave.
     Error(Error),
 }
@@ -80,11 +84,33 @@ impl From<Error> for Stop {
     }
 }
 
-/// Runs `script`, which the binary, named `program` on the command line, was asked to run.
+/// How a run ended.
+#[derive(Debug)]
+pub(crate) struct Ended {
+    /// What stopped the run before its end, if anything did.
+    ran: Result<(), Stop>,
+    /// Whether the code left a line on standard error without a line feed at its end.
+    unfinished: bool,
+}
+
+/// How a run reports the error that stopped it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Style {
+    /// In the text format, for a person.
+    Text,
+    /// As an object in the JSON format, for a program.
+    Json {
+        /// The state's seed, which the object holds, so that the run can be repeated.
+        seed: u64,
+    },
+}
+
+/// Runs `script`, which the binary, named `program` on the command line, was asked to run. Without
+/// `--seed`, it draws the state's seed, so that an object of `--format json` can hold it.
 ///
 /// The report's status is [`Status::Success`] when the script ran to its end,
-/// [`Status::Failure`] when a chunk didn't compile or raised an error, with the text that
-/// [`failure`] writes, [`Status::Exit`] with the status a chunk gave `os.exit`, and
+/// [`Status::Failure`] when a chunk didn't compile or raised an error, with the text or the object
+/// that [`report`] writes, [`Status::Exit`] with the status a chunk gave `os.exit`, and
 /// [`Status::Trouble`] when the script's file, or the one `LUNITE_INIT` names, couldn't be
 /// read, with the reason. A file over the default [`Limits`], 16 MB, is one that couldn't be read,
 /// as `parse` reads it.
@@ -127,54 +153,95 @@ fn run_in(program: &OsStr, script: &Script, main: Option<Program>) -> io::Result
     let init = env::var_os(INIT);
     let package = main.as_ref().map(|main| main.package);
     let (graph, mut source) = main.map(|main| (main.graph, main.source)).unzip();
-    let ran = execute(script.state, |lua, _| {
+    let seed = script.state.seed.unwrap_or_else(draw_seed);
+    let state = StateOptions {
+        seed: Some(seed),
+        ..script.state
+    };
+    let ended = execute(state, |lua, output| {
         graph
             .map_or(Ok(()), |graph| lua.add_packages(graph))
             .map_err(Stop::Error)
-            .and_then(|()| prepare(lua, program, script, init.as_deref()))
+            .and_then(|()| prepare(lua, output, program, script, init.as_deref()))
             .and_then(|()| match &script.path {
                 Some(path) => run_script(lua, path, package, mode(script.state.trust), &mut source),
                 None => Ok(()),
             })
     })?;
-    Ok(report(ran, |error| {
-        let chunk = script.path.as_deref().map(chunk_name);
-        let shown = script
-            .path
-            .as_deref()
-            .zip(chunk.as_deref())
-            .zip(source.as_deref().map(code))
-            .map(|((name, chunk), code)| Source {
-                chunk,
-                name,
-                code,
-                skip: 0,
-            });
-        failure(shown, error)
-    }))
+    let style = match script.format {
+        Format::Text => Style::Text,
+        Format::Json => Style::Json { seed },
+    };
+    let chunk = script.path.as_deref().map(chunk_name);
+    let source = script
+        .path
+        .as_deref()
+        .zip(chunk.as_deref())
+        .zip(source.as_deref())
+        .map(|((name, chunk), file)| Source {
+            chunk,
+            name,
+            file,
+            code: code(file),
+            skip: 0,
+        });
+    Ok(report(ended, style, source))
 }
 
-/// Returns the report of a run that `ran` says how it ended, as [`run`] describes it, with the
-/// text that `failure` writes for an error that stopped it.
-pub(crate) fn report(ran: Result<(), Stop>, failure: impl FnOnce(&Error) -> String) -> Report {
-    match ran {
-        Ok(()) => Report {
-            status: Status::Success,
-            errors: String::new(),
+/// Returns a random seed for a state, from the standard library's `RandomState`, whose keys the
+/// operating system gives, as a state without a seed draws its own.
+fn draw_seed() -> u64 {
+    RandomState::new().hash_one(())
+}
+
+/// Returns the report of a run that `ended` says how it ended, as [`run`] describes it. For an
+/// error that stopped it, the report holds the text or the object that `style` asks for, with
+/// `script` as the source that a runtime error may point into, once the run has read it.
+///
+/// A location points into the script only when its chunk is the script's own, so an error in a
+/// chunk that the script loaded with `load`, or in the code of `-e`, `-l`, or `LUNITE_INIT`, shows
+/// its hint without a source line, and its object has no place. A chunk loaded under the script's
+/// own name can't be told apart, so its error shows the script's line at its offsets. A precompiled
+/// script holds no source, so its errors show no source line either.
+///
+/// An object starts on a line of its own, so when the code left a line unfinished on standard
+/// error, a line feed comes first. A program that the code started writes there too, and nothing
+/// tells
+/// `run` whether it finished its last line.
+pub(crate) fn report(ended: Ended, style: Style, script: Option<Source<'_>>) -> Report {
+    let Ended { ran, unfinished } = ended;
+    let own_line = |object: String| {
+        if unfinished {
+            format!("\n{object}")
+        } else {
+            object
+        }
+    };
+    let errors = match ran {
+        Ok(()) => return Report::success(),
+        Err(Stop::Unreadable(errors)) => return Report::trouble(errors),
+        Err(Stop::Error(Error::Exit { status, .. })) => {
+            return Report {
+                status: Status::Exit(status),
+                errors: String::new(),
+            };
+        }
+        Err(Stop::Uncompiled(chunk)) => match style {
+            Style::Text => format!("lunite: {}", chunk.text),
+            Style::Json { seed } => own_line(
+                chunk
+                    .object
+                    .unwrap_or_else(|| json::error(&chunk.error, None, seed)),
+            ),
         },
-        Err(Stop::Unreadable(errors)) => Report::trouble(errors),
-        Err(Stop::Uncompiled(errors)) => Report {
-            status: Status::Failure,
-            errors,
+        Err(Stop::Error(error)) => match style {
+            Style::Text => format!("lunite: {}", describe(&error, script)),
+            Style::Json { seed } => own_line(error_object(&error, script, seed)),
         },
-        Err(Stop::Error(Error::Exit { status, .. })) => Report {
-            status: Status::Exit(status),
-            errors: String::new(),
-        },
-        Err(Stop::Error(error)) => Report {
-            status: Status::Failure,
-            errors: failure(&error),
-        },
+    };
+    Report {
+        status: Status::Failure,
+        errors,
     }
 }
 
@@ -186,6 +253,8 @@ pub(crate) struct Source<'a> {
     pub(crate) chunk: &'a [u8],
     /// The name that the line after the message shows, such as `main.lit`.
     pub(crate) name: &'a Path,
+    /// Everything that the chunk's file holds, which ends with `code`.
+    pub(crate) file: &'a [u8],
     /// The code to show.
     pub(crate) code: &'a [u8],
     /// How many bytes the chunk held before `code`, such as the `return ` the prompt adds before
@@ -193,75 +262,107 @@ pub(crate) struct Source<'a> {
     pub(crate) skip: usize,
 }
 
-/// Returns the text that reports `error`, which stopped the run: `lunite:` and what
-/// [`describe`] writes, with `script` as the source it may point into once `run` has read it.
-///
-/// A location points into the code only when its chunk is the script's own, so an error in a chunk
-/// that the script loaded with `load`, or in the code of `-e`, `-l`, or `LUNITE_INIT`, shows its
-/// hint without a source line. A chunk loaded under the script's own name can't be told apart, so
-/// its error shows the script's line at its offsets. A precompiled script holds no source, so its
-/// errors show no source line either.
-pub(crate) fn failure(script: Option<Source<'_>>, error: &Error) -> String {
-    format!("lunite: {}", describe(error, script))
+/// Returns the one of `sources` that `error` points into, with its span there, a range of offsets
+/// in the source's code. It returns `None` when the error has no location, when its location's
+/// chunk is none of them, and for a precompiled chunk, which holds no source.
+fn pointed<'a>(
+    error: &Error,
+    sources: impl IntoIterator<Item = Source<'a>>,
+) -> Option<(Source<'a>, Range<u32>)> {
+    let Error::Runtime(error) = error else {
+        return None;
+    };
+    error.location.as_ref().and_then(|location| {
+        sources
+            .into_iter()
+            .find(|source| source.chunk == location.chunk)
+            .filter(|source| source.code.first() != Some(&CHUNK_START))
+            .map(|source| {
+                let span = offset(location.start.saturating_sub(source.skip))
+                    ..offset(location.end.saturating_sub(source.skip));
+                (source, span)
+            })
+    })
 }
 
 /// Returns the text that reports `error`: its message, as `lua` writes it, and for a runtime error,
-/// where it points in its chunk and its hint, as [`text::render_details`] writes them, each line
-/// ending with a line break.
+/// where it points in the one of `sources` that [`pointed`] finds, and its hint, as
+/// [`text::render_details`] writes them, each line ending with a line break.
 ///
-/// The error shows a source line only when its location's chunk is one of `sources`, and that
-/// source is text, not a precompiled chunk, which holds none. A syntax error has no location, and
-/// shows its message alone: [`describe_uncompiled`] writes one whose code is at hand.
+/// A syntax error has no location, and shows its message alone: [`Uncompiled`] holds the text of
+/// one whose code is at hand.
 pub(crate) fn describe<'a>(error: &Error, sources: impl IntoIterator<Item = Source<'a>>) -> String {
-    let mut report = format!("{error}\n");
-    if let Error::Runtime(error) = error {
-        let found = error.location.as_ref().and_then(|location| {
-            sources
-                .into_iter()
-                .find(|source| source.chunk == location.chunk)
-                .filter(|source| source.code.first() != Some(&CHUNK_START))
-                .map(|source| (source, location))
+    let hints = match error {
+        Error::Runtime(error) => error.hint.as_slice(),
+        _ => &[],
+    };
+    // Without a span, `render_details` reads neither the name nor the code.
+    let (name, code, span) = pointed(error, sources)
+        .map_or((Path::new(""), &b""[..], None), |(source, span)| {
+            (source.name, source.code, Some(span))
         });
-        let span = found.map(|(source, location)| {
-            offset(location.start.saturating_sub(source.skip))
-                ..offset(location.end.saturating_sub(source.skip))
-        });
-        // Without a span, `render_details` reads neither the name nor the code.
-        let (name, code) = found.map_or((Path::new(""), &b""[..]), |(source, _)| {
-            (source.name, source.code)
-        });
-        report.push_str(&text::render_details(
-            name,
-            code,
-            span,
-            error.hint.as_slice(),
-        ));
-    }
-    report
+    format!("{error}\n{}", text::render_details(name, code, span, hints))
 }
 
-/// Returns the text that reports `error`, which `code`, a chunk shown as `name`, gave instead of a
-/// function: its message, as `lua` writes it, and for a syntax error, its place in the chunk, its
-/// source line with carets, and its notes, as [`text::render_details`] writes them, each line
-/// ending with a line break.
-///
-/// The error holds only its message, so the code is read again for the rest, under the default
-/// [`Limits`], which every chunk the binary reads is within. A precompiled chunk holds no source,
-/// and an error of the compiler's own, such as a `goto` with no label, isn't one the parser finds,
-/// so each shows its message alone, as does an error of a limit.
-pub(crate) fn describe_uncompiled(error: &Error, name: &Path, code: &[u8]) -> String {
-    let mut report = format!("{error}\n");
-    let is_source = matches!(error, Error::Syntax(_)) && code.first() != Some(&CHUNK_START);
-    let found = is_source.then(|| first_error(code)).flatten();
-    if let Some(found) = found {
-        report.push_str(&text::render_details(
-            name,
-            code,
-            Some(found.span.start..found.span.end),
-            &found.notes,
-        ));
+/// Returns the object that reports `error` in the JSON format, as [`json::error`] writes it, with
+/// its place in the file of `script` when [`pointed`] finds one. The state's seed was `seed`.
+fn error_object(error: &Error, script: Option<Source<'_>>, seed: u64) -> String {
+    let found = pointed(error, script).and_then(|(source, span)| {
+        let start = span.start.saturating_add(skipped(source.file, source.code));
+        // Only a source too long for `run` to read has no line map.
+        LineMap::new(source.file)
+            .ok()
+            .map(|lines| Place::new(source.name, &lines, start))
+    });
+    json::error(error, found, seed)
+}
+
+/// Returns how many bytes `file` holds before `code`, its end: those of a byte order mark and of a
+/// first line that starts with `#`, as [`code`] skips them.
+fn skipped(file: &[u8], code: &[u8]) -> u32 {
+    offset(file.len().saturating_sub(code.len()))
+}
+
+/// A chunk that didn't compile, with what each format reports of it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Uncompiled {
+    /// The error that compiling it gave.
+    error: Error,
+    /// The text format's report: the error's message, as `lua` writes it, and for a syntax error,
+    /// its place in the chunk, its source line with carets, and its notes, as
+    /// [`text::render_details`] writes them, each line ending with a line break.
+    pub(crate) text: String,
+    /// The JSON format's object of the syntax error's diagnostic, or `None` for an error that has
+    /// none.
+    object: Option<String>,
+}
+
+impl Uncompiled {
+    /// Returns the reports of `error`, which `code`, the end of `file`, shown as `name`, gave
+    /// instead of a function.
+    ///
+    /// The error holds only its message, so the code is read again for the rest, under the default
+    /// [`Limits`], which every chunk the binary reads is within. A precompiled chunk holds no
+    /// source, and an error of the compiler's own, such as a `goto` with no label, isn't one the
+    /// parser finds, so each shows its message alone, as does an error of a limit.
+    pub(crate) fn new(error: Error, name: &Path, file: &[u8], code: &[u8]) -> Self {
+        let is_source = matches!(error, Error::Syntax(_)) && code.first() != Some(&CHUNK_START);
+        let found = is_source.then(|| first_error(code)).flatten();
+        let (span, notes) = found.as_ref().map_or((None, &[][..]), |found| {
+            (Some(found.span.start..found.span.end), &found.notes)
+        });
+        let details = text::render_details(name, code, span, notes);
+        let object = found.zip(LineMap::new(file).ok()).map(|(found, lines)| {
+            let skipped = skipped(file, code);
+            let start = found.span.start.saturating_add(skipped);
+            json::diagnostic(Place::new(name, &lines, start), &found, skipped)
+        });
+        Self {
+            text: format!("{error}\n{details}"),
+            error,
+            object,
+        }
     }
-    report
 }
 
 /// Returns the diagnostic of the first error of `code`, source text, or `None` when it has none.
@@ -278,15 +379,12 @@ fn first_error(code: &[u8]) -> Option<Diagnostic> {
         .flatten()
 }
 
-/// Returns how `error`, which stopped the chunk `code`, shown as `name`, stops the run: one that
-/// kept the chunk from compiling with the text that [`describe_uncompiled`] writes, and any other
-/// as it is.
-pub(crate) fn stopped(error: Error, name: &Path, code: &[u8]) -> Stop {
+/// Returns how `error`, which stopped the chunk `code`, the end of `file`, shown as `name`, stops
+/// the run: one that kept the chunk from compiling with the reports of [`Uncompiled`], and any
+/// other as it is.
+pub(crate) fn stopped(error: Error, name: &Path, file: &[u8], code: &[u8]) -> Stop {
     match error {
-        Error::Syntax(_) => {
-            let report = describe_uncompiled(&error, name, code);
-            Stop::Uncompiled(format!("lunite: {report}"))
-        }
+        Error::Syntax(_) => Stop::Uncompiled(Uncompiled::new(error, name, file, code)),
         other => Stop::Error(other),
     }
 }
@@ -328,19 +426,16 @@ fn options(state: StateOptions) -> Options {
 pub(crate) fn execute(
     state: StateOptions,
     body: impl FnOnce(&mut Lua, &Output) -> Result<(), Stop>,
-) -> io::Result<Result<(), Stop>> {
+) -> io::Result<Ended> {
     let options = options(state);
     let output = Output::default();
     let ran = Lua::new(options).map_err(Stop::Error).and_then(|mut lua| {
         let sink = output.clone();
         lua.set_output_sink(move |text| sink.write(text));
-        // Standard error is the last place to report anything, so what can't be written there is
-        // lost, as C's `stderr` loses it.
-        lua.set_error_sink(|text| {
-            let _ = io::stderr().write_all(text);
-        });
+        let sink = output.clone();
+        lua.set_error_sink(move |text| sink.write_error(text));
         lua.set_input_source(io::stdin());
-        lua.set_warning_sink(warning_sink(false));
+        lua.set_warning_sink(output.warning_sink(false));
         let ran = body(&mut lua, &output);
         if let Err(Stop::Error(Error::Exit { close: false, .. } | Error::Stopped)) = ran {
             // The binary ends next, and the process's end frees the state, so its finalizers
@@ -352,14 +447,19 @@ pub(crate) fn execute(
         }
         ran
     });
-    output.take_error().map_or(Ok(ran), Err)
+    let unfinished = output.unfinished.get();
+    output
+        .take_error()
+        .map_or(Ok(Ended { ran, unfinished }), Err)
 }
 
-/// Does in `lua` what comes before the script, in the order of `lua`'s `pmain`: sets `arg`, runs
-/// `init`, the value of `LUNITE_INIT`, and takes the options as [`run_options`] says. The first
-/// that fails stops the rest. [`run`] then runs the script, and the prompt reads standard input.
+/// Does in `lua`, whose sinks write to `output`, what comes before the script, in the order of
+/// `lua`'s `pmain`: sets `arg`, runs `init`, the value of `LUNITE_INIT`, and takes the options as
+/// [`run_options`] says. The first that fails stops the rest. [`run`] then runs the script, and the
+/// prompt reads standard input.
 pub(crate) fn prepare(
     lua: &mut Lua,
+    output: &Output,
     program: &OsStr,
     script: &Script,
     init: Option<&OsStr>,
@@ -370,7 +470,7 @@ pub(crate) fn prepare(
         .exec()
         .map_err(Stop::Error)
         .and_then(|()| init.map_or(Ok(()), |init| run_init(lua, init, mode(script.state.trust))))
-        .and_then(|()| run_options(lua, &script.steps))
+        .and_then(|()| run_options(lua, output, &script.steps))
 }
 
 /// Returns the kinds of chunk that a state of `trust` reads from a file or standard input: as text
@@ -387,13 +487,13 @@ pub(crate) const fn mode(trust: Trust) -> ChunkMode {
 /// Takes the options `-e`, `-l`, and `-W` in turn, as `lua`'s `runargs` does, after it turns
 /// warnings off, whatever `LUNITE_INIT` did with them: `-e` runs its code in a chunk named
 /// `=(command line)`, `-l` requires its module as [`require`] says, and `-W` turns warnings on.
-fn run_options(lua: &mut Lua, steps: &[Step]) -> Result<(), Stop> {
-    lua.set_warning_sink(warning_sink(false));
+fn run_options(lua: &mut Lua, output: &Output, steps: &[Step]) -> Result<(), Stop> {
+    lua.set_warning_sink(output.warning_sink(false));
     for step in steps {
         match step {
             Step::Execute(code) => run_code(lua, code, "(command line)")?,
             Step::Require(name) => require(lua, name)?,
-            Step::Warnings => lua.set_warning_sink(warning_sink(true)),
+            Step::Warnings => lua.set_warning_sink(output.warning_sink(true)),
         }
     }
     Ok(())
@@ -404,7 +504,7 @@ fn run_code(lua: &mut Lua, code: &[u8], name: &str) -> Result<(), Stop> {
     lua.load(code)
         .name(format!("={name}"))
         .exec()
-        .map_err(|error| stopped(error, Path::new(name), code))
+        .map_err(|error| stopped(error, Path::new(name), code, code))
 }
 
 /// Reads the script at `path` into `source`, unless that holds it already, compiles it in `mode`,
@@ -426,7 +526,7 @@ fn run_script(
     };
     let function = chunk
         .into_function()
-        .map_err(|error| stopped(error, path, code(file)))?;
+        .map_err(|error| stopped(error, path, file, code(file)))?;
     let args = script_args(lua)?;
     function
         .call::<_, _, ()>(lua, Variadic(args))
@@ -446,7 +546,7 @@ fn run_init(lua: &mut Lua, init: &OsStr, mode: ChunkMode) -> Result<(), Stop> {
                 .name(chunk_name(&path))
                 .mode(mode)
                 .exec()
-                .map_err(|error| stopped(error, &path, code(&file)))
+                .map_err(|error| stopped(error, &path, &file, code(&file)))
         }
         None => run_code(lua, init, "LUNITE_INIT"),
     }
@@ -647,12 +747,15 @@ fn chunk_name(path: &Path) -> Vec<u8> {
     [b"@", path.as_os_str().as_encoded_bytes()].concat()
 }
 
-/// Standard output, as the state's output sink and the prompt's, which keeps the error of a write
-/// that failed.
+/// The process's standard output and standard error, as the state's sinks and the prompt write to
+/// them. It keeps the error of a write to standard output that failed, and whether the last line on
+/// standard error is finished.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Output {
-    /// The error of the write that failed, if one did.
+    /// The error of the write to standard output that failed, if one did.
     error: Rc<RefCell<Option<io::Error>>>,
+    /// Whether the last byte that the state wrote to standard error isn't a line feed.
+    unfinished: Rc<Cell<bool>>,
 }
 
 impl Output {
@@ -674,20 +777,32 @@ impl Output {
         }
     }
 
-    /// Returns the error of the write that failed, if one did.
+    /// Returns the error of the write to standard output that failed, if one did.
     fn take_error(&self) -> Option<io::Error> {
         self.error.take()
     }
-}
 
-/// Returns a warning sink that writes to standard error as [`Warnings`] says, with warnings on
-/// when `on` says so. `-W` sets a new sink with warnings on, as `lua`'s `-W` warns `@on`.
-fn warning_sink(on: bool) -> impl FnMut(&[u8]) {
-    let mut warnings = Warnings { on };
-    move |warning| {
-        // Standard error is the last place to report anything, so a warning that can't be
-        // written there is lost, as `lua` loses one.
-        let _ = warnings.warn(warning, &mut io::stderr());
+    /// Writes `text`, what the script writes to `io.stderr` or a warning, to standard error, which
+    /// is the last place to report anything, so what can't be written there is lost, as C's
+    /// `stderr` loses it.
+    fn write_error(&self, text: &[u8]) {
+        let _ = io::stderr().write_all(text);
+        if let Some(last) = text.last() {
+            self.unfinished.set(*last != b'\n');
+        }
+    }
+
+    /// Returns a warning sink that writes to standard error as [`Warnings`] says, with warnings on
+    /// when `on` says so. `-W` sets a new sink with warnings on, as `lua`'s `-W` warns `@on`.
+    fn warning_sink(&self, on: bool) -> impl FnMut(&[u8]) + use<> {
+        let output = self.clone();
+        let mut warnings = Warnings { on };
+        move |warning| {
+            // A list takes any bytes, so writing to it can't fail.
+            let mut text = Vec::new();
+            let _ = warnings.warn(warning, &mut text);
+            output.write_error(&text);
+        }
     }
 }
 
@@ -725,8 +840,8 @@ mod tests {
     use lunite::{Libraries, Limits, Value};
 
     use super::{
-        Script, StateOptions, Step, Trust, Warnings, arg_values, chunk_name, code, library_names,
-        options,
+        Format, Script, StateOptions, Step, Trust, Warnings, arg_values, chunk_name, code,
+        library_names, options,
     };
 
     #[test]
@@ -814,6 +929,7 @@ mod tests {
         let script = Script {
             steps: vec![Step::Warnings],
             state: StateOptions::default(),
+            format: Format::Text,
             before: vec![OsString::from("run"), OsString::from("-W")],
             path: Some(PathBuf::from("main.lit")),
             args: vec![OsString::from("a"), OsString::from("")],
@@ -840,6 +956,7 @@ mod tests {
                 trust: Trust::Sandboxed,
                 ..StateOptions::default()
             },
+            format: Format::Text,
             before: vec![
                 OsString::from("run"),
                 OsString::from("-e"),

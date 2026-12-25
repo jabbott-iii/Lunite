@@ -154,6 +154,7 @@ flowchart TB
   analysis -.-> toml
   cli --> pkg
   cli --> toml
+  cli --> json
 ```
 
 ## Source layout

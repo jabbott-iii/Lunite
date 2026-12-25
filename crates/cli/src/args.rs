@@ -15,7 +15,7 @@ use std::path::PathBuf;
 pub(crate) const USAGE: &str = "\
 usage: lunite [options]
        lunite run [options] [<script> [args...]]
-       lunite parse [--tree] <file>
+       lunite parse [--tree] [--format <format>] <file>
        lunite new <path>
        lunite init
        lunite sync [--locked] [--offline]
@@ -47,6 +47,9 @@ options:
   --instructions <n>
                  with run or no command, stop code that runs more instructions
                  in one call, such as the one that runs the script
+  --format <format>
+                 with run or parse, report errors as text, the default, or as
+                 json, one object on a line of standard error for each error
   --locked       with run or sync, fail instead of changing Cargo.lock or
                  src/scripts.rs
   --offline      with run or sync, keep Cargo off the network
@@ -70,6 +73,8 @@ pub(crate) enum Command {
         path: PathBuf,
         /// Whether to print the file's lossless tree before its errors.
         tree: bool,
+        /// How to report the errors.
+        format: Format,
     },
     /// Do something with a script crate, one that is in the current folder or will be.
     Crate(CrateCommand),
@@ -101,6 +106,8 @@ pub(crate) struct Script {
     pub(crate) steps: Vec<Step>,
     /// The state the script runs in.
     pub(crate) state: StateOptions,
+    /// How to report the error that stops the script.
+    pub(crate) format: Format,
     /// The arguments before the script, from the command's name on, such as `run` and `-W`, or
     /// every argument when there is no script.
     pub(crate) before: Vec<OsString>,
@@ -109,6 +116,17 @@ pub(crate) struct Script {
     pub(crate) path: Option<PathBuf>,
     /// The arguments after the script, which the script gets.
     pub(crate) args: Vec<OsString>,
+}
+
+/// How `run` and `parse` report errors, which `--format` chooses (ADR-0084: the errors of `run` as
+/// JSON on standard error).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Format {
+    /// `text`: lines for a person to read.
+    #[default]
+    Text,
+    /// `json`: one JSON object on a line of its own for each error, for a program to read.
+    Json,
 }
 
 /// How a command asks Cargo for the crates of a project. Both options go to Cargo as they are.
@@ -195,6 +213,8 @@ pub(crate) enum Usage {
     /// The argument of `--seed`, `--memory`, or `--instructions`, which the enum holds, isn't a
     /// whole number in decimal that a `u64` holds.
     NotANumber(&'static str, OsString),
+    /// The argument of `--format`, which the enum holds, names no format.
+    UnknownFormat(OsString),
     /// `parse` has no file to read.
     NoFile,
     /// `run` has no script to run, and the current folder is in no script crate.
@@ -221,6 +241,11 @@ impl fmt::Display for Usage {
                 f,
                 "option '{option}' needs a whole number from 0 to {}, not '{}'",
                 u64::MAX,
+                argument.display()
+            ),
+            Self::UnknownFormat(argument) => write!(
+                f,
+                "option '--format' needs 'text' or 'json', not '{}'",
                 argument.display()
             ),
             Self::NoFile => f.write_str("no file to parse"),
@@ -301,23 +326,27 @@ fn prompt_command(args: &[OsString]) -> Result<Command, Usage> {
     }))
 }
 
-/// Reads the arguments of `parse`: `--tree` and the file, in either order. After `--`, every
-/// argument is a file, so `parse -- --tree` reads a file named `--tree`.
+/// Reads the arguments of `parse`: `--tree`, `--format`, and the file, in any order. After `--`,
+/// every argument is a file, so `parse -- --tree` reads a file named `--tree`.
 fn parse_command(args: &[OsString]) -> Result<Command, Usage> {
     let mut tree = false;
+    let mut format = Format::default();
     let mut path = None;
     let mut options = true;
-    for arg in args {
+    let mut position = 0;
+    while let Some(arg) = args.get(position) {
         match arg.to_str() {
             Some("--") if options => options = false,
             Some("--tree") if options => tree = true,
+            Some("--format") if options => format = format_argument(args, &mut position)?,
             Some("-h" | "--help") if options => return Ok(Command::Help),
             _ if options && is_option(arg) => return Err(Usage::UnknownOption(arg.clone())),
             _ if path.is_none() => path = Some(PathBuf::from(arg)),
             _ => return Err(Usage::ExtraArgument(arg.clone())),
         }
+        position += 1;
     }
-    path.map(|path| Command::Parse { path, tree })
+    path.map(|path| Command::Parse { path, tree, format })
         .ok_or(Usage::NoFile)
 }
 
@@ -371,7 +400,8 @@ fn sync_command(args: &[OsString]) -> Result<Command, Usage> {
 ///
 /// `-e` and `-l` take the rest of their argument, as in `-eprint(1)`, or else the next argument,
 /// which must not start with `-`, as PUC-Rio's `lua` reads them. `--seed`, `--memory`, and
-/// `--instructions` take the next argument, a number. Of an option given twice, the last counts.
+/// `--instructions` take the next argument, a number, and `--format` takes it as a format's name.
+/// Of an option given twice, the last counts.
 ///
 /// Without a script, an `-e` runs its code alone, as in `lua`, and without either, `run` runs the
 /// program of a script crate. Only that asks Cargo for anything, so `--locked` and `--offline`
@@ -379,6 +409,7 @@ fn sync_command(args: &[OsString]) -> Result<Command, Usage> {
 fn run_command(args: &[OsString]) -> Result<Command, Usage> {
     let mut steps = Vec::new();
     let mut state = StateOptions::default();
+    let mut format = Format::default();
     let mut cargo = CargoOptions::default();
     let mut position = 1;
     let script = loop {
@@ -394,6 +425,7 @@ fn run_command(args: &[OsString]) -> Result<Command, Usage> {
             b"--instructions" => {
                 state.instructions = Some(number(args, &mut position, "--instructions")?);
             }
+            b"--format" => format = format_argument(args, &mut position)?,
             b"--locked" => cargo.locked = true,
             b"--offline" => cargo.offline = true,
             b"-h" | b"--help" => return Ok(Command::Help),
@@ -421,6 +453,7 @@ fn run_command(args: &[OsString]) -> Result<Command, Usage> {
     let script = Script {
         steps,
         state,
+        format,
         before: before.to_vec(),
         path,
         args,
@@ -465,6 +498,25 @@ fn number(args: &[OsString], position: &mut usize, option: &'static str) -> Resu
         .ok_or_else(|| Usage::NotANumber(option, arg.clone()))
 }
 
+/// Returns the format that the argument after `--format`, the option at `position` in `args`,
+/// names, and leaves `position` at it.
+///
+/// # Errors
+///
+/// Returns [`Usage::MissingArgument`] when nothing follows the option, and [`Usage::UnknownFormat`]
+/// when what follows names no format.
+fn format_argument(args: &[OsString], position: &mut usize) -> Result<Format, Usage> {
+    *position += 1;
+    let arg = args
+        .get(*position)
+        .ok_or(Usage::MissingArgument("--format"))?;
+    match arg.to_str() {
+        Some("text") => Ok(Format::Text),
+        Some("json") => Ok(Format::Json),
+        _ => Err(Usage::UnknownFormat(arg.clone())),
+    }
+}
+
 /// Returns whether `arg` reads as an option: `-` and at least one more byte. A lone `-` is a
 /// file's name.
 fn is_option(arg: &OsStr) -> bool {
@@ -477,8 +529,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::{
-        CargoOptions, Command, CrateCommand, Prompt, Script, Start, StateOptions, Step, Trust,
-        Usage, parse,
+        CargoOptions, Command, CrateCommand, Format, Prompt, Script, Start, StateOptions, Step,
+        Trust, Usage, parse,
     };
 
     fn parse_args(args: &[&str]) -> Result<Command, Usage> {
@@ -502,6 +554,7 @@ mod tests {
         Command::Run(Script {
             steps,
             state: StateOptions::default(),
+            format: Format::Text,
             before: os_strings(before),
             path: Some(PathBuf::from(path)),
             args: os_strings(args),
@@ -666,6 +719,7 @@ mod tests {
         Ok(Command::Run(Script {
             steps,
             state: StateOptions::default(),
+            format: Format::Text,
             before: os_strings(before),
             path: None,
             args: vec![],
@@ -694,6 +748,7 @@ mod tests {
             Ok(Command::Run(Script {
                 steps: vec![Step::Warnings],
                 state: sandboxed(),
+                format: Format::Text,
                 before: os_strings(&["run", "--sandbox", "-W", "--sandbox"]),
                 path: Some(PathBuf::from("a.lit")),
                 args: os_strings(&["b"]),
@@ -724,6 +779,7 @@ mod tests {
                     memory: Some(1_000_000),
                     instructions: Some(1000),
                 },
+                format: Format::Text,
                 before: os_strings(&before),
                 path: Some(PathBuf::from("a.lit")),
                 args: os_strings(&["--seed", "x"]),
@@ -828,6 +884,7 @@ mod tests {
         let script = Script {
             steps,
             state,
+            format: Format::Text,
             before: os_strings(before),
             path: None,
             args: vec![],
@@ -976,6 +1033,7 @@ mod tests {
         Ok(Command::Parse {
             path: PathBuf::from(path),
             tree,
+            format: Format::Text,
         })
     }
 
@@ -1032,6 +1090,91 @@ mod tests {
             &["parse", "a.lit", "-h"],
         ] {
             assert_eq!(parse_args(args), Ok(Command::Help), "{args:?}");
+        }
+    }
+
+    /// The format that `args` ask for, or `None` when their command reports no errors in one.
+    fn format_of(args: &[&str]) -> Result<Option<Format>, Usage> {
+        parse_args(args).map(|command| match command {
+            Command::Run(script) | Command::Crate(CrateCommand::Run { script, .. }) => {
+                Some(script.format)
+            }
+            Command::Parse { format, .. } => Some(format),
+            _ => None,
+        })
+    }
+
+    #[test]
+    fn reads_the_format_of_run_and_parse_and_the_last_of_two_counts() {
+        for (args, format) in [
+            (&["run", "a.lit"][..], Format::Text),
+            (&["run", "--format", "json", "a.lit"], Format::Json),
+            (&["run", "--format", "text", "a.lit"], Format::Text),
+            (&["run", "--format", "json", "-e", "x = 1"], Format::Json),
+            (&["run", "--format", "json", "--locked"], Format::Json),
+            (
+                &["run", "--format", "json", "--format", "text", "a.lit"],
+                Format::Text,
+            ),
+            (&["parse", "a.lit"], Format::Text),
+            (&["parse", "--format", "json", "a.lit"], Format::Json),
+            (
+                &["parse", "a.lit", "--tree", "--format", "json"],
+                Format::Json,
+            ),
+            (
+                &["parse", "--format", "text", "--format", "json", "a.lit"],
+                Format::Json,
+            ),
+        ] {
+            assert_eq!(format_of(args), Ok(Some(format)), "{args:?}");
+        }
+        // The help is the same in every format.
+        for command in ["run", "parse"] {
+            let args = [command, "--format", "json", "--help"];
+            assert_eq!(format_of(&args), Ok(None), "{command}");
+        }
+    }
+
+    #[test]
+    fn leaves_a_format_after_the_script_to_the_script() {
+        assert_eq!(
+            parse_args(&["run", "a.lit", "--format", "json"]),
+            Ok(run_script(vec![], &["run"], "a.lit", &["--format", "json"]))
+        );
+    }
+
+    #[test]
+    fn rejects_a_missing_or_unknown_format() {
+        for command in ["run", "parse"] {
+            assert_eq!(
+                parse_args(&[command, "--format"]),
+                Err(Usage::MissingArgument("--format")),
+                "{command}"
+            );
+            for format in ["", "JSON", "xml", "a.lit"] {
+                assert_eq!(
+                    parse_args(&[command, "--format", format, "a.lit"]),
+                    Err(Usage::UnknownFormat(OsString::from(format))),
+                    "{command} {format}"
+                );
+            }
+            assert_eq!(
+                parse_args(&[command, "--format=json", "a.lit"]),
+                Err(Usage::UnknownOption(OsString::from("--format=json"))),
+                "{command}"
+            );
+        }
+    }
+
+    #[test]
+    fn rejects_a_format_without_a_command() {
+        for args in [&["--format", "json"][..], &["-i", "--format", "json"]] {
+            assert_eq!(
+                parse_args(args),
+                Err(Usage::UnknownOption(OsString::from("--format"))),
+                "{args:?}"
+            );
         }
     }
 
@@ -1235,6 +1378,7 @@ mod tests {
             Ok(Command::Parse {
                 path: PathBuf::from(name.clone()),
                 tree: false,
+                format: Format::Text,
             })
         );
         let args = [OsString::from("run"), name.clone(), name.clone()];
@@ -1243,6 +1387,7 @@ mod tests {
             Ok(Command::Run(Script {
                 steps: vec![],
                 state: StateOptions::default(),
+                format: Format::Text,
                 before: vec![OsString::from("run")],
                 path: Some(PathBuf::from(name.clone())),
                 args: vec![name.clone()],
@@ -1264,6 +1409,7 @@ mod tests {
                     Step::Require(b"caf\xe9".to_vec()),
                 ],
                 state: StateOptions::default(),
+                format: Format::Text,
                 before: args.to_vec(),
                 path: None,
                 args: vec![],

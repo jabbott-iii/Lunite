@@ -21,8 +21,8 @@ the logic lives.
 
 | Command | Does | Lands in |
 | :- | :- | :- |
-| `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree, and `--format json` will report the errors as JSON | M1.10, M15.5 |
-| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, `--seed`, `--memory`, `--instructions`, and `--jit`, and from M15.5 `--format json`. With no script, inside a script crate, runs its `src/main.lit` | M2.15, M3.14, M14.6, M15.3, M15.5 |
+| `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree, and `--format json` reports the errors as JSON | M1.10, M15.5 |
+| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, `--seed`, `--memory`, `--instructions`, `--format json`, and `--jit`. With no script, inside a script crate, runs its `src/main.lit` | M2.15, M3.14, M14.6, M15.3, M15.5 |
 | `lunite test [paths...]` | Runs each script in `tests/`, or each path given, as a test | M15.8 |
 | `lunite check [paths...]` | Type checks files and reports `P`, `C`, and `T` diagnostics | M6.10 |
 | `lunite lint [paths...]` | Runs the lint rules; `--fix` applies certain fixes | M7.6 |
@@ -62,7 +62,8 @@ after it gives the same message. Each takes the next argument, which must be a w
 decimal, digits only, that an unsigned 64-bit integer holds. Any other argument, such as one with a
 sign, a point, an exponent, or a space, is a usage error too:
 `option '--seed' needs a whole number from 0 to 18446744073709551615, not '-1'`. `--seed=7` is an
-unknown option.
+unknown option. Since M15.5, `--format` takes the next argument too, and any but `text` and `json`
+is the usage error `option '--format' needs 'text' or 'json', not 'xml'`.
 
 Since M3.19, a command line that is empty, or starts with an option of the prompt, names no command:
 it starts the prompt or runs standard input, as
@@ -286,7 +287,7 @@ limits, as the next points say.
   `LUNITE_INIT` as text only, as a default state reads every chunk, so a precompiled one gives
   `attempt to load a binary chunk (mode is 't')`. `LUNITE_INIT` still runs, in the sandboxed
   state.
-- Built in M2.21, in `failure` in `crates/cli/src/run.rs`: after a runtime error's message come
+- Built in M2.21, in `describe` in `crates/cli/src/run.rs`: after a runtime error's message come
   where it points in the script and its hint, in the text format of
   [`diagnostics.md`](diagnostics.md#the-text-format) (ADR-0029: runtime errors with their source
   line, a caret, and a hint):
@@ -306,9 +307,9 @@ limits, as the next points say.
   `LUNITE_INIT`. A chunk that the script loads under the script's own chunk name, `@` and its
   path, can't be told apart from the script, so an error in it shows the script's line at its
   offsets.
-- Built in M15.1, in `describe_uncompiled` in `crates/cli/src/run.rs`: a syntax error that keeps a
-  chunk from compiling shows its place, its source line with carets, and its hint after its message,
-  in the same format:
+- Built in M15.1, in `Uncompiled` in `crates/cli/src/run.rs`: a syntax error that keeps a chunk from
+  compiling shows its place, its source line with carets, and its hint after its message, in the
+  same format:
 
   ```text
   lunite: main.lit:4: 'then' expected near 'end'
@@ -527,19 +528,26 @@ standard input and at the interactive prompt:
 
 ## JSON output of `run` and `parse` (ADR-0084)
 
-M15.5 will add `--format json` to `run` and `parse`. Each syntax diagnostic, runtime error, or limit
-error will be one JSON object, on one line of standard error, in the form
-[`diagnostics.md`](diagnostics.md#the-json-format) gives.
+Built in M15.5 as described here. With `--format json`, `run` and `parse` write each syntax
+diagnostic, runtime error, or limit error as one JSON object, on one line of standard error, in the
+form [`diagnostics.md`](diagnostics.md#the-json-format) gives. `--format text` is the default, and
+of a flag given twice, the last counts. `run` takes the flag for a script, the code of `-e`, and a
+script crate's program. The prompt always writes text, so `lunite` without a command doesn't take
+the flag.
 
-- Standard output holds the same bytes as without the flag, so a script's output still goes to a
-  pipe unchanged.
-- Without `--seed`, `run` draws the seed itself, and each error's object reports it. Running the
-  script again with that seed, the same arguments, and the same input gives the same object, unless
-  the script reads something that changed.
-- The script writes to standard error too, through `io.stderr` and warnings. `run` starts each
-  object on a line of its own, so when the script left a line unfinished there, `run` ends it
-  first.
-- A usage error, or a file that can't be read, keeps its text and its status 2.
+- Standard output holds the same bytes as without the flag, and the exit status is the same too.
+- Without `--seed`, `run` draws the seed itself, and the object of an `error` or a `limit` reports
+  it. Running the script again with that seed, the same arguments, and the same input gives the same
+  object, unless the script reads something that changed.
+- The script writes to standard error too, through `io.stderr` and warnings. `run` writes its object
+  after everything the script wrote there, on a line of its own, so when the script left a line
+  unfinished, `run` ends it first. It can't see what a program that the script started wrote, with
+  `os.execute` for example, so an object can follow a line that such a program left unfinished.
+- A script can write a line that looks like an object, and end with the status 1 by `os.exit(1)`. So
+  a program that runs a script it doesn't trust can't be sure that an object came from `run`.
+- `os.exit` ends the script without an error, so it writes no object. A usage error, a file that
+  can't be read, output that can't be written, and what Cargo or a script crate's `Cargo.toml` gets
+  wrong keep their text.
 
 ## `lunite test` (ADR-0085)
 
@@ -692,8 +700,8 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
 - Invariants 1 and 2: the property test `exits_with_a_status_from_the_table_for_every_argument_list`
   in `crates/cli/tests/cli.rs` runs the binary in a script crate on 256 generated lists of up to
   five arguments, built from every command and option, `-e`, `-l`, `--sandbox`, `-i`, `--seed`,
-  `--memory`, `--instructions`, `--locked`, and `--offline` among them, and from a number and files
-  of each kind `parse` and `run` meet, and checks that
+  `--memory`, `--instructions`, `--format`, `--locked`, and `--offline` among them, and from a
+  number, the names of the formats, and files of each kind `parse` and `run` meet, and checks that
   each exits with 0, 1, or 2, never with the 101 of a panic.
 - Invariant 3: the conformance runner's binary pass,
   `every_conformance_script_prints_what_puc_rio_printed_for_its_twin` in `crates/cli/tests/run.rs`,
@@ -711,9 +719,14 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
   `pcall` (M15.3). `tests/crates.rs` does so with the program of a script crate, and `tests/cli.rs`
   checks each flag with a missing and a malformed number. A unit test in `src/run.rs` checks that
   each flag changes its own setting of the state and no other.
-- Invariant 8: tests run scripts with and without `--format json`, compare standard output, and
-  parse each object, with a message that isn't valid UTF-8 and with a line the script left
-  unfinished among them. One replays a failure with the seed its object reports (M15.5).
+- Invariant 8: `tests/json.rs` runs scripts with and without `--format json` and compares their
+  standard output and status, output that isn't valid UTF-8 among it. It checks the whole object of
+  a runtime error, a limit, a syntax error in `run` and in `parse`, and an error of the compiler,
+  and replays a failure with the seed its object reports. It also checks the place of an error after
+  a byte order mark and a `#` line, applies the edits of a fix to the file, and gives `run` a
+  hostile message and lines that the script left unfinished on standard error. `tests/crates.rs`
+  does so with the program of a script crate, and `tests/cli.rs` checks a missing and an unknown
+  format (M15.5).
 - Invariant 9: a test runs two files, the first of which sets a global that the second must not see
   (M15.8).
 - Invariant 10: a test runs every example in the pages through the binary, and compares the output

@@ -27,8 +27,8 @@ use lunite::{Error, Function, Lua, Table, TopLevel, Value, Variadic};
 use lunite_syntax::Limits;
 
 use crate::Report;
-use crate::args::{Prompt, Script, Start};
-use crate::run::{self, Source, Stop};
+use crate::args::{Format, Prompt, Script, Start};
+use crate::run::{self, Source, Stop, Style, Uncompiled};
 
 /// The prompt before a new chunk, as Python's prompt writes it.
 const FIRST: &[u8] = b">>> ";
@@ -73,6 +73,7 @@ pub(crate) fn run(program: &OsStr, prompt: &Prompt, terminal: bool) -> io::Resul
     let script = Script {
         steps: Vec::new(),
         state: prompt.state,
+        format: Format::Text,
         before: prompt.args.clone(),
         path: None,
         args: Vec::new(),
@@ -107,12 +108,12 @@ const fn reading(start: Start, terminal: bool) -> Reading {
 /// the binary's version, to standard error, as `lua` and Python write theirs when their prompt
 /// starts, and runs the prompt on standard input, as [`session`] says.
 fn interactive(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Result<Report> {
-    let ran = run::execute(script.state, |lua, output| {
+    let ended = run::execute(script.state, |lua, output| {
         lua.set_input_source(LineAtATime);
         // The session's table is made before `LUNITE_INIT` runs, so the code of the session
         // can't change how it is made.
         session_table(lua).and_then(|env| {
-            run::prepare(lua, program, script, init).and_then(|()| {
+            run::prepare(lua, output, program, script, init).and_then(|()| {
                 // Standard error is the last place to report anything, so a banner that can't be
                 // written there is lost, as each prompt is.
                 let _ = writeln!(io::stderr(), "Lunite {}", env!("CARGO_PKG_VERSION"));
@@ -127,7 +128,7 @@ fn interactive(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Re
             })
         })
     })?;
-    Ok(run::report(ran, |error| run::failure(None, error)))
+    Ok(run::report(ended, Style::Text, None))
 }
 
 /// Makes the state as `lunite run` makes it, does what comes before a script, then reads
@@ -135,26 +136,25 @@ fn interactive(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Re
 /// with no arguments, as `lua`'s `dofile` runs it. An error in it shows its source line.
 fn from_stdin(program: &OsStr, script: &Script, init: Option<&OsStr>) -> io::Result<Report> {
     let mut source = None;
-    let ran = run::execute(script.state, |lua, _| {
-        run::prepare(lua, program, script, init).and_then(|()| {
+    let ended = run::execute(script.state, |lua, output| {
+        run::prepare(lua, output, program, script, init).and_then(|()| {
             let input = source.insert(run::read_stdin()?);
             let code = run::code(input);
             lua.load(code)
                 .name(STDIN)
                 .mode(run::mode(script.state.trust))
                 .exec()
-                .map_err(|error| run::stopped(error, Path::new("stdin"), code))
+                .map_err(|error| run::stopped(error, Path::new("stdin"), input, code))
         })
     })?;
-    Ok(run::report(ran, |error| {
-        let shown = source.as_deref().map(|input| Source {
-            chunk: STDIN.as_bytes(),
-            name: Path::new("stdin"),
-            code: run::code(input),
-            skip: 0,
-        });
-        run::failure(shown, error)
-    }))
+    let source = source.as_deref().map(|input| Source {
+        chunk: STDIN.as_bytes(),
+        name: Path::new("stdin"),
+        file: input,
+        code: run::code(input),
+        skip: 0,
+    });
+    Ok(run::report(ended, Style::Text, source))
 }
 
 /// Returns the session's table: an empty table whose `__index` is the state's globals, which each
@@ -309,8 +309,8 @@ impl Session<'_> {
             let (function, skip) = match compiled {
                 Ok(compiled) => compiled,
                 Err(error) => {
-                    let report = run::describe_uncompiled(&error, Path::new(&name), &text);
-                    let _ = err.write_all(report.as_bytes());
+                    let report = Uncompiled::new(error, Path::new(&name), &text, &text);
+                    let _ = err.write_all(report.text.as_bytes());
                     continue;
                 }
             };
@@ -493,6 +493,7 @@ impl History {
         self.entries.iter().map(|entry| Source {
             chunk: &entry.chunk,
             name: &entry.name,
+            file: &entry.code,
             code: &entry.code,
             skip: entry.skip,
         })

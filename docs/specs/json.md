@@ -7,9 +7,11 @@ built the values, the parser, and the writer as this spec describes, and the cra
 gives each item's details. Message framing lands in M9.1.
 
 `lunite-package` reads the JSON of `cargo metadata` with it
-([`package.md`](package.md#how-lunite-finds-the-crates)). The command line will write its errors
-with it from M15.5, and later the output of `--format json` and SARIF, and the language and debug
-servers will use it for every message they send and receive.
+([`package.md`](package.md#how-lunite-finds-the-crates)). Since M15.5, the command line writes the
+errors of `run` and `parse` with it, with `--format json`
+([`diagnostics.md`](diagnostics.md#the-json-format)). It will also write the diagnostics of the
+other tools as JSON and SARIF, and the language and debug servers will use it for every message they
+send and receive.
 
 ## Why a small JSON crate of Lunite's own
 

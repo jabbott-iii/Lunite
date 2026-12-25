@@ -18,7 +18,7 @@ use lunite_testkit::{Config, Source};
 const USAGE: &str = "\
 usage: lunite [options]
        lunite run [options] [<script> [args...]]
-       lunite parse [--tree] <file>
+       lunite parse [--tree] [--format <format>] <file>
        lunite new <path>
        lunite init
        lunite sync [--locked] [--offline]
@@ -50,6 +50,9 @@ options:
   --instructions <n>
                  with run or no command, stop code that runs more instructions
                  in one call, such as the one that runs the script
+  --format <format>
+                 with run or parse, report errors as text, the default, or as
+                 json, one object on a line of standard error for each error
   --locked       with run or sync, fail instead of changing Cargo.lock or
                  src/scripts.rs
   --offline      with run or sync, keep Cargo off the network
@@ -310,6 +313,34 @@ fn rejects_a_missing_or_malformed_number_of_run_with_status_2() {
 }
 
 #[test]
+fn rejects_a_missing_or_unknown_format_with_status_2() {
+    for command in ["run", "parse"] {
+        for (args, error) in [
+            (
+                &[command, "--format"][..],
+                "option '--format' needs an argument",
+            ),
+            (
+                &[command, "--format", "xml", "script.lit"],
+                "option '--format' needs 'text' or 'json', not 'xml'",
+            ),
+            // The usage error is text, whatever format an earlier option asked for.
+            (
+                &[command, "--format", "json", "--format", "", "script.lit"],
+                "option '--format' needs 'text' or 'json', not ''",
+            ),
+        ] {
+            let output = run(&mut lunite(args));
+            assert_eq!(
+                (stdout(&output), stderr(&output), output.status.code()),
+                ("", format!("lunite: {error}\n\n{USAGE}").as_str(), Some(2)),
+                "{args:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn rejects_parse_without_a_file_with_status_2() {
     let output = run(&mut lunite(&["parse", "--tree"]));
     assert_eq!(stdout(&output), "");
@@ -427,6 +458,9 @@ fn pieces(folder: &Path) -> Vec<String> {
         String::from("--memory"),
         String::from("--instructions"),
         String::from("1000"),
+        String::from("--format"),
+        String::from("json"),
+        String::from("text"),
         String::from("new"),
         String::from("init"),
         String::from("sync"),

@@ -12,6 +12,7 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
+use lunite_json::{Json, write};
 use lunite_package::{Files, Limits, ModuleGraph};
 
 use workspace::{Ran, Workspace, native};
@@ -367,6 +368,33 @@ lunite: {main}:2: 'then' expected near 'print'
         let ran = workspace.lunite("game", &["run"]).refused(status);
         assert_eq!(ran, expected);
     }
+}
+
+#[test]
+fn an_error_in_a_program_is_an_object_in_the_json_format() {
+    let workspace = new_game("json");
+    let main = native("src/main.lit");
+    // `write` escapes the backslashes that a path on Windows holds.
+    let file = write(&Json::String(main.clone()));
+    workspace.write(
+        "game/src/main.lit",
+        "local game = require('game')\ngame.greet()\n",
+    );
+    workspace.lunite("game", &["sync"]).printed();
+    let ran = workspace
+        .lunite("game", &["run", "--format", "json", "--seed", "7"])
+        .refused(1);
+    let chunk = file.trim_matches('"');
+    assert_eq!(
+        ran,
+        format!(
+            "{{\"type\":\"error\",\
+             \"message\":\"{chunk}:2: attempt to call a nil value (field 'greet')\",\
+             \"file\":{file},\"line\":2,\"column\":1,\"hint\":null,\
+             \"traceback\":[{{\"chunk\":{file},\"line\":2,\"function\":\"main chunk\"}}],\
+             \"seed\":\"7\"}}\n"
+        )
+    );
 }
 
 #[test]

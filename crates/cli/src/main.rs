@@ -26,6 +26,8 @@
 //! - [`parse`] runs `lunite parse`.
 //! - [`text`] writes a diagnostic, and what follows a runtime error's message, in the text format,
 //!   for people.
+//! - [`json`] writes a diagnostic, and an error that stopped a script, in the JSON format, for
+//!   programs.
 //! - [`tree`] writes the lossless tree, one line for each node, token, and piece of trivia.
 //!
 //! # Output and exit status
@@ -43,6 +45,7 @@
 
 mod args;
 mod create;
+mod json;
 mod parse;
 mod project;
 mod prompt;
@@ -195,7 +198,7 @@ fn command(program: &OsStr, args: &[OsString], out: &mut impl Write) -> io::Resu
         }
         Ok(Command::Run(script)) => run::run(program, &script),
         Ok(Command::Prompt(prompt)) => prompt::run(program, &prompt, io::stdin().is_terminal()),
-        Ok(Command::Parse { path, tree }) => parse::run(&path, tree, out),
+        Ok(Command::Parse { path, tree, format }) => parse::run(&path, tree, format, out),
         Ok(Command::Crate(command)) => current_folder(env::current_dir())
             .map_or_else(Ok, |folder| in_folder(program, command, &folder, out)),
         Err(usage) => Ok(Report::usage(&usage)),

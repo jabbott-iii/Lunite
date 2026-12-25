@@ -144,7 +144,7 @@ M6.3 adds the codes for `Lunite.toml`.
 | Format | Flag | Use |
 | :- | :- | :- |
 | Text | (default) | People: the code, the message, and the source line with the span underlined |
-| JSON Lines | `--format json` | Scripts: one JSON object per diagnostic, one per line, with stable field names |
+| JSON Lines | `--format json` | Programs: one JSON object for each diagnostic or error, each on a line of its own, with stable field names |
 | SARIF 2.1.0 | `--format sarif` | Code scanning: one Static Analysis Results Interchange Format (SARIF) log, which GitHub accepts as an upload |
 
 ### The text format
@@ -228,24 +228,31 @@ it has: its message alone, or its message and then its hint, after two spaces.
 
 ### The JSON format
 
-M15.5 will build this format for `lunite run` and `lunite parse` (ADR-0084: the errors of `run` as
-JSON on standard error), and `lunite check` will reuse its writer (M6.10). Each object is on one
-line. Its `type` says what it reports: `diagnostic`, for a problem that has a code; `error`, for a
-runtime error; or `limit`, for a script that a limit stopped. The names below are the design's,
-which M15.5 settles; from then on they are stable, so a script can rely on them.
+Built in M15.5 as described here, in `crates/cli/src/json.rs`, for `lunite run` and `lunite parse`
+(ADR-0084: the errors of `run` as JSON on standard error). `lunite check` will reuse its writer
+(M6.10). Each object is on one line, which ends with a line feed. Its `type` says what it reports:
+
+- `diagnostic`: a problem that has a code, such as a syntax error
+- `error`: any other error that stopped a script, such as a runtime error
+- `limit`: a limit that stopped a script
+
+The names and meanings of the fields are stable, so a program can rely on them. A later version may
+add a field, so a program ignores each one it doesn't know.
 
 | Field | In | Holds |
 | :- | :- | :- |
-| `type` | All | `diagnostic`, `error`, or `limit` |
-| `message` | All | The message, as the text format gives it |
-| `file`, `line`, `column` | `diagnostic`, `error` | Where the span starts, counted from 1, with columns in bytes; `null` for an error with no location |
-| `code`, `severity`, `notes`, `fixes` | `diagnostic` | As [the diagnostic](#the-diagnostic) defines them, each fix with its edits as byte offsets in the file and the text to write |
-| `hint` | `error` | The hint, or `null` |
-| `traceback` | `error` | A list of frames, the innermost first, each with its `chunk`, `line`, and `function` |
+| `type` | All | `"diagnostic"`, `"error"`, or `"limit"` |
+| `message` | All | The message. A diagnostic's is the one after its code in the text format, and any other's is the one after `lunite:` |
+| `file`, `line`, `column` | `diagnostic`, `error` | Where the span starts: the file as the command names it, then the line and the column, both counted from 1, with columns in bytes. All three are `null` for an error that points at no place in the script |
+| `code`, `severity` | `diagnostic` | Two strings, such as `"P0013"` and `"error"` |
+| `notes` | `diagnostic` | A list of strings, which the text format shows after `= hint:` |
+| `fixes` | `diagnostic` | A list of fixes, each with a `message` and its `edits`. Each edit has `start` and `end`, offsets in bytes from the start of the file, and the `text` to write in place of the bytes from `start` up to `end` |
+| `hint` | `error` | The hint, a string, or `null` |
+| `traceback` | `error` | A list of frames, the innermost first, each with its `chunk`, `line`, and `function`. The `line` of a native function is `null`, and its `chunk` is `"[C]"` |
 | `seed` | `error`, `limit` | The state's seed, a string of decimal digits |
 
-For example, `print(t.x)` on line 3 of `main.lit`, where `t` is `nil`, will give this object, shown
-here on several lines:
+For example, `print(t.x)` on line 3 of `main.lit`, where `t` is `nil`, gives this object, shown here
+on several lines:
 
 ```json
 {
@@ -260,14 +267,47 @@ here on several lines:
 }
 ```
 
+A file that holds `if x:`, `  print(2)`, and `end`, each on a line of its own, gives this one:
+
+```json
+{
+  "type": "diagnostic",
+  "message": "'then' expected near 'end'",
+  "file": "main.lit",
+  "line": 3,
+  "column": 1,
+  "code": "P0013",
+  "severity": "error",
+  "notes": ["write `then` in place of the `:` at the end of line 1"],
+  "fixes": [
+    {
+      "message": "replace ':' with 'then'",
+      "edits": [{ "start": 4, "end": 5, "text": " then" }]
+    }
+  ]
+}
+```
+
+- `parse` writes an object for each error of a file. `run` stops at the first, and writes the object
+  that `parse` writes first.
+- An `error` has a place only when an expression of the script itself failed, such as an index of
+  `nil`, as in the text format. An error in a module, in a chunk that `load` made, or in the code of
+  `-e`, `-l`, or `LUNITE_INIT` has `null` for its place, and so has one in a precompiled script. So
+  has one that `error`, `assert`, or a library function raised. The first frame of its traceback
+  that has a line, if one does, says where it was raised.
+- A `diagnostic` always has a place. In the code of `-e` or `LUNITE_INIT`, its `file` is
+  `(command line)` or `LUNITE_INIT`, the name that the text format shows.
+- An error that keeps a chunk from running but has no code is an `error` too, with no place, no
+  hint, and no frames: one of the compiler's own, such as a `goto` with no label, or that of a
+  damaged precompiled chunk.
 - The seed is a string because `lunite-json` holds each number as an `f64`, as many JSON readers do,
   which is exact only up to 2^53, and a seed has 64 bits.
-- JSON text is UTF-8, so each sequence of bytes in a message that isn't valid UTF-8 becomes U+FFFD,
-  as in the text format. Line breaks and control characters are escaped, so an object never takes a
-  second line.
-- An error that `error`, `assert`, or a library function raised has no location, so its `file`,
-  `line`, and `column` are `null`, and the first frame of its traceback that has a line says where
-  it was raised.
+- JSON text is UTF-8, so each sequence of bytes that isn't valid UTF-8 in a message or a name
+  becomes U+FFFD, as in the text format. A fix whose text isn't valid UTF-8 is left out, because
+  writing U+FFFD in its place would damage the file.
+- Each control character is escaped, such as a line feed as `\n`, and so are U+2028 and U+2029, the
+  line and paragraph separators, at which some programs also end a line. So an object never takes a
+  second line, whatever a script puts in its message.
 
 ## Suppression comments
 
@@ -348,7 +388,9 @@ sinks = ["game.run_command"]
 - Invariant 2: a property test runs every tool on generated programs, valid and broken, and checks
   each span.
 - Invariant 3: tests parse the JSON Lines output with `lunite-json`, and check SARIF logs for the
-  fields that SARIF 2.1.0 requires.
+  fields that SARIF 2.1.0 requires. Since M15.5, unit tests in `crates/cli/src/json.rs` check every
+  field of each type of object, and that 256 generated messages, made of control characters, line
+  separators, and bytes that aren't UTF-8, each give one line that reads back as the same text.
 - Invariant 4: tests cover each comment form, a suppression of an absent code, and a suppression
   of a `P` code.
 - Invariant 5: hostile-input tests in `lunite-analysis` give files with unknown keys, values of the

@@ -1,7 +1,7 @@
 //! `lunite parse <file>`: reads a file, prints its lossless tree when `--tree` asks for it,
-//! and reports each of its lexical and syntax errors in the text format, as the
-//! [command-line spec] describes. Each command has a module of its own, which the entry point
-//! calls.
+//! and reports each of its lexical and syntax errors in the text format, or with `--format json`,
+//! in the JSON format, as the [command-line spec] describes. Each command has a module of its own,
+//! which the entry point calls.
 //!
 //! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md#commands
 
@@ -11,13 +11,15 @@ use std::path::Path;
 
 use lunite_syntax::{Error, Limits, Origin, Severity, SourceId, SyntaxTree, diagnostics, lex};
 
+use crate::args::Format;
+use crate::json::{self, Place};
 use crate::{Report, Status, text, tree};
 
-/// Reads the file at `path` as a file of Lunite source, under the default [`Limits`], which
-/// refuse a file over 16 MB, or one whose reading would take more than 176 bytes of memory for
-/// each of those bytes, and writes its lossless tree to `out` when `print_tree` is set. It
-/// reports each diagnostic in the text format, in the order PUC-Rio Lua 5.5.1's parser meets the
-/// errors.
+/// Reads the file at `path` as a file of Lunite source, under the default [`Limits`], which refuse
+/// a file over 16 MB, or one whose reading would take more than 176 bytes of memory for each of
+/// those bytes, and writes its lossless tree to `out` when `print_tree` is set. It reports each
+/// diagnostic in `format`, in the order PUC-Rio Lua 5.5.1's parser meets the errors. In the JSON
+/// format, each is one object on a line of its own.
 ///
 /// The report's status is [`Status::Failure`] when a diagnostic is an error, [`Status::Trouble`]
 /// when the file couldn't be read, with the reason, and [`Status::Success`] otherwise.
@@ -25,7 +27,12 @@ use crate::{Report, Status, text, tree};
 /// # Errors
 ///
 /// Returns the error of the first write to `out` that fails.
-pub(crate) fn run(path: &Path, print_tree: bool, out: &mut impl Write) -> io::Result<Report> {
+pub(crate) fn run(
+    path: &Path,
+    print_tree: bool,
+    format: Format,
+    out: &mut impl Write,
+) -> io::Result<Report> {
     let limits = Limits::default();
     let source = match read(path, limits.source_len) {
         Ok(source) => source,
@@ -58,7 +65,13 @@ pub(crate) fn run(path: &Path, print_tree: bool, out: &mut impl Write) -> io::Re
     let found = diagnostics(&lexed, &events);
     let errors: String = found
         .iter()
-        .map(|diagnostic| text::render(path, &source, lexed.lines(), diagnostic))
+        .map(|diagnostic| match format {
+            Format::Text => text::render(path, &source, lexed.lines(), diagnostic),
+            Format::Json => {
+                let place = Place::new(path, lexed.lines(), diagnostic.span.start);
+                json::diagnostic(place, diagnostic, 0)
+            }
+        })
         .collect();
     let status = if found
         .iter()
