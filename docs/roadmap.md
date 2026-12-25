@@ -4671,6 +4671,42 @@ The parser waits for M17.3, which tests the syntax on real models first.
     - Each mistake that M17.3 recorded gets an error that names its correction, or is accepted.
   - Verify: `cargo test -p lunite-cli -p lunite-syntax --locked`
 
+- [ ] **M17.13 — cli: `lunite mcp`, three tools for agents without a shell**
+  - Note: added on 2026-12-25, the owner's choice (ADR-0104: three tools over the Model Context
+    Protocol, MCP).
+  - Note: 2026-12-25, the newest revision of the protocol was 2026-07-28. A server must answer
+    `server/discover` and, when it has tools, `tools/list` and `tools/call`. Each request carries
+    its protocol version in `_meta`, and there is no `initialize`. A message is one line, with no
+    line break inside it, and only messages may go to standard output. A tool that fails gives a
+    result with `isError`, which the model sees, and not a protocol error.
+  - Depends: M17.9, M17.10, M18.4
+  - Decide first:
+    - Which revisions of the protocol the server speaks. The agent recommends the newest one when
+      the task starts, and also those with `initialize`, if clients that people use still send it.
+    - The server's default limits on output and time. The agent recommends 32 KB of output for each
+      call, because a model reads all of it, and 10 s. Memory and instructions keep the limits of
+      `Limits::default()`.
+  - Do:
+    - Read the protocol's specification again, because it changes.
+    - Give `lunite-json` a reader of messages of one line each, which stops at a size limit, and the
+      JSON-RPC layer that [`specs/json.md`](specs/json.md#message-framing) describes. Fuzz both with
+      a target of their own.
+    - Build `lunite mcp` with the tools `run`, `check`, and `docs`, as
+      [`specs/cli.md`](specs/cli.md#lunite-mcp-adr-0104) describes, with the folder and limit flags
+      of `lunite run`.
+    - Test the built binary with hostile messages: an endless line, bytes that aren't UTF-8, deep
+      nesting, an unknown method or tool, arguments of the wrong type, and a script that tries to
+      write to the protocol's stream, to exit, or to run without end.
+  - Accept:
+    - `run` gives the text that `lunite run` writes for the same script, apart from the script's
+      name, and `docs` gives the text of `primer` and of `api`.
+    - `check` gives every error that `lunite run` finds before it starts a script, and runs nothing.
+    - Without a flag, a script reads no file, and no argument of a tool grants one.
+    - After each hostile message or script, the server answers the next call correctly.
+    - The answer to `tools/list` is at most 2,000 bytes, so three tools cost a session little.
+    - Two clients that people use call each tool.
+  - Verify: `cargo test -p lunite-cli -p lunite-json --locked`; and a person connects two clients
+
 - [ ] **M17.12 — lunite: a Lunite parser written in Lunite, as a test program**
   - Note: added on 2026-12-25, the owner's choice, after asking whether Lunite should compile
     itself. The agent advised against that, because every script would load more slowly, and a
@@ -4699,11 +4735,13 @@ The parser waits for M17.3, which tests the syntax on real models first.
   - Verify: `cargo test -p lunite --locked`
 
 - [ ] **M17.11 — experiment: repeat the test with the finished binary**
-  - Depends: M17.9, M17.10, M17.12
+  - Depends: M17.9, M17.10, M17.12, M17.13
   - Decide first: which models run it, and the most it may cost.
   - Do:
     - Give the models of M17.3, and one that wasn't in it, the binary alone, and repeat the tasks
       in `experiments/tasks/`.
+    - Have one model do the same tasks through `lunite mcp` with no shell, and record its tokens
+      beside those of the same model with a shell (ADR-0104).
   - Accept:
     - Each model spends fewer tokens for each finished task in Lunite than in Python, with the
       reference counted.
@@ -4821,6 +4859,8 @@ the owner added M4.10, which reports every wrong name in one run (ADR-0103).
   - Note: 2026-12-25, the owner's choice (ADR-0103). A script with three wrong names needs three
     runs today to find them all, and `lunite run` shows one of a file's three syntax errors, where
     `lunite parse` shows all three.
+  - Note: 2026-12-25, the `check` tool of `lunite mcp` (M17.13) reports the same errors, so test it
+    here too.
   - Depends: M4.6, M18.2
   - Do:
     - Report every undeclared name of a chunk, and every syntax error of one that doesn't parse, up
@@ -5238,6 +5278,8 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
   - Note (from M15.5): `json::diagnostic` in `crates/cli/src/json.rs` writes a diagnostic's object.
     It has no field for labels, because no `P` diagnostic has one, so this task adds the field, with
     each label's place, if the type checker's diagnostics have them.
+  - Note: 2026-12-25, the `check` tool of `lunite mcp` (M17.13) then gives what this command prints
+    (ADR-0104).
   - Depends: M6.6, M6.9, M15.5
   - Do:
     - Build `lunite check` with text and JSON Lines output, and the diagnostic registry test of
@@ -5415,9 +5457,12 @@ navigation, rename, and formatting from `lunite lsp`.
   - Note (from M6.9): `lunite_json::parse` refuses a document past `Limits::len`, but only once the
     caller holds it, so framing checks the header's length against the limit before it reads the
     body.
-  - Depends: M6.9
+  - Note: 2026-12-25, M17.13 comes first and builds the JSON-RPC layer, for messages of one line
+    each (ADR-0104), so this task adds the `Content-Length` header to it.
+  - Depends: M6.9, M17.13
   - Do:
-    - Build the framing and JSON-RPC layer of [`specs/json.md`](specs/json.md#message-framing).
+    - Build the `Content-Length` framing, on the JSON-RPC layer of M17.13, as in
+      [`specs/json.md`](specs/json.md#message-framing).
   - Accept:
     - A header that lies about its length is rejected without reading past the limit.
   - Verify: `cargo test -p lunite-json --locked`

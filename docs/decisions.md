@@ -5992,7 +5992,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0095 — Teach the language to any model from the binary, in as few tokens as possible
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0104 adds the server of tools that this record left for later
 - **Date:** 2026-12-25
 - **Context:**
   - No model has seen the new syntax in its training, so each session must read about it first.
@@ -6350,3 +6350,59 @@ it is `Proposed`, and no code may depend on it.
   - Checking every field that is read: it would refuse a script that asks whether a function exists.
 - **Revisit when:** M17.11 shows models spending retries on a kind of mistake that the compiler
   could have named.
+
+## ADR-0104 — Serve three tools over the Model Context Protocol, from the `lunite` binary
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - The Model Context Protocol (MCP) is how many AI applications give a model tools: a client, such
+    as a chat application or an editor, starts a server, and the model calls the server's tools.
+  - An agent with a shell can already use every `lunite` command. An agent without one, as in some
+    chat applications, can't run Lunite at all.
+  - Many clients put the description of every tool into each session, so each tool costs tokens even
+    when nobody calls it. A command costs none until it is used.
+  - ADR-0095 left such a server for later, to be built on the output of the commands.
+  - The [specification](https://modelcontextprotocol.io/specification/latest) still changes. Its
+    revision of 2026-07-28 has no `initialize` handshake, which earlier revisions start with. Each
+    message is one line of JSON-RPC (a format for calls written in JSON), where the editor protocols
+    of ADR-0015 put a `Content-Length` header before each message.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-25):
+  - **`lunite mcp` serves MCP** over standard input and output. It opens no network port, and it
+    uses `lunite-json` and no third-party code.
+  - **It has three tools:** `run` runs a script, `check` reports a script's mistakes without running
+    it, and `docs` gives the reference or the entry of one library function. Each gives the text
+    that the matching command prints.
+  - **It is safe by default.** A script gets no files, no shell, and no environment variables. The
+    person who starts the server can grant folders, and a tool call can't.
+  - **Memory, work, output, and time are always limited.**
+  - **The command line stays the main way to use Lunite,** and the language gets no library for
+    MCP. A host that wants scripts to reach a server gives them functions of its own.
+  - The agent chose the rest:
+    - **Each call runs in a new state,** so nothing that one script leaves behind reaches the next.
+    - **A script never reaches the server's own standard input or output,** which carry the
+      protocol. The server collects what the script prints, and gives it no input.
+    - **No flag grants a script the shell,** not even `--trust`, which `lunite mcp` doesn't take. It
+      doesn't read `LUNITE_INIT` either.
+    - **The server handles one request at a time,** because no Lunite crate starts a thread. It
+      reads a client's cancellation only after the running script ends, and the time limit bounds
+      that wait.
+- **Consequences:**
+  - Good: an agent without a shell can run Lunite code, for example to filter data in one script
+    instead of many tool calls.
+  - Good: the tools reuse the commands' output, so there is one behavior to build and test.
+  - Bad: the protocol changes, so the server needs upkeep that the commands don't.
+  - Bad: messages from a client are one more input that can be hostile, so the server needs tests
+    with hostile input, and a fuzz target.
+  - Bad: a script stopped by the time limit can stop at a different place on each run.
+  - Follow-up: M17.13 builds the server. M17.11 measures what it costs an agent, compared with the
+    shell. M9.1 adds the header of the editor protocols to the same code for messages.
+- **Alternatives considered:**
+  - No server: nothing to keep up, but agents without a shell are left out.
+  - One tool for each command: complete, but the descriptions would cost every session tokens for
+    commands that are rarely called.
+  - A server over HTTP: it could serve several people at once, but it opens a port, and needs
+    authentication and encryption, which Rust's standard library doesn't have.
+  - A library for MCP in the language: it would give a script a way out of the sandbox.
+- **Revisit when:** M17.11 shows that agents with a shell also spend fewer tokens through the
+  server, or a revision of the protocol can't be served over standard input and output.

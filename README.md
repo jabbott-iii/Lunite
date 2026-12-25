@@ -291,7 +291,9 @@ a state of its own, and shows what a test wrote only when it fails.
   same code written in Lua, apart from the differences the [decision log](docs/decisions.md)
   records.
 - **A language that any model can learn from the binary:** a reference of at most 1,500 tokens, a
-  command that looks up one library function, and errors that say what to write instead.
+  command that looks up one library function, and errors that say what to write instead. For agents
+  without a shell, `lunite mcp` will offer the same as three tools over the Model Context Protocol
+  (MCP), and run their scripts in the sandbox.
 - **Memory safety:** the heap will be safe Rust, and `unsafe` code will be confined to the JIT's
   executable memory.
 - **A sandbox:** hosts will choose which libraries each script gets, and the VM will enforce

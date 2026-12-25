@@ -58,7 +58,8 @@ host allows, within limits the VM enforces (ADR-0014).
    network, it teaches the language with `primer`, looks up one library function with `api`, and
    explains each code with `explain` (ADR-0085, ADR-0095). `run` gives a script no files and no
    shell unless a flag grants them (ADR-0099). It also starts a script crate with `new` and `init`,
-   and leaves its dependencies to Cargo (ADR-0081).
+   and leaves its dependencies to Cargo (ADR-0081). `mcp` gives an agent without a shell three
+   tools: one runs a script, one checks it, and one looks up the language (ADR-0104).
 8. Editors get type-aware auto complete, live diagnostics, and a debugger through `lunite lsp`
    and `lunite dap` (ADR-0015).
 9. Lunite meets the performance budgets below once they are agreed.
@@ -155,7 +156,7 @@ weeks, L is one to three months, and XL is more than three months.
 | Embedding API and sandbox (M3) | M | Rust types that tie values to their state, plus limits counted inside library calls |
 | Script crates and modules (M14) | M | A TOML parser that keeps comments for editing, a module graph built from Cargo's metadata or from a host's crates, a namespace for each crate in the VM and the tools, and a generated file of modules |
 | Help for coding agents and newcomers in the binary (M15) | M | Hints for Python's syntax and names, a traceback in the VM, JSON errors, flags for the seed and limits, a page for each diagnostic code, a primer whose examples run as tests, and a test runner |
-| The dense syntax and its reference (M17) | XL | A test with several models, a second parser, compiler changes, types with a fixed field layout, a denser library, every script and Rust test converted, and a parser written in Lunite as a test |
+| The dense syntax and its reference (M17) | XL | A test with several models, a second parser, compiler changes, types with a fixed field layout, a denser library, every script and Rust test converted, a parser written in Lunite as a test, and a small server for agents without a shell |
 | A faster interpreter and safe defaults (M18) | L | A profile and its fixes, benchmark scripts with Lua 5.5 twins, instructions rewritten in place, a read-only library, two new limits, and flags that grant files |
 | Type annotations and strict checks (M4) | M | Annotations that the compiler drops, two checks in every chunk, every wrong name in one run, and strings and lists that grow in place |
 | Permissions for script crates (M19) | M | A key in `Cargo.toml`, a check in each function that reaches outside the state, and hostile tests of crates that borrow each other's functions |

@@ -301,6 +301,9 @@ After a limit error, the host may call into the state again, with the same limit
 
 ## Isolation
 
+`lunite mcp`, which M17.13 builds, will run each script it is sent in a state of its own, with no
+files unless the person who starts it grants a folder (ADR-0104).
+
 From M18.2 on, no script will change the standard library, not even in its own state: a write to a
 library's table, to the metatable of a type, or to a global that names the library raises an error
 (ADR-0098: a read-only standard library). From M19.2 on, a script crate will reach files, programs,

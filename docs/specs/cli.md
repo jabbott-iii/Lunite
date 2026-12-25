@@ -37,6 +37,7 @@ the logic lives.
 | `lunite primer` | Prints one page on how Lunite differs from Lua and from Python; from M17.9 on, a reference of at most 1,500 tokens | M15.7 |
 | `lunite api [name]` | Lists the library's modules, or prints one function's signature and an example (ADR-0095) | M17.9 |
 | `lunite outline <file>` | Prints a file's signatures without its bodies (ADR-0095) | M17.9 |
+| `lunite mcp` | Serves three tools to an AI application on standard input and output (ADR-0104) | M17.13 |
 | `lunite [options]` | Without a command, starts an interactive prompt when standard input is a terminal or `-i` asks for it, and otherwise runs standard input as a script (ADR-0033); `--sandbox`, `--seed`, `--memory`, and `--instructions` | M3.19, M15.3 |
 
 The checking commands share `--format text|json|sarif` and `--settings <file>`, which names a
@@ -651,6 +652,29 @@ Python habit that gets a hint: the names in [`vm.md`](vm.md#errors), and the syn
 that changes what the page says changes the page too. M17.9 rewrites it as a reference that compares
 Lunite with no other language (ADR-0095).
 
+## `lunite mcp` (ADR-0104)
+
+M17.13 builds this command, for agents that have no shell. It serves the Model Context Protocol
+(MCP), with which an AI application gives a model tools, on standard input and output (ADR-0104:
+three tools over MCP). The application starts it, and the model calls its tools:
+
+| Tool | Argument | What it gives |
+| :- | :- | :- |
+| `run` | The text of a script | What `lunite run` writes for it: its output, and its error if it fails |
+| `check` | The text of a script | Every error found before a script starts, without running it. From M6.10 on, what `lunite check` prints |
+| `docs` | A name, or nothing | What `lunite api` prints for the name, or without one, `lunite primer` |
+
+- **Grants:** a script gets no files, no shell, and no environment variables. `--read` and
+  `--write` grant folders, as for `lunite run`, to every script of the session. Only the person who
+  starts the server can pass them. There is no `--trust`.
+- **Limits:** memory, instructions, output, and time are limited in each call. The flags of
+  `lunite run` change the limits, and a tool's arguments can't.
+- **Separate runs:** each call runs in a new state. A script gets an empty standard input, and what
+  it prints goes into the tool's result, because the server's own streams carry the protocol.
+  `os.exit` ends the script and not the server.
+- **One call at a time:** the server starts no thread, so it reads a message that cancels a call
+  only after the script ends. The time limit bounds that wait.
+
 ## Exit status
 
 | Status | Meaning |
@@ -690,6 +714,8 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
 9. No global, loaded module, or changed library of one test that `lunite test` runs reaches another
    test. A file that one test writes does (M15.8).
 10. Every example in the code pages and the primer gives what its page says (M15.6, M15.7).
+11. `lunite mcp` writes only messages of its protocol to standard output, whatever a script does
+    (M17.13).
 
 ## Tests
 

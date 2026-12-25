@@ -4,7 +4,8 @@
 Language Server Protocol and the Debug Adapter Protocol. It exists because ADR-0002 rules out JSON
 crates, and ADR-0015 (proposed: editor support through servers of Lunite's own) needs JSON. M6.9
 built the values, the parser, and the writer as this spec describes, and the crate's API reference
-gives each item's details. Message framing lands in M9.1.
+gives each item's details. Messages of one line each land in M17.13, and those with a header in
+M9.1.
 
 `lunite-package` reads the JSON of `cargo metadata` with it
 ([`package.md`](package.md#how-lunite-finds-the-crates)). Since M15.5, the command line writes the
@@ -99,10 +100,16 @@ M6.9 settled these details:
 
 ## Message framing
 
-Both protocols send each message as a header, `Content-Length: <bytes>\r\n\r\n`, followed by the
-JSON body. The framing module reads a header, checks the length against the message limit, and
-reads exactly that many bytes. A JSON-RPC 2.0 layer on top turns messages into requests,
-responses, and notifications, matched by `id`.
+M17.13 builds the first part of this section, for the Model Context Protocol (ADR-0104: three tools
+for AI applications). There each message is one line of JSON, with no line break inside it, so the
+reader takes a line and refuses one that passes the message limit, before it holds more than that.
+A JSON-RPC 2.0 layer on top turns messages into requests, responses, and notifications, matched by
+`id`.
+
+M9.1 adds the framing of the Language Server Protocol and the Debug Adapter Protocol. Both send each
+message as a header, `Content-Length: <bytes>\r\n\r\n`, followed by the JSON body. The framing
+module reads a header, checks the length against the message limit, and reads exactly that many
+bytes.
 
 ## Invariants
 
@@ -129,4 +136,4 @@ responses, and notifications, matched by `id`.
   one past each, ten million open brackets, an object of 200,000 keys, numbers of a million
   digits, and every prefix of 50 generated documents.
 - Invariant 3, in M9.1: hostile-input tests with lengths of 0, the limit, one past it, and a header
-  that lies about its length.
+  that lies about its length. In M17.13: a line at the limit, one past it, and one that never ends.
