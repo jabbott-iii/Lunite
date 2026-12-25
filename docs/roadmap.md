@@ -4252,7 +4252,15 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
       script left a line unfinished on standard error.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M15.6 — cli: `lunite explain` and a page for each code**
+- [x] **M15.6 — cli: `lunite explain` and a page for each code**
+  - Note: 2026-12-24, the registry had 46 codes by now, `P0001` to `P0028` and `M0001` to `M0018`,
+    which M14.10 added, so there are 46 pages, 36 KB in all.
+    [`specs/cli.md`](specs/cli.md#the-shape-of-a-code-page) gives their shape, which the tests read.
+    The `M` pages show parts of a script crate, and the tests run them too, through `lunite sync`,
+    though this task asks that only of the `P` pages. The code's letter can be lowercase, as with
+    `rustc --explain`.
+  - Note: 2026-12-24, the pages of `M0005` and `M0006` name Lunite's version, so each release
+    changes them, as [`05-release.md`](05-release.md#making-a-release) says.
   - Note: 2026-12-21, the owner asked for it. The pages are in `crates/cli/`, because Cargo
     publishes only the files in a crate's folder (ADR-0085).
   - Depends: M1.10
@@ -4275,6 +4283,9 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
     `elseif`, `while`, or `for` header, of an `else`, or of a function's parameters.
   - Note (from M15.2): the names are `True`, `False`, `None`, `len`, `str`, and `range`. Until M4.6,
     a read of one that raises no error, such as `while True do`, gives no hint.
+  - Note (from M15.6): `crates/cli/src/explain.rs` builds each page in with `include_str!`, and
+    `crates/cli/tests/explain.rs` splits a page into its fenced blocks and runs them. Compound
+    assignment, such as `+=`, doesn't exist until M4.1.
   - Depends: M15.1, M15.2
   - Do:
     - Write `crates/cli/pages/primer.md`: what differs from Lua, then what differs from Python, with

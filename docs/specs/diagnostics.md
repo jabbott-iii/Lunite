@@ -73,12 +73,12 @@ A code is never renamed, and a removed code's number is never reused. Each task 
 diagnostic adds its row to the registry below, in the same change.
 
 Each kind of lexical and syntax error in `lunite-syntax` has a `P` code of its own (the owner's
-choice, 2026-11-26), so a code can have a page of its own that explains it. M15.6 will write one for
-each code in the registry, which `lunite explain` prints ([`cli.md`](cli.md)), and from then on each
-task that adds a diagnostic adds its page in the same change. The lexer's kinds come
-first, then the parser's, each in the order its enum lists them. Each message is PUC-Rio Lua
-5.5.1's where the syntax is Lua's; [`syntax.md`](syntax.md#syntax-errors) says how the diagnostics
-are made from the errors.
+choice, 2026-11-26), so a code can have a page of its own that explains it. Since M15.6, each code
+in the registry has one, in `crates/cli/pages/codes/`, which `lunite explain` prints
+([`cli.md`](cli.md#the-shape-of-a-code-page)), and each task that adds a diagnostic adds its page in
+the same change. The lexer's kinds come first, then the parser's, each in the order its enum lists
+them. Each message is PUC-Rio Lua 5.5.1's where the syntax is Lua's;
+[`syntax.md`](syntax.md#syntax-errors) says how the diagnostics are made from the errors.
 
 The `M` codes of script crates come from `lunite-package`. Every script crate depends on it, so it
 depends only on `lunite-json` (ADR-0082: what script crates leave open, settled) and can't use
@@ -369,8 +369,8 @@ sinks = ["game.run_command"]
 
 ## Invariants
 
-1. Every code a tool emits is in the registry, and no two rows share a code. From M15.6, each row
-   has a page, and each page a row.
+1. Every code a tool emits is in the registry, and no two rows share a code. Each row has
+   a page that `lunite explain` prints, and each page a row (M15.6).
 2. Every diagnostic's span lies inside its file.
 3. JSON Lines output parses with `lunite-json`, one object per line, and SARIF output is a valid
    SARIF 2.1.0 log.
@@ -384,7 +384,9 @@ sinks = ["game.run_command"]
   list with the registry table in this file. For the `P` codes, a unit test in
   `crates/syntax/src/source_error.rs` already compares the code of each kind of lexical and syntax
   error with the `P` rows of the registry, in order. One in `crates/package/src/metadata/error.rs`
-  does the same for the `M` codes of script crates.
+  does the same for the `M` codes of script crates. In `crates/cli/tests/explain.rs`, a test
+  compares the names of the pages with the registry, and others check that the code on each page
+  gives the page's code (M15.6).
 - Invariant 2: a property test runs every tool on generated programs, valid and broken, and checks
   each span.
 - Invariant 3: tests parse the JSON Lines output with `lunite-json`, and check SARIF logs for the

@@ -53,7 +53,8 @@ syntax error of a file with its source line, carets under the mistake, and its h
 file's lossless syntax tree with `--tree`. With `--format json`, `run` and `parse` write each error
 as a JSON object on one line of standard error, for a program to read: a syntax error with its code
 and fixes, and a runtime error with its place, hint, traceback, and the seed that repeats the
-run. The bytecode crate defines the instructions that the
+run. `lunite explain P0026` prints the page of a diagnostic code, with no network: what the code
+means, code that gives it, and that code fixed. The bytecode crate defines the instructions that the
 compiler emits and the VM runs, each packed in a 32-bit word, and the prototypes that hold a compiled
 function's code. It writes a function as a precompiled chunk in Lunite's own binary format and
 reads one back, treating each byte as hostile: it allocates at most 64 bytes for each byte of the
@@ -269,8 +270,8 @@ every target in [`docs/03-platforms.md`](docs/03-platforms.md): Linux, Windows, 
 x86-64 and AArch64, Android on x86-64 in an emulator, iOS in a simulator, and the web in a headless
 browser, with coverage on Linux, Windows, and macOS. It builds the tests for Android on AArch64
 without running them. Each of its jobs must pass before a merge. The next task in the
-[roadmap](docs/roadmap.md) is M15.6: `lunite explain`, which prints a page for each diagnostic code,
-with its meaning, code that gives it, and the fixed code.
+[roadmap](docs/roadmap.md) is M15.7: `lunite primer`, which prints one page on how Lunite differs
+from Lua and from Python, with the output or error that each example gives.
 
 ## What is planned
 

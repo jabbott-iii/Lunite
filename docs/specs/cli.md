@@ -7,8 +7,8 @@ own arguments, with no third-party parser (ADR-0002). It is the only crate that 
 variables, writes to standard output and standard error, or starts another program: `cargo`, to list
 the crates of a project (ADR-0081: Lunite packages are Rust crates, managed by Cargo). The first
 command, `parse`, came in M1.10, `run` in M2.15, the interactive prompt, which `lunite`
-starts without a command, in M3.19, and `new`, `init`, and `sync` in M14.6; each later command lands
-with its milestone.
+starts without a command, in M3.19, `new`, `init`, and `sync` in M14.6, and `explain` in M15.6; each
+later command lands with its milestone.
 
 ## Why one binary
 
@@ -75,7 +75,9 @@ runs with `lunite run`. Since M14.6, `new` without a path is the usage error
 `no path for the new crate`, one with two is `unexpected argument 'b': new creates one crate`, and
 an argument of `init` or `sync` is
 `unexpected argument 'game': init works on the crate of the current folder`. A path of `new` that
-starts with `-` goes after `--`.
+starts with `-` goes after `--`. Since M15.6, `explain` without a code is the usage error
+`no code to explain`, one with a code that no page has is `unknown code 'P9999'`, and one with two
+is `unexpected argument 'P0002': explain prints the page of one code`.
 
 The arguments are `OsString`s, so a file's name need not be valid UTF-8; a message shows each run
 of bytes in a name that isn't valid UTF-8 as U+FFFD. An argument that starts with `-` and has more
@@ -571,17 +573,38 @@ needs with `assert`. M15.8 will build `lunite test [paths...]`:
 
 ## `lunite explain` and `lunite primer` (ADR-0085)
 
-Both will print a page that is built into the binary, on standard output, so they work without a
-network and without the repository. The pages are Markdown files in `crates/cli/pages/`, inside the
-crate, because Cargo publishes only the files in a crate's folder.
+Both print a page that is built into the binary, on standard output, so they work without a network
+and without the repository. The pages are Markdown files in `crates/cli/pages/`, inside the crate,
+because Cargo publishes only the files in a crate's folder.
 
-- `lunite explain <code>`, from M15.6, prints the page of one diagnostic code, as `rustc --explain`
-  does: what the code means, a script that gives it, and the script fixed. Each code in the
-  [registry](diagnostics.md#registry) has a page, `pages/codes/<code>.md`. A code that doesn't
-  exist is a usage error, with status 2.
-- `lunite primer`, from M15.7, prints `pages/primer.md`, one page of at most 12 KB for a reader who
-  knows Lua or Python, a coding agent included. It lists what differs from Lua, then what differs
-  from Python, and each example is followed by the exact output or error it gives.
+- `lunite explain <code>`, built in M15.6 as described here, in `crates/cli/src/explain.rs`, prints
+  the page of one diagnostic code, as `rustc --explain` does: what the code means, code that gives
+  it, and that code fixed. Each code in the [registry](diagnostics.md#registry) has a page,
+  `pages/codes/<code>.md`. The code's letter can be of either case, as with `rustc --explain`, so
+  `p0026` works too. A code that doesn't exist is a usage error, with status 2.
+- `lunite primer`, from M15.7, will print `pages/primer.md`, one page of at most 12 KB for a reader
+  who knows Lua or Python, a coding agent included. It will list what differs from Lua, then what
+  differs from Python, and each example will be followed by the exact output or error it gives.
+
+### The shape of a code page
+
+A terminal shows the page as it is, with its Markdown, so its prose stays within 80 columns. Every
+page has the same parts, in this order, and the tests read them:
+
+1. The title, `# <code>: <name>`, with the name from the registry.
+2. What the code means, the usual causes, and how to fix each.
+3. `## Code that gives it`: the code, then the exact text that `lunite` reports for it, in a `text`
+   block after `` `lunite parse` reports: `` for a `P` code and `` `lunite sync` reports: `` for
+   an `M` code. The first line of the text has the page's code.
+4. `## Fixed code`: the same code without the mistake.
+
+The code of a `P` page is one script, in a `lua` block. The code of an `M` page is a script crate,
+and the page shows only what matters. A `toml` block is the start of its `Cargo.toml`, a `text`
+block of paths that start with `src/` lists its files, and a `rust` block is its `src/lib.rs`. In a
+list of files, a line that is only `…` stands for the files with the numbers between those around
+it, and a `…` in a path stands for a name of 100 letters. The tests add what the page leaves out:
+the tables that every script crate needs, after those of the page, and each crate that a dependency's
+`path` names.
 
 ## Exit status
 
@@ -701,8 +724,8 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
   in `crates/cli/tests/cli.rs` runs the binary in a script crate on 256 generated lists of up to
   five arguments, built from every command and option, `-e`, `-l`, `--sandbox`, `-i`, `--seed`,
   `--memory`, `--instructions`, `--format`, `--locked`, and `--offline` among them, and from a
-  number, the names of the formats, and files of each kind `parse` and `run` meet, and checks that
-  each exits with 0, 1, or 2, never with the 101 of a panic.
+  number, the names of the formats, a diagnostic code, and files of each kind `parse` and `run`
+  meet, and checks that each exits with 0, 1, or 2, never with the 101 of a panic.
 - Invariant 3: the conformance runner's binary pass,
   `every_conformance_script_prints_what_puc_rio_printed_for_its_twin` in `crates/cli/tests/run.rs`,
   runs each conformance script through the binary from the script's folder, and checks that it
@@ -729,6 +752,10 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
   format (M15.5).
 - Invariant 9: a test runs two files, the first of which sets a global that the second must not see
   (M15.8).
-- Invariant 10: a test runs every example in the pages through the binary, and compares the output
-  or the code with the page's. Another compares the names of the code pages with the registry
-  (M15.6, M15.7).
+- Invariant 10: `crates/cli/tests/explain.rs` runs the code of every code page through the binary:
+  `parse` on each script and `sync` on each script crate. It compares all of the output with the
+  page's, and checks that the fixed code gives no error and, for a script, runs. `M0018` needs
+  10,000 crates, so a unit test in `crates/cli/src/explain.rs` gives the module graph the output
+  that Cargo would print for them. Other tests compare the names of the pages with the registry,
+  print each page outside the repository, and check each page's shape (M15.6). A test will run every
+  example in the primer too (M15.7).

@@ -3,9 +3,9 @@
 //! Its commands so far are `lunite run`, which runs a script as PUC-Rio's `lua` runs one, or the
 //! program of a script crate, a Rust crate that also holds Lunite modules; `lunite new`, `init`,
 //! and `sync`, which make a script crate and keep its list of modules up to date; `lunite parse`,
-//! which reports the syntax errors of a file and prints its lossless tree; and `lunite` with no
-//! command, which starts an interactive prompt. The [roadmap] adds each later command with its
-//! milestone.
+//! which reports the syntax errors of a file and prints its lossless tree; `lunite explain`, which
+//! prints the page of a diagnostic code; and `lunite` with no command, which starts an interactive
+//! prompt. The [roadmap] adds each later command with its milestone.
 //!
 //! It reads its own arguments, with no third-party parser (ADR-0002, which rules out third-party
 //! code), and it is the only Lunite crate that writes to standard output and standard error, or
@@ -24,6 +24,7 @@
 //! - [`prompt`] runs `lunite` without a command: the interactive prompt, or standard input as a
 //!   script.
 //! - [`parse`] runs `lunite parse`.
+//! - [`explain`] runs `lunite explain`, and holds the pages of the diagnostic codes.
 //! - [`text`] writes a diagnostic, and what follows a runtime error's message, in the text format,
 //!   for people.
 //! - [`json`] writes a diagnostic, and an error that stopped a script, in the JSON format, for
@@ -45,6 +46,7 @@
 
 mod args;
 mod create;
+mod explain;
 mod json;
 mod parse;
 mod project;
@@ -201,6 +203,7 @@ fn command(program: &OsStr, args: &[OsString], out: &mut impl Write) -> io::Resu
         Ok(Command::Parse { path, tree, format }) => parse::run(&path, tree, format, out),
         Ok(Command::Crate(command)) => current_folder(env::current_dir())
             .map_or_else(Ok, |folder| in_folder(program, command, &folder, out)),
+        Ok(Command::Explain(code)) => explain::run(&code, out),
         Err(usage) => Ok(Report::usage(&usage)),
     }
 }

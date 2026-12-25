@@ -153,6 +153,7 @@ Update them in the same change, in the shape
 | A decision made or changed | A decision record in `docs/decisions.md` |
 | A roadmap task done | `docs/roadmap.md`, the status line in `README.md`, and the "Status" section of `CLAUDE.md` |
 | A new command, module, or rule | The "Read before working" table in `CLAUDE.md` |
+| A diagnostic code added, or its message or hint changed | The registry in `docs/specs/diagnostics.md`, and the code's page in `crates/cli/pages/codes/`, in the shape that [`docs/specs/cli.md`](docs/specs/cli.md#the-shape-of-a-code-page) gives |
 | A change to the workflow or the checks | This guide, the pull request template, and the issue forms in `.github/` |
 | An approved exception to the dependency rule | `docs/02-dependency-policy.md` |
 | A goal, budget, milestone, or task changed, once the owner agrees | `docs/00-overview.md` or `docs/roadmap.md` |

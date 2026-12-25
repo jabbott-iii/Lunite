@@ -59,8 +59,9 @@ only the jobs and refs it allows can read).
 
 1. For a version after 0.1.0, raise `version` in `[workspace.package]` and each `version` in
    `[workspace.dependencies]` in the root `Cargo.toml`, then run `cargo check --workspace` to
-   update `Cargo.lock`, and run every check in "Definition of done" in
-   [`../CLAUDE.md`](../CLAUDE.md).
+   update `Cargo.lock`. Give the new version in the pages of `M0005` and `M0006`, in
+   `crates/cli/pages/codes/`, whose examples name the version they were run with; a test fails until
+   then. Run every check in "Definition of done" in [`../CLAUDE.md`](../CLAUDE.md).
 2. Merge the change to `main`, and wait for CI to pass on that commit.
 3. Check out that commit, then tag it and push the tag:
 

@@ -1,7 +1,8 @@
 //! Runs the `lunite` binary the way a user would, and checks how it reads its command line:
 //! the help, each usage error, a closed standard output, and that no argument list makes it
-//! panic. `tests/parse.rs` and `tests/run.rs` check the `parse` and `run` commands themselves, and
-//! `tests/crates.rs` checks the commands that work on a script crate.
+//! panic. `tests/parse.rs` and `tests/run.rs` check the `parse` and `run` commands themselves,
+//! `tests/crates.rs` checks the commands that work on a script crate, and `tests/explain.rs`
+//! checks the pages that `explain` prints.
 //!
 //! Every test starts its processes, and closes the reading end of a pipe, under one lock,
 //! [`SPAWNING`], so that a pipe a test closes is closed in every process.
@@ -22,6 +23,7 @@ usage: lunite [options]
        lunite new <path>
        lunite init
        lunite sync [--locked] [--offline]
+       lunite explain <code>
        lunite --help
 
 Without a command, lunite starts a prompt when standard input is a terminal,
@@ -34,6 +36,8 @@ commands:
   new <path>     create a script crate, a Rust crate that holds Lunite modules
   init           make the current folder a script crate, keeping its files
   sync           update src/scripts.rs, the crate's list of its modules
+  explain <code> print what a diagnostic code means, and how to fix the code
+                 that gives it
 
 options:
   -i             without a command, start the prompt whatever standard input is
@@ -341,6 +345,39 @@ fn rejects_a_missing_or_unknown_format_with_status_2() {
 }
 
 #[test]
+fn rejects_explain_without_one_code_that_exists_with_status_2() {
+    for (args, error) in [
+        (&["explain"][..], "no code to explain"),
+        (&["explain", "P0000"], "unknown code 'P0000'"),
+        (&["explain", "P0029"], "unknown code 'P0029'"),
+        (&["explain", "P00260"], "unknown code 'P00260'"),
+        (&["explain", "P"], "unknown code 'P'"),
+        (&["explain", "0026"], "unknown code '0026'"),
+        (&["explain", ""], "unknown code ''"),
+        (
+            &["explain", "lua-not-equal"],
+            "unknown code 'lua-not-equal'",
+        ),
+        (
+            &["explain", "../codes/P0026"],
+            "unknown code '../codes/P0026'",
+        ),
+        (&["explain", "é0026"], "unknown code 'é0026'"),
+        (
+            &["explain", "P0026", "P0027"],
+            "unexpected argument 'P0027': explain prints the page of one code",
+        ),
+    ] {
+        let output = run(&mut lunite(args));
+        assert_eq!(
+            (stdout(&output), stderr(&output), output.status.code()),
+            ("", format!("lunite: {error}\n\n{USAGE}").as_str(), Some(2)),
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
 fn rejects_parse_without_a_file_with_status_2() {
     let output = run(&mut lunite(&["parse", "--tree"]));
     assert_eq!(stdout(&output), "");
@@ -464,6 +501,8 @@ fn pieces(folder: &Path) -> Vec<String> {
         String::from("new"),
         String::from("init"),
         String::from("sync"),
+        String::from("explain"),
+        String::from("P0026"),
         String::from("--locked"),
         String::from("--offline"),
         path(&valid),

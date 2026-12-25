@@ -19,6 +19,7 @@ usage: lunite [options]
        lunite new <path>
        lunite init
        lunite sync [--locked] [--offline]
+       lunite explain <code>
        lunite --help
 
 Without a command, lunite starts a prompt when standard input is a terminal,
@@ -31,6 +32,8 @@ commands:
   new <path>     create a script crate, a Rust crate that holds Lunite modules
   init           make the current folder a script crate, keeping its files
   sync           update src/scripts.rs, the crate's list of its modules
+  explain <code> print what a diagnostic code means, and how to fix the code
+                 that gives it
 
 options:
   -i             without a command, start the prompt whatever standard input is
@@ -78,6 +81,8 @@ pub(crate) enum Command {
     },
     /// Do something with a script crate, one that is in the current folder or will be.
     Crate(CrateCommand),
+    /// Print the page of a diagnostic code, which this is, as the command line gives it.
+    Explain(OsString),
 }
 
 /// What the command line asks for of a script crate, which the current folder decides.
@@ -221,10 +226,16 @@ pub(crate) enum Usage {
     NoScript,
     /// `new` has no path for the crate.
     NoPath,
+    /// `explain` has no code.
+    NoCode,
+    /// The argument of `explain`, which the enum holds, is no diagnostic code.
+    UnknownCode(OsString),
     /// An argument comes after the file that `parse` reads.
     ExtraArgument(OsString),
     /// An argument comes after the path that `new` creates.
     ExtraPath(OsString),
+    /// An argument comes after the code that `explain` prints the page of.
+    ExtraCode(OsString),
     /// An argument that isn't an option comes after `init` or `sync`, which the enum holds.
     CrateArgument(&'static str, OsString),
     /// An argument that isn't an option comes among the options of the prompt.
@@ -251,6 +262,8 @@ impl fmt::Display for Usage {
             Self::NoFile => f.write_str("no file to parse"),
             Self::NoScript => f.write_str("no script to run"),
             Self::NoPath => f.write_str("no path for the new crate"),
+            Self::NoCode => f.write_str("no code to explain"),
+            Self::UnknownCode(code) => write!(f, "unknown code '{}'", code.display()),
             Self::ExtraArgument(argument) => write!(
                 f,
                 "unexpected argument '{}': parse reads one file",
@@ -259,6 +272,11 @@ impl fmt::Display for Usage {
             Self::ExtraPath(argument) => write!(
                 f,
                 "unexpected argument '{}': new creates one crate",
+                argument.display()
+            ),
+            Self::ExtraCode(argument) => write!(
+                f,
+                "unexpected argument '{}': explain prints the page of one code",
                 argument.display()
             ),
             Self::CrateArgument(command, argument) => write!(
@@ -291,6 +309,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Command, Usage> {
         Some("new") => new_command(rest),
         Some("init") => init_command(rest),
         Some("sync") => sync_command(rest),
+        Some("explain") => explain_command(rest),
         Some("-h" | "--help") => Ok(Command::Help),
         Some("-i" | "--sandbox" | "--seed" | "--memory" | "--instructions") => prompt_command(args),
         _ if is_option(first) => Err(Usage::UnknownOption(first.clone())),
@@ -392,6 +411,20 @@ fn sync_command(args: &[OsString]) -> Result<Command, Usage> {
         }
     }
     Ok(Command::Crate(CrateCommand::Sync(cargo)))
+}
+
+/// Reads the arguments of `explain`: one diagnostic code, or `--help`. No code starts with `-`.
+fn explain_command(args: &[OsString]) -> Result<Command, Usage> {
+    let mut code = None;
+    for arg in args {
+        match arg.to_str() {
+            Some("-h" | "--help") => return Ok(Command::Help),
+            _ if is_option(arg) => return Err(Usage::UnknownOption(arg.clone())),
+            _ if code.is_none() => code = Some(arg.clone()),
+            _ => return Err(Usage::ExtraCode(arg.clone())),
+        }
+    }
+    code.map(Command::Explain).ok_or(Usage::NoCode)
 }
 
 /// Reads the arguments of `run`, which `args` starts with: its options, then the script, then the
@@ -1018,6 +1051,32 @@ mod tests {
     }
 
     #[test]
+    fn reads_explain_and_the_code_as_given() {
+        for code in ["P0026", "p0026", "x", "-", ""] {
+            assert_eq!(
+                parse_args(&["explain", code]),
+                Ok(Command::Explain(OsString::from(code)))
+            );
+        }
+        for args in [&["explain", "-h"][..], &["explain", "P0026", "--help"]] {
+            assert_eq!(parse_args(args), Ok(Command::Help), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_explain_without_one_code() {
+        assert_eq!(parse_args(&["explain"]), Err(Usage::NoCode));
+        assert_eq!(
+            parse_args(&["explain", "P0001", "P0002"]),
+            Err(Usage::ExtraCode(OsString::from("P0002")))
+        );
+        assert_eq!(
+            parse_args(&["explain", "--list"]),
+            Err(Usage::UnknownOption(OsString::from("--list")))
+        );
+    }
+
+    #[test]
     fn rejects_an_unknown_option_of_run() {
         assert_eq!(
             parse_args(&["run", "-x", "a.lit"]),
@@ -1347,6 +1406,15 @@ mod tests {
             (
                 Usage::ExtraPath(OsString::from("b")),
                 "unexpected argument 'b': new creates one crate",
+            ),
+            (Usage::NoCode, "no code to explain"),
+            (
+                Usage::UnknownCode(OsString::from("P9999")),
+                "unknown code 'P9999'",
+            ),
+            (
+                Usage::ExtraCode(OsString::from("P0002")),
+                "unexpected argument 'P0002': explain prints the page of one code",
             ),
             (
                 Usage::CrateArgument("init", OsString::from("game")),
