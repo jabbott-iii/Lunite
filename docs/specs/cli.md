@@ -7,8 +7,8 @@ own arguments, with no third-party parser (ADR-0002). It is the only crate that 
 variables, writes to standard output and standard error, or starts another program: `cargo`, to list
 the crates of a project (ADR-0081: Lunite packages are Rust crates, managed by Cargo). The first
 command, `parse`, came in M1.10, `run` in M2.15, the interactive prompt, which `lunite`
-starts without a command, in M3.19, `new`, `init`, and `sync` in M14.6, and `explain` in M15.6; each
-later command lands with its milestone.
+starts without a command, in M3.19, `new`, `init`, and `sync` in M14.6, `explain` in M15.6, and
+`primer` in M15.7; each later command lands with its milestone.
 
 ## Why one binary
 
@@ -77,7 +77,8 @@ an argument of `init` or `sync` is
 `unexpected argument 'game': init works on the crate of the current folder`. A path of `new` that
 starts with `-` goes after `--`. Since M15.6, `explain` without a code is the usage error
 `no code to explain`, one with a code that no page has is `unknown code 'P9999'`, and one with two
-is `unexpected argument 'P0002': explain prints the page of one code`.
+is `unexpected argument 'P0002': explain prints the page of one code`. Since M15.7, `primer` with an
+argument is `unexpected argument 'lua': primer prints one page`.
 
 The arguments are `OsString`s, so a file's name need not be valid UTF-8; a message shows each run
 of bytes in a name that isn't valid UTF-8 as U+FFFD. An argument that starts with `-` and has more
@@ -582,9 +583,10 @@ because Cargo publishes only the files in a crate's folder.
   it, and that code fixed. Each code in the [registry](diagnostics.md#registry) has a page,
   `pages/codes/<code>.md`. The code's letter can be of either case, as with `rustc --explain`, so
   `p0026` works too. A code that doesn't exist is a usage error, with status 2.
-- `lunite primer`, from M15.7, will print `pages/primer.md`, one page of at most 12 KB for a reader
-  who knows Lua or Python, a coding agent included. It will list what differs from Lua, then what
-  differs from Python, and each example will be followed by the exact output or error it gives.
+- `lunite primer`, built in M15.7 as described here, in `crates/cli/src/primer.rs`, prints
+  `pages/primer.md`, one page for a reader who knows Lua or Python, a coding agent included. It
+  lists what differs from Lua, then what differs from Python, and each example is followed by the
+  exact output or error it gives. It takes no argument but `--help`.
 
 ### The shape of a code page
 
@@ -605,6 +607,23 @@ list of files, a line that is only `…` stands for the files with the numbers b
 it, and a `…` in a path stands for a name of 100 letters. The tests add what the page leaves out:
 the tables that every script crate needs, after those of the page, and each crate that a dependency's
 `path` names.
+
+### The shape of the primer
+
+The primer is at most 12 KB (12,000 bytes), so that an agent can read it whole before it writes any
+code, and like a code page, its prose stays within 80 columns. The tests read these parts:
+
+1. `## If you know Lua` holds what differs from Lua, and `## If you know Python`, after it, what
+   differs from Python. The first column of each table there holds what the reader would write in
+   the other language, and the last column what to write in Lunite.
+2. An example is a `lua` block, a whole script, and a `text` block right after it, with nothing
+   between them but an empty line. The text is what `lunite run main.lit` writes, standard output
+   and then standard error. The page has no other blocks.
+
+The page names each Lua habit in the table of [`lint.md`](lint.md#library-positions), and each
+Python habit that gets a hint: the names in [`vm.md`](vm.md#errors), and the syntax in
+[`syntax.md`](syntax.md#pythons-syntax-adr-0083). It describes the binary it is part of, so a task
+that changes what the page says, such as M4.1 for `x += 1`, changes the page too.
 
 ## Exit status
 
@@ -757,5 +776,8 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
   page's, and checks that the fixed code gives no error and, for a script, runs. `M0018` needs
   10,000 crates, so a unit test in `crates/cli/src/explain.rs` gives the module graph the output
   that Cargo would print for them. Other tests compare the names of the pages with the registry,
-  print each page outside the repository, and check each page's shape (M15.6). A test will run every
-  example in the primer too (M15.7).
+  print each page outside the repository, and check each page's shape (M15.6).
+  `crates/cli/tests/primer.rs` runs every example of the primer and compares all of the output with
+  the text after it. It also checks the page's size and width, that it names each habit in the
+  tables of `lint.md` and `vm.md` and each header that a `:` can end, and that `lunite primer`
+  prints it outside the repository (M15.7).

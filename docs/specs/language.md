@@ -13,6 +13,9 @@ checks in M4. ADR-0006 (types), ADR-0007 (classes, proposed), ADR-0024 (the deta
 operators and 0-based indexes leave open), ADR-0026 (the details of ADR-0025's features), and
 ADR-0086 (strict only) shaped it.
 
+[One page](../../crates/cli/pages/primer.md), which `lunite primer` prints, shows the differences
+that a reader who knows Lua or Python meets first, with the exact output or error of each example.
+
 ## Why a language of its own
 
 The owner chose Python's operators and indexes that start at 0, for simplicity. No superset of

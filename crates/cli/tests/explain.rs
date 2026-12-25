@@ -8,12 +8,14 @@
 //! of its `Cargo.toml` that matters, a `text` block of paths lists the files that do, and a `rust`
 //! block is its `src/lib.rs`. [`script_crate`] adds the rest.
 
+mod markdown;
 mod workspace;
 
 use std::fs;
 use std::path::Path;
 use std::thread;
 
+use markdown::{Block, assert_fits_a_terminal, blocks};
 use workspace::{Workspace, native, patch};
 
 /// The folder of the pages, in the crate.
@@ -28,15 +30,6 @@ struct Page {
     broken: Vec<Block>,
     /// The blocks of "Fixed code".
     fixed: Vec<Block>,
-}
-
-/// A fenced block of a page.
-#[derive(Clone, Debug)]
-struct Block {
-    /// The tag after the fence, such as `lua`.
-    tag: String,
-    /// The lines between the fences, each with its line feed.
-    text: String,
 }
 
 impl Block {
@@ -99,27 +92,6 @@ fn pages(letter: char) -> Vec<Page> {
         .filter(|(code, _)| code.starts_with(letter))
         .map(|(code, name)| page(code, name))
         .collect()
-}
-
-/// The fenced blocks of `section`, in order.
-fn blocks(section: &str) -> Vec<Block> {
-    let mut blocks = Vec::new();
-    let mut open: Option<Block> = None;
-    for line in section.lines() {
-        match (line.strip_prefix("```"), open.as_mut()) {
-            (Some(tag), None) => {
-                open = Some(Block {
-                    tag: tag.into(),
-                    text: String::new(),
-                });
-            }
-            (Some(_), Some(_)) => blocks.extend(open.take()),
-            (None, Some(block)) => block.text.extend([line, "\n"]),
-            (None, None) => {}
-        }
-    }
-    assert!(open.is_none(), "a block doesn't end: {section}");
-    blocks
 }
 
 /// The text of the one block of `blocks` with `tag`.
@@ -190,16 +162,7 @@ fn each_page_fits_a_terminal_and_says_which_command_reports_its_code() {
             reported(&page)
         );
         assert!(page.text.contains(&output), "{}", page.text);
-
-        let mut code = false;
-        for line in page.text.lines() {
-            assert_eq!(line, line.trim_end(), "{}", page.code);
-            if line.starts_with("```") {
-                code = !code;
-            } else if !code {
-                assert!(line.chars().count() <= 80, "{}: {line}", page.code);
-            }
-        }
+        assert_fits_a_terminal(&page.text);
     }
 }
 

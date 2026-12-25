@@ -1,8 +1,8 @@
 //! Runs the `lunite` binary the way a user would, and checks how it reads its command line:
 //! the help, each usage error, a closed standard output, and that no argument list makes it
 //! panic. `tests/parse.rs` and `tests/run.rs` check the `parse` and `run` commands themselves,
-//! `tests/crates.rs` checks the commands that work on a script crate, and `tests/explain.rs`
-//! checks the pages that `explain` prints.
+//! `tests/crates.rs` checks the commands that work on a script crate, and `tests/explain.rs` and
+//! `tests/primer.rs` check the pages that `explain` and `primer` print.
 //!
 //! Every test starts its processes, and closes the reading end of a pipe, under one lock,
 //! [`SPAWNING`], so that a pipe a test closes is closed in every process.
@@ -24,6 +24,7 @@ usage: lunite [options]
        lunite init
        lunite sync [--locked] [--offline]
        lunite explain <code>
+       lunite primer
        lunite --help
 
 Without a command, lunite starts a prompt when standard input is a terminal,
@@ -38,6 +39,7 @@ commands:
   sync           update src/scripts.rs, the crate's list of its modules
   explain <code> print what a diagnostic code means, and how to fix the code
                  that gives it
+  primer         print a page on how Lunite differs from Lua and from Python
 
 options:
   -i             without a command, start the prompt whatever standard input is
@@ -378,6 +380,28 @@ fn rejects_explain_without_one_code_that_exists_with_status_2() {
 }
 
 #[test]
+fn rejects_an_argument_of_primer_with_status_2() {
+    for (args, error) in [
+        (
+            &["primer", "lua"][..],
+            "unexpected argument 'lua': primer prints one page",
+        ),
+        (
+            &["primer", ""],
+            "unexpected argument '': primer prints one page",
+        ),
+        (&["primer", "--lua"], "unknown option '--lua'"),
+    ] {
+        let output = run(&mut lunite(args));
+        assert_eq!(
+            (stdout(&output), stderr(&output), output.status.code()),
+            ("", format!("lunite: {error}\n\n{USAGE}").as_str(), Some(2)),
+            "{args:?}"
+        );
+    }
+}
+
+#[test]
 fn rejects_parse_without_a_file_with_status_2() {
     let output = run(&mut lunite(&["parse", "--tree"]));
     assert_eq!(stdout(&output), "");
@@ -503,6 +527,7 @@ fn pieces(folder: &Path) -> Vec<String> {
         String::from("sync"),
         String::from("explain"),
         String::from("P0026"),
+        String::from("primer"),
         String::from("--locked"),
         String::from("--offline"),
         path(&valid),

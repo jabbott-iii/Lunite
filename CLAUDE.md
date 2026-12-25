@@ -248,7 +248,9 @@ or without `--sandbox`, for `run` and without a command (M15.3), and `--format j
 line on standard error, with the seed, which `run` draws itself when `--seed` isn't given (M15.5),
 and `explain`, which prints the page of a diagnostic code, one of the Markdown files in
 `crates/cli/pages/codes/`, which are built into the binary, one for each code in the registry, and
-whose examples the tests run (M15.6);
+whose examples the tests run (M15.6), and `primer`, which prints `crates/cli/pages/primer.md`, one
+page of at most 12 KB on how Lunite differs from Lua and from Python, whose examples the tests run
+too (M15.7);
 `lunite-toml`, which holds TOML 1.0.0's values, each with its span, and `Datetime`; `parse`,
 which refuses each document TOML 1.0.0 forbids with an `ErrorKind` and its line and column, under
 `Limits` of 1 MiB and `MAX_DEPTH`, 128 levels, by default; `Document`, which keeps a document's text
@@ -323,9 +325,8 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
 names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M15.7, `lunite primer`, which prints one page of at most 12 KB on how
-Lunite differs from Lua and from Python, with each example followed by its exact output or error
-(ADR-0085: the code pages and the primer built into the binary).
+(ADR-0080). The next task is M15.8, `lunite test`, which runs each `.lit` file directly in `tests/`,
+or each path given, as a test in a state of its own (ADR-0085: a test is one file in `tests/`).
 
 ## Read before working
 

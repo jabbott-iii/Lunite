@@ -20,6 +20,7 @@ usage: lunite [options]
        lunite init
        lunite sync [--locked] [--offline]
        lunite explain <code>
+       lunite primer
        lunite --help
 
 Without a command, lunite starts a prompt when standard input is a terminal,
@@ -34,6 +35,7 @@ commands:
   sync           update src/scripts.rs, the crate's list of its modules
   explain <code> print what a diagnostic code means, and how to fix the code
                  that gives it
+  primer         print a page on how Lunite differs from Lua and from Python
 
 options:
   -i             without a command, start the prompt whatever standard input is
@@ -83,6 +85,8 @@ pub(crate) enum Command {
     Crate(CrateCommand),
     /// Print the page of a diagnostic code, which this is, as the command line gives it.
     Explain(OsString),
+    /// Print the page on how Lunite differs from Lua and from Python.
+    Primer,
 }
 
 /// What the command line asks for of a script crate, which the current folder decides.
@@ -236,6 +240,8 @@ pub(crate) enum Usage {
     ExtraPath(OsString),
     /// An argument comes after the code that `explain` prints the page of.
     ExtraCode(OsString),
+    /// An argument that isn't an option comes after `primer`.
+    PrimerArgument(OsString),
     /// An argument that isn't an option comes after `init` or `sync`, which the enum holds.
     CrateArgument(&'static str, OsString),
     /// An argument that isn't an option comes among the options of the prompt.
@@ -279,6 +285,11 @@ impl fmt::Display for Usage {
                 "unexpected argument '{}': explain prints the page of one code",
                 argument.display()
             ),
+            Self::PrimerArgument(argument) => write!(
+                f,
+                "unexpected argument '{}': primer prints one page",
+                argument.display()
+            ),
             Self::CrateArgument(command, argument) => write!(
                 f,
                 "unexpected argument '{}': {command} works on the crate of the current folder",
@@ -310,6 +321,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Command, Usage> {
         Some("init") => init_command(rest),
         Some("sync") => sync_command(rest),
         Some("explain") => explain_command(rest),
+        Some("primer") => primer_command(rest),
         Some("-h" | "--help") => Ok(Command::Help),
         Some("-i" | "--sandbox" | "--seed" | "--memory" | "--instructions") => prompt_command(args),
         _ if is_option(first) => Err(Usage::UnknownOption(first.clone())),
@@ -425,6 +437,16 @@ fn explain_command(args: &[OsString]) -> Result<Command, Usage> {
         }
     }
     code.map(Command::Explain).ok_or(Usage::NoCode)
+}
+
+/// Reads the arguments of `primer`, which takes none but `--help`.
+fn primer_command(args: &[OsString]) -> Result<Command, Usage> {
+    match args.first() {
+        None => Ok(Command::Primer),
+        Some(arg) if arg == "-h" || arg == "--help" => Ok(Command::Help),
+        Some(arg) if is_option(arg) => Err(Usage::UnknownOption(arg.clone())),
+        Some(arg) => Err(Usage::PrimerArgument(arg.clone())),
+    }
 }
 
 /// Reads the arguments of `run`, which `args` starts with: its options, then the script, then the
@@ -1073,6 +1095,22 @@ mod tests {
         assert_eq!(
             parse_args(&["explain", "--list"]),
             Err(Usage::UnknownOption(OsString::from("--list")))
+        );
+    }
+
+    #[test]
+    fn reads_primer_which_takes_only_help() {
+        assert_eq!(parse_args(&["primer"]), Ok(Command::Primer));
+        for args in [&["primer", "-h"][..], &["primer", "--help"]] {
+            assert_eq!(parse_args(args), Ok(Command::Help), "{args:?}");
+        }
+        assert_eq!(
+            parse_args(&["primer", "lua"]),
+            Err(Usage::PrimerArgument(OsString::from("lua")))
+        );
+        assert_eq!(
+            parse_args(&["primer", "--lua"]),
+            Err(Usage::UnknownOption(OsString::from("--lua")))
         );
     }
 

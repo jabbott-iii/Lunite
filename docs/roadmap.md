@@ -4276,7 +4276,15 @@ limits), and ADR-0085 (a test is one file in `tests/`, and the pages are part of
     - `lunite explain P0026` works outside the repository, and an unknown code exits with 2.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M15.7 — cli: a one-page primer, and `lunite primer`**
+- [x] **M15.7 — cli: a one-page primer, and `lunite primer`**
+  - Note: built on 2026-12-25. The page has 11 examples and 11,856 bytes, of at most 12,000.
+    [`specs/cli.md`](specs/cli.md#the-shape-of-the-primer) gives its shape, which
+    `crates/cli/tests/primer.rs` reads. The test takes the Lua habits from the table of M7.8 in
+    [`specs/lint.md`](specs/lint.md#library-positions), and Python's names from the one of M15.2 in
+    [`specs/vm.md`](specs/vm.md#errors), so a row added to either fails until the page names it.
+  - Note: the page describes the binary as it is, so it says that Lunite has no `+=` and no classes,
+    and that an undefined name and a missing argument are `nil`. M4.1, M4.5, M4.6, and M4.7 change
+    those, and each has a note.
   - Note: 2026-12-21, the owner asked for one page for coding agents, with every example run as a
     test so the page can't drift (ADR-0085).
   - Note (from M15.1): the habits are `elif`, `def`, and a `:` that ends the line of an `if`,
@@ -4347,6 +4355,8 @@ the strict checks, as [`specs/language.md`](specs/language.md) defines.
     `accepts_every_generated_program_of_every_statement_and_expression` in
     `crates/syntax/tests/parser.rs` checks that each one parses, so writing compound assignments
     there lets the fuzz targets and that test reach them.
+  - Note (from M15.7): `crates/cli/pages/primer.md` shows the error of `n += 1` and writes
+    `x = x + 1` in its place, so its test fails once this parses.
   - Depends: M1.9
   - Do:
     - Lex and parse the tokens and statement of
@@ -4411,6 +4421,8 @@ the strict checks, as [`specs/language.md`](specs/language.md) defines.
   - Note (from M2.1): 2026-11-30, the owner's choice: this task adds the opcodes for class
     construction and field access by slot, from byte 93 on, which M2.1 left out while ADR-0007
     is proposed.
+  - Note (from M15.7): `crates/cli/pages/primer.md` says that there is no `class`. No example shows
+    it, so no test fails when that changes.
   - Depends: M4.4
   - Do:
     - Compile and run classes, instances with a fixed layout, inheritance, `super`, and metamethod
@@ -4449,6 +4461,9 @@ the strict checks, as [`specs/language.md`](specs/language.md) defines.
   - Note (from M15.2): `PythonName::from_name` in `lunite-syntax` finds the name, and
     `PythonName::hint` gives its hint. It has no fix yet: this task adds the one for `True`,
     `False`, and `None`.
+  - Note (from M15.7): `crates/cli/pages/primer.md` says that a name that nothing defines is `nil`,
+    and that reading it raises no error, with `while True do` as the example, whose test this task
+    makes fail.
   - Depends: M4.1, M15.2
   - Do:
     - Build undeclared-variable errors for every chunk, as
@@ -4494,6 +4509,9 @@ the strict checks, as [`specs/language.md`](specs/language.md) defines.
     93 on, and the prototype's `optional_params`, which M2.1 left out while ADR-0008 was proposed.
     The spec's sketch also had a `strict_arity` field, which would say the same thing as an `ARITY`
     instruction at the start of the code, so this task keeps one of the two.
+  - Note (from M15.7): `crates/cli/pages/primer.md` says that a missing argument is `nil` and an
+    extra one is dropped, and gives a parameter a default with `n = 10 if n is nil else n`. One of
+    its examples calls such a function with no argument, so its test fails once the check exists.
   - Depends: M4.3, M4.6
   - Do:
     - Emit and run `ARITY` checks for every function, with optional parameters, as
