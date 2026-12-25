@@ -87,13 +87,15 @@ where the loop collector can run (ADR-0013, invariant 6).
 
 ## Modes
 
+Only a state whose host trusts its scripts turns the JIT on by default (ADR-0102): with the feature
+on, `Options::default()` keeps `JitMode::Off`, and `Options::trusted()` sets `JitMode::On`.
+
 With the `lunite` crate's `jit` feature on, a host chooses `JitMode::Off`, `JitMode::On` (the
-default on every target with a backend), or `JitMode::Forced`, which compiles every function on its
-first call.
-Forced mode is for tests: the conformance runner and the differential fuzz target use it. Without
-the feature, `JitMode` still exists, its default is `Off`, and `Lua::new` refuses the other two
-with an error that names the feature ([`lunite.md`](lunite.md)). The `lunite` command turns
-the feature on.
+default of `Options::trusted()` on every target with a backend), or `JitMode::Forced`, which
+compiles every function on its first call. Forced mode is for tests: the conformance runner and the
+differential fuzz target use it. Without the feature, `JitMode` still exists, its default is `Off`,
+and `Lua::new` refuses the other two with an error that names the feature
+([`lunite.md`](lunite.md)). The `lunite` command turns the feature on.
 
 On iOS and the web, `lunite-jit` compiles to nothing, so the feature changes nothing there: the
 default is `Off`, and `Lua::new` refuses the other modes with an error that names the target. Where

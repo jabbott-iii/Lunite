@@ -8,10 +8,14 @@ and sets, and Python's rule for which values are false (ADR-0025: four more of P
 It also adds compound assignment, optional type annotations, and classes, and it is strict only:
 every chunk gets arity enforcement and undeclared-variable errors (ADR-0086). This spec defines what
 differs from Lua 5.5; the [Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/) defines
-everything else. The parser lands in M1, and compound assignment, types, classes, and the strict
-checks in M4. ADR-0006 (types), ADR-0007 (classes, proposed), ADR-0024 (the details Python's
-operators and 0-based indexes leave open), ADR-0026 (the details of ADR-0025's features), and
-ADR-0086 (strict only) shaped it.
+everything else. The parser landed in M1. Compound assignment and classes land in M17, and types and
+the strict checks in M4. ADR-0006 (types), ADR-0007 (classes, replaced in part by ADR-0094),
+ADR-0024 (the details Python's operators and 0-based indexes leave open), ADR-0026 (the details of
+ADR-0025's features), and ADR-0086 (strict only) shaped it.
+
+A denser syntax will replace the one this spec describes (ADR-0094). M17.1 writes its grammar in a
+document of its own, M17.3 settles it with a test on real models, and M17.8 moves it here. Until
+then, this spec describes what Lunite runs.
 
 [One page](../../crates/cli/pages/primer.md), which `lunite primer` prints, shows the differences
 that a reader who knows Lua or Python meets first, with the exact output or error of each example.
@@ -636,8 +640,9 @@ end
 
 ## Classes (ADR-0007, proposed)
 
-This section stays a proposal until the owner accepts ADR-0007, and M4.4 settles its open
-questions first.
+This section was never built. ADR-0094 replaces its syntax: `type Point(x, y) { … }` declares a
+type, whose methods name its fields directly. M17.1 starts from the behavior below, M17.3 settles
+it, and M17.6 builds it.
 
 ```text
 stat      ::= ['local' | 'global'] 'class' Name ['extends' Name {'.' Name}] {member} 'end'
@@ -690,7 +695,7 @@ print(p:length())  --> 5.0, because length is Point's method and reads only x an
 - An instance refers to its class, and a class to its parent, each with a counted reference.
   Nothing refers back, so classes and instances make no reference loops, and an instance is
   freed as soon as it is dropped, without the loop collector (ADR-0018).
-- Open questions for M4.4: what `type`, `pairs`, `rawget`, `in`, `getmetatable`, and `setmetatable`
+- Open questions for M17.1: what `type`, `pairs`, `rawget`, `in`, `getmetatable`, and `setmetatable`
   do with an instance; whether classes have static functions; and how code checks that a value is
   an instance of a class.
 
@@ -721,6 +726,11 @@ total += 1          -- fine
 M4.6 will also give this error the hints that a runtime error gets for Python's names (ADR-0083:
 Python's names get a hint of their own). For `True`, `False`, and `None`, it comes with a fix that
 writes `true`, `false`, or `nil`.
+
+M4.10 will report every undeclared name of a chunk in one run, and not only the first (ADR-0103). It
+will also report a call of a library function that doesn't exist, as in `string.upcase(s)`, which
+the compiler can tell once the library is read-only (ADR-0098). Reading such a field without calling
+it stays allowed, so `if string.upcase then` compiles.
 
 The names a state defines are the ones that the chunk's environment holds when the chunk is
 compiled, with any value but `nil` (ADR-0088: a name counts as declared when the environment holds
@@ -848,7 +858,7 @@ return { load = function(text) return rules.check(json.decode(text)) end }
   without their annotations and compares the bytecode (M4.3).
 - Invariant 3: `tests/extensions/operators.lit` counts the calls of a function that a chained
   comparison and a conditional expression make, and `tests/extensions/compound_assignment.lit`
-  (M4.2) counts calls through metamethods and functions with side effects.
+  (M17.5) counts calls through metamethods and functions with side effects.
 - Invariant 4: a property test in `lunite-stdlib` compares `string.sub` with a slice function
   written in the test from Python's rules, built in M3.3 as `crates/stdlib/tests/sub.rs`, which
   checks 2,000 strings of up to 20 bytes of any value, with positions near the strings and at the
@@ -859,7 +869,7 @@ return { load = function(text) return rules.check(json.decode(text)) end }
   counts in chunks loaded each way a script can load one, and tests in `crates/lunite/tests/` will
   do the same for a host's chunks (M4.6, M4.7).
 - Invariant 6: a test in `lunite-vm` records the heap's size, creates and drops 100,000 instances
-  of a class with a parent, and checks the size again (M4.5).
+  of a type, and checks the size again (M17.6).
 - Invariant 7: a property test in `lunite` generates f-strings and compares each with the same
   fields formatted by `format` and joined (M3.4). Built in M3.4 as
   `crates/lunite/tests/fstrings.rs`: 2,000 f-strings of up to eight parts of text and fields,

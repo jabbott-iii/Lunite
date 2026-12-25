@@ -1,11 +1,11 @@
 # Subsystem: `lunite-types`
 
 `lunite-types` is Lunite's type checker. It checks the inline annotations of
-[`language.md`](language.md#type-annotations-adr-0006) and the LuaCATS annotations in comments, infers
-types for unannotated locals, and reports `T` diagnostics before a script runs (ADR-0006: types are
-inline, checked before run, and only hints at run time). Typing is gradual: code without annotations
-is treated as `any` and produces no type errors, so a project can add types one file at a time. It
-lands in M6.4–M6.8.
+[`language.md`](language.md#type-annotations-adr-0006), infers types for unannotated locals, and
+reports `T` diagnostics before a script runs (ADR-0006: types are inline, checked before run, and
+only hints at run time). It reads no types from comments (ADR-0096). Typing is gradual: code without
+annotations is treated as `any` and produces no type errors, so a project can add types one file at
+a time. It lands in M6.4–M6.6, M6.8, and M6.12.
 
 ## Why gradual typing
 
@@ -61,17 +61,10 @@ registers its bindings, so the two never drift (ADR-0035: the host's API describ
 
 ## Which files are checked
 
-A file is checked when it has at least one annotation, inline or LuaCATS, or when `Lunite.toml` sets
+A file is checked when it has at least one annotation, or when `Lunite.toml` sets
 `check-all = true` in `[tools.types]`. Other files get no `T` diagnostics, so adding the
 checker to an untyped project reports nothing until the project opts in. Types stay optional though
 the language is strict only (ADR-0086).
-
-## LuaCATS annotations
-
-The checker reads `---@type`, `---@param`, `---@return`, `---@class`, `---@field`, `---@alias`, and
-`---@generic` comments, as lua-language-server documents them, and treats them like the inline
-syntax. Where a file has both for the same name, the inline annotation wins, and the linter reports
-the conflict.
 
 ## Invariants
 

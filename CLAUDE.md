@@ -1,13 +1,19 @@
 # Lunite
 
-Lunite is a virtual machine with a just-in-time (JIT) compiler for a language derived from Lua
-5.5, with Python's operators and indexes that start at 0, written in Rust with no third-party code,
-for Rust programs that embed a scripting language. It frees memory deterministically, by reference
-counting and a loop collector that runs at points the program fixes, and adds optional types,
-classes, compound assignment, and strict checks in every script. It also ships a type checker, a
-linter, a formatter, a security scanner, a language server, and a debugger.
+Lunite is a virtual machine with a just-in-time (JIT) compiler for a scripting language made for AI
+coding agents, written in Rust with no third-party code, for Rust programs that embed one. It frees
+memory deterministically, by reference counting and a loop collector that runs at points the program
+fixes, and will have optional types and strict checks in every script. It will also ship a type
+checker, a linter, a formatter, a security scanner, a language server, and a debugger.
 [`docs/00-overview.md`](docs/00-overview.md) gives the goals, and
 [`docs/roadmap.md`](docs/roadmap.md) the plan.
+
+The language is changing. The code still has Lua 5.5's statements with Python's operators, and
+`docs/specs/language.md` describes that. On 2026-12-25 the owner made coding agents the language's
+users (ADR-0093) and accepted a denser syntax (ADR-0094) and a shorter way to teach it (ADR-0095).
+Judge a choice about the language or its tools by the tokens and retries it costs an agent, not by
+likeness to Lua or Python. M17 builds all three, and the parser changes only after M17.3's test with
+real models.
 
 The rules in `.claude/rules/` govern all work here: code, tests, dependencies, documents, prose, and
 commits. Read the rule for each kind of file you touch.
@@ -338,7 +344,7 @@ or each path given, as a test in a state of its own (ADR-0085: a test is one fil
 | A new target or platform-specific code | [`docs/03-platforms.md`](docs/03-platforms.md) |
 | Tests, fuzzing, coverage, CI | [`docs/04-quality.md`](docs/04-quality.md) and `.claude/rules/testing.md` |
 | Releases, versions, the `Makefile`, and `.github/workflows/release.yml` | [`docs/05-release.md`](docs/05-release.md), and ADR-0052 in [`docs/decisions.md`](docs/decisions.md) |
-| The language: syntax, semantics, operators, indexes, and extensions | [`docs/specs/language.md`](docs/specs/language.md), which says where it differs from the [Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/) |
+| The language: syntax, semantics, operators, indexes, and extensions | [`docs/specs/language.md`](docs/specs/language.md), which says where it differs from the [Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/), and ADR-0093 to ADR-0095 in [`docs/decisions.md`](docs/decisions.md), which replace its syntax |
 | Memory, reference counting, the loop collector, `__gc`, weak tables | [`docs/specs/memory.md`](docs/specs/memory.md) |
 | Libraries a host grants, limits, untrusted input | [`docs/specs/sandbox.md`](docs/specs/sandbox.md) |
 | Diagnostics, codes, and `[lints]` and `[tools]` in `Lunite.toml` | [`docs/specs/diagnostics.md`](docs/specs/diagnostics.md) |

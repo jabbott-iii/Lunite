@@ -27,6 +27,14 @@ behavior, which conformance scripts record. ADR-0002 (no third-party code) means
 each function itself instead of copying PUC-Rio's C. A task may read PUC-Rio's source to learn what
 it does, and its conformance scripts then prove the Rust version does the same.
 
+## A library that no script changes (ADR-0098)
+
+Today a script can replace a library function for all code in its state. M18.2 makes the library
+read-only (ADR-0098): a write to a library's table, to the metatable that gives a type its methods,
+or to a global that names the library raises an error. In `package`, `path`, `preload`, `searchers`,
+and `loaded` stay writable, except the entries of `loaded` that hold the library. The host can still
+change any of it from Rust.
+
 ## Arguments and errors
 
 Every function checks its arguments as PUC-Rio's `luaL_check*` functions do, with the same

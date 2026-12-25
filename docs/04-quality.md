@@ -584,6 +584,11 @@ covers `x86_64-unknown-linux-gnu`:
 | Coverage (Windows) | `windows-latest` | `cargo xtask coverage` |
 | Coverage (macOS) | `macos-latest` | `cargo xtask coverage` |
 
+The Fuzz job starts from seed 0 each time, so it makes nearly the same inputs on every run. M18.5
+adds a workflow that fuzzes each target every night from a new seed. GitHub turns off a scheduled
+workflow in a public repository after 60 days without activity there, so the owner turns it on again
+after a long break.
+
 The Android jobs install NDK 28.2.13676358 with the SDK's `sdkmanager`. The x86-64 job also installs
 the emulator and Google's system image for API level 36 on x86-64, gives the emulator KVM, makes the
 virtual device in the folder that `ANDROID_AVD_HOME` names, where `avdmanager` and the emulator both

@@ -158,6 +158,10 @@ which carries no positions, so `lunite` finds the span by reading `Cargo.toml` w
 Cargo accepts some syntax that TOML 1.0.0 doesn't, such as an inline table on several lines. In a
 file `lunite-toml` can't read, the diagnostic names the key and points to the start of the file.
 
+From M19.1 on, the table will also hold the permissions that the crate needs, such as reading files
+(ADR-0101: only the permissions a crate declares and its host approves). M19.1 settles the key and
+its values with the owner. Until then, a script crate reaches whatever its state does.
+
 ## Names in `require`
 
 Inside a script crate, the first part of a name in `require` is a namespace: a top-level name that

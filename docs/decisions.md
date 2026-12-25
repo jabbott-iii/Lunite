@@ -9,7 +9,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0001 — Branch from Lua 5.5
 
 - **Status:** Accepted; ADR-0023 makes Lunite a language of its own, so PUC-Rio Lua 5.5.1 is the
-  reference only for what Lunite keeps from Lua 5.5, through paired scripts
+  reference only for what Lunite keeps from Lua 5.5, through paired scripts, and ADR-0093 ends
+  likeness to Lua as a goal
 - **Date:** 2026-11-24
 - **Context:** Lunite implements an existing Lua version, so scripts written for it run on
   Lunite and its behavior can be checked against a reference. Lua 5.5 was released on
@@ -173,7 +174,7 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0006 — Write optional types inline, check them before run, and use them only as guarded hints
 
 - **Status:** Accepted; under ADR-0023, plain Lua 5.5 files no longer parse as Lunite, so the
-  LuaCATS annotations it reads serve code ported from Lua 5.5
+  LuaCATS annotations it reads serve code ported from Lua 5.5, and ADR-0096 drops them
 - **Date:** 2026-11-24
 - **Context:** Optional types let a program declare what kind of value a variable holds, so a tool
   can report mistakes before the program runs. Untyped code keeps working, which is the "optional"
@@ -203,7 +204,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0007 — Add classes as a declaration with a fixed field layout
 
-- **Status:** Proposed
+- **Status:** Superseded in part by ADR-0094, before it was accepted: `type` declares a type, not
+  `class`. M17.1 and M17.3 settle its fixed field layout and its inheritance, and M17.6 builds them
 - **Date:** 2026-11-24
 - **Context:** Lua has no classes. Programs build them from tables and metatables, usually with
   `Class.__index = Class`, a table that refers to itself, which reference counting alone can't free,
@@ -344,7 +346,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0012 — Build a method JIT for x86-64 and AArch64 with assemblers of Lunite's own
 
-- **Status:** Proposed
+- **Status:** Proposed; ADR-0102 has the owner decide it after M5.10 measures the interpreter
 - **Date:** 2026-11-24
 - **Context:** A just-in-time (JIT) compiler turns hot bytecode into machine code while the program
   runs. There are two common designs:
@@ -379,7 +381,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0013 — Allow `unsafe` only in the JIT's memory and entry modules
 
-- **Status:** Proposed
+- **Status:** Proposed; ADR-0102 has the owner decide it after M5.10 measures the interpreter
 - **Date:** 2026-11-24
 - **Context:** The unsafe policy in `.claude/rules/rust.md` forbids `unsafe` in every crate until an
   accepted record names the crate, its modules, and the invariants its `unsafe` code relies on.
@@ -428,7 +430,7 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0014 — Make the VM the sandbox
 
 - **Status:** Accepted; the owner accepted it on 2026-12-04 for M3.2, and ADR-0059 settles what
-  runs after a limit stops a call
+  runs after a limit stops a call; ADR-0100 adds a limit on output
 - **Date:** 2026-11-24
 - **Context:** Hosts run scripts they didn't write, such as game mods and user plugins. A script
   must not reach files, processes, or the host's memory unless the host allows it, and must not
@@ -774,7 +776,7 @@ it is `Proposed`, and no code may depend on it.
 
 - **Status:** Accepted; on 2026-11-24 the owner chose the agent's recommendation, an optional
   feature off by default. Keeping `JitMode` in both builds, refused without the feature, is the
-  agent's detail within it
+  agent's detail within it; ADR-0102 turns the JIT on by default only in a trusted state
 - **Date:** 2026-11-24
 - **Context:**
   - The `lunite` crate, the one a host adds, depends on `lunite-jit`
@@ -844,8 +846,9 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0023 — Make Lunite a language of its own, with Python's operators and 0-based indexes
 
 - **Status:** Accepted; ADR-0025 adds f-strings, locals by default, lists, tuples, sets, and
-  Python's truth, ADR-0086 applies the strict checks to every chunk, and ADR-0092 answers its
-  question about the `.lua` extension
+  Python's truth, ADR-0086 applies the strict checks to every chunk, ADR-0092 answers its
+  question about the `.lua` extension, ADR-0093 ends likeness to Python as a goal, and ADR-0094
+  replaces its syntax, but not its indexes, ranges, or results on numbers
 - **Date:** 2026-11-24
 - **Context:**
   - ADR-0004 made Lunite's language a superset of Lua 5.5, so every valid Lua 5.5 script runs
@@ -1009,7 +1012,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0025 — Add f-strings, function-wide locals, lists, tuples, and sets, and Python's truth
 
 - **Status:** Accepted; the owner also accepted ADR-0026, which settles its details, on 2026-11-24,
-  and ADR-0086 makes reading a name that nothing declares a compile error
+  ADR-0086 makes reading a name that nothing declares a compile error, and ADR-0094 makes every
+  string interpolate and drops `local`
 - **Date:** 2026-11-24
 - **Context:**
   - ADR-0023 made Lunite a language of its own, with Python's operators and 0-based indexes, and
@@ -1420,7 +1424,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0030 — Give every state finite limits by default
 
 - **Status:** Accepted; ADR-0075 adds the files `Options::trusted()` reaches, a new heap's limits,
-  and the form of a limit's error
+  and the form of a limit's error; ADR-0099 makes `lunite run` use the defaults; ADR-0100 adds a
+  limit on output, and lets a host stop a script by the clock
 - **Date:** 2026-11-24
 - **Context:**
   - Without a host limit, a state has no memory, instruction, or source-size limit
@@ -4238,7 +4243,8 @@ it is `Proposed`, and no code may depend on it.
 
 - **Status:** Accepted; ADR-0074 replaces `Options::file_access`'s `Option` and `Options::os` with
   `Libraries`, and keeps `FileAccess` as the policy of every function that names a file; ADR-0079
-  lets the output sink stop the script, as `os.exit` stops it
+  lets the output sink stop the script, as `os.exit` stops it; ADR-0099 gives `lunite run` no files
+  unless a flag grants them
 - **Date:** 2026-12-08
 - **Context:**
   - M3.9 (stdlib: `io` and `os`, under the file access policy) builds §6.8 and §6.9 of the Lua 5.5
@@ -4872,7 +4878,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0075 — Let `Options::trusted()` reach every file, start every heap at the finite defaults, and name a limit's setting in its error
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0099 makes `lunite run` use `Options::trusted()` only when a flag asks
 - **Date:** 2026-12-11
 - **Context:**
   - ADR-0030 (finite limits by default) gives `Options::default()` 256 MB of memory, 1,000,000,000
@@ -5137,7 +5143,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0079 — An output sink may stop the script
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0100 adds a closure of the host's that can stop a script between two
+  instructions
 - **Date:** 2026-12-14
 - **Context:**
   - ADR-0068 (the standard streams go through the host) sends what a script writes to standard
@@ -5335,7 +5342,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0082 — Settle what script crates leave open: a generated file of modules, tool settings in `Lunite.toml`, and how `lunite` runs Cargo
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0101 adds the permissions a script crate declares
 - **Date:** 2026-12-21
 - **Context:**
   - ADR-0081 (packages are Rust crates, managed by Cargo) leaves open how a crate's Rust library
@@ -5406,7 +5413,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0083 — Keep PUC-Rio's messages for Python's syntax and names, and put a hint and a fix beside them
 
 - **Status:** Accepted; ADR-0086 leaves the report of an undeclared `True`, `False`, or `None` to
-  the compiler, in every chunk, and drops the lint rule for it
+  the compiler, in every chunk, and drops the lint rule for it, and ADR-0095 has each error of the
+  new syntax say what to write instead
 - **Date:** 2026-12-21
 - **Context:**
   - Lunite has Python's operators, indexes, and truth in Lua's statements (ADR-0023, ADR-0025), so
@@ -5456,7 +5464,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0084 — Report the errors of `run` as JSON with a traceback, and set its seed and limits with flags
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0099 has `lunite run` start from the finite limits
 - **Date:** 2026-12-21
 - **Context:**
   - On 2026-12-21 the owner asked for `run --format json`, `run --seed N`, and flags for the memory
@@ -5511,7 +5519,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0085 — Run each file in `tests/` as a test, and build the code pages and the primer into the binary
 
-- **Status:** Accepted; ADR-0092 makes each test a `.lit` file
+- **Status:** Accepted; ADR-0092 makes each test a `.lit` file, and ADR-0095 makes the primer a
+  reference of at most 1,500 tokens
 - **Date:** 2026-12-21
 - **Context:**
   - A test runner sat in the backlog until the author of a script crate asked for one. On 2026-12-21
@@ -5649,7 +5658,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0088 — Count a name as declared when the chunk's environment holds it
 
-- **Status:** Accepted; ADR-0090 says what an `__index` function declares
+- **Status:** Accepted; ADR-0090 says what an `__index` function declares; ADR-0103 reports every
+  wrong name at once, and calls of library functions that don't exist
 - **Date:** 2026-12-22
 - **Context:**
   - ADR-0086 makes a read of an undeclared name a compile error in every chunk, except for the names
@@ -5743,7 +5753,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0091 — Release once the language is complete, then build the analysis tools, and the JIT last
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0097 moves M5.1 and M5.10 ahead of the dense syntax
 - **Date:** 2026-12-22
 - **Context:**
   - The roadmap put the first release (M12) at its end, after the type checker, the linter, the
@@ -5865,3 +5875,478 @@ it is `Proposed`, and no code may depend on it.
   - `.luac` for precompiled chunks, as the tests named them: it reads as PUC-Rio's format, which
     Lunite doesn't load (ADR-0010).
 - **Revisit when:** a user reports that another program takes over `.lit` files on a common system.
+
+## ADR-0093 — Make Lunite a language for AI coding agents
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - ADR-0001 branched Lunite from Lua 5.5, and ADR-0023 and ADR-0025 gave it Python's operators,
+    indexes, and collections, so that people who know either language could read it. ADR-0083 and
+    ADR-0085 then added help for people and agents who bring habits from both.
+  - On 2026-12-25 the owner changed the goal: the language is to be optimized for AI coding agents,
+    its likeness to Lua and Python no longer matters, and neither does how hard it is for a person
+    to learn.
+  - No release has shipped the language. Version 0.1.0 only reserved the crates' names (ADR-0052),
+    so a change of syntax breaks no user's script.
+- **Decision** (the owner's on 2026-12-25):
+  - **Coding agents are the language's users.** Where a choice helps agents and costs people, agents
+    win.
+  - **Code is optimized for tokens,** the pieces of text that a language model reads and writes, to
+    minimize an agent's effort.
+  - **Likeness to Lua or Python is no longer a goal.** Either one's form stays only where it is the
+    best one for agents.
+  - **Any AI model can get what it needs from Lunite itself** to use the language well.
+- **Consequences:**
+  - Good: syntax, library, errors, and tools can be judged by one question: what does a finished,
+    correct task cost an agent?
+  - Bad: a person who reviews an agent's code gets less help from the language.
+  - Bad: each change of syntax also changes the parser, the scripts, the pages in the binary, and
+    the documents.
+  - Follow-up: ADR-0094 gives the syntax, ADR-0095 says how a model learns it, and M17 builds both.
+- **Alternatives considered:** none: the owner set the goal.
+- **Revisit when:** people, and not agents, turn out to write most Lunite code.
+
+## ADR-0094 — Replace the syntax with a dense one made of constructs that models know
+
+- **Status:** Accepted; the test with real models settles its details
+- **Date:** 2026-12-25
+- **Context:**
+  - ADR-0093 makes agents the language's users. An agent's cost for a task has three parts: what it
+    reads to learn the language, the code it reads and writes, and each retry after a mistake.
+  - On 2026-12-25 the agent wrote six small programs in today's Lunite, in Python, and in candidate
+    syntaxes, and counted their tokens with two of OpenAI's public vocabularies, `o200k_base` and
+    `cl100k_base`. The programs are a word count, a cache, a path search, a JSON encoder, an order
+    summary, and a game loop. The two vocabularies agree within two percentage points:
+
+    | Version | Tokens (`o200k_base`) | Against today's |
+    | :- | -: | -: |
+    | Today's syntax | 1,538 | |
+    | The same, with symbols for keywords and no indentation | 1,302 | −15% |
+    | The same, with no optional spaces or indentation | 1,257 | −18% |
+    | The proposed syntax, with today's libraries | 1,069 | −30% |
+    | Python | 1,060 | −31% |
+    | The proposed syntax, with no optional spaces | 937 | −39% |
+    | The proposed syntax, with a denser library | 809 | −47% |
+
+  - One program flatters the denser library: a built-in JSON encoder replaces the whole program.
+    Without that program, the denser library saves 40%, and Python 22%.
+  - `function`, `return`, `end`, and `then` are one token each, as `@` and `}` are, so a shorter
+    keyword saves nothing. Neither does a shorter name: `customer` and `cust` are one token each.
+    Savings come from leaving out whole tokens.
+  - Braces with no indentation cost the least: 1,069 tokens, against 1,103 for indentation alone,
+    1,107 for `do` and `end`, and 1,145 for indented braces.
+  - Not measured: the vocabularies of other companies' models, Claude's included, and how often a
+    model gets each syntax right. No version in a proposed syntax has run, because nothing parses it
+    yet.
+- **Decision** (the owner accepted the agent's proposal as the direction on 2026-12-25):
+  - **Leave out ceremony, and keep words.** Every construct is one that models already write in a
+    widely used language, in its cheapest form. No keyword becomes a symbol to look shorter.
+  - **The syntax:**
+    - Blocks are `{ }`, a new line or `;` ends a statement, and `then`, `do`, `end`, and `local` are
+      gone.
+    - `fn name(a, b = 1) { }` declares a function, `fn(x) x * 2` is one as a value, and the last
+      expression of a body is its result.
+    - A map is `{name: "Ada", age: 36}`, and every string interpolates: `"order {i}"`.
+    - `a ?? b` gives a default for `nil`, and `a?.b` and `a?[i]` stop at `nil`.
+    - Assignments, parameters, and `for` take values apart: `for i, {customer, items} in …`.
+    - `match`, comprehensions, and compound assignment join the language.
+    - `type Point(x, y) { fn len() … }` declares a type, whose methods name its fields directly.
+    - `.` calls methods too, and `:` no longer does.
+  - **The library does more in each call:** collections get `sum`, `tally`, `sort` by a key, slices,
+    and `enum`, and JSON is built in.
+  - **There is one way to write each thing,** and `lunite fmt` prints it without optional spaces, if
+    the test below shows that models read and write that form as reliably.
+  - **What runs the code stays:** the bytecode, the VM, the heap, the limits, the embedding API, and
+    script crates. So do indexes from 0, ranges that stop before their end, and the strict checks.
+  - **A test with real models comes before the parser.** It gives several models the same tasks in
+    Python, in the proposed syntax, and in variants of it, and compares the tokens each spends until
+    a task passes. The results settle the details above.
+- **Consequences:**
+  - Good: in the six programs, an agent writes and reads 30% fewer tokens than today, and 47% fewer
+    with the denser library.
+  - Good: about 40,000 lines of the VM and the standard library keep working.
+  - Bad: the parser (`lunite-syntax`, 11,900 lines, and 9,500 of tests) is largely rewritten, much
+    of the compiler changes, and so do 37 conformance and extension scripts and at least 1,500
+    pieces of Lunite code inside 81 Rust files, most of them tests.
+  - Bad: `.` calls both a function that a table holds, as in `math.max(1, 2)`, and a method, as in
+    `xs.append(1)`. Only the second passes the value before the dot, and the compiler can't tell
+    them apart, so the VM needs an instruction that decides as it runs.
+  - Bad: the syntax alone only matches Python, which models know without reading anything. Lunite
+    comes out ahead only with the library, a short reference (ADR-0095), and few retries.
+  - Bad: a conformance script no longer looks like its Lua twin, so checking the pair by eye is
+    harder. The twins' recorded output still checks the behavior that Lunite keeps from Lua.
+  - Follow-up: this replaces the syntax in ADR-0023 and ADR-0025, the class syntax that ADR-0007
+    proposed, and M4's tasks for compound assignment and classes. M17, which the owner approved on
+    2026-12-25, runs the test in M17.3 and builds the syntax after it.
+- **Alternatives considered:**
+  - A language of symbols, as APL and K are: replacing the keywords alone saved less than removing
+    spaces did. Operators that each do more might save further, but models have seen little such
+    code, and each mistake costs a retry. The test can include one.
+  - Python's syntax: nothing to learn, and as cheap as the proposed syntax without its library, but
+    an agent would expect all of Python, and Lunite would differ in ways that raise no error.
+  - Today's syntax with a denser library: far less work, but it keeps the cost of `then`, `end`,
+    `local`, and indentation.
+- **Revisit when:** the test shows a model spending more tokens on a finished task in this syntax
+  than in Python, with the reference counted.
+
+## ADR-0095 — Teach the language to any model from the binary, in as few tokens as possible
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - No model has seen the new syntax in its training, so each session must read about it first.
+    ADR-0093 asks that any model can get what it needs from Lunite itself.
+  - `lunite primer` (M15.7) is 4,384 tokens of `o200k_base`, and it explains Lunite by how it
+    differs from Lua and Python. The language spec is 14,840 tokens, and the library's 27,068.
+  - ADR-0094's programs save 251 tokens of Python's 1,060. At that rate, a reference of 4,384
+    tokens pays for itself after about 18,500 tokens of Python, and one of 1,500 after about 6,300.
+  - The one runtime error measured took 48 tokens as text and 75 as JSON.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-25):
+  - **`lunite primer` prints a reference of at most 1,500 tokens:** the grammar, the rules a model
+    would guess wrong, and short examples that the tests run. It compares Lunite with no other
+    language.
+  - **An agent asks for the rest by name.** `lunite api` lists the library's modules, and
+    `lunite api list.sort` prints one signature and one example. Both cover a host's own functions,
+    from the description it gives (M3.21).
+  - **`lunite outline <file>` prints a file's signatures without its bodies,** so that an agent
+    reads a large file in few tokens.
+  - **Each error says what to write instead,** in the fewest tokens, and `--fix` applies each fix
+    that is certain. A form from another language, such as `elif` or `def`, gets such a fix.
+  - **Nothing depends on one company's model.** The output is plain text on standard output, and
+    `lunite new` writes an `AGENTS.md` that names these commands.
+- **Consequences:**
+  - Good: an agent starts with a small, exact reference, and pays for details only when it needs
+    them.
+  - Good: hints, `explain`, JSON errors, and the traceback (M15) carry over.
+  - Bad: 1,500 tokens leave out most of the library, so an agent must know to ask for it.
+  - Bad: the page of M15.7 is rewritten. Its command and the way its examples are tested stay.
+  - Follow-up: M17.9 builds the reference, `api`, and `outline`, and M17.10 the errors, `--fix`, and
+    `AGENTS.md`. The count of tokens needs a vocabulary, which is a third party's file, so the check
+    in CI limits bytes instead.
+- **Alternatives considered:**
+  - A server of tools for agents, such as one for the Model Context Protocol (MCP): some agents
+    would find the commands by themselves, but it reaches only those that support it. It can come
+    later, on top of the same output.
+  - The whole specification in one file: complete, but it costs ten times as much in every session.
+- **Revisit when:** ADR-0094's test shows that models fail for lack of a rule that the reference
+  leaves out.
+
+## ADR-0096 — Drop the tools for Lua's comments and positions
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - ADR-0093 makes coding agents the language's users and ends likeness to Lua as a goal, and
+    ADR-0094 replaces the syntax, so Lunite will read no Lua code.
+  - M6.7 would have read types from LuaCATS comments, such as `---@param`, which ADR-0006 kept for
+    code ported from Lua 5.5.
+  - M7.8 would have warned about calls that are right in Lua, whose positions count from 1, and mean
+    something else in Lunite, such as `s:sub(1, j)`. The owner asked for it on 2026-12-21 as one of
+    seven improvements for coding agents, because a model that knows Lua may bring the habit along.
+  - Neither task was started.
+- **Decision** (the owner's on 2026-12-25): drop both tasks. Types are written inline only, and no
+  lint rule looks for positions that count from 1.
+- **Consequences:**
+  - Good: the type checker reads one form of annotation, and the linter has seven rules fewer to
+    build, document, and test.
+  - Bad: a model that counts from 1 out of habit gets a wrong result with no warning, because such a
+    call raises no error.
+  - The porting rules of M7.2 stay in the plan. This record doesn't decide them.
+  - Follow-up: the table of Lua's habits stays in [`specs/lint.md`](specs/lint.md#library-positions)
+    until M17.9 rewrites the primer, whose test reads it.
+- **Alternatives considered:**
+  - Keeping M7.8 for agents alone: its rules find habits from Lua, and the new syntax looks less
+    like Lua, so a test with real models should show the need first.
+- **Revisit when:** the test of M17.3 or M17.11 shows a model counting positions from 1, or
+  expecting a range to hold its end.
+
+## ADR-0097 — Speed up the interpreter before the language changes
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - ADR-0091 put the interpreter's benchmarks and specialized instructions right after the first
+    release.
+  - On 2026-12-25 the agent timed five small programs on the development machine, with other
+    programs running, in a release build and in Python 3.12.3. Each time is the lowest CPU time of
+    five runs:
+
+    | Program | Lunite | Python | Ratio |
+    | :- | -: | -: | -: |
+    | A loop that adds 1, 10,000,000 times | 587 ms | 210 ms | 2.8 |
+    | `fib(30)`, recursive | 625 ms | 89 ms | 7.0 |
+    | A sieve of the primes below 2,000,000 | 981 ms | 196 ms | 5.0 |
+    | Counting 500,000 words in a table | 438 ms | 104 ms | 4.2 |
+    | 1,000,000 objects, each made by a method | 1,693 ms | 209 ms | 8.1 |
+
+    Lunite takes 5.1 times as long by geometric mean. It starts faster: an empty script takes
+    0.7 ms, and Python 7.5 ms.
+  - The cause isn't known. Running the checks for hooks, collections, and finalizers once in 256
+    instructions, in place of after each one, saved about 5%, and link-time optimization saved
+    nothing. The machine has no profiler.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-25):
+  - **A profile comes first.** M18.1 finds where the time goes, and fixes what it finds.
+  - **M5.1 (benchmarks) and M5.10 (specialized instructions) move ahead of the dense syntax,** to
+    M18. This changes their place in ADR-0091.
+  - **M5.9, the check of the agreed budgets, stays in M16,** after the first release. The proposal
+    didn't name it, and the owner hasn't agreed the budgets.
+- **Consequences:**
+  - Good: the first release runs scripts faster, and iOS and the web, which never get a JIT, gain
+    the most.
+  - Good: the work is mostly in the VM, which ADR-0094 keeps, so the new syntax throws little of it
+    away.
+  - Bad: the dense syntax starts later, unless both are worked on at the same time. Neither depends
+    on the other.
+  - Bad: M5.1 needs PUC-Rio Lua 5.5.1, which the development machine doesn't have, and M5.10 waits
+    for M5.1.
+- **Alternatives considered:**
+  - Keeping ADR-0091's order: the language comes sooner, but the first release would be several
+    times slower than Python.
+  - Building the JIT sooner: faster on hot code, but it brings `unsafe`, and does nothing for iOS
+    and the web.
+- **Revisit when:** the profile of M18.1 shows that the time goes to something that safe Rust can't
+  avoid.
+
+## ADR-0098 — Make the standard library read-only
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - A script can replace a library function, as in `string.upper = f`, and every other piece of code
+    in the same state then calls the replacement. On 2026-12-25, a script did so under
+    `lunite run --sandbox`.
+  - The script crates of a state share its globals and its libraries
+    ([`specs/sandbox.md`](specs/sandbox.md#modules)), so one hostile or careless crate changes what
+    every other crate's code does.
+  - The compiler and the VM can't rely on `string.upper` being the library's function, so each call
+    looks it up again.
+  - Lua and Python both allow such changes. Likeness to them is no longer a goal (ADR-0093).
+- **Decision** (the owner accepted the agent's proposal, a read-only standard library, on
+  2026-12-25):
+  - **No script changes the standard library.** A write to one of its tables raises an error that
+    names the function or the field.
+  - The agent chose the rest, because the first point protects nothing without it:
+    - **The same holds for the metatables that the library gives its types,** since those find the
+      methods of a string, a list, a tuple, or a set.
+    - **The same holds for the globals that name the library,** such as `string` and `print`. A
+      script can still give a local the same name.
+    - **`rawset` and `load` don't get around it.** A script that its host grants `debug` can, as
+      `debug` gets around every other rule of the language.
+    - **The settings in `package` stay writable:** `path`, `preload`, `searchers`, and `loaded`,
+      except the entries of `loaded` that hold the library, which `require("string")` returns.
+    - **The host can still change any of it from Rust,** before or between its calls.
+- **Consequences:**
+  - Good: a script crate can't change what the library does for other code.
+  - Good: an agent that reads `s.upper()` knows what it calls.
+  - Good: the compiler can tell that `string.upcase` doesn't exist (ADR-0103), and the VM can keep
+    the result of a lookup.
+  - Bad: a script can't add a method to every string or list. It writes a function instead.
+  - Bad: a test can't replace `os.time` with a function of its own. It passes the clock in, or its
+    host gives the state a clock.
+  - Bad: this is one more difference from Lua 5.5. No conformance script replaces a library function
+    today, but `hostile_sandbox.rs` does, to show that states share nothing.
+  - Follow-up: M18.2 builds it. M17 designs the dense syntax with it.
+- **Alternatives considered:**
+  - A copy of the library for each script crate: a crate could change its own, but each copy costs
+    memory and time, and the compiler could still rely on nothing.
+  - A setting that a host turns on: most hosts would leave it off, and an agent couldn't tell which
+    kind of state its code runs in.
+  - A lint rule: it warns the author, and stops nobody.
+- **Revisit when:** M17.3 or M17.11 shows models trying to add methods to the library's types and
+  failing the task for it.
+
+## ADR-0099 — Give `lunite run` no files and no shell unless a flag grants them
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - `lunite run` makes its state with `Options::trusted()`: every library, every file, the shell,
+    the environment, and no limits (ADR-0030, ADR-0075), because a person ran their own scripts
+    there.
+  - Agents now write most of the code (ADR-0093), and often run it before a person has read it. Such
+    a script can read any file, a key in the environment included, delete files, and start programs.
+  - `--sandbox` takes all of that away at once, and more: `require` finds no file, so a script of
+    two files stops with `module 'util' not found`. No flag grants one folder.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-25):
+  - **`lunite run` is safe by default.** A script gets no files, no shell, and no environment
+    variables, and runs within the finite limits of `Limits::default()`.
+  - **Each flag grants one thing:** `--read <dir>` lets the script read the files in a folder, and
+    `--write <dir>` read and change them. Each may be given more than once.
+  - **One flag grants everything,** as `run` does today, for a script its user trusts. The agent
+    proposes the name `--trust`.
+  - **An error that a missing grant causes names the flag that grants it,** so that an agent can ask
+    its user for that flag alone.
+  - `--sandbox` stays, and changes nothing that the default doesn't already do.
+  - What a script gets without any flag beyond this, such as the modules in its own folder, is
+    settled with the owner before M18.4 starts.
+- **Consequences:**
+  - Good: the shortest command is the safe one, for a person and for an agent.
+  - Good: a user sees in the command line what a script can reach.
+  - Bad: every script that opens a file needs a flag, and existing commands that relied on full
+    access stop working.
+  - Bad: a script that runs past the default limit stops, and its user raises the limit with
+    `--instructions` or `--memory`.
+  - Bad: `lunite run` no longer grants what PUC-Rio's `lua` grants.
+  - Follow-up: M18.4 builds it. `Options::trusted()` and `Options::default()` stay as they are.
+- **Alternatives considered:**
+  - Keeping full access, with `--sandbox` for careful users: an agent types the shortest command, so
+    the careful one is the one it leaves out.
+  - Asking the user at each access, as some runtimes do: an agent has no one at the terminal to
+    answer.
+- **Revisit when:** M17.11 shows agents passing `--trust` by habit, which would mean that the narrow
+  flags don't cover what tasks need.
+
+## ADR-0100 — Limit a script's output, and let the host check on a running script
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - What a script prints counts against no limit. On 2026-12-25, a script under
+    `lunite run --sandbox` printed 20 GB in less than 20 s, within every default limit. That fills a
+    host's log, or an agent's context.
+  - A host can stop a script by its count of instructions, by breaking from its output sink
+    (ADR-0079), or by running it as a task in small slices (ADR-0037). It can't stop one after a set
+    time, or from another thread. ADR-0079 left that for when a host needs it.
+  - ADR-0030 turned down a limit on time, because the clock differs between runs and machines, and
+    a script must behave the same on every run (ADR-0018).
+- **Decision** (the owner accepted the agent's proposal, a limit on output and one on running time,
+  on 2026-12-25):
+  - **`Limits` gains a limit on output,** in bytes for each call from the host, on by default. It
+    stops a script as the memory and instruction limits do, and no `pcall` catches it.
+  - **A host can stop a running script,** after a set time or from another thread.
+  - **`lunite run` gains a flag for each:** `--output <bytes>` and `--timeout <seconds>`.
+  - The agent chose the rest:
+    - **The limit counts every byte that leaves the state through a library:** what goes to the
+      output and error sinks, and what a script writes to a file, so a script that may write to a
+      folder can't fill the disk.
+    - **The VM calls a closure of the host's at points that the count of instructions fixes.** The
+      closure returns a `ControlFlow`, as an output sink does, and breaking stops the script with
+      `Error::Stopped`. The closure can read a clock, or a flag that another thread sets, so no
+      Lunite crate starts a thread.
+    - **No time limit is on by default.** A script that nothing stops still gives the same result
+      on every run, as ADR-0030 asks.
+- **Consequences:**
+  - Good: a default state is bounded in memory, work, and output.
+  - Good: a server can end a script when its client leaves or its time is up.
+  - Bad: a script that prints more than the default on purpose needs a higher limit.
+  - Bad: the closure runs between instructions, so a library call that is running ends first. The
+    instruction limit bounds how much work one call can do.
+  - Bad: a script stopped by the clock stops at a different place on each run.
+  - Follow-up: M18.3 builds both. The owner agrees the default number of bytes first.
+- **Alternatives considered:**
+  - Counting a work unit for each byte printed: no new limit, but 1,000,000,000 bytes is still far
+    too much output.
+  - Leaving output to the host's sink, which can break today: every host would write the same
+    counter, and most would forget.
+  - A handle with a flag that the VM reads: enough for another thread, but a time limit would then
+    need a thread of its own.
+- **Revisit when:** a benchmark shows the closure's checks costing more than 1% of the run time, or
+  a host needs to stop a library call halfway.
+
+## ADR-0101 — Give a script crate only the permissions it declares and its host approves
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - Every script crate in a state can use every library that the host grants the state
+    ([`specs/sandbox.md`](specs/sandbox.md#modules)). A host that needs files for its own script
+    gives them to each crate that script depends on, and to all that those depend on.
+  - Agents add dependencies often, and a package that turns hostile is a common way to attack a
+    project.
+  - The VM knows which crate a function belongs to: `require` already uses it to find a crate's own
+    modules (`Owner`, M14.5).
+  - A crate can be handed a function that it can't reach itself, as the sandbox spec says of
+    `require`, so a check of the caller alone isn't enough.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-25):
+  - **A script crate declares what it needs,** such as files or the shell, in
+    `[package.metadata.lunite]` in its `Cargo.toml`.
+  - **The host approves it for each crate.** A crate gets what it declares, its host approves, and
+    the state itself is granted, and nothing else. A crate that declares nothing gets none of it.
+  - The names of the permissions, how `lunite run` approves them, and how the VM enforces them are
+    settled with the owner before M19.1 starts.
+- **Consequences:**
+  - Good: a JSON parser that suddenly asks for files shows it in its `Cargo.toml`, where a reviewer
+    sees it.
+  - Good: the script crates of a state, which share everything today, gain a boundary.
+  - Bad: it adds a key to a file format and a check to each function that reaches outside the state.
+  - Bad: it doesn't isolate crates in other ways. They still share memory and limits, and one crate
+    can ask another, which has a permission, to use it. A host that runs a crate it doesn't trust
+    at all gives it a state of its own.
+  - Bad: it covers a crate's Lunite modules only. Its Rust code, and its build script, do what any
+    Rust code can.
+  - Follow-up: M19.1 and M19.2 build it, after ADR-0098, without which a crate could replace a
+    library function that another crate calls.
+- **Alternatives considered:**
+  - A state for each crate: complete isolation, but crates could no longer share tables and
+    functions.
+  - Trusting what crates.io publishes: nobody reviews a crate before it is published.
+- **Revisit when:** a published script crate needs a permission that the declared names can't
+  express.
+
+## ADR-0102 — Turn the JIT on only in a state whose host trusts its scripts
+
+- **Status:** Accepted; how the JIT is built still waits for ADR-0012 and ADR-0013, both proposed
+- **Date:** 2026-12-25
+- **Context:**
+  - Every line of Lunite is safe Rust today. The JIT would hold its only `unsafe` code (ADR-0013),
+    and the Rust compiler can't check the machine code it makes.
+  - [`specs/jit.md`](specs/jit.md#modes) turned the JIT on by default in every state, once a host
+    builds `lunite` with the `jit` feature (ADR-0022).
+  - A mistake in a JIT is a common way out of a sandbox, because the script chooses what gets
+    compiled.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-25):
+  - **A state made with `Options::default()` runs interpreted,** also with the `jit` feature on.
+  - **`Options::trusted()` turns the JIT on** where the feature is on and the target has one. A host
+    can set `Options::jit` in either kind of state.
+  - **The owner decides on ADR-0012 and ADR-0013 with the interpreter's speed measured,** after
+    M5.10, so M5.3 waits for it.
+- **Consequences:**
+  - Good: a host that sets nothing runs code it doesn't trust with no `unsafe` code of Lunite's.
+  - Good: if the interpreter gets fast enough, the JIT may not be worth its risk, and the owner
+    decides that with numbers.
+  - Bad: a script that isn't trusted runs at the interpreter's speed.
+  - Follow-up: M5.4 and M13.5 set the defaults, and M5.8 gives `lunite run` the JIT with `--trust`
+    or `--jit`.
+- **Alternatives considered:**
+  - The JIT on everywhere: faster for every script, but its risk falls on the scripts most likely to
+    be hostile.
+  - Dropping the JIT now: no `unsafe` code ever, but nobody has measured what the interpreter can
+    reach.
+- **Revisit when:** a host asks for compiled speed in scripts it doesn't trust, and accepts the
+  risk.
+
+## ADR-0103 — Report every wrong name in a chunk before it runs
+
+- **Status:** Accepted
+- **Date:** 2026-12-25
+- **Context:**
+  - An agent pays for each run of its code. On 2026-12-25, a script with three wrong names,
+    `xs:push`, `lenght`, and `string.upcase`, stopped at the first, so finding all three takes three
+    runs. A file with three syntax errors showed one under `lunite run`, though the parser finds all
+    three.
+  - M4.6 makes a read of an undeclared name an error before the chunk runs (ADR-0086, ADR-0088). It
+    doesn't say how many it reports, and it doesn't cover a field of a library, such as
+    `string.upcase`.
+  - ADR-0098 makes the library read-only, so the compiler can know what it holds.
+- **Decision** (the owner accepted the agent's proposal on 2026-12-25):
+  - **A chunk that doesn't compile reports all of its errors,** up to a fixed number: every syntax
+    error, or else every wrong name.
+  - **A call of a library function that doesn't exist is one of them,** with the closest name as its
+    hint. The agent chose to check only a call written with the library's name, as in
+    `string.upcase(s)`. Reading a field without calling it stays allowed, so a script can test
+    whether a function exists.
+  - The first error keeps PUC-Rio's message where Lunite shares it, because `load` returns that one.
+- **Consequences:**
+  - Good: an agent fixes every wrong name after one run.
+  - Good: it needs no type checker, so it comes before the first release. `lunite check` (M6.10)
+    comes after it.
+  - Bad: a method called on a value, such as `xs.push(4)`, is still found only as it runs, because
+    the compiler doesn't know the type of `xs`.
+  - Follow-up: M4.10 builds it, after M4.6.
+- **Alternatives considered:**
+  - Waiting for the type checker: it finds more, but it comes after the first release, and it is a
+    separate command that an agent must know to run.
+  - Checking every field that is read: it would refuse a script that asks whether a function exists.
+- **Revisit when:** M17.11 shows models spending retries on a kind of mistake that the compiler
+  could have named.

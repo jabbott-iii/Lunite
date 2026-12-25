@@ -6,8 +6,8 @@ for the compiler (ADR-0009: one parser for the compiler and the tools). It also 
 spans, line maps, and the `Diagnostic` type every tool reports ([`diagnostics.md`](diagnostics.md)).
 It accepts the language of [`language.md`](language.md), Lua 5.5's syntax with Python's operators
 (ADR-0023: a language of its own, with Python's operators and 0-based indexes), never panics on any
-input, and enforces the size and nesting limits in [`sandbox.md`](sandbox.md). It lands in M1; the
-syntax of compound assignment, types, and classes lands in M4.
+input, and enforces the size and nesting limits in [`sandbox.md`](sandbox.md). It landed in M1. M17
+replaces the syntax it reads with a denser one (ADR-0094), and type annotations land in M4.
 
 ## Why one parser with two outputs
 
@@ -648,7 +648,8 @@ overflow the call stack, and `children` steps over a child node's descendants in
 
 A view's accessors look among its node's children for each part, and give `None` for a part that
 isn't there, which is how the tools read a source with syntax errors. Every statement and every
-expression has its node kind and its view, and the syntax that M4 adds will get theirs with it.
+expression has its node kind and its view, and the syntax that M17 and M4 add will get theirs with
+it.
 
 ### Statement nodes
 
@@ -830,9 +831,9 @@ reading would pass its budget, with `Error::OverBudget`
 The enums of the compact tree, `StatKind`, `ExprKind`, and the kinds of their parts, are
 exhaustive, unlike `NodeKind`, `TokenKind`, and the views of `ast` (the owner's choice,
 2026-11-26). So the compiler, a crate of its own, can match every kind with no `_` arm, which no
-test could reach, and a kind that M4 adds will fail the compiler's build until it handles it. Adding one breaks the crate's API, which
-matters only once the crates are released. Its structs are `#[non_exhaustive]`, so M4 can add
-fields, such as a declared name's type.
+test could reach, and a kind that M17 or M4 adds will fail the compiler's build until it handles it.
+Adding one breaks the crate's API, which matters only once the crates are released. Its structs are
+`#[non_exhaustive]`, so M4 can add fields, such as a declared name's type.
 
 ## Syntax errors
 

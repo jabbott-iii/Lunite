@@ -22,7 +22,7 @@ the logic lives.
 | Command | Does | Lands in |
 | :- | :- | :- |
 | `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree, and `--format json` reports the errors as JSON | M1.10, M15.5 |
-| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, `--seed`, `--memory`, `--instructions`, `--format json`, and `--jit`. With no script, inside a script crate, runs its `src/main.lit` | M2.15, M3.14, M14.6, M15.3, M15.5 |
+| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, `--seed`, `--memory`, `--instructions`, `--format json`, and `--jit`. With no script, inside a script crate, runs its `src/main.lit`. From M18.4 on, a script gets files and the shell only from a flag | M2.15, M3.14, M14.6, M15.3, M15.5, M18.4 |
 | `lunite test [paths...]` | Runs each script in `tests/`, or each path given, as a test | M15.8 |
 | `lunite check [paths...]` | Type checks files and reports `P`, `C`, and `T` diagnostics | M6.10 |
 | `lunite lint [paths...]` | Runs the lint rules; `--fix` applies certain fixes | M7.6 |
@@ -34,7 +34,9 @@ the logic lives.
 | `lunite init` | Makes the current folder a script crate, leaving its files as they are; in a folder with a `Cargo.toml`, adds the `[package.metadata.lunite]` table and the dependency on `lunite-package`, keeping its comments and layout | M14.6 |
 | `lunite sync` | Writes the crate's `src/scripts.rs` from its `Cargo.toml` and its modules | M14.6 |
 | `lunite explain <code>` | Prints the page of a diagnostic code | M15.6 |
-| `lunite primer` | Prints one page on how Lunite differs from Lua and from Python | M15.7 |
+| `lunite primer` | Prints one page on how Lunite differs from Lua and from Python; from M17.9 on, a reference of at most 1,500 tokens | M15.7 |
+| `lunite api [name]` | Lists the library's modules, or prints one function's signature and an example (ADR-0095) | M17.9 |
+| `lunite outline <file>` | Prints a file's signatures without its bodies (ADR-0095) | M17.9 |
 | `lunite [options]` | Without a command, starts an interactive prompt when standard input is a terminal or `-i` asks for it, and otherwise runs standard input as a script (ADR-0033); `--sandbox`, `--seed`, `--memory`, and `--instructions` | M3.19, M15.3 |
 
 The checking commands share `--format text|json|sarif` and `--settings <file>`, which names a
@@ -494,6 +496,29 @@ Built in M3.19 as described here, in `crates/cli/src/prompt.rs`:
     |       ^^^
   ```
 
+## A run that grants nothing by default (ADR-0099)
+
+Today `lunite run` gives a script every file, the shell, and the environment. M18.4 makes the safe
+run the default (ADR-0099: no files and no shell unless a flag grants them), and M18.3 adds the two
+limits (ADR-0100):
+
+| Flag | Grants or sets |
+| :- | :- |
+| `--read <dir>` | Reading the files in a folder; can be given more than once |
+| `--write <dir>` | Reading and changing the files in a folder; can be given more than once |
+| `--trust` | Everything that `run` grants today; the name is the agent's proposal |
+| `--output <bytes>` | The most bytes a script may write |
+| `--timeout <seconds>` | The longest a run may take |
+
+- Without a flag, a script gets the finite limits of `Limits::default()`, and no files, no shell,
+  and no environment variables.
+- An error that a missing grant causes will name the flag that grants it.
+- `--sandbox` stays, and changes nothing that the default doesn't do.
+- Four points are open, and the owner settles them before M18.4 starts: whether `require` finds the
+  modules in the script's own folder, whether the standard streams and `os.exit` work, whether the
+  same default holds for the prompt, `-e`, standard input, and `lunite test`, and the name of
+  `--trust`.
+
 ## Runs that repeat, and their limits (ADR-0084)
 
 ADR-0084 (the errors of `run` as JSON, with flags for its seed and limits) lets a person or a tool
@@ -525,9 +550,9 @@ standard input and at the interactive prompt:
   a limit ends with the message, and the prompt goes on with the next chunk.
 - A seed fixes nothing outside the state. A script that reads the time, a file, or a program's
   output can still differ between two runs with one seed.
-- To run code that nobody has read, use `--sandbox`: the limits alone leave the script every file
-  and every command. Its instruction limit also bounds the work of a script written to make table
-  keys collide under a seed its author knows.
+- Until M18.4, use `--sandbox` to run code that nobody has read: the limits alone leave the script
+  every file and every command. Its instruction limit also bounds the work of a script written to
+  make table keys collide under a seed its author knows.
 
 ## JSON output of `run` and `parse` (ADR-0084)
 
@@ -623,7 +648,8 @@ code, and like a code page, its prose stays within 80 columns. The tests read th
 The page names each Lua habit in the table of [`lint.md`](lint.md#library-positions), and each
 Python habit that gets a hint: the names in [`vm.md`](vm.md#errors), and the syntax in
 [`syntax.md`](syntax.md#pythons-syntax-adr-0083). It describes the binary it is part of, so a task
-that changes what the page says, such as M4.1 for `x += 1`, changes the page too.
+that changes what the page says changes the page too. M17.9 rewrites it as a reference that compares
+Lunite with no other language (ADR-0095).
 
 ## Exit status
 

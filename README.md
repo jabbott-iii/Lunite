@@ -1,10 +1,16 @@
 # Lunite
 
-Lunite is a virtual machine with a just-in-time (JIT) compiler for a scripting language derived
-from Lua 5.5, written in Rust, for Rust programs that embed one. It is designed to keep memory safe
+Lunite is a virtual machine with a just-in-time (JIT) compiler for a scripting language made for AI
+coding agents, written in Rust, for Rust programs that embed one. It is designed to keep memory safe
 whatever a script does, to use no third-party code, and to free memory deterministically: by
 reference counting, with a loop collector that runs at points the program fixes, so every run frees
 the same values in the same order.
+
+The language is about to change. Today it has Lua 5.5's statements with Python's operators, and
+everything below describes that. A
+[denser syntax](docs/decisions.md#adr-0094--replace-the-syntax-with-a-dense-one-made-of-constructs-that-models-know),
+which takes an AI model fewer tokens (the pieces of text it reads and writes), will replace it in
+milestone M17 of the [roadmap](docs/roadmap.md). None of that syntax runs yet.
 
 **Status:** design and the first test tools. The design documents in [`docs/`](docs/) are
 written, and the Cargo workspace has a crate for each part, at version 0.1.0, which reserves the
@@ -278,19 +284,25 @@ a state of its own, and shows what a test wrote only when it fails.
 
 ## What is planned
 
-- **A language derived from Lua 5.5:** Lua's statements, tables, and libraries, with Python's
-  operators, indexes that start at 0, ranges that stop before their end, f-strings, locals by
-  default, lists, tuples, and sets, and rule for which values are false, as the
-  [language spec](docs/specs/language.md) defines them. Where the language keeps Lua 5.5's
+- **A language for AI coding agents:** a syntax that takes a model fewer tokens, made of constructs
+  it already writes in other languages, and a library that does more in each call. Indexes will
+  still start at 0, and ranges will still stop before their end. Where the language keeps Lua 5.5's
   behavior, a script will print what PUC-Rio Lua 5.5.1, the reference interpreter, prints for the
   same code written in Lua, apart from the differences the [decision log](docs/decisions.md)
   records.
+- **A language that any model can learn from the binary:** a reference of at most 1,500 tokens, a
+  command that looks up one library function, and errors that say what to write instead.
 - **Memory safety:** the heap will be safe Rust, and `unsafe` code will be confined to the JIT's
   executable memory.
 - **A sandbox:** hosts will choose which libraries each script gets, and the VM will enforce
-  memory, instruction, and call-depth limits that a script can't catch. Objects will print as IDs
-  such as `table: #42`, never as memory addresses.
-- **Language extensions:** optional type annotations, classes, and compound assignment such as `+=`.
+  memory, instruction, output, and call-depth limits that a script can't catch. No script will
+  change the standard library for other code, a script crate will get only the permissions that its
+  host approves, and `lunite run` will give a script files or the shell only when a flag grants
+  them. Objects will print as IDs such as `table: #42`, never as memory addresses.
+- **A faster interpreter:** on 2026-12-25, five small programs took about 5 times as long as in
+  Python 3.12, so the next work after `lunite test` is to find out why.
+- **More of the language:** optional type annotations, types with methods, and compound assignment
+  such as `+=`.
 - **Strict only:** every script will get an error for an undeclared variable or a wrong argument
   count, with no setting that turns the checks off.
 - **Six platforms:** Linux, Windows, macOS, Android, iOS, and the web, with the JIT on every one

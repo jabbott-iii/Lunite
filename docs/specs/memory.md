@@ -106,8 +106,8 @@ enum Value {
 ```
 
 A `Value` is 16 bytes, the same size as PUC-Rio's. Lunite has no light userdata, because it has
-no C API (ADR-0017). Classes and instances appear as variants of their own once ADR-0007 settles
-how `type` reports them.
+no C API (ADR-0017). Types and their instances appear as variants of their own in M17.6 (ADR-0094:
+`type` declares a type).
 
 Built in M2.3 as `lunite_vm::Value`, with `Nil`, `Boolean`, `Integer`, `Float`, and `String`,
 and M2.4 added `Table`. M2.8 added `Function`, for a Lua closure; `Native`, for a native function,

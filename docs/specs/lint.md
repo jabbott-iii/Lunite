@@ -5,7 +5,7 @@ memory alive by accident, in Lunite code. Each rule has an `L` code, a default
 severity, and a test, and reads the shared model of [`analysis.md`](analysis.md) and the types of
 [`types.md`](types.md). Users turn rules off or change their severity in the `[lints]` table of
 `Lunite.toml`, or suppress one line with a comment
-([`diagnostics.md`](diagnostics.md)). It lands in M7.1–M7.3 and M7.8.
+([`diagnostics.md`](diagnostics.md)). It lands in M7.1–M7.3.
 
 ## Why a linter separate from the type checker
 
@@ -25,7 +25,7 @@ Each rule's code is assigned when its task adds it to the registry in
 | Porting | Habits from Lua that Lunite's operators and indexes turn into bugs (ADR-0023: Python's operators and 0-based indexes): `^` with a literal `2` or `3` on its right, which Lua code meant as a power and Lunite computes as XOR; a numeric `for` that starts at 1 and indexes a table with its control variable, which skips the element at 0; `#t + 1` used as a position to append at, one past the end; an assignment in a nested function to a name an enclosing function owns, which makes a new local where Lua code meant the outer one, with `nonlocal` as the fix; and `v or default` where the types say `v` is a number or a string, which Lua code meant as a `nil` test and which now also replaces 0 and `""` (ADR-0025: locals by default and Python's truth) |
 | Memory | `Class.__index = Class` and other tables stored in themselves; parent and child tables that refer to each other; a coroutine stored where its own function can reach it; local functions that call each other, which form a loop. Only the loop collector frees these, later than counting would (ADR-0018) |
 | Performance | String concatenation in a loop, where `table.concat` is linear; `table.insert(t, #t, v)`, where `t[#t] = v` is faster; a closure created in a hot loop that captures nothing that changes; a global read in a loop that could be a local |
-| Style | Mixed LuaCATS and inline annotations for one name; an annotation that repeats the inferred type |
+| Style | An annotation that repeats the inferred type |
 
 The memory rules find only the patterns they can see in one project. A loop built at run time from
 data stays invisible to them; the loop collector frees those too
@@ -33,15 +33,15 @@ data stays invisible to them; the loop collector frees those too
 
 ### Library positions
 
-M7.8 will add these rules to the porting group. Each finds a call or an index that is right in Lua
-and runs without an error in Lunite, but means something else, because positions count from 0 and
-ranges stop before their end (ADR-0023). Each row is a rule with a code of its own, which M7.8
-assigns, and is a warning that `[lints]` can turn off.
+No rule checks these habits (ADR-0096: drop the tools for Lua's comments and positions). Each is a
+call or an index that is right in Lua and runs without an error in Lunite, but means something else,
+because positions count from 0 and ranges stop before their end (ADR-0023). `lunite primer` names
+each one, and its test reads this table, which goes when M17.9 rewrites the primer.
 
 Python's `True`, `False`, and `None` need no rule: from M4.6 on, the compiler refuses a read of an
 undeclared name in every chunk (ADR-0086: Lunite is strict only), with M15.2's hint.
 
-| What the code assumes | What the rule finds | What Lunite does |
+| What the code assumes | What the code writes | What Lunite does |
 | :- | :- | :- |
 | The first position is 1 | `s:sub(1, j)`, `s:byte(1)`, `s:find(p, 1)`, `table.remove(t, 1)`, `table.concat(t, sep, 1)`, `table.unpack(t, 1)`, and `select(1, ...)` | Skips the byte, element, or argument at 0 |
 | The first position is 1 | `table.insert(t, 1, v)` | Puts `v` second, not first |
@@ -50,14 +50,6 @@ undeclared name in every chunk (ADR-0086: Lunite is strict only), with M15.2's h
 | `#t` is the last position | A read of `t[#t]`, and `table.remove(t, #t)` | Reads `nil`, and removes nothing |
 | `#t` is the last position | `for i = #t, 1, -1 do` | Starts one past the end, and stops before 1 |
 | A position is always true | `if s:find(p) then` | Takes a match at 0 as false, because 0 is false (ADR-0025) |
-
-- **No fix is offered.** `s:sub(1, 3)` may mean bytes 1 and 2, so the edit could break correct code.
-  Each finding has a note that shows the Lunite spelling, such as `s:sub(0, 3)`, `t[#t - 1]`, or
-  `s:find(p) is not nil`.
-- **The calls are recognized by name**: a function of the standard library read through its global,
-  such as `table.insert`, or a method call such as `s:sub(1, 3)`. A method call on a value that the
-  types say isn't a string isn't reported, and one on a value of unknown type is.
-- **An assignment to `t[#t]` isn't reported**, because it appends.
 
 ## Configuration
 

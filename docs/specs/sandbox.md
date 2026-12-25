@@ -183,6 +183,7 @@ metamethod, and finalizer as `Error::Exit` does (ADR-0079: an output sink may st
 | Call depth | Nested calls, Lua and native | PUC-Rio Lua 5.5.1's fixed limits: 1,000,000 stack slots, and 200 nested calls of native functions, metamethods, and finalizers |
 | String size | Bytes in one string | `2^63 - 1`, limited by memory in practice |
 | Source size | Bytes of one chunk passed to `load` | 16 MB, 16,777,216 bytes |
+| Output, from M18.3 on | Bytes that one call from the host writes to the output and error sinks and to files (ADR-0100) | Not agreed yet |
 | Nesting depth | Nested blocks and expressions in the parser | 197 levels, PUC-Rio Lua 5.5.1's limit for `load` called from a script, which no host can raise |
 
 These defaults come from ADR-0030 (finite limits by default), so a host that sets no limits still
@@ -217,6 +218,12 @@ item of the format they read, `string.pack` one more per byte it writes, and `st
 byte of each string it returns ([`stdlib.md`](stdlib.md#packing-binary-data)). A pattern built to
 make the matcher backtrack is stopped like a loop. Table operations count too (ADR-0020): each probe
 step past the first is one unit, so keys crafted to collide are stopped the same way.
+
+From M18.3 on, a host can also give a state a closure that the VM calls between instructions, at
+points that the count of instructions fixes. The closure returns a `ControlFlow`, and breaking stops
+the script with `Error::Stopped`, so a host can end a script after a set time or from another thread
+(ADR-0100: a limit on output, and a host's check on a running script). No time limit is on by
+default, because a script must behave the same on every run (ADR-0018).
 
 The instruction limit counts each call from the host on its own (ADR-0021: instructions are limited
 per call, a collection's finalizers included, and bytes are counted alike on every target). Its
@@ -293,6 +300,11 @@ No Lua code runs in a call after a limit stops it (ADR-0059):
 After a limit error, the host may call into the state again, with the same limits or others.
 
 ## Isolation
+
+From M18.2 on, no script will change the standard library, not even in its own state: a write to a
+library's table, to the metatable of a type, or to a global that names the library raises an error
+(ADR-0098: a read-only standard library). From M19.2 on, a script crate will reach files, programs,
+and the environment only with a permission that it declares and its host approves (ADR-0101).
 
 States share nothing. Each has its own registry, globals, string metatable, loaded modules, and
 string hash seed, so one script changing `getmetatable("").__index` affects only its own state.

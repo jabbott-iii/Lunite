@@ -7,7 +7,8 @@ compiles self-recursion without an upvalue, so it makes no loop for the collecto
 (ADR-0018: reference counting plus a deterministic loop collector); folds constants; and allocates
 registers. It reports compile errors in PUC-Rio's wording. It lands in M2.5–M2.7: name resolution
 in M2.5, and the code generator, with registers, expressions, constant folding, and statements, in
-M2.6–M2.7. Compound assignment, classes, and the strict checks land in M4.
+M2.6–M2.7. Compound assignment and the rest of the dense syntax (ADR-0094) land in M17, and the
+strict checks in M4.
 
 ## Why a separate compiler pass
 
@@ -407,7 +408,7 @@ code is the same as for Lua's numeric `for`, and the VM's `FORPREP` counts the p
 half-open range. Compound assignment evaluates the target's parts once
 ([`language.md`](language.md#compound-assignment-adr-0023)).
 
-Built in M2.7 as described here, apart from compound assignment, which M4.2 builds.
+Built in M2.7 as described here, apart from compound assignment, which M17.5 builds.
 
 ### Blocks
 

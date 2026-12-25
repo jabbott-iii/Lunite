@@ -573,12 +573,13 @@ assert_eq!(result, "hello, world");
   setting, as `source of 17 bytes is longer than the limit of 16 bytes (Limits::source_len)`, and
   one whose reading would pass the memory limit gives `Error::Limit`.
 - `JitMode` and `Options::jit` exist in both builds, so turning the `jit` feature on changes no
-  host's code. Without the feature, the default is `JitMode::Off`, and `Lua::new` refuses
-  `JitMode::On` and `JitMode::Forced` with an error that names the feature
-  ([`jit.md`](jit.md#modes)). On iOS and the web, which have no JIT, the same holds with the
-  feature on, and the error names the target. Where the operating system refuses executable
-  memory, a state in `JitMode::On` runs interpreted, and `Lua::jit_running` tells the host
-  (ADR-0028: the targets, host services, math, and tests of the six platforms).
+  host's code. With the feature, only `Options::trusted()` turns the JIT on by default (ADR-0102).
+  Without the feature, the default is `JitMode::Off`, and `Lua::new` refuses `JitMode::On` and
+  `JitMode::Forced` with an error that names the feature ([`jit.md`](jit.md#modes)). On iOS and the
+  web, which have no JIT, the same holds with the feature on, and the error names the target. Where
+  the operating system refuses executable memory, a state in `JitMode::On` runs interpreted, and
+  `Lua::jit_running` tells the host (ADR-0028: the targets, host services, math, and tests of the
+  six platforms).
 - Built in M3.16 (ADR-0067: the host's clock as a `Clock` trait, whose standard processor clock
   counts from the state's start): `Options::clock(clock)` gives a state a clock, any type that
   implements `Clock`, whose `time()` gives the wall clock's whole seconds since the Unix epoch,

@@ -328,8 +328,9 @@ from 93 on:
 
 - `ARITY`, the check of a call's argument count, in M4.7, with the prototype's count of optional
   parameters. It will check every function (ADR-0086: Lunite is strict only).
-- Class construction and field access by slot (ADR-0007: classes with a fixed field layout), in
-  M4.5.
+- Making an instance of a type and reaching its fields by slot, in M17.6, and a call through `.`,
+  which finds as it runs whether the name is a function that a table holds or a method, in M17.5
+  (ADR-0094: a dense syntax).
 
 ### What PUC-Rio Lua 5.5.1's set has that this one doesn't
 
