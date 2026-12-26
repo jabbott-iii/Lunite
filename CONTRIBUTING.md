@@ -3,10 +3,11 @@
 Lunite welcomes bug reports, fixes, tests, and documentation. For anything beyond a small fix,
 open an issue first, so the design is agreed before you write the code.
 
-Lunite is at its start. The repository holds its design in `docs/`, the rules its code, tests,
-and documents follow in `.claude/rules/`, and a Cargo workspace whose crates, apart from the test
-tools, hold only their documentation so far. [`docs/00-overview.md`](docs/00-overview.md) says what
-Lunite is for, and [`docs/roadmap.md`](docs/roadmap.md) what comes next.
+Lunite is in development, before its first release. The repository holds its design in `docs/`, the
+rules its code, tests, and documents follow in `.claude/rules/`, and its crates in a Cargo
+workspace. [`README.md`](README.md) says what works today,
+[`docs/00-overview.md`](docs/00-overview.md) what Lunite is for, and
+[`docs/roadmap.md`](docs/roadmap.md) what comes next.
 
 ## Set up
 

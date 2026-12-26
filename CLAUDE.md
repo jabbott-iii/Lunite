@@ -329,10 +329,11 @@ the tests there with `cargo xtask test`, or for `aarch64-linux-android` only bui
 and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass before a merge to
 `main`. `.github/workflows/release.yml` publishes the 19 crates that the crate map marks for
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
-version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them under the
-names the project had before its rename, so the `lunite-*` names wait for the next release
-(ADR-0080). The next task is M15.8, `lunite test`, which runs each `.lit` file directly in `tests/`,
-or each path given, as a test in a state of its own (ADR-0085: a test is one file in `tests/`).
+version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them on
+2026-12-22 from commit `4ff4f46`, which renamed the project (ADR-0080), so crates.io holds older
+code than this repository. The next task is M15.8, `lunite test`, which runs each `.lit` file
+directly in `tests/`, or each path given, as a test in a state of its own (ADR-0085: a test is one
+file in `tests/`).
 
 ## Read before working
 

@@ -4033,6 +4033,9 @@ milestone:
   - Note: a crate that `lunite new` creates depends on `lunite-package` 0.1.0, which isn't on
     crates.io under that name yet (ADR-0080), so Cargo can't resolve it without a `[patch]` until
     the next release. The tests patch it to this repository's folder.
+  - Note: 2026-12-26, crates.io has held `lunite-package` 0.1.0 since 2026-12-22, from a commit
+    before M14.1 built it. So `lunite run` works in a new crate with no patch, and compiling the
+    crate's library fails until the next release.
   - Note: 2026-12-26, two of this task's tests failed on Windows. It drops `missing/..` from a path
     before it looks for the folder, so `new` said that such a path exists already, and the message
     about a folder it can't write showed a path with both `/` and `\`. `new` now refuses a path that
