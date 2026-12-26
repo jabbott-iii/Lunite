@@ -238,9 +238,11 @@ fn scripts_path(folder: &Path) -> PathBuf {
 }
 
 /// Returns `path` as a message shows it to a person in `from`: relative to that folder when it is
-/// inside, and as it is otherwise.
+/// inside, and whole otherwise. It has the system's separator between its parts, whichever one the
+/// person typed.
 pub(crate) fn shown(from: &Path, path: &Path) -> PathBuf {
-    path.strip_prefix(from).unwrap_or(path).into()
+    let path = path.strip_prefix(from).unwrap_or(path);
+    path.components().collect()
 }
 
 /// Returns the report of `error`, which kept the file shown as `name` from being read.
@@ -370,6 +372,16 @@ lunite: '{}' holds code that `lunite sync` didn't write
         assert_eq!(shown(&from, &inside), Path::new("src").join("main.lit"));
         assert_eq!(shown(&from.join("src"), &inside), Path::new("main.lit"));
         assert_eq!(shown(&from.join("tests"), &inside), inside);
+    }
+
+    #[test]
+    fn a_path_is_shown_with_one_kind_of_separator() {
+        // Windows takes `/` as well as `\`, so a path that a user typed can hold both.
+        let from = Path::new("home");
+        let typed = from.join("text/./game").join("src");
+        let expected = Path::new("text").join("game").join("src");
+        // Two paths that differ only in their separators are equal, so this compares their text.
+        assert_eq!(shown(from, &typed).as_os_str(), expected.as_os_str());
     }
 
     #[test]

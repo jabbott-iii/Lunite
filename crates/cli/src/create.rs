@@ -69,7 +69,10 @@ const LIBRARY_NAME: &str =
 /// Returns the error of a write to `out` that fails.
 pub(crate) fn new(path: &Path, from: &Path, out: &mut impl Write) -> io::Result<Report> {
     let folder = from.join(path);
-    let made = if fs::symlink_metadata(&folder).is_ok() {
+    // A path such as `missing/..` names no new folder, and Windows, which drops both parts before it
+    // looks, finds one there. So `make` refuses it on every system, for the name it doesn't give.
+    let exists = folder.file_name().is_some() && fs::symlink_metadata(&folder).is_ok();
+    let made = if exists {
         Err(Report::refused(
             format!("'{}' exists already", path.display()),
             Some("run `lunite init` in a folder to make it a script crate"),

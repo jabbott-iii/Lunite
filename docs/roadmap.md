@@ -4033,6 +4033,10 @@ milestone:
   - Note: a crate that `lunite new` creates depends on `lunite-package` 0.1.0, which isn't on
     crates.io under that name yet (ADR-0080), so Cargo can't resolve it without a `[patch]` until
     the next release. The tests patch it to this repository's folder.
+  - Note: 2026-12-26, two of this task's tests failed on Windows. It drops `missing/..` from a path
+    before it looks for the folder, so `new` said that such a path exists already, and the message
+    about a folder it can't write showed a path with both `/` and `\`. `new` now refuses a path that
+    ends in `..` for its name on every system, and that message has the system's separator only.
   - Note (from M14.10): `ModuleGraph::from_metadata` takes the JSON and a `Files`, which this task
     implements with the file system. Its `list` gives the paths under `src/` with `/` between their
     parts, and it can leave out what isn't a module. It is the place to refuse a symbolic link that

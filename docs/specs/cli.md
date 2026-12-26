@@ -357,8 +357,9 @@ files:
 | `src/init.lit` | The root module, which returns a table with one function, `greeting` |
 | `src/main.lit` | The program, which prints `Hello, world!` with that function |
 
-- It refuses a path that exists, and a folder whose name no script crate can have, such as `my.game`
-  or `string`, before it writes anything.
+- It refuses a path that exists, a path that ends in `..`, which gives the crate no name, and a
+  folder whose name no script crate can have, such as `my.game` or `string`, before it writes
+  anything.
 - It adds no `.gitignore`, starts no Git repository, and doesn't add the crate to the `members` of a
   workspace around it. Cargo's own message says how to do the last.
 

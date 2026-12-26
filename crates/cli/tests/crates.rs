@@ -572,7 +572,9 @@ fn new_refuses_a_folder_that_exists_and_a_name_no_crate_can_have() {
         assert!(refused.starts_with(&start), "{refused}");
         assert!(path == "game" || path == "." || !workspace.path(path).exists());
     }
-    for path in ["-game", "missing/.."] {
+    // Windows drops `missing/..` from a path before it looks for the folder, so it finds the folder
+    // above. A path that ends in `..` gets the same answer on every system.
+    for path in ["-game", "missing/..", "game/..", ".."] {
         let refused = workspace.lunite("", &["new", "--", path]).refused(1);
         let folder = workspace.path("").join(path);
         let start = format!("lunite: '{}' gives a crate no name\n", folder.display());
