@@ -1,0 +1,34 @@
+function shortest_path(grid, start, goal)
+    local queue = [start]
+    local previous = {[start] = start}
+    local head = 0
+    while head < #queue do
+        local cell = queue[head]
+        head = head + 1
+        if cell == goal then
+            local path = []
+            while cell != start do
+                path:append(cell)
+                cell = previous[cell]
+            end
+            path:append(start)
+            path:reverse()
+            return path
+        end
+        local x, y = cell[0], cell[1]
+        for step in [(1, 0), (-1, 0), (0, 1), (0, -1)] do
+            local next_x, next_y = x + step[0], y + step[1]
+            local next_cell = (next_x, next_y)
+            if 0 <= next_x and next_x < #grid[0] and 0 <= next_y and next_y < #grid
+                and grid[next_y][next_x] != "#" and next_cell not in previous then
+                previous[next_cell] = cell
+                queue:append(next_cell)
+            end
+        end
+    end
+    return nil
+end
+
+local grid = [ [".", "#", "."], [".", "#", "."], [".", ".", "."] ]
+local path = shortest_path(grid, (0, 0), (2, 0))
+print(#path, path[2])

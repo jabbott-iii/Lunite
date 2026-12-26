@@ -1,0 +1,41 @@
+function new_cache(capacity)
+    local items = {}
+    local order = []
+    local cache = {}
+
+    local function touch(key)
+        for i = 0, #order do
+            if order[i] == key then
+                order:pop(i)
+                break
+            end
+        end
+        order:append(key)
+    end
+
+    function cache.get(key)
+        if items[key] is nil then
+            return nil
+        end
+        touch(key)
+        return items[key]
+    end
+
+    function cache.put(key, value)
+        items[key] = value
+        touch(key)
+        if #order > capacity then
+            local oldest = order:pop(0)
+            items[oldest] = nil
+        end
+    end
+
+    return cache
+end
+
+local cache = new_cache(2)
+cache.put("a", 1)
+cache.put("b", 2)
+cache.get("a")
+cache.put("c", 3)
+print(cache.get("a"), cache.get("b"), cache.get("c"))

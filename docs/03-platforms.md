@@ -146,7 +146,7 @@ measured on x86-64 only: Rust 1.100.0's `llvm-profdata` merges no profile that a
   hostile-input tests of the parser and the compiler at their nesting limit also run on a thread
   with a 256 KB stack. A native function's plain calls nest in Rust, up to 200 levels, which took
   about 541 KB of stack in a release build on x86-64 Linux, so a thread that runs a state needs
-  about 600 KB (ADR-0053).
+  about 600 KB (ADR-0053), and more for some library functions, which M18.8 measures.
 - **Files.** On Windows, the `io` and `os` libraries give each of the system's errors the number
   and message that glibc gives its kind on Linux, and `io` opens a folder for reading as glibc's
   `fopen` does, though Windows opens no folder as a file. So the conformance scripts that open

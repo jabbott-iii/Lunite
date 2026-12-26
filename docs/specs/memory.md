@@ -499,10 +499,10 @@ left open:
 
 ## Memory accounting
 
-Every allocation the state makes, from an arena slot to a table's array part, is counted in bytes.
-The count is a charge this section sets, never `size_of`, `Vec::capacity`, or what the allocator
-returns (ADR-0021), so the same allocations count the same bytes on every target and with every
-allocator:
+Every allocation that the state keeps, from an arena slot to a table's array part, is counted in
+bytes. Some memory that an operation holds only while it runs isn't counted yet (M18.7). The count
+is a charge this section sets, never `size_of`, `Vec::capacity`, or what the allocator returns
+(ADR-0021), so the same allocations count the same bytes on every target and with every allocator:
 
 - An object counts its kind's charge, which covers its slot, from its allocation until it is freed.
 - A buffer counts its capacity times a charge for each element: 16 bytes, the size of a `Value`, for

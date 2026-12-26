@@ -35,11 +35,12 @@ so they can fill them in.
   one for each contract that spans crates: `language`, `memory`, `sandbox`, and `diagnostics`
 - **Task IDs:** `M<milestone>.<task>`, with areas taken from the **Scopes** in `commits.md`, for
   example `M1.5 — syntax: expressions and operator precedence`
-- **Environments:** Linux on x86-64 first, where development happens. As of 2026-11-24 this machine
-  has Rust 1.100.0 with Clippy, rustfmt, and the `llvm-tools` component, but not PUC-Rio Lua 5.5.1
-  or the Android SDK and NDK, and it can't run Xcode or Windows. From M3.18 on, CI runs every target
-  in `docs/03-platforms.md`; the JIT targets run their JIT from M13 on, and iOS and the web run the
-  interpreter only
+- **Environments:** Linux on x86-64 first, where development happens. As of 2026-12-26 this machine
+  has Rust 1.100.1 with Clippy, rustfmt, and the `llvm-tools` component; Linux's profiler, `perf`;
+  the Android SDK and NDK; and PUC-Rio Lua 5.5.1, which isn't on the `PATH`, so `LUNITE_PUC_LUA`
+  must name `~/.local/share/lua/src/lua-5.5.1/src/lua`. It can't run Xcode or Windows. From M3.18
+  on, CI runs every target in `docs/03-platforms.md`; the JIT targets run their JIT from M13 on, and
+  iOS and the web run the interpreter only
 - **Definition of done:** "Definition of done" in `CLAUDE.md`. No single command runs every check
   yet
 - **Decision log:** `docs/decisions.md`, with `ADR-NNNN` records

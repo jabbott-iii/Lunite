@@ -219,6 +219,10 @@ byte of each string it returns ([`stdlib.md`](stdlib.md#packing-binary-data)). A
 make the matcher backtrack is stopped like a loop. Table operations count too (ADR-0020): each probe
 step past the first is one unit, so keys crafted to collide are stopped the same way.
 
+Some work isn't counted yet: joining strings with `+`, for example, copies their bytes and counts no
+units. M18.6 finds every operation whose work grows with its data and has each count it, and M18.7
+does the same for memory that the limit misses.
+
 From M18.3 on, a host can also give a state a closure that the VM calls between instructions, at
 points that the count of instructions fixes. The closure returns a `ControlFlow`, and breaking stops
 the script with `Error::Stopped`, so a host can end a script after a set time or from another thread

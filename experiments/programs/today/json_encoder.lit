@@ -1,0 +1,30 @@
+function encode(value)
+    local kind = type(value)
+    if kind == "nil" then
+        return "null"
+    elseif kind == "boolean" or kind == "number" then
+        return tostring(value)
+    elseif kind == "string" then
+        return '"' + value:gsub('[\\"]', "\\%0") + '"'
+    elseif kind == "list" then
+        local parts = []
+        for item in value do
+            parts:append(encode(item))
+        end
+        return "[" + (","):join(parts) + "]"
+    elseif kind == "table" then
+        local keys = []
+        for key in pairs(value) do
+            keys:append(key)
+        end
+        keys:sort()
+        local parts = []
+        for key in keys do
+            parts:append(encode(key) + ":" + encode(value[key]))
+        end
+        return "{" + (","):join(parts) + "}"
+    end
+    error(f"cannot encode a {kind}")
+end
+
+print(encode({name = "Ada", tags = ["x", "y"], age = 36, ok = true}))

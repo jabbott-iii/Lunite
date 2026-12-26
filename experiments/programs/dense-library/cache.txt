@@ -1,0 +1,17 @@
+type Cache(capacity, items = {}) {
+fn get(key) {
+v = items.pop(key)?
+items[key] = v
+}
+fn put(key, value) {
+items.pop(key)
+items[key] = value
+if #items > capacity { items.pop_first() }
+}
+}
+cache = Cache(2)
+cache.put("a", 1)
+cache.put("b", 2)
+cache.get("a")
+cache.put("c", 3)
+print(cache.get("a"), cache.get("b"), cache.get("c"))

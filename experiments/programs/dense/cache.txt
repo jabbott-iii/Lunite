@@ -1,0 +1,26 @@
+fn new_cache(capacity) {
+items = {}
+order = []
+fn touch(key) {
+for i in 0..#order { if order[i] == key { order.pop(i); break } }
+order.append(key)
+}
+{
+get: fn(key) {
+if items[key] == nil { return nil }
+touch(key)
+items[key]
+},
+put: fn(key, value) {
+items[key] = value
+touch(key)
+if #order > capacity { items[order.pop(0)] = nil }
+}
+}
+}
+cache = new_cache(2)
+cache.put("a", 1)
+cache.put("b", 2)
+cache.get("a")
+cache.put("c", 3)
+print(cache.get("a"), cache.get("b"), cache.get("c"))

@@ -294,7 +294,9 @@ ADR-0082 adds the rules that keep a hostile project from running a program or re
   Cargo in its home folder with `--manifest-path`, so neither file of the project applies. M14.6
   built this with the rest, and M6.10 adds the first command that uses it. `run` and `sync` start
   Cargo in the crate's folder, because their user already trusts the project enough to run it, and
-  its Cargo settings, such as a vendored source, should apply.
+  its Cargo settings, such as a vendored source, should apply. M18.4, after which `run` gives a
+  script no files and no shell by default (ADR-0099), asks the owner whether `run` still starts
+  Cargo in the crate's folder.
 - **Modules stay in the crate's folder.** `lunite` reads only regular files under a crate's `src/`.
   A file or a folder that a symbolic link takes outside the crate is refused, with an error that
   names it, because a Git dependency can hold such a link. A link that stays in the crate is

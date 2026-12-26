@@ -302,7 +302,7 @@ a state of its own, and shows what a test wrote only when it fails.
   host approves, and `lunite run` will give a script files or the shell only when a flag grants
   them. Objects will print as IDs such as `table: #42`, never as memory addresses.
 - **A faster interpreter:** on 2026-12-25, five small programs took about 5 times as long as in
-  Python 3.12, so the next work after `lunite test` is to find out why.
+  Python 3.12, so finding out why comes before the new syntax.
 - **More of the language:** optional type annotations, types with methods, and compound assignment
   such as `+=`.
 - **Strict only:** every script will get an error for an undeclared variable or a wrong argument

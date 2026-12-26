@@ -11,8 +11,8 @@ word for word, except for the intended differences in [`memory.md`](memory.md) (
 and [`sandbox.md`](sandbox.md) (granted libraries, `os.exit`, and file access), `os.clock`'s
 standard clock, which counts the wall time since the state was made ([Libraries](#libraries);
 ADR-0067), and object IDs where PUC-Rio prints addresses
-([Object IDs in output](#object-ids-in-output)). Every function that
-can run long counts its work against the instruction limit. M2.13 built the base library, M3.3 to
+([Object IDs in output](#object-ids-in-output)). Most functions that can run long count their work
+against the instruction limit, and M18.6 adds the rest. M2.13 built the base library, M3.3 to
 M3.5 the string library apart from `dump` and `join`, M3.6 the table library, M3.7 the `math` and
 `utf8` libraries, M3.8 the `coroutine` library, and M3.15 the `list`, `tuple`, and `set` libraries
 and `string.join`, M3.9 the `io` and `os` libraries, `dofile`, and `loadfile`, M3.10 the

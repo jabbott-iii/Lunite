@@ -1,0 +1,19 @@
+function top_words(text, n)
+    counts = {}
+    for word in text:lower():gmatch("%a+") do
+        counts[word] = (counts[word] or 0) + 1
+    end
+    rows = []
+    for word, count in pairs(counts) do
+        rows:append((word, count))
+    end
+    rows:sort(function(row) return (-row[1], row[0]) end)
+    return rows
+end
+
+for i, row in ipairs(top_words("the cat and the dog and the bird", 2)) do
+    if i >= 2 then
+        break
+    end
+    print(f"{row[0]}: {row[1]}")
+end

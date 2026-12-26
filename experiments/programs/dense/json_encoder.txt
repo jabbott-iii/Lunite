@@ -1,0 +1,13 @@
+fn encode(value) match type(value) {
+"nil" => "null"
+"boolean", "number" => str(value)
+"string" => '"' + value.gsub('[\\"]', "\\%0") + '"'
+"list" => "[" + ",".join([encode(v) for v in value]) + "]"
+"table" => {
+keys = [k for k, _ in value]
+keys.sort()
+"\{" + ",".join(["{encode(k)}:{encode(value[k])}" for k in keys]) + "}"
+}
+kind => error("cannot encode a {kind}")
+}
+print(encode({name: "Ada", tags: ["x", "y"], age: 36, ok: true}))

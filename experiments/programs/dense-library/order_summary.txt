@@ -1,0 +1,18 @@
+fn summarize(orders, prices) {
+totals = {}
+for i, {customer, items} in orders.enum() {
+if customer == nil { error("order {i} has no customer") }
+total = items.sum(fn(item, n) n * (prices[item] ?? error("order {i}: unknown item '{item}'")))
+if total > 100 { total *= 0.9 }
+totals.add(customer, total)
+}
+totals
+}
+prices = {pen: 2, desk: 150, lamp: 30}
+totals = summarize([
+{customer: "ann", items: {pen: 10, lamp: 1}},
+{customer: "bob", items: {desk: 1}},
+{customer: "ann", items: {pen: 1}},
+], prices)
+print(totals.ann, totals.bob)
+print(try summarize([{customer: "eve", items: {sofa: 1}}], prices))

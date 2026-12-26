@@ -515,10 +515,11 @@ limits (ADR-0100):
   and no environment variables.
 - An error that a missing grant causes will name the flag that grants it.
 - `--sandbox` stays, and changes nothing that the default doesn't do.
-- Four points are open, and the owner settles them before M18.4 starts: whether `require` finds the
-  modules in the script's own folder, whether the standard streams and `os.exit` work, whether the
-  same default holds for the prompt, `-e`, standard input, and `lunite test`, and the name of
-  `--trust`.
+- Five points are open, and the owner settles them before M18.4 starts: whether `require` finds the
+  modules in the script's own folder; whether the standard streams and `os.exit` work; whether the
+  same default holds for the prompt, `-e`, standard input, and `lunite test`; what `--trust` is
+  called; and in which folder Cargo starts for a script crate
+  ([`package.md`](package.md#how-lunite-finds-the-crates)).
 
 ## Runs that repeat, and their limits (ADR-0084)
 

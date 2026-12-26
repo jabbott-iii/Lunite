@@ -1,0 +1,47 @@
+local Entity = {}
+Entity.__index = Entity
+
+function Entity.new(name, x, y, health)
+    return setmetatable({name = name, x = x, y = y, vx = 0, vy = 0, health = health}, Entity)
+end
+
+function Entity:update(dt)
+    self.x = self.x + self.vx * dt
+    self.y = self.y + self.vy * dt
+end
+
+function Entity:hit(damage)
+    self.health = math.max(0, self.health - damage)
+    return self.health == 0
+end
+
+function Entity:distance(other)
+    return math.sqrt((self.x - other.x) ** 2 + (self.y - other.y) ** 2)
+end
+
+function step(entities, dt)
+    local alive = []
+    for entity in entities do
+        entity:update(dt)
+        for other in entities do
+            if other is not entity and entity:distance(other) < 1 then
+                entity:hit(5)
+            end
+        end
+        if entity.health > 0 then
+            alive:append(entity)
+        end
+    end
+    return alive
+end
+
+local player = Entity.new("player", 0, 0, 20)
+local bat = Entity.new("bat", 3, 0, 5)
+player.vx = 1
+local entities = [player, bat]
+for i = 0, 4 do
+    entities = step(entities, 1)
+end
+for entity in entities do
+    print(entity.name, entity.x, entity.health)
+end

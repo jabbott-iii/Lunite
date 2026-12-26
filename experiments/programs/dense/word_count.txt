@@ -1,0 +1,11 @@
+fn top_words(text, n) {
+counts = {}
+for word in text.lower().gmatch("%a+") { counts[word] = (counts[word] ?? 0) + 1 }
+rows = [(w, c) for w, c in counts]
+rows.sort(fn(r) (-r[1], r[0]))
+rows
+}
+for i, row in top_words("the cat and the dog and the bird", 2).enum() {
+if i >= 2 { break }
+print("{row[0]}: {row[1]}")
+}
