@@ -339,7 +339,7 @@ file in `tests/`).
 
 | Area | Read first |
 | :- | :- |
-| Anything | [`docs/00-overview.md`](docs/00-overview.md), [`docs/01-architecture.md`](docs/01-architecture.md), and the task in [`docs/roadmap.md`](docs/roadmap.md) |
+| Anything | [`docs/00-overview.md`](docs/00-overview.md), [`docs/01-architecture.md`](docs/01-architecture.md), the task in [`docs/roadmap.md`](docs/roadmap.md), and `.claude/rules/pair-programming.md` |
 | A decision, or a change to one | [`docs/decisions.md`](docs/decisions.md) |
 | Dependencies, `Cargo.toml`, workflows | [`docs/02-dependency-policy.md`](docs/02-dependency-policy.md) and `.claude/rules/dependencies.md` |
 | A new target or platform-specific code | [`docs/03-platforms.md`](docs/03-platforms.md) |
