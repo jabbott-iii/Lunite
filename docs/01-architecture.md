@@ -178,6 +178,7 @@ benches/lua/          Lunite benchmark scripts, with their Lua 5.5 twins in refe
 benches/python/       the same programs in Python, which ADR-0097 timed; no check runs them
 experiments/          the programs for the test of the dense syntax (M17.1–M17.3)
 docs/                 these documents
+  assets/             the logo and the README's banner, as SVG
 ```
 
 ## Running a script
