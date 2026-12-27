@@ -177,7 +177,7 @@ fn run_lua(lua: &OsStr, arg: &OsStr, folder: &Path) -> Result<Output, Error> {
 
 /// How saving a `.out` file changed it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Change {
+pub(crate) enum Change {
     /// The file didn't exist.
     New,
     /// The file held other output, which the new output replaced.
@@ -197,7 +197,7 @@ impl fmt::Display for Change {
 }
 
 /// Writes `output` to the file at `path`, unless the file holds it already.
-fn save(path: &Path, output: &[u8]) -> io::Result<Change> {
+pub(crate) fn save(path: &Path, output: &[u8]) -> io::Result<Change> {
     let change = match fs::read(path) {
         Ok(old) if old == output => return Ok(Change::Unchanged),
         Ok(_) => Change::Changed,

@@ -477,6 +477,9 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
     standard error.
   - It prints one line for each `.out` file, which says whether the file is `new`, `changed`, or
     `unchanged`, and leaves an unchanged file as it is.
+- `cargo xtask site`: writes the website's files that come from other files, as
+  [the website](#the-website) lists, and prints one line for each, as `record` does. It takes no
+  Markdown or HTML that those pages don't use.
 - `cargo xtask fuzz [arguments]` (M0.4): builds `lunite-fuzz` and runs it with the arguments
   after `fuzz`, as the section above describes, and exits with its status. Unlike the other tasks,
   it leaves the report to the fuzzer.
@@ -522,20 +525,39 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
 
 ## The website
 
-`site/` holds the website as static files, with no build step. It loads no font, script, or style
-from another site, as [`02-dependency-policy.md`](02-dependency-policy.md) asks. Nothing publishes
-it yet. To see it, open `site/index.html` in a browser.
+`site/` holds the website as static files, for the address `https://lunite-lang.org/`. Nothing
+publishes it yet. It needs no build before it is published, and loads no font, script, or style from
+another site, as [`02-dependency-policy.md`](02-dependency-policy.md) asks. To see it, open
+`site/index.html` in a browser, and type `index.html` after a folder's address, such as
+`site/faq/`, because a browser lists a folder that it opens from the disk.
 
 - **Examples:** `crates/cli/tests/site.rs` writes each script on the page to a file, runs each
   `lunite` command shown under it, and compares all of the output with the page's. No check runs the
   Rust example, which is the one in `README.md`.
-- **Benchmarks:** `site/benchmarks.js` holds the numbers of the charts and the table, and
-  `benches/compare.py` writes it. The script times the five programs of `benches/lua/`, and an empty
-  script, in Lunite and in six other languages, and stops when two languages give different answers.
-  It needs those languages on the machine, so no check runs it. After a run, compare the text around
-  the charts with the new numbers.
+- **Benchmarks:** the table on the front page holds every number, so a reader without JavaScript has
+  them too, and `charts.js` draws the charts from it. `benches/compare.py` writes the table's rows.
+  It times the five programs of `benches/lua/`, and an empty script, in Lunite and in six other
+  languages, and stops when two languages give different answers. It needs those languages on the
+  machine, so no check runs it. After a run, compare the text that quotes the numbers with them:
+  around the charts, in `site/faq/index.md`, and in `site/llms.txt`.
 - **Tokens:** the counts are the ones that ADR-0094 (the dense syntax) gives.
+- **Pages made from others:** `cargo xtask site` writes `faq/index.html` from `faq/index.md`,
+  `primer/index.html` from the page that `lunite primer` prints, `404.html`, and `llms-full.txt`,
+  which holds the text of every page in Markdown. Run it after a change to the front page, the FAQ,
+  or the primer. `xtask/tests/site.rs` fails when one of those files is out of date.
+- **Search engines and AI models:** most AI models' crawlers run no JavaScript, so everything a page
+  says is in its HTML. Each page has a title of at most 60 characters, a description of at most 160,
+  its address, a picture for links to it, and structured data in schema.org's vocabulary, which
+  names the language, the code, and their author, and holds the FAQ's questions with their answers.
+  `robots.txt` lets every crawler read every page, `sitemap.xml` lists them, and `llms.txt`, in the
+  form that [llmstxt.org](https://llmstxt.org/) proposes, sums up the language for a model and links
+  to its documents in Markdown. The tests in `xtask` check that the addresses agree, that every link
+  within the site leads to a file and an anchor, and that the structured answers are the ones the
+  page shows. They can't check a date: when a page's text changes, change its `lastmod` in
+  `sitemap.xml`.
 - **Pictures:** `logo.svg` is a copy of `docs/assets/logo.svg`, and `night.svg` holds the same moon.
+  A browser drew the `icon-*.png` files from `logo.svg`, and `social-card.png`, 1200 × 630 px, from
+  both.
 
 ## Automated checks
 

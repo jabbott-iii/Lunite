@@ -58,7 +58,7 @@ describes; the `lunite` crate's scope is `lunite`.
 | `lunite-fuzz` | The fuzzer and its targets, in `fuzz/` | testkit, the crates it targets | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.4 |
 | `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite, testkit, fixture | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.17 |
 | `lunite-fixture` | The script crate that the browser harness runs, in `xtask/webtest/fixture/` | package | No | [04-quality](04-quality.md#lunite-webtest) | M14.8 |
-| `xtask` | `cargo xtask coverage`, `fuzz`, `record`, `test`, and `bench` | — | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.3 |
+| `xtask` | `cargo xtask coverage`, `fuzz`, `record`, `site`, `test`, and `bench` | — | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.3 |
 
 Four specs cover contracts that span crates: [`language.md`](specs/language.md) (Lunite's
 language), [`memory.md`](specs/memory.md) (reference counting and the heap),
@@ -168,7 +168,7 @@ clippy.toml
 Makefile              `make release`, which tags a release and pushes the tag
 crates/<name>/        one folder per crate in the crate map
 fuzz/                 lunite-fuzz, with corpus/ and regressions/
-xtask/                coverage, conformance recording, test runners, and benchmarks
+xtask/                coverage, conformance recording, test runners, benchmarks, and web pages
   webtest/            lunite-webtest, and the page the browser harness opens
     fixture/          lunite-fixture, the script crate that lunite-webtest runs
 tests/conformance/    Lunite scripts for behavior kept from Lua 5.5

@@ -1,0 +1,438 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- `cargo xtask site` writes this file. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lunite Primer: The Language on One Page</title>
+<meta name="description" content="Learn Lunite’s syntax from Lua or Python: operators, indexes, truth, locals, lists, and errors, with examples and exactly what each one prints.">
+<link rel="canonical" href="https://lunite-lang.org/primer/">
+<meta name="author" content="Joseph Abbott III">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lunite">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Lunite Primer: The Language on One Page">
+<meta property="og:description" content="Learn Lunite’s syntax from Lua or Python: operators, indexes, truth, locals, lists, and errors, with examples and exactly what each one prints.">
+<meta property="og:url" content="https://lunite-lang.org/primer/">
+<meta property="og:image" content="https://lunite-lang.org/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lunite: a scripting language for AI coding agents">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@graph": [
+ {"@type": "TechArticle", "@id": "https://lunite-lang.org/primer/#webpage", "url": "https://lunite-lang.org/primer/", "name": "Lunite Primer: The Language on One Page",
+  "headline": "Lunite Primer: The Language on One Page", "description": "Learn Lunite’s syntax from Lua or Python: operators, indexes, truth, locals, lists, and errors, with examples and exactly what each one prints.", "inLanguage": "en",
+  "image": "https://lunite-lang.org/social-card.png", "isPartOf": {"@id": "https://lunite-lang.org/#website"},
+  "about": {"@id": "https://lunite-lang.org/#language"}, "author": {"@id": "https://jabbott.dev/#person"}},
+ {"@type": "WebSite", "@id": "https://lunite-lang.org/#website", "url": "https://lunite-lang.org/", "name": "Lunite"},
+ {"@type": "ComputerLanguage", "@id": "https://lunite-lang.org/#language", "name": "Lunite", "url": "https://lunite-lang.org/"},
+ {"@type": "Person", "@id": "https://jabbott.dev/#person", "name": "Joseph Abbott III",
+  "url": "https://jabbott.dev/"},
+ {"@type": "BreadcrumbList", "itemListElement": [
+  {"@type": "ListItem", "position": 1, "name": "Lunite", "item": "https://lunite-lang.org/"},
+  {"@type": "ListItem", "position": 2, "name": "Primer", "item": "https://lunite-lang.org/primer/"}]}
+]}
+</script>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0c2a">
+<link rel="icon" href="../icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="manifest" href="../site.webmanifest">
+<link rel="alternate" href="../llms.txt" type="text/markdown" title="Lunite for language models">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <nav aria-label="Main">
+    <a class="brand" href="../"><img src="../logo.svg" alt="" width="34" height="34">Lunite</a>
+    <a href="../#examples">Examples</a>
+    <a href="../#benchmarks">Benchmarks</a>
+    <a href="../#status">Status</a>
+    <a href="../primer/">Primer</a>
+    <a href="../faq/">FAQ</a>
+    <a href="https://github.com/jabbott-iii/Lunite">GitHub</a>
+  </nav>
+  <h1>Lunite for people who know Lua or Python</h1>
+</header>
+
+<main class="wrap page">
+<nav class="contents" aria-label="On this page">
+<ul>
+<li><a href="#if-you-know-lua">If you know Lua</a></li>
+<li><a href="#if-you-know-python">If you know Python</a></li>
+<li><a href="#when-a-script-fails">When a script fails</a></li>
+</ul>
+</nav>
+<article>
+<p>Lunite comes from Lua 5.5, with Python's operators, indexes, ranges, truth, and
+collections. This page lists what differs from Lua, then what differs from
+Python. What it leaves out mostly works as in Lua 5.5.</p>
+<p>A script's file name ends in <code>.lit</code>, and <code>lunite run main.lit</code> runs it. Each
+example below is a whole <code>main.lit</code>, and the block after it is exactly what that
+command writes: the script's output, then the error that stopped it, if any.
+Some examples print a list, such as <code>[nil, "a"]</code>, which shows each value as code
+writes it.</p>
+<h2 id="if-you-know-lua">If you know Lua</h2>
+<h3 id="operators">Operators</h3>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Lua</th><th scope="col">Lunite</th></tr>
+</thead>
+<tbody>
+<tr><td><code>a .. b</code></td><td><code>a + b</code></td></tr>
+<tr><td><code>a ~= b</code></td><td><code>a != b</code></td></tr>
+<tr><td><code>a ^ b</code></td><td><code>a ** b</code>; <code>a ^ b</code> runs too, but it is bitwise XOR</td></tr>
+<tr><td><code>a ~ b</code></td><td><code>a ^ b</code></td></tr>
+<tr><td><code>c and x or y</code></td><td><code>x if c else y</code></td></tr>
+<tr><td><code>rawequal(a, b)</code></td><td><code>a is b</code>, and <code>a is not b</code> for the opposite</td></tr>
+<tr><td><code>t[k] ~= nil</code></td><td><code>k in t</code>, and <code>k not in t</code> for the opposite</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>Nothing converts between strings and numbers, not even <code>table.concat</code>. Use
+<code>tostring</code>, <code>tonumber</code>, or an f-string, <code>f"{n}"</code>, which writes the value of
+each expression in braces.</li>
+<li>Dividing by zero raises an error, for floats too.</li>
+<li><code>&amp;</code>, <code>|</code>, <code>^</code>, <code>~</code>, <code>&lt;&lt;</code>, and <code>&gt;&gt;</code> take integers only, so <code>3.0 | 1</code> raises an
+error, and <code>&gt;&gt;</code> keeps the sign.</li>
+<li><code>not a == b</code> means <code>not (a == b)</code>, and <code>a &lt; b &lt; c</code> means <code>a &lt; b and b &lt; c</code>.</li>
+</ul>
+<pre class="code"><code>local n = 3
+print(n ^ 2, n ** 2, n != 4, not n == 4, 1 &lt; n &lt; 5, "x" in {x = 1})
+print("n = " + tostring(n), f"n = {n}, half = {n / 2:.2f}")
+print("n = " + n)
+</code></pre>
+<pre class="run"><samp>1	9	true	true	true	true
+n = 3	n = 3, half = 1.50
+lunite: main.lit:4: attempt to add a 'string' with a 'number'
+ --&gt; main.lit:4:7
+4 | print("n = " + n)
+  |       ^^^^^^^^^^
+  = hint: convert with `tostring(n)`, or use an f-string
+</samp></pre>
+<h3 id="indexes-and-ranges">Indexes and ranges</h3>
+<p>Positions count from 0, and a range stops before its end, in <code>for</code> loops and in
+the libraries. <code>t = {10, 20}</code> puts 10 at <code>t[0]</code>, and <code>#t</code> is one past the last
+position. So <code>t[#t] = v</code> appends, where <code>t[#t + 1] = v</code> leaves a gap. To visit
+each element, write <code>for i = 0, #t do</code>, or <code>ipairs(t)</code>, which starts at 0 too:
+<code>for i = 1, #t do</code> skips the first.</p>
+<p>These still count from 1: a pattern's captures (<code>%1</code>), a script's arguments
+(<code>arg[1]</code>), stack levels, lines, columns, and the months of <code>os.date</code>.</p>
+<pre class="code"><code>local t = {10, 20, 30}
+t[#t] = 40
+print(#t, t[0], t[#t])
+for i = 0, #t do print(i, t[i]) end
+for i = 1, 3 do print(i) end
+</code></pre>
+<pre class="run"><samp>4	10	nil
+0	10
+1	20
+2	30
+3	40
+1
+2
+</samp></pre>
+<p>This code is right in Lua. In Lunite it runs without an error, but does
+something else:</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Lua's habit</th><th scope="col">What Lunite does</th><th scope="col">Write</th></tr>
+</thead>
+<tbody>
+<tr><td><code>s:sub(1, j)</code></td><td>Skips the byte at 0</td><td><code>s:sub(0, j)</code></td></tr>
+<tr><td><code>s:sub(i, i)</code></td><td>Gives <code>""</code></td><td><code>s:sub(i, i + 1)</code></td></tr>
+<tr><td><code>s:byte(1)</code></td><td>Gives the second byte</td><td><code>s:byte(0)</code></td></tr>
+<tr><td><code>s:find(p, 1)</code></td><td>Skips the byte at 0</td><td><code>s:find(p, 0)</code></td></tr>
+<tr><td><code>if s:find(p) then</code></td><td>Takes a match at 0 as false</td><td><code>s:find(p) is not nil</code></td></tr>
+<tr><td><code>select(1, ...)</code></td><td>Skips the first argument</td><td><code>select(0, ...)</code></td></tr>
+<tr><td><code>math.random(1, n)</code></td><td>Never gives <code>n</code></td><td><code>math.random(1, n + 1)</code></td></tr>
+<tr><td><code>t[#t]</code></td><td>Reads <code>nil</code></td><td><code>t[#t - 1]</code></td></tr>
+<tr><td><code>table.insert(t, 1, v)</code></td><td>Puts <code>v</code> second</td><td><code>table.insert(t, 0, v)</code></td></tr>
+<tr><td><code>table.remove(t, 1)</code></td><td>Removes the second</td><td><code>table.remove(t, 0)</code></td></tr>
+<tr><td><code>table.remove(t, #t)</code></td><td>Removes nothing</td><td><code>table.remove(t)</code></td></tr>
+<tr><td><code>table.concat(t, sep, 1)</code></td><td>Skips <code>t[0]</code></td><td><code>table.concat(t, sep)</code></td></tr>
+<tr><td><code>table.unpack(t, 1)</code></td><td>Skips <code>t[0]</code></td><td><code>table.unpack(t)</code></td></tr>
+<tr><td><code>for i = #t, 1, -1 do</code></td><td>Stops before <code>t[1]</code></td><td><code>for i = #t - 1, -1, -1 do</code></td></tr>
+</tbody>
+</table></div>
+<p>Each pair in this example is Lua's habit, then what to write:</p>
+<pre class="code"><code>local s, t = "Lunite", {"a", "b", "c"}
+print([s:sub(1, 3), s:sub(0, 3)], [s:sub(2, 2), s:sub(2, 3)])
+print([s:byte(1), s:byte(0)], [s:find("L", 1), s:find("L", 0)])
+print("found" if s:find("L") else "missed", s:find("L") is not nil)
+print([select(1, "x", "y")], [select(0, "x", "y")])
+print(math.random(1, 2), math.random(1, 3) in (1, 2))
+print([t[#t], t[#t - 1]], [table.concat(t, "", 1), table.concat(t, "")])
+print([table.unpack(t, 1)], [table.unpack(t)])
+for i = #t, 1, -1 do io.write(i, " ") end
+for i = #t - 1, -1, -1 do io.write(i, " ") end
+print(table.remove(t, #t), table.remove(t))
+table.insert(t, 1, "2nd")
+table.insert(t, 0, "1st")
+print(table.concat(t, " "))
+print(table.remove(t, 1), table.remove(t, 0))
+</code></pre>
+<pre class="run"><samp>["un", "Lun"]	["", "n"]
+[117, 76]	[nil, 0, 1]
+missed	true
+["y"]	["x", "y"]
+1	true
+[nil, "c"]	["bc", "abc"]
+["b", "c"]	["a", "b", "c"]
+3 2 2 1 0 nil	c
+1st a 2nd b
+a	1st
+</samp></pre>
+<p><code>s:find(p)</code> returns a range that stops before its end too, so
+<code>s:sub(s:find(p))</code> is the match.</p>
+<h3 id="assigning-makes-a-local">Assigning makes a local</h3>
+<p>Assigning to a name makes it a local of the whole function around it, or of the
+script outside every function, and so does <code>function name()</code>. To assign a
+variable of an enclosing function or of the script, declare it <code>nonlocal</code>, and
+to assign a global, <code>global</code>. <code>local</code> still makes a local of its block.</p>
+<pre class="code"><code>count = 0
+function bump()
+  nonlocal count
+  count = count + 1
+end
+bump()
+if count == 1 then found = true end
+global total = 5
+print(count, found, _G.count, _G.total)
+function broken()
+  count = count + 1
+end
+broken()
+</code></pre>
+<pre class="run"><samp>1	true	nil	5
+lunite: main.lit:11: local 'count' read before assignment
+  --&gt; main.lit:11:11
+11 |   count = count + 1
+   |           ^^^^^
+   = hint: add `nonlocal count`
+</samp></pre>
+<h3 id="truth">Truth</h3>
+<p>As in Python, <code>0</code>, <code>0.0</code>, <code>""</code>, and an empty table, list, tuple, or set are
+false, as <code>nil</code> and <code>false</code> are. So <code>x or 10</code> replaces a 0 too: compare with
+<code>nil</code> instead. A table with a metatable is true, unless its <code>__bool</code> says not.</p>
+<pre class="code"><code>local x = 0
+print(x or 10, x if x is not nil else 10)
+print(not 0, not "", not {}, not [], not ())
+</code></pre>
+<pre class="run"><samp>10	0
+true	true	true	true	true
+</samp></pre>
+<h3 id="lists-tuples-and-sets">Lists, tuples, and sets</h3>
+<p><code>[1, 2]</code> is a list. <code>(1, 2)</code> is a tuple, a list that can't change, and equal
+tuples are the same key in a table. <code>set([1, 2])</code> holds each value once. A list
+can hold <code>nil</code>, and reading past its end raises an error. Tables stay Lua's.</p>
+<ul>
+<li><code>for v in xs do</code> visits the values of a list, a tuple, or a set.</li>
+<li><code>v in xs</code> looks for a value in a list, but for a key in a table.</li>
+<li>Methods have Python's names and Lua's <code>:</code>, such as <code>xs:append(v)</code>, <code>xs:pop()</code>,
+<code>xs:sort()</code>, and <code>seen:add(v)</code>. A slice is a method too: <code>xs:slice(i, j)</code>.</li>
+<li><code>[[</code> still starts a long string, so write a list of lists as <code>[ [1], [2] ]</code>.</li>
+<li>A line that starts with <code>[</code> or <code>(</code> continues the statement before it. End that
+statement with <code>;</code> to keep them apart.</li>
+<li><code>f"x"</code> is an f-string, not a call of <code>f</code>, and <code>is</code> is a reserved word.</li>
+<li><code>__concat</code> is gone. <code>__contains</code>, <code>__bool</code>, and <code>__format</code> are new.</li>
+</ul>
+<pre class="code"><code>local xs = [3, 1, 2]
+xs:append(nil)
+print(xs, #xs, xs[-2], xs:slice(1, 3), xs:pop())
+xs:sort()
+for v in xs do io.write(v, " ") end
+local names = {[(0, 1)] = "a tuple"}
+print(3 in xs, 3 in {3}, names[(0, 1)], set([1, 1]))
+print(xs[3])
+</code></pre>
+<pre class="run"><samp>[3, 1, 2]	4	2	[1, 2]	nil
+1 2 3 true	false	a tuple	set([1])
+lunite: main.lit:8: list index out of range
+ --&gt; main.lit:8:7
+8 | print(xs[3])
+  |       ^^^^^
+  = hint: the list has 3 elements, at indexes -3 to 2
+</samp></pre>
+<h2 id="if-you-know-python">If you know Python</h2>
+<p>Operators, indexes, ranges, truth, f-strings, and <code>nonlocal</code> are Python's.
+Blocks, tables, and most functions are Lua's. <code>x = 1</code> makes a variable of the
+whole function, as in Python, and <code>local x = 1</code> one of its block alone.</p>
+<h3 id="blocks">Blocks</h3>
+<p>A word opens each block and <code>end</code> closes it. No line ends in <code>:</code>, and
+indentation means nothing.</p>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Python</th><th scope="col">Lunite</th></tr>
+</thead>
+<tbody>
+<tr><td><code>if a:</code></td><td><code>if a then</code></td></tr>
+<tr><td><code>elif b:</code></td><td><code>elseif b then</code></td></tr>
+<tr><td><code>else:</code></td><td><code>else</code>, with one <code>end</code> after the whole <code>if</code></td></tr>
+<tr><td><code>while a:</code></td><td><code>while a do</code> and <code>end</code></td></tr>
+<tr><td><code>for v in xs:</code></td><td><code>for v in xs do</code> and <code>end</code></td></tr>
+<tr><td><code>for i in range(a, b, c):</code></td><td><code>for i = a, b, c do</code> and <code>end</code></td></tr>
+<tr><td><code>def f(x):</code></td><td><code>function f(x)</code> and <code>end</code></td></tr>
+<tr><td><code>lambda x: x + 1</code></td><td><code>function(x) return x + 1 end</code></td></tr>
+<tr><td><code># a comment</code></td><td><code>-- a comment</code></td></tr>
+</tbody>
+</table></div>
+<pre class="code"><code>function sign(n)
+  if n &lt; 0 then
+    return "-"
+  elseif n == 0 then
+    return "0"
+  else
+    return "+"
+  end
+end
+for v in [-5, 0, 5] do print(v, sign(v)) end
+for i = 0, 6, 2 do print(i) end
+</code></pre>
+<pre class="run"><samp>-5	-
+0	0
+5	+
+0
+2
+4
+</samp></pre>
+<p>The error that <code>elif</code>, <code>def</code>, or a <code>:</code> at the end of a line causes has a hint
+that says what to write, even when the error comes later than the mistake:</p>
+<pre class="code"><code>local x = 1
+if x:
+  print("yes")
+end
+</code></pre>
+<pre class="run"><samp>lunite: main.lit:4: 'then' expected near 'end'
+ --&gt; main.lit:4:1
+4 | end
+  | ^^^
+  = hint: write `then` in place of the `:` at the end of line 2
+</samp></pre>
+<h3 id="names">Names</h3>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Python</th><th scope="col">Lunite</th></tr>
+</thead>
+<tbody>
+<tr><td><code>True</code>, <code>False</code>, <code>None</code></td><td><code>true</code>, <code>false</code>, <code>nil</code></td></tr>
+<tr><td><code>len(x)</code></td><td><code>#x</code></td></tr>
+<tr><td><code>str(x)</code></td><td><code>tostring(x)</code></td></tr>
+<tr><td><code>range(n)</code></td><td><code>for i = 0, n do</code>; no function gives a range</td></tr>
+<tr><td><code>x += 1</code></td><td><code>x = x + 1</code></td></tr>
+<tr><td><code>raise ValueError("why")</code></td><td><code>error("why")</code></td></tr>
+<tr><td><code>try:</code> and <code>except:</code></td><td><code>ok, err = pcall(f, x)</code>, which calls <code>f(x)</code></td></tr>
+<tr><td><code>import m</code></td><td><code>local m = require("m")</code>, the value <code>m.lit</code> returns</td></tr>
+<tr><td><code>continue</code></td><td><code>goto continue</code>, with <code>::continue::</code> before the loop's <code>end</code></td></tr>
+</tbody>
+</table></div>
+<p><strong>A name that nothing defines is <code>nil</code>, and reading it raises no error.</strong> So
+<code>while True do</code> never runs its block. An error comes only from a use of the
+<code>nil</code>, such as a call:</p>
+<pre class="code"><code>local runs = 0
+while True do runs = runs + 1 end
+print(runs, True, False, None)
+print(len("abc"))
+</code></pre>
+<pre class="run"><samp>0	nil	nil	nil
+lunite: main.lit:4: attempt to call a nil value (global 'len')
+ --&gt; main.lit:4:7
+4 | print(len("abc"))
+  |       ^^^
+  = hint: use `#x` for the length of `x`
+</samp></pre>
+<pre class="code"><code>local n = 1
+n += 1
+</code></pre>
+<pre class="run"><samp>lunite: main.lit:2: syntax error near '+='
+ --&gt; main.lit:2:3
+2 | n += 1
+  |   ^^
+</samp></pre>
+<h3 id="values-and-calls">Values and calls</h3>
+<div class="scroll"><table>
+<thead><tr><th scope="col">Python</th><th scope="col">Lunite</th></tr>
+</thead>
+<tbody>
+<tr><td><code>xs.append(v)</code></td><td><code>xs:append(v)</code>: a method call has a <code>:</code></td></tr>
+<tr><td><code>xs[1:3]</code>, <code>s[1:3]</code></td><td><code>xs:slice(1, 3)</code>, <code>s:sub(1, 3)</code></td></tr>
+<tr><td><code>s[0]</code></td><td><code>s:sub(0, 1)</code>, because <code>s[0]</code> is <code>nil</code></td></tr>
+<tr><td><code>"ab" * 2</code>, <code>", ".join(xs)</code></td><td><code>("ab"):rep(2)</code>, <code>(", "):join(xs)</code></td></tr>
+<tr><td><code>{"a": 1, 7: 2}</code></td><td><code>{a = 1, [7] = 2}</code></td></tr>
+<tr><td><code>for k, v in d.items():</code></td><td><code>for k, v in pairs(d) do</code>, in no fixed order</td></tr>
+<tr><td><code>del d[k]</code></td><td><code>d[k] = nil</code></td></tr>
+<tr><td><code>a, b = pair</code></td><td><code>a, b = pair:unpack()</code></td></tr>
+<tr><td><code>[f(v) for v in xs]</code></td><td>A <code>for</code> loop that calls <code>append</code></td></tr>
+<tr><td><code>def f(n=10):</code></td><td><code>n = 10 if n is nil else n</code> in the function</td></tr>
+</tbody>
+</table></div>
+<ul>
+<li>A dictionary is a table. A missing key reads as <code>nil</code>, <code>#t</code> counts only the
+values at 0, 1, 2, and so on, and two tables are equal only when they are the
+same table.</li>
+<li><code>return a, b</code> returns two values, not a tuple. A missing argument is <code>nil</code>,
+and an extra one is dropped.</li>
+<li>Integers have 64 bits and wrap around. A string's length and positions count
+bytes.</li>
+<li>There is no <code>class</code>, <code>with</code>, or decorator, and no argument is passed by name.</li>
+</ul>
+<pre class="code"><code>local d = {name = "Ada", [7] = "seven"}
+d.name = nil
+for k, v in pairs(d) do print(k, v, d.missing, #d) end
+local s = "Lunite"
+print([s[0], s:sub(0, 1), s:sub(1, 3), ("ab"):rep(2), #"é"])
+local pair = (1, 2)
+a, b = pair:unpack()
+function f(n)
+  n = 10 if n is nil else n
+  return n, 2 ** 63
+end
+print(a, b, f())
+ok, err = pcall(error, "why")
+print(ok, err)
+for i = 0, 3 do
+  if i == 1 then goto continue end
+  print(i)
+  ::continue::
+end
+local xs = ["a", "b"]
+print((", "):join(xs))
+xs.append("c")
+</code></pre>
+<pre class="run"><samp>7	seven	nil	0
+[nil, "L", "un", "abab", 2]
+1	2	10	-9223372036854775808
+false	why
+0
+2
+a, b
+lunite: main.lit:22: bad argument #1 to 'append' (list expected, got string)
+</samp></pre>
+<h2 id="when-a-script-fails">When a script fails</h2>
+<ul>
+<li><code>lunite parse main.lit</code> lists every syntax error, each with a code, and
+<code>lunite explain P0026</code> says what a code means.</li>
+<li><code>lunite run --format json main.lit</code> writes the error as JSON, with a traceback
+and the seed that repeats the run.</li>
+<li><code>lunite run --sandbox main.lit</code> runs untrusted code, with limits and no files.</li>
+</ul>
+<p><code>lunite --help</code> lists every command, and the language spec gives every detail:
+<a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/language.md">github.com/jabbott-iii/Lunite/blob/main/docs/specs/language.md</a></p>
+</article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../logo.svg" alt="" width="34" height="34">Lunite</a>
+    <nav aria-label="Documents">
+      <a href="../primer/">Primer</a>
+      <a href="../faq/">FAQ</a>
+      <a href="../#try">Try it</a>
+      <a href="https://github.com/jabbott-iii/Lunite">Source</a>
+    </nav>
+    <p>Made by <a href="https://jabbott.dev/" rel="author">Joseph Abbott III</a>, under the <a href="https://github.com/jabbott-iii/Lunite/blob/main/LICENSE">MIT License</a>. For AI models: <a href="../llms.txt">llms.txt</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

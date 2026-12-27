@@ -1,0 +1,94 @@
+# Questions about Lunite
+
+What Lunite is, how it compares with Lua and Python, and what you can do with it now.
+
+## What is Lunite?
+
+Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to
+write. It is a virtual machine written in safe Rust, with no third-party code. The program that
+embeds it, called the host, decides what each script may reach and how much it may use. Lunite is
+in development, before its first release.
+
+## What is Lunite for?
+
+It is for Rust programs that run code an AI agent writes. The program gives the agent's script a
+few functions to call, sets limits on its memory and its work, and gets back a result or an error
+that says what to fix. The language is judged by what an agent spends to finish a task: the tokens
+to learn the language, write the code, and retry.
+
+## How is Lunite different from Lua?
+
+Lunite grew out of Lua 5.5, and keeps its statements, tables, metatables, coroutines, and most of
+its libraries. But positions count from 0, a range stops before its end, and operators and truth
+work as in Python. Assigning to a name makes a local variable, not a global one. Lists, tuples,
+sets, and f-strings are built in. Most Lua scripts need changes to run, and [the
+primer](../primer/) lists what differs.
+
+## How is Lunite different from Python?
+
+Lunite is made to be embedded in another program. An embedded script starts with no files and no
+shell, and with limits on its memory and its work. Its operators, ranges, collections, and
+f-strings follow Python, but `end` closes each block, and indentation means nothing. There is no
+`class`, and no `import`: a script calls `require` instead. [The
+primer](../primer/#if-you-know-python) shows each difference.
+
+## How do I embed Lunite in a Rust program?
+
+1. Add it with `cargo add lunite --git https://github.com/jabbott-iii/Lunite`. It needs Rust 1.100
+   or later.
+2. Make a state, the world that a script runs in, with `Lua::new(Options::default())`.
+3. Run a script with `lua.load(source).exec()`, or get its result with `eval()`.
+
+[The front page](../#examples) has a whole program. The crates on crates.io only reserve their
+names, so take Lunite from its repository.
+
+## Can Lunite run code that I don't trust?
+
+Not yet. An embedded script gets no files and no shell until its host grants them, and it has
+limits on its memory, its instructions, and its source. But the limits don't count every kind of
+work, memory, and stack yet, and the security review is still to come.
+
+## How fast is Lunite?
+
+It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.5 ms in Python and
+19.8 ms in Node.js. Over five small programs, Lunite takes about 5 times as long as Python 3.12,
+and 11 times as long as Lua 5.5. These times come from a laptop with an Intel Core i7-11800H, in
+December 2026. [The benchmarks](../#benchmarks) list every number. A faster interpreter is planned
+before the first release, and a just-in-time (JIT) compiler after it.
+
+## Does Lunite code take fewer tokens than Python?
+
+Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with
+OpenAI's `o200k_base` vocabulary. A denser syntax and library are planned, with an estimate of 809
+tokens for the same programs. The syntax will replace today's only if it passes a test with AI
+models.
+
+## How does an AI agent learn Lunite?
+
+From the `lunite` command, without a network. `lunite primer` prints the language on one page, and
+`lunite explain P0026` says what the error with that code means and how to fix it. `lunite run
+--format json` reports each error as JSON. On this site, [llms.txt](../llms.txt) lists the
+documents, and [llms-full.txt](../llms-full.txt) holds the text of every page.
+
+## Does Lunite have a garbage collector?
+
+Yes, and the program decides when it runs, not a timer. Lunite counts the references to each value,
+and frees a value as soon as nothing refers to it. A second collector frees values that refer to
+each other in a loop, at points that the script's own work decides. So with the same input and
+seed, a script frees the same values at the same points.
+
+## Which platforms does Lunite run on?
+
+The `lunite` command runs on Linux, Windows, and macOS. The tests also run on Android, iOS, and the
+web, where Lunite is compiled to WebAssembly.
+
+## Is Lunite ready to use?
+
+To try it out, yes: run scripts, type at a prompt, or embed it in an experiment. For code that you
+want to keep, scripts that you don't trust, or work where speed matters, not yet. [The front
+page](../#status) lists what works and what isn't built.
+
+## What does Lunite cost?
+
+Nothing. It is open source under the MIT License, and [its source is on
+GitHub](https://github.com/jabbott-iii/Lunite).

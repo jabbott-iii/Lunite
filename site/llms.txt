@@ -1,0 +1,40 @@
+# Lunite
+
+> Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to write. It is a virtual machine in safe Rust with no third-party code. The program that embeds it, the host, decides what each script may reach and how much it may use. It is in development, before its first release.
+
+Key facts:
+
+- Files: a script's name ends in `.lit`, and `lunite run main.lit` runs it
+- Syntax today: Lua 5.5's statements with Python's operators, indexes from 0, ranges that stop before their end, truth, lists, tuples, sets, and f-strings. Lua and Python code both need changes to run
+- Syntax planned: a denser one, which replaces today's only if it passes a test with AI models
+- To write it: read the primer first, and check a script with `lunite parse main.lit`
+- Errors: `lunite run --format json main.lit` writes each error as JSON, and `lunite explain P0026` says how to fix the error with that code
+- Speed: an empty script takes about 1 ms. Five small programs take about 5 times as long as in Python 3.12, and 11 times as long as in Lua 5.5
+- Not ready for: scripts you don't trust, code you want to keep, or work where speed matters
+- Install: `git clone https://github.com/jabbott-iii/Lunite.git`, then `cargo install --path crates/cli --locked` in that folder. The crates on crates.io only reserve their names
+- License: MIT
+- Author: Joseph Abbott III (https://jabbott.dev/)
+
+## Pages
+
+- [Lunite](https://lunite-lang.org/): what the language puts first, scripts with their exact output, benchmarks against six languages, and what works today
+- [Primer](https://lunite-lang.org/primer/): the language on one page, as its differences from Lua and from Python, with examples and exactly what each one prints
+- [Questions and answers](https://lunite-lang.org/faq/): how Lunite compares, how fast it is, how to embed it in Rust, and whether it's ready to use
+- [The text of every page](https://lunite-lang.org/llms-full.txt): all three pages in one Markdown file
+
+## Reference
+
+- [Primer in Markdown](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/crates/cli/pages/primer.md): the same page as above, which `lunite primer` prints
+- [The language](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/language.md): every place where Lunite differs from the Lua 5.5 Reference Manual
+- [The standard library](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/stdlib.md): each library's functions, and what a host must grant
+- [Embedding in Rust](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/lunite.md): the `lunite` crate's API
+- [The sandbox](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/sandbox.md): limits, file access, and what isn't covered yet
+- [The `lunite` command](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/cli.md): every command and flag
+- [Script crates](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/package.md): how Rust crates share Lunite modules
+- [Diagnostics](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/diagnostics.md): the code of each error
+
+## Optional
+
+- [Roadmap](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/roadmap.md): every task, built and planned
+- [Decisions](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/decisions.md): why the language is the way it is
+- [Source](https://github.com/jabbott-iii/Lunite): the whole project

@@ -1,9 +1,12 @@
-"""Time the programs in benches/ in Lunite and in other languages, for the site's charts.
+"""Time the programs in benches/ in Lunite and in other languages, for the website.
 
 Run it from the repository's root, after `cargo build --release -p lunite-cli --locked`, with
 nothing else busy on the machine:
 
-    python3 benches/compare.py > site/benchmarks.js
+    python3 benches/compare.py
+
+It prints what it measured as JSON, and writes the rows of the table in site/index.html, which the
+page's charts read. `cargo xtask site` then brings site/llms-full.txt up to date.
 
 It needs Linux, GNU time at /usr/bin/time, and python3, ruby, perl, and node on the PATH. It takes
 PUC-Rio Lua 5.5.1 from LUNITE_PUC_LUA, and LuaJIT from LUNITE_LUAJIT, or as `lua` and `luajit` on
@@ -48,6 +51,10 @@ LANGUAGES = {
 # The version in what a language prints, or the commit.
 VERSION = re.compile(r"\d+\.\d+[.\d]*|^[0-9a-f]{7,}$", re.MULTILINE)
 
+# The page, and the rows of its table.
+PAGE = "site/index.html"
+ROWS = re.compile(r"(?<=<tbody>\n).*(?=</tbody>)", re.DOTALL)
+
 
 def run(command):
     """Run a command to its end, and return the time it took and the words it printed."""
@@ -66,6 +73,19 @@ def peak_kib(command):
         timed = ["/usr/bin/time", "-f", "%M", "-o", report.name, *command]
         subprocess.run(timed, stdout=subprocess.DEVNULL, check=True)
         return int(report.read())
+
+
+def rows(languages):
+    """Return the table's rows in HTML: a language's version, times, and memory in each."""
+    html = ""
+    for name, data in languages.items():
+        megabytes = [data["start_kib"], max(data["peak_kib"].values())]
+        idle, most = (f"{kib * 1024 / 1e6:.1f}" for kib in megabytes)
+        times = [f"{data['ms'][program]:,.1f}" for program in PROGRAMS]
+        cells = [data["version"], f"{data['start_ms']:.2f}", idle, *times, most]
+        cells = "".join(f"<td>{cell}</td>" for cell in cells)
+        html += f'<tr><th scope="row">{name}</th>{cells}</tr>\n'
+    return html
 
 
 def main():
@@ -115,8 +135,11 @@ def main():
             "fastest_ms": {p: round(min(times[name, p]) * 1000, 1) for p in PROGRAMS},
             "peak_kib": {p: peak_kib(commands[name, p]) for p in PROGRAMS},
         }
-    print("// benches/compare.py writes this file.")
-    print(f"const BENCHMARKS = {json.dumps(result, indent=2)};")
+    print(json.dumps(result, indent=2))
+    with open(PAGE, encoding="utf-8") as file:
+        page = file.read()
+    with open(PAGE, "w", encoding="utf-8") as file:
+        file.write(ROWS.sub(lambda _: rows(result["languages"]), page))
 
 
 if __name__ == "__main__":

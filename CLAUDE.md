@@ -331,8 +331,9 @@ and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass be
 crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
 version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them on
 2026-12-22 from commit `4ff4f46`, which renamed the project (ADR-0080), so crates.io holds older
-code than this repository. `site/` holds the website, whose examples a test runs, and which nothing
-publishes yet. The next task is M15.8, `lunite test`, which runs each `.lit` file
+code than this repository. `site/` holds the website for `lunite-lang.org`, which nothing publishes
+yet: a test runs its examples, and `cargo xtask site` writes its FAQ and primer pages and its text
+for AI models. The next task is M15.8, `lunite test`, which runs each `.lit` file
 directly in `tests/`, or each path given, as a test in a state of its own (ADR-0085: a test is one
 file in `tests/`).
 
@@ -372,7 +373,7 @@ file in `tests/`).
 | `crates/cli` | [`docs/specs/cli.md`](docs/specs/cli.md) |
 | `crates/testkit`, `fuzz/`, `xtask/` | [`docs/04-quality.md`](docs/04-quality.md#the-projects-own-test-tools) |
 | Lunite scripts and their Lua 5.5 twins in `tests/` and `benches/` | [`docs/04-quality.md`](docs/04-quality.md#conformance-scripts) |
-| The website, in `site/`, and `benches/compare.py` | [`docs/04-quality.md`](docs/04-quality.md#the-website) |
+| The website, in `site/`, `cargo xtask site`, and `benches/compare.py` | [`docs/04-quality.md`](docs/04-quality.md#the-website) |
 | Documents, prose, commits | `.claude/rules/roadmap-and-docs.md`, `.claude/rules/writing.md`, and `.claude/rules/commits.md` |
 
 ## Definition of done

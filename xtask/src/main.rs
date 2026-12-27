@@ -12,6 +12,8 @@
 //! - `record`: runs PUC-Rio Lua 5.5.1 on the reference scripts in `tests/conformance/reference/`,
 //!   or on the one named after `record`, and saves what each prints to a `.out` file beside it.
 //!   The [`record`] module describes how.
+//! - `site`: writes the website's files that come from other files, such as the page made from the
+//!   primer. The [`site`] module lists them.
 //! - `test --target <triple>`: runs the workspace's tests on one of the targets of the platforms
 //!   document: natively, on Android through `adb`, in the iOS simulator, or in a headless browser.
 //!   It exits with status 1 unless every test passes. The [`test`](mod@test) module describes how.
@@ -40,6 +42,7 @@ mod llvm;
 mod process;
 mod record;
 mod report;
+mod site;
 mod test;
 mod web;
 
@@ -61,6 +64,8 @@ tasks:
             lists
   record    run PUC-Rio Lua 5.5.1 on the reference scripts in tests/conformance/reference/, or
             on the one named after `record`, and save what each prints to its .out file
+  site      write the website's files that come from other files: the FAQ and primer pages, the
+            page for a wrong address, and llms-full.txt
   test --target <triple>
             run the tests on a target of docs/03-platforms.md: natively, on Android through
             adb, in the iOS simulator, or in a headless browser for wasm32-unknown-unknown
@@ -115,8 +120,9 @@ fn run(args: &[OsString]) -> Outcome {
             },
         },
         [task, flag, triple] if task == "test" && flag == "--target" => tested(test::run(triple)),
-        [task] if task == "record" => recorded(record::run(None)),
-        [task, script] if task == "record" => recorded(record::run(Some(Path::new(script)))),
+        [task] if task == "record" => written(record::run(None)),
+        [task, script] if task == "record" => written(record::run(Some(Path::new(script)))),
+        [task] if task == "site" => written(site::run()),
         _ => Outcome {
             stdout: String::new(),
             stderr: USAGE.to_owned(),
@@ -141,8 +147,8 @@ fn tested(result: Result<test::Tested, Error>) -> Outcome {
     }
 }
 
-/// The outcome of `record`: its report when it recorded the scripts, and its error otherwise.
-fn recorded(result: Result<String, Error>) -> Outcome {
+/// The outcome of a task that writes files: its report, or its error.
+fn written(result: Result<String, Error>) -> Outcome {
     match result {
         Ok(report) => Outcome {
             stdout: report,

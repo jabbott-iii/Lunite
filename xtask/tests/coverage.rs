@@ -411,6 +411,8 @@ tasks:
             lists
   record    run PUC-Rio Lua 5.5.1 on the reference scripts in tests/conformance/reference/, or
             on the one named after `record`, and save what each prints to its .out file
+  site      write the website's files that come from other files: the FAQ and primer pages, the
+            page for a wrong address, and llms-full.txt
   test --target <triple>
             run the tests on a target of docs/03-platforms.md: natively, on Android through
             adb, in the iOS simulator, or in a headless browser for wasm32-unknown-unknown

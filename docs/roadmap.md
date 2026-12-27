@@ -4612,7 +4612,7 @@ giving each one's ID to `/next-task`, the instructions for a coding agent in
   - Note: 2026-12-26, `benches/compare.py` times the five programs in seven languages for the
     website, each as a whole process. Lunite took 10.6 times as long as PUC-Rio by geometric mean,
     5.2 times as long as Python 3.12.3 and Ruby 3.2.3, and 3.0 times as long as Perl 5.38.2.
-    `site/benchmarks.js` holds every time.
+    The table on `site/index.html` holds every time.
   - Depends: M3.13
   - Do:
     - Add benchmark scripts to `benches/lua/` for what its five programs don't measure, such as loop

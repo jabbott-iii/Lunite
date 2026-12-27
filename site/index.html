@@ -5,12 +5,125 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lunite: A Scripting Language for AI Coding Agents</title>
 <meta name="description" content="Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to write. See its examples, output, and benchmarks.">
+<link rel="canonical" href="https://lunite-lang.org/">
+<meta name="author" content="Joseph Abbott III">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Lunite">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Lunite: A Scripting Language for AI Coding Agents">
+<meta property="og:description" content="Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to write. See its examples, output, and benchmarks.">
+<meta property="og:url" content="https://lunite-lang.org/">
+<meta property="og:image" content="https://lunite-lang.org/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lunite: a scripting language for AI coding agents">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#0b0c2a">
+<link rel="icon" href="icon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="site.webmanifest">
+<link rel="sitemap" href="sitemap.xml" type="application/xml">
+<link rel="alternate" href="llms.txt" type="text/markdown" title="Lunite for language models">
+<link rel="preload" href="night.svg" as="image" type="image/svg+xml" fetchpriority="high">
 <link rel="stylesheet" href="style.css">
-<script src="benchmarks.js" defer></script>
 <script src="site.js" defer></script>
+<script src="charts.js" defer></script>
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "WebSite",
+   "@id": "https://lunite-lang.org/#website",
+   "url": "https://lunite-lang.org/",
+   "name": "Lunite",
+   "description": "Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to write. See its examples, output, and benchmarks.",
+   "inLanguage": "en",
+   "author": {
+    "@id": "https://jabbott.dev/#person"
+   },
+   "publisher": {
+    "@id": "https://jabbott.dev/#person"
+   }
+  },
+  {
+   "@type": "WebPage",
+   "@id": "https://lunite-lang.org/#webpage",
+   "url": "https://lunite-lang.org/",
+   "name": "Lunite: A Scripting Language for AI Coding Agents",
+   "description": "Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to write. See its examples, output, and benchmarks.",
+   "inLanguage": "en",
+   "isPartOf": {
+    "@id": "https://lunite-lang.org/#website"
+   },
+   "about": {
+    "@id": "https://lunite-lang.org/#language"
+   },
+   "mainEntity": {
+    "@id": "https://lunite-lang.org/#language"
+   },
+   "primaryImageOfPage": "https://lunite-lang.org/social-card.png",
+   "author": {
+    "@id": "https://jabbott.dev/#person"
+   }
+  },
+  {
+   "@type": "ComputerLanguage",
+   "@id": "https://lunite-lang.org/#language",
+   "name": "Lunite",
+   "alternateName": [
+    "Lunite programming language",
+    "Lunite scripting language"
+   ],
+   "description": "A small scripting language and virtual machine that Rust programs embed, made for AI coding agents to write. Its files end in .lit.",
+   "url": "https://lunite-lang.org/",
+   "image": "https://lunite-lang.org/icon-512.png",
+   "sameAs": [
+    "https://github.com/jabbott-iii/Lunite"
+   ]
+  },
+  {
+   "@type": "SoftwareSourceCode",
+   "@id": "https://lunite-lang.org/#code",
+   "name": "Lunite",
+   "description": "The Lunite language's virtual machine, compiler, standard library, embedding API, and command, in safe Rust with no third-party code.",
+   "url": "https://lunite-lang.org/",
+   "codeRepository": "https://github.com/jabbott-iii/Lunite",
+   "programmingLanguage": "Rust",
+   "runtimePlatform": "Linux, Windows, macOS",
+   "license": "https://opensource.org/license/mit",
+   "creativeWorkStatus": "In development",
+   "isAccessibleForFree": true,
+   "keywords": [
+    "scripting language",
+    "embedded scripting language",
+    "Rust",
+    "AI coding agents",
+    "virtual machine",
+    "sandbox"
+   ],
+   "about": {
+    "@id": "https://lunite-lang.org/#language"
+   },
+   "author": {
+    "@id": "https://jabbott.dev/#person"
+   }
+  },
+  {
+   "@type": "Person",
+   "@id": "https://jabbott.dev/#person",
+   "name": "Joseph Abbott III",
+   "url": "https://jabbott.dev/",
+   "sameAs": [
+    "https://github.com/jabbott-iii"
+   ]
+  }
+ ]
+}
+</script>
 </head>
 <body>
 
@@ -23,7 +136,8 @@
     <a href="#examples">Examples</a>
     <a href="#benchmarks">Benchmarks</a>
     <a href="#status">Status</a>
-    <a href="#try">Try it</a>
+    <a href="primer/">Primer</a>
+    <a href="faq/">FAQ</a>
     <a href="https://github.com/jabbott-iii/Lunite">GitHub</a>
   </nav>
 
@@ -228,7 +342,7 @@ stopped: instruction limit of 1000000 reached in one call (Limits::instructions)
   <div class="wrap">
     <h2 id="benchmarks">Quick to start, light at rest, not fast yet</h2>
     <p class="intro">Seven languages ran the same small programs on the same laptop. Lunite starts in about 1 ms, and an empty script takes less memory than in four of the other six. Its interpreter is the slowest of the seven: it takes about 5 times as long as Python, and 11 times as long as Lua. Making it faster is planned before the first release.</p>
-    <noscript><p class="intro">The charts need JavaScript. Their numbers are in <a href="benchmarks.js">benchmarks.js</a>.</p></noscript>
+    <noscript><p class="intro">The charts need JavaScript. The table under them holds every number.</p></noscript>
 
     <div class="charts">
       <figure>
@@ -256,7 +370,18 @@ stopped: instruction limit of 1000000 reached in one call (Limits::instructions)
 
     <details>
       <summary>Every number, and how it was measured</summary>
-      <div class="scroll"><table id="numbers"></table></div>
+      <div class="scroll"><table id="numbers">
+<thead><tr><th scope="col">Language</th><th scope="col">Version</th><th scope="col">Start, ms</th><th scope="col">At rest, MB</th><th scope="col">Add 10,000,000 times, ms</th><th scope="col">Recursive fib(30), ms</th><th scope="col">Primes below 2,000,000, ms</th><th scope="col">Count 500,000 words, ms</th><th scope="col">Make 1,000,000 objects, ms</th><th scope="col">Most memory, MB</th></tr></thead>
+<tbody>
+<tr><th scope="row">Lunite</th><td>80d46c5</td><td>1.05</td><td>4.4</td><td>628.2</td><td>697.2</td><td>1,047.9</td><td>462.6</td><td>1,975.7</td><td>54.8</td></tr>
+<tr><th scope="row">Lua</th><td>5.5.1</td><td>0.61</td><td>2.3</td><td>57.8</td><td>43.9</td><td>66.4</td><td>105.0</td><td>176.0</td><td>21.0</td></tr>
+<tr><th scope="row">Python</th><td>3.12.3</td><td>8.50</td><td>10.0</td><td>234.0</td><td>91.1</td><td>212.2</td><td>106.8</td><td>238.7</td><td>26.1</td></tr>
+<tr><th scope="row">Ruby</th><td>3.2.3</td><td>41.10</td><td>24.2</td><td>122.3</td><td>105.7</td><td>200.1</td><td>192.7</td><td>225.1</td><td>40.4</td></tr>
+<tr><th scope="row">Perl</th><td>5.38.2</td><td>1.44</td><td>5.2</td><td>272.3</td><td>370.4</td><td>465.7</td><td>55.7</td><td>684.6</td><td>73.3</td></tr>
+<tr><th scope="row">LuaJIT</th><td>2.1.1795119671</td><td>0.74</td><td>2.4</td><td>11.3</td><td>6.0</td><td>17.4</td><td>11.2</td><td>2.1</td><td>19.3</td></tr>
+<tr><th scope="row">Node.js</th><td>26.13.1</td><td>19.84</td><td>42.3</td><td>25.4</td><td>27.4</td><td>81.2</td><td>63.9</td><td>26.8</td><td>122.6</td></tr>
+</tbody>
+</table></div>
       <p>Each time is the median of five rounds, and that of an empty script the median of 31. The languages took turns, one process at a time, on a laptop with an Intel Core i7-11800H and Linux on x86-64, with other programs running. “All five” is the geometric mean, which gives each program the same weight. Ruby ran without its optional JIT.</p>
       <p>The <a href="https://github.com/jabbott-iii/Lunite/tree/main/benches">programs and the script that times them</a> are in the repository, so you can run them yourself.</p>
     </details>
@@ -321,7 +446,8 @@ cargo install --path crates/cli --locked</code></pre></li>
   <div class="wrap">
     <a class="brand" href="#top"><img src="logo.svg" alt="" width="34" height="34">Lunite</a>
     <nav aria-label="Documents">
-      <a href="https://github.com/jabbott-iii/Lunite/blob/main/crates/cli/pages/primer.md">Primer</a>
+      <a href="primer/">Primer</a>
+      <a href="faq/">FAQ</a>
       <a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/language.md">Language</a>
       <a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md">Standard library</a>
       <a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/lunite.md">Embedding</a>
@@ -329,7 +455,7 @@ cargo install --path crates/cli --locked</code></pre></li>
       <a href="https://github.com/jabbott-iii/Lunite/blob/main/CONTRIBUTING.md">Contributing</a>
       <a href="https://github.com/jabbott-iii/Lunite/blob/main/SECURITY.md">Security</a>
     </nav>
-    <p>Released under the <a href="https://github.com/jabbott-iii/Lunite/blob/main/LICENSE">MIT License</a>.</p>
+    <p>Made by <a href="https://jabbott.dev/" rel="author">Joseph Abbott III</a>, under the <a href="https://github.com/jabbott-iii/Lunite/blob/main/LICENSE">MIT License</a>. For AI models: <a href="llms.txt">llms.txt</a>.</p>
   </div>
 </footer>
 </body>

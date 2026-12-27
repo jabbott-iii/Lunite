@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<!-- `cargo xtask site` writes this file. -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lunite FAQ: Speed, Safety, Lua, Python, and Rust</title>
+<meta name="description" content="What Lunite is, how it differs from Lua and Python, how fast it runs, how to embed it in Rust, and whether it’s ready to use.">
+<link rel="canonical" href="https://lunite-lang.org/faq/">
+<meta name="author" content="Joseph Abbott III">
+<meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Lunite">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="Lunite FAQ: Speed, Safety, Lua, Python, and Rust">
+<meta property="og:description" content="What Lunite is, how it differs from Lua and Python, how fast it runs, how to embed it in Rust, and whether it’s ready to use.">
+<meta property="og:url" content="https://lunite-lang.org/faq/">
+<meta property="og:image" content="https://lunite-lang.org/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Lunite: a scripting language for AI coding agents">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@graph": [
+ {"@type": "FAQPage", "@id": "https://lunite-lang.org/faq/#webpage", "url": "https://lunite-lang.org/faq/", "name": "Lunite FAQ: Speed, Safety, Lua, Python, and Rust",
+  "headline": "Lunite FAQ: Speed, Safety, Lua, Python, and Rust", "description": "What Lunite is, how it differs from Lua and Python, how fast it runs, how to embed it in Rust, and whether it’s ready to use.", "inLanguage": "en",
+  "image": "https://lunite-lang.org/social-card.png", "isPartOf": {"@id": "https://lunite-lang.org/#website"},
+  "about": {"@id": "https://lunite-lang.org/#language"}, "author": {"@id": "https://jabbott.dev/#person"},
+  "mainEntity": [
+   {"@type": "Question", "name": "What is Lunite?",
+    "acceptedAnswer": {"@type": "Answer", "text": "Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to write. It is a virtual machine written in safe Rust, with no third-party code. The program that embeds it, called the host, decides what each script may reach and how much it may use. Lunite is in development, before its first release."}},
+   {"@type": "Question", "name": "What is Lunite for?",
+    "acceptedAnswer": {"@type": "Answer", "text": "It is for Rust programs that run code an AI agent writes. The program gives the agent's script a few functions to call, sets limits on its memory and its work, and gets back a result or an error that says what to fix. The language is judged by what an agent spends to finish a task: the tokens to learn the language, write the code, and retry."}},
+   {"@type": "Question", "name": "How is Lunite different from Lua?",
+    "acceptedAnswer": {"@type": "Answer", "text": "Lunite grew out of Lua 5.5, and keeps its statements, tables, metatables, coroutines, and most of its libraries. But positions count from 0, a range stops before its end, and operators and truth work as in Python. Assigning to a name makes a local variable, not a global one. Lists, tuples, sets, and f-strings are built in. Most Lua scripts need changes to run, and the primer lists what differs."}},
+   {"@type": "Question", "name": "How is Lunite different from Python?",
+    "acceptedAnswer": {"@type": "Answer", "text": "Lunite is made to be embedded in another program. An embedded script starts with no files and no shell, and with limits on its memory and its work. Its operators, ranges, collections, and f-strings follow Python, but end closes each block, and indentation means nothing. There is no class, and no import: a script calls require instead. The primer shows each difference."}},
+   {"@type": "Question", "name": "How do I embed Lunite in a Rust program?",
+    "acceptedAnswer": {"@type": "Answer", "text": "Add it with cargo add lunite --git https://github.com/jabbott-iii/Lunite. It needs Rust 1.100 or later. Make a state, the world that a script runs in, with Lua::new(Options::default()). Run a script with lua.load(source).exec(), or get its result with eval(). The front page has a whole program. The crates on crates.io only reserve their names, so take Lunite from its repository."}},
+   {"@type": "Question", "name": "Can Lunite run code that I don't trust?",
+    "acceptedAnswer": {"@type": "Answer", "text": "Not yet. An embedded script gets no files and no shell until its host grants them, and it has limits on its memory, its instructions, and its source. But the limits don't count every kind of work, memory, and stack yet, and the security review is still to come."}},
+   {"@type": "Question", "name": "How fast is Lunite?",
+    "acceptedAnswer": {"@type": "Answer", "text": "It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.5 ms in Python and 19.8 ms in Node.js. Over five small programs, Lunite takes about 5 times as long as Python 3.12, and 11 times as long as Lua 5.5. These times come from a laptop with an Intel Core i7-11800H, in December 2026. The benchmarks list every number. A faster interpreter is planned before the first release, and a just-in-time (JIT) compiler after it."}},
+   {"@type": "Question", "name": "Does Lunite code take fewer tokens than Python?",
+    "acceptedAnswer": {"@type": "Answer", "text": "Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with OpenAI's o200k_base vocabulary. A denser syntax and library are planned, with an estimate of 809 tokens for the same programs. The syntax will replace today's only if it passes a test with AI models."}},
+   {"@type": "Question", "name": "How does an AI agent learn Lunite?",
+    "acceptedAnswer": {"@type": "Answer", "text": "From the lunite command, without a network. lunite primer prints the language on one page, and lunite explain P0026 says what the error with that code means and how to fix it. lunite run --format json reports each error as JSON. On this site, llms.txt lists the documents, and llms-full.txt holds the text of every page."}},
+   {"@type": "Question", "name": "Does Lunite have a garbage collector?",
+    "acceptedAnswer": {"@type": "Answer", "text": "Yes, and the program decides when it runs, not a timer. Lunite counts the references to each value, and frees a value as soon as nothing refers to it. A second collector frees values that refer to each other in a loop, at points that the script's own work decides. So with the same input and seed, a script frees the same values at the same points."}},
+   {"@type": "Question", "name": "Which platforms does Lunite run on?",
+    "acceptedAnswer": {"@type": "Answer", "text": "The lunite command runs on Linux, Windows, and macOS. The tests also run on Android, iOS, and the web, where Lunite is compiled to WebAssembly."}},
+   {"@type": "Question", "name": "Is Lunite ready to use?",
+    "acceptedAnswer": {"@type": "Answer", "text": "To try it out, yes: run scripts, type at a prompt, or embed it in an experiment. For code that you want to keep, scripts that you don't trust, or work where speed matters, not yet. The front page lists what works and what isn't built."}},
+   {"@type": "Question", "name": "What does Lunite cost?",
+    "acceptedAnswer": {"@type": "Answer", "text": "Nothing. It is open source under the MIT License, and its source is on GitHub."}}
+  ]},
+ {"@type": "WebSite", "@id": "https://lunite-lang.org/#website", "url": "https://lunite-lang.org/", "name": "Lunite"},
+ {"@type": "ComputerLanguage", "@id": "https://lunite-lang.org/#language", "name": "Lunite", "url": "https://lunite-lang.org/"},
+ {"@type": "Person", "@id": "https://jabbott.dev/#person", "name": "Joseph Abbott III",
+  "url": "https://jabbott.dev/"},
+ {"@type": "BreadcrumbList", "itemListElement": [
+  {"@type": "ListItem", "position": 1, "name": "Lunite", "item": "https://lunite-lang.org/"},
+  {"@type": "ListItem", "position": 2, "name": "FAQ", "item": "https://lunite-lang.org/faq/"}]}
+]}
+</script>
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0c2a">
+<link rel="icon" href="../icon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="../logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../icon-180.png">
+<link rel="manifest" href="../site.webmanifest">
+<link rel="alternate" href="../llms.txt" type="text/markdown" title="Lunite for language models">
+<link rel="stylesheet" href="../style.css">
+<script src="../site.js" defer></script>
+</head>
+<body>
+
+<header class="top">
+  <nav aria-label="Main">
+    <a class="brand" href="../"><img src="../logo.svg" alt="" width="34" height="34">Lunite</a>
+    <a href="../#examples">Examples</a>
+    <a href="../#benchmarks">Benchmarks</a>
+    <a href="../#status">Status</a>
+    <a href="../primer/">Primer</a>
+    <a href="../faq/">FAQ</a>
+    <a href="https://github.com/jabbott-iii/Lunite">GitHub</a>
+  </nav>
+  <h1>Questions about Lunite</h1>
+</header>
+
+<main class="wrap page">
+<nav class="contents" aria-label="On this page">
+<ul>
+<li><a href="#what-is-lunite">What is Lunite?</a></li>
+<li><a href="#what-is-lunite-for">What is Lunite for?</a></li>
+<li><a href="#how-is-lunite-different-from-lua">How is Lunite different from Lua?</a></li>
+<li><a href="#how-is-lunite-different-from-python">How is Lunite different from Python?</a></li>
+<li><a href="#how-do-i-embed-lunite-in-a-rust-program">How do I embed Lunite in a Rust program?</a></li>
+<li><a href="#can-lunite-run-code-that-i-dont-trust">Can Lunite run code that I don't trust?</a></li>
+<li><a href="#how-fast-is-lunite">How fast is Lunite?</a></li>
+<li><a href="#does-lunite-code-take-fewer-tokens-than-python">Does Lunite code take fewer tokens than Python?</a></li>
+<li><a href="#how-does-an-ai-agent-learn-lunite">How does an AI agent learn Lunite?</a></li>
+<li><a href="#does-lunite-have-a-garbage-collector">Does Lunite have a garbage collector?</a></li>
+<li><a href="#which-platforms-does-lunite-run-on">Which platforms does Lunite run on?</a></li>
+<li><a href="#is-lunite-ready-to-use">Is Lunite ready to use?</a></li>
+<li><a href="#what-does-lunite-cost">What does Lunite cost?</a></li>
+</ul>
+</nav>
+<article>
+<p>What Lunite is, how it compares with Lua and Python, and what you can do with it now.</p>
+<h2 id="what-is-lunite">What is Lunite?</h2>
+<p>Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to
+write. It is a virtual machine written in safe Rust, with no third-party code. The program that
+embeds it, called the host, decides what each script may reach and how much it may use. Lunite is
+in development, before its first release.</p>
+<h2 id="what-is-lunite-for">What is Lunite for?</h2>
+<p>It is for Rust programs that run code an AI agent writes. The program gives the agent's script a
+few functions to call, sets limits on its memory and its work, and gets back a result or an error
+that says what to fix. The language is judged by what an agent spends to finish a task: the tokens
+to learn the language, write the code, and retry.</p>
+<h2 id="how-is-lunite-different-from-lua">How is Lunite different from Lua?</h2>
+<p>Lunite grew out of Lua 5.5, and keeps its statements, tables, metatables, coroutines, and most of
+its libraries. But positions count from 0, a range stops before its end, and operators and truth
+work as in Python. Assigning to a name makes a local variable, not a global one. Lists, tuples,
+sets, and f-strings are built in. Most Lua scripts need changes to run, and <a href="../primer/">the
+primer</a> lists what differs.</p>
+<h2 id="how-is-lunite-different-from-python">How is Lunite different from Python?</h2>
+<p>Lunite is made to be embedded in another program. An embedded script starts with no files and no
+shell, and with limits on its memory and its work. Its operators, ranges, collections, and
+f-strings follow Python, but <code>end</code> closes each block, and indentation means nothing. There is no
+<code>class</code>, and no <code>import</code>: a script calls <code>require</code> instead. <a href="../primer/#if-you-know-python">The
+primer</a> shows each difference.</p>
+<h2 id="how-do-i-embed-lunite-in-a-rust-program">How do I embed Lunite in a Rust program?</h2>
+<ol>
+<li>Add it with <code>cargo add lunite --git https://github.com/jabbott-iii/Lunite</code>. It needs Rust 1.100
+or later.</li>
+<li>Make a state, the world that a script runs in, with <code>Lua::new(Options::default())</code>.</li>
+<li>Run a script with <code>lua.load(source).exec()</code>, or get its result with <code>eval()</code>.</li>
+</ol>
+<p><a href="../#examples">The front page</a> has a whole program. The crates on crates.io only reserve their
+names, so take Lunite from its repository.</p>
+<h2 id="can-lunite-run-code-that-i-dont-trust">Can Lunite run code that I don't trust?</h2>
+<p>Not yet. An embedded script gets no files and no shell until its host grants them, and it has
+limits on its memory, its instructions, and its source. But the limits don't count every kind of
+work, memory, and stack yet, and the security review is still to come.</p>
+<h2 id="how-fast-is-lunite">How fast is Lunite?</h2>
+<p>It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.5 ms in Python and
+19.8 ms in Node.js. Over five small programs, Lunite takes about 5 times as long as Python 3.12,
+and 11 times as long as Lua 5.5. These times come from a laptop with an Intel Core i7-11800H, in
+December 2026. <a href="../#benchmarks">The benchmarks</a> list every number. A faster interpreter is planned
+before the first release, and a just-in-time (JIT) compiler after it.</p>
+<h2 id="does-lunite-code-take-fewer-tokens-than-python">Does Lunite code take fewer tokens than Python?</h2>
+<p>Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with
+OpenAI's <code>o200k_base</code> vocabulary. A denser syntax and library are planned, with an estimate of 809
+tokens for the same programs. The syntax will replace today's only if it passes a test with AI
+models.</p>
+<h2 id="how-does-an-ai-agent-learn-lunite">How does an AI agent learn Lunite?</h2>
+<p>From the <code>lunite</code> command, without a network. <code>lunite primer</code> prints the language on one page, and
+<code>lunite explain P0026</code> says what the error with that code means and how to fix it. <code>lunite run
+--format json</code> reports each error as JSON. On this site, <a href="../llms.txt">llms.txt</a> lists the
+documents, and <a href="../llms-full.txt">llms-full.txt</a> holds the text of every page.</p>
+<h2 id="does-lunite-have-a-garbage-collector">Does Lunite have a garbage collector?</h2>
+<p>Yes, and the program decides when it runs, not a timer. Lunite counts the references to each value,
+and frees a value as soon as nothing refers to it. A second collector frees values that refer to
+each other in a loop, at points that the script's own work decides. So with the same input and
+seed, a script frees the same values at the same points.</p>
+<h2 id="which-platforms-does-lunite-run-on">Which platforms does Lunite run on?</h2>
+<p>The <code>lunite</code> command runs on Linux, Windows, and macOS. The tests also run on Android, iOS, and the
+web, where Lunite is compiled to WebAssembly.</p>
+<h2 id="is-lunite-ready-to-use">Is Lunite ready to use?</h2>
+<p>To try it out, yes: run scripts, type at a prompt, or embed it in an experiment. For code that you
+want to keep, scripts that you don't trust, or work where speed matters, not yet. <a href="../#status">The front
+page</a> lists what works and what isn't built.</p>
+<h2 id="what-does-lunite-cost">What does Lunite cost?</h2>
+<p>Nothing. It is open source under the MIT License, and <a href="https://github.com/jabbott-iii/Lunite">its source is on
+GitHub</a>.</p>
+</article>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="../"><img src="../logo.svg" alt="" width="34" height="34">Lunite</a>
+    <nav aria-label="Documents">
+      <a href="../primer/">Primer</a>
+      <a href="../faq/">FAQ</a>
+      <a href="../#try">Try it</a>
+      <a href="https://github.com/jabbott-iii/Lunite">Source</a>
+    </nav>
+    <p>Made by <a href="https://jabbott.dev/" rel="author">Joseph Abbott III</a>, under the <a href="https://github.com/jabbott-iii/Lunite/blob/main/LICENSE">MIT License</a>. For AI models: <a href="../llms.txt">llms.txt</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Search engines, answer engines, and AI models may read and quote every page.
+User-agent: *
+Allow: /
+
+Sitemap: https://lunite-lang.org/sitemap.xml
