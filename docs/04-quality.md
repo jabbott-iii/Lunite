@@ -525,11 +525,17 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
 
 ## The website
 
-`site/` holds the website as static files, for the address `https://lunite-lang.org/`. Nothing
-publishes it yet. It needs no build before it is published, and loads no font, script, or style from
-another site, as [`02-dependency-policy.md`](02-dependency-policy.md) asks. To see it, open
-`site/index.html` in a browser, and type `index.html` after a folder's address, such as
-`site/faq/`, because a browser lists a folder that it opens from the disk.
+`site/` holds the website, `https://lunite-lang.org/`, as static files. It needs no build before it
+is published, and loads no font, script, or style from another site, as
+[`02-dependency-policy.md`](02-dependency-policy.md) asks. To see it, open `site/index.html` in a
+browser, and type `index.html` after a folder's address, such as `site/faq/`, because a browser
+lists a folder that it opens from the disk.
+
+The Pages workflow, `.github/workflows/pages.yml`, publishes the folder through GitHub Pages on each
+push to `main` that changes it. It first runs the site's tests, and publishes nothing when one
+fails. It doesn't wait for the CI workflow. To publish `main` again, run the workflow by hand: on
+GitHub, open the **Actions** tab, choose **Pages**, and then **Run workflow**. The domain and the
+Pages source, "GitHub Actions", are in the repository's settings, under **Pages**.
 
 - **Examples:** `crates/cli/tests/site.rs` writes each script on the page to a file, runs each
   `lunite` command shown under it, and compares all of the output with the page's. No check runs the

@@ -20,7 +20,9 @@ so they can fill them in. Until **Git access** is filled in, treat it as "read-o
   `rustc-ice-*.txt`, as `.gitignore` lists
 - **Push effect:** a push to `main` runs the CI workflow, `.github/workflows/ci.yml`, and CodeQL,
   `.github/workflows/codeql.yml`, and a push to a branch with a pull request open against `main`
-  runs both on that pull request. The repository is public, so a push to `main` publishes the code
+  runs both on that pull request. A push to `main` that changes `site/` also publishes the website,
+  through `.github/workflows/pages.yml`. The repository is public, so a push to `main` publishes the
+  code
 - **Scopes:** the crate names in the crate map of `docs/01-architecture.md`, without any
   `lunite-` prefix; `workspace` for the root `Cargo.toml`, `Cargo.lock`, `rust-toolchain.toml`,
   `clippy.toml`, and `.cargo/config.toml`; and `docs`, `ci`, and `claude` for `.claude/` and

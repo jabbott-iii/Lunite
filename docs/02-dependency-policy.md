@@ -89,6 +89,7 @@ Each row is something Lunite needs, and how it gets it without a third-party pac
 | Lint and format checks for Lua | Lunite's own linter and formatter | `lunite-lint` and `lunite-fmt` (M7) |
 | Catching breaking API changes | Comparing each release's public items by hand | Release checklist (M12.2) |
 | Publishing the crates on crates.io | `cargo publish --workspace` in a workflow of Lunite's own, with `actions/checkout` and the runner's `curl` and `python3`, in place of a publishing action | `.github/workflows/release.yml` (ADR-0052) |
+| Publishing the website | GitHub Pages, with GitHub's own `actions/upload-pages-artifact` and `actions/deploy-pages`, which are part of the platform | `.github/workflows/pages.yml` |
 | Mutation testing | None yet; the backlog holds a tool of Lunite's own | — |
 | Seed for string hashing | Randomness from the standard library's `RandomState` | `lunite-vm` (M2.3) |
 | String hashing | SipHash-1-3 of Lunite's own, checked against the standard library's SipHash-2-4 and CPython's SipHash-1-3 (ADR-0043) | `lunite-vm` (M2.3) |

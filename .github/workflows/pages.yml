@@ -1,0 +1,80 @@
+# Publishes the website in `site/` at https://lunite-lang.org/ through GitHub Pages, on each push to
+# `main` that changes it, as "The website" in `docs/04-quality.md` describes. The site needs no
+# build: the `check` job runs the site's tests, so a page that is out of date or a link that leads
+# nowhere stops the run, and the site stays as it was. To publish `main` again, run this workflow by
+# hand from the **Actions** tab.
+#
+# As in `ci.yml`, every action is pinned to a full commit hash, with its release's tag in a comment.
+# Only the `publish` job may write, and only to Pages. The repository's settings give Pages the
+# source "GitHub Actions" and the domain, and let only `main` use the `github-pages` environment.
+name: "Pages"
+
+on:
+  push:
+    branches: ["main"]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions: {}
+
+defaults:
+  run:
+    # An explicit `bash` runs each script with `-e` and `-o pipefail`, so a step fails when any
+    # command in it fails, even one in the middle of a pipe.
+    shell: bash
+
+# One run at a time, and none canceled while it publishes. Of the runs that wait, GitHub keeps only
+# the newest, so the last push's site is the one that stays.
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: "Check the site"
+    if: github.repository == 'jabbott-iii/Lunite' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read # check out the code
+    outputs:
+      artifact: ${{ steps.name.outputs.artifact }}
+    steps:
+      - name: "Check out the repository"
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: "Install the Rust version in rust-toolchain.toml"
+        run: |
+          rustup toolchain install
+          rustc --version
+      - name: "Test the pages, their links, and their examples"
+        run: cargo test --locked -p xtask -p lunite-cli --bin xtask --test site
+      # A run keeps the files of its earlier attempts, and publishing fails when two have one name,
+      # so each attempt gives its file a name of its own.
+      - name: "Name the attempt's file"
+        id: name
+        run: echo "artifact=github-pages-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: "Upload the site"
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: "site"
+          name: ${{ steps.name.outputs.artifact }}
+
+  publish:
+    name: "Publish the site"
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write # publish the site
+      id-token: write # prove to Pages which workflow the site comes from
+    environment:
+      name: "github-pages"
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: "Publish"
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        with:
+          artifact_name: ${{ needs.check.outputs.artifact }}
