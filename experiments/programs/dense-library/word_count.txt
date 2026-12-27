@@ -1,2 +1,2 @@
-fn top_words(text, n) text.lower().words().tally().sort(fn(w, c) (-c, w))[:n]
+fn top_words(text, n) text.lower().find_all("%a+").tally().sort(fn(w, c) (-c, w))[:n]
 for w, c in top_words("the cat and the dog and the bird", 2) { print("{w}: {c}") }

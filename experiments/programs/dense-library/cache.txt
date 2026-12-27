@@ -2,6 +2,7 @@ type Cache(capacity, items = {}) {
 fn get(key) {
 v = items.pop(key)?
 items[key] = v
+v
 }
 fn put(key, value) {
 items.pop(key)

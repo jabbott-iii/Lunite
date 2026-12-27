@@ -4414,7 +4414,19 @@ the models run: start the tasks listed after M17.3 in the order they are listed,
 giving each one's ID to `/next-task`, the instructions for a coding agent in
 `.claude/skills/next-task/`.
 
-- [ ] **M17.1 — docs: the grammar and the reference that the test uses**
+- [x] **M17.1 — docs: the grammar and the reference that the test uses**
+  - Note: 2026-12-26, [`specs/dense.md`](specs/dense.md) holds the grammar, the library's design,
+    the three variants, and 40 numbered choices for the owner, each with the other way it could go.
+    M17.3's record settles them. The reference is `experiments/reference.md`: 1,483 tokens in both
+    `o200k_base` and `cl100k_base`.
+  - Note: 2026-12-26, the owner agreed to test the 40 choices as they stand. M17.2 translates them,
+    and M17.3's record makes them final.
+  - Note: 2026-12-26, a throwaway parser and interpreter, which aren't in the repository, read the
+    grammar from the document. They ran its examples, those of the reference, and the 12 dense
+    programs, which print what their versions in today's syntax print.
+  - Note: 2026-12-26, the dense programs held more mistakes than their `README.md` listed.
+    Corrected, they take 1,085 tokens with today's library and 847 with the denser one, where
+    ADR-0094 counted 1,069 and 809. Python takes 1,060, so the syntax alone no longer matches it.
   - Note: 2026-12-26, moved with M17.2 and M17.3 ahead of M18's tasks, the owner's choice.
   - Note: 2026-12-26, the six programs of ADR-0094 are in `experiments/programs/`: in today's
     syntax, in the dense one with today's library, in the dense one with a denser library, and in
@@ -4454,6 +4466,13 @@ giving each one's ID to `/next-task`, the instructions for a coding agent in
   - Verify: read the rendered document
 
 - [ ] **M17.2 — experiment: run the dense syntax by translating it**
+  - Note (from M17.1): today's tables can't stand for the maps of
+    [`specs/dense.md`](specs/dense.md#maps), which keep their order, count their keys with `#`, and
+    print their contents. The library script needs a map of its own, and `type` must give `"map"`
+    for it.
+  - Note (from M17.1): whether `x.f(a)` passes `x` depends on the value, so its translation calls a
+    helper as it runs. The spec's examples give the output of each line, and make a test for the
+    translator.
   - Depends: M17.1
   - Do:
     - Write a translator from the dense syntax and its variants to today's Lunite in
@@ -4469,6 +4488,11 @@ giving each one's ID to `/next-task`, the instructions for a coding agent in
 - [ ] **M17.3 — experiment: test the syntax on real models, and settle it**
   - Note: 2026-12-26, M18 changes the interpreter while the models run, so every run uses one saved
     release build.
+  - Note (from M17.1): each prompt in the dense syntax holds `experiments/reference.md` whole. A
+    variant needs a copy of it with its examples in that variant's form.
+  - Note (from M17.1): the grammar refuses forms that a model may write from habit, such as named
+    arguments, `f"…"`, `{a, b}` as a map, and `def`. Count how often each appears, because each is a
+    choice in [`specs/dense.md`](specs/dense.md#choices-for-the-owner) that can still change.
   - Depends: M17.2
   - Decide first:
     - Which models run it, and the most it may cost.
@@ -4834,6 +4858,10 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Note: 2026-12-26, some of M17.3's programs may use a type, which M17.6 builds, or a function of
     the denser library, which M17.7 builds. The first result under `Accept` covers the programs that
     need neither. Each of the others runs in the task that builds the last thing it needs.
+  - Note (from M17.1): [`specs/dense.md`](specs/dense.md#what-this-asks-of-the-vm-and-the-library)
+    lists what the syntax needs from the VM besides the instruction for `.`: one that takes a value
+    apart, a `try` whose body can return or leave a loop, and an error for a field that a value
+    lacks.
   - Depends: M17.4
   - Do:
     - Compile it: a body's last expression as its result, defaults for parameters, maps, `??`, `?.`,
@@ -4859,6 +4887,13 @@ On 2026-12-26 the owner approved a new order, in three parts:
 - [ ] **M17.7 — stdlib: a library that does more in each call**
   - Note (from M17.5): run the programs of M17.3 that this task makes possible, and check that they
     print what they print through the translator.
+  - Note (from M17.1): [`specs/dense.md`](specs/dense.md#the-denser-library) gives each function's
+    arguments, result, errors, and work. If M17.3 keeps maps that hold their order, every table gets
+    a new layout, which needs a decision record and new charges in
+    [`specs/memory.md`](specs/memory.md). Ask the owner whether that is a task of its own.
+  - Note (from M17.1): `lunite-json` holds every number as an `f64`, so it needs a value for
+    integers before `json.parse` can keep those above 2^53. The functions of `table` read a table's
+    length with `#`, so check each of them if `#` counts a map's keys.
   - Depends: M17.5, M18.2
   - Do:
     - Build the functions that M17.3 settled: `sum`, `tally`, `sort` by a key, slices, `enum`, and
@@ -4886,6 +4921,10 @@ On 2026-12-26 the owner approved a new order, in three parts:
     `crates/cli/tests/site.rs` runs, and `site/site.js` colors that syntax's keywords. Convert both.
   - Note (from M15.9): `skills/lunite/` holds today's syntax too, in its examples and its tables of
     habits. `crates/cli/tests/skill.rs` runs them, so it fails until they are converted.
+  - Note (from M17.1): if M17.3 keeps the maps of [`specs/dense.md`](specs/dense.md#maps), a table's
+    length, order, type name, and text change too. The conformance scripts compare these with what
+    PUC-Rio's Lua prints, so the list under `Accept` of what may change needs the owner's agreement
+    again.
   - Depends: M17.6, M17.7, M15.8
   - Do:
     - Write a converter from today's lossless tree to the new syntax, and run it on the scripts in
@@ -4903,6 +4942,7 @@ On 2026-12-26 the owner approved a new order, in three parts:
     needed. Shorten the skill to what an agent needs before it reads the reference (ADR-0105).
   - Note: 2026-12-26, this task now waits for M4.8, the owner's choice, so that the reference covers
     type annotations and the strict checks from the start.
+  - Note (from M17.1): start from `experiments/reference.md`, which M17.3 tests on real models.
   - Depends: M17.8, M4.8
   - Do:
     - Rewrite the primer as the reference of ADR-0095, and build `api` and `outline`, which
@@ -5056,6 +5096,9 @@ M17.13 wait for this milestone, the owner's choice.
     token, and `>>=` is one token too. The parser of type arguments splits them.
   - Note: 2026-12-25, M17.1 settles how an annotation is written in the dense syntax, and M17.8
     puts the grammar in the language spec, so this task depends on M17.8 in place of M4.1.
+  - Note (from M17.1): the grammar is in [`specs/dense.md`](specs/dense.md#type-annotations). It
+    keeps `:` before a function's result, writes `list<T>` and `map<K, V>` in place of `{T}` and
+    `{[K]: V}`, and drops the `?` after a parameter's name, because a default marks an optional one.
   - Depends: M17.8
   - Do:
     - Parse the annotation grammar of [`specs/language.md`](specs/language.md#type-annotations-adr-0006),

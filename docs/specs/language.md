@@ -13,9 +13,9 @@ the strict checks in M4. ADR-0006 (types), ADR-0007 (classes, replaced in part b
 ADR-0024 (the details Python's operators and 0-based indexes leave open), ADR-0026 (the details of
 ADR-0025's features), and ADR-0086 (strict only) shaped it.
 
-A denser syntax will replace the one this spec describes (ADR-0094). M17.1 writes its grammar in a
-document of its own, M17.3 settles it with a test on real models, and M17.8 moves it here. Until
-then, this spec describes what Lunite runs.
+A denser syntax will replace the one this spec describes (ADR-0094). [`dense.md`](dense.md) holds
+its grammar, M17.3 settles it with a test on real models, and M17.8 moves it here. Until then, this
+spec describes what Lunite runs.
 
 [One page](../../crates/cli/pages/primer.md), which `lunite primer` prints, shows the differences
 that a reader who knows Lua or Python meets first, with the exact output or error of each example.
@@ -641,8 +641,8 @@ end
 ## Classes (ADR-0007, proposed)
 
 This section was never built. ADR-0094 replaces its syntax: `type Point(x, y) { … }` declares a
-type, whose methods name its fields directly. M17.1 starts from the behavior below, M17.3 settles
-it, and M17.6 builds it.
+type, whose methods name its fields directly. [`dense.md`](dense.md#types) starts from the behavior
+below and says what changes, M17.3 settles it, and M17.6 builds it.
 
 ```text
 stat      ::= ['local' | 'global'] 'class' Name ['extends' Name {'.' Name}] {member} 'end'
@@ -695,9 +695,8 @@ print(p:length())  --> 5.0, because length is Point's method and reads only x an
 - An instance refers to its class, and a class to its parent, each with a counted reference.
   Nothing refers back, so classes and instances make no reference loops, and an instance is
   freed as soon as it is dropped, without the loop collector (ADR-0018).
-- Open questions for M17.1: what `type`, `pairs`, `rawget`, `in`, `getmetatable`, and `setmetatable`
-  do with an instance; whether classes have static functions; and how code checks that a value is
-  an instance of a class.
+- [`dense.md`](dense.md#types) says what `type`, `pairs`, `rawget`, `in`, `getmetatable`, and
+  `setmetatable` do with an instance, and how code checks that a value is an instance of a type.
 
 ## Strict checks (ADR-0086)
 

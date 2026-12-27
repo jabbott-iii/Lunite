@@ -2,40 +2,58 @@
 
 ADR-0094 replaces the syntax with a dense one made of constructs that models know. It counts the
 tokens of six small programs; a token is a piece of text that a model reads or writes as one unit.
-This folder holds the programs for two tasks of the [roadmap](../../docs/roadmap.md): M17.1 checks
-the grammar against them, and M17.2 runs them.
+This folder holds the programs for the [roadmap](../../docs/roadmap.md)'s M17.1, which checked the
+grammar against them, and M17.2, which runs them.
 
 | Folder | What it holds |
 | :- | :- |
 | `today/` | Each program in the syntax that Lunite has now. All six run with `lunite run`. |
-| `dense/` | The proposed syntax, with today's library and two functions that it doesn't have: `str`, for `tostring`, and the list method `enum` |
-| `dense-library/` | The proposed syntax, with a library that does more in each call |
+| `dense/` | The dense syntax, with today's library and two functions that it doesn't have: `str`, for `tostring`, and the list method `enum` |
+| `dense-library/` | The dense syntax, with a library that does more in each call |
 | `python/` | The same programs in Python 3 |
 
-- The dense forms end in `.txt`, because a `.lit` file holds today's syntax and nothing parses the
-  dense one yet.
+- The dense forms follow the grammar in [`docs/specs/dense.md`](../../docs/specs/dense.md), and call
+  only functions that today's library has or that the document designs.
+- They end in `.txt`, because a `.lit` file holds today's syntax and nothing in this repository
+  parses the dense one yet.
 - `lunite run` and Python print the same values in different ways. Lunite puts a tab between two
   values where Python puts a space, and it writes `nil` for `None` and `false` for `False`. In
   `order_summary`, Lunite's error message also starts with the script's name and line.
 - No check of the project runs these files, so building and testing Lunite needs no Python.
 
-## Mistakes found in the dense forms
+## Mistakes corrected in the dense forms
 
-The files are as they were when their tokens were counted. M17.1 corrects them with the grammar.
+ADR-0094 counted the dense forms before anything had parsed them. M17.1 found these mistakes and
+corrected them on 2026-12-26:
 
-- Both copies of `path_search.txt` leave out the check that an index isn't negative. A negative
-  index counts from the end of a list, so the search would cross from one edge of the grid to the
-  other.
-  The missing check makes their token counts slightly too low.
-- `dense-library/cache.txt` needs a map that keeps the order in which its keys were added, and whose
-  length is the number of its keys. Today's tables do neither.
-- Both copies of `path_search.txt` assign to `cell`, the variable of the `for` loop around it, which
-  Lunite refuses today.
-- In `dense-library/cache.txt`, `get` ends with an assignment, so it returns no value unless the
-  grammar makes an assignment a result.
+- Both copies of `path_search.txt` left out the check that a position isn't negative. A negative
+  position counts from the end of a list, so the search would have crossed from one edge of the grid
+  to the other. They also stopped with an error below the last row.
+- In `dense-library/cache.txt`, `get` ended with an assignment, which has no value, so it returned
+  `nil`. It now ends with the value.
+- `dense-library/order_summary.txt` used `try` without a `catch`, which the grammar refuses.
+- `dense-library/json_encoder.txt` printed the keys in the order they were added. Its other versions
+  sort them, so it now asks for sorted keys.
+- `dense-library/word_count.txt` called `words`, which the design leaves out. It now finds the words
+  with the pattern that `today/` uses.
+- `dense/json_encoder.txt` looked for the type `"table"`, which the dense syntax calls `"map"`.
 
-## Where the counts are
+Two of the first findings became part of the design instead. A map keeps the order in which its keys
+were added, and `#` gives its number of keys, as `dense-library/cache.txt` needs. A `for` loop's
+variable can be assigned, as both copies of `path_search.txt` do.
 
-The [decision log](../../docs/decisions.md) gives the counts under ADR-0094. The counts of the other
-forms come from these files, with indentation added or taken out, with optional spaces taken out, or
-with other marks in place of the keywords or the braces.
+## The counts
+
+These are the counts of the files as they are now, with OpenAI's `o200k_base` vocabulary. The
+corrections made both dense forms longer, by 16 and 38 tokens.
+
+| Version | Tokens | With no optional spaces | In ADR-0094 |
+| :- | -: | -: | -: |
+| `today/` | 1,538 | | 1,538 |
+| `dense/` | 1,085 | 949 | 1,069 |
+| `dense-library/` | 847 | 739 | 809 |
+| `python/` | 1,060 | | 1,060 |
+
+The [decision log](../../docs/decisions.md) gives the counts of other forms under ADR-0094. They
+come from the files as they were then, with indentation added or taken out, with optional spaces
+taken out, or with other marks in place of the keywords or the braces.

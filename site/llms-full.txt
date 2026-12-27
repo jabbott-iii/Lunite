@@ -277,7 +277,7 @@ In milliseconds, the start included. Shorter is better. LuaJIT and Node.js compi
 
 Tokens are the pieces of text that a model reads and writes. Fewer is better. Counted with OpenAI’s `o200k_base` vocabulary in December 2026. Nothing runs the planned syntax yet, so its count is an estimate of what it will save.
 
-- Lunite, planned syntax and library: 809
+- Lunite, planned syntax and library: 847
 - Python: 1,060
 - Lunite today: 1,538
 
@@ -415,7 +415,7 @@ before the first release, and a just-in-time (JIT) compiler after it.
 ## Does Lunite code take fewer tokens than Python?
 
 Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with
-OpenAI's `o200k_base` vocabulary. A denser syntax and library are planned, with an estimate of 809
+OpenAI's `o200k_base` vocabulary. A denser syntax and library are planned, with an estimate of 847
 tokens for the same programs. The syntax will replace today's only if it passes a test with AI
 models.
 

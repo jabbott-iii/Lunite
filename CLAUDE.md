@@ -341,8 +341,10 @@ examples, and `cargo xtask site` writes its FAQ and primer pages and its text fo
 `skills/lunite/` holds an Agent Skill, instructions that coding agents install to write Lunite in
 other projects, with a page that lists the library and one on embedding, and
 `.claude-plugin/marketplace.json` lets Claude Code install it; the tests run its examples and its
-tables of habits (M15.9). The next task is M17.1, the grammar of the denser syntax and the
-reference that M17.3's test with real models uses.
+tables of habits (M15.9). `docs/specs/dense.md` holds the grammar of the denser syntax and the
+design of its library, and `experiments/reference.md` the page of at most 1,500 tokens from which
+M17.3's test teaches it to real models (M17.1); no crate reads that syntax yet. The next task is
+M17.2, a translator from the denser syntax to today's, which runs the programs of that test.
 
 ## Read before working
 
@@ -355,6 +357,7 @@ reference that M17.3's test with real models uses.
 | Tests, fuzzing, coverage, CI | [`docs/04-quality.md`](docs/04-quality.md) and `.claude/rules/testing.md` |
 | Releases, versions, the `Makefile`, and `.github/workflows/release.yml` | [`docs/05-release.md`](docs/05-release.md), and ADR-0052 in [`docs/decisions.md`](docs/decisions.md) |
 | The language: syntax, semantics, operators, indexes, and extensions | [`docs/specs/language.md`](docs/specs/language.md), which says where it differs from the [Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/), and ADR-0093 to ADR-0095 in [`docs/decisions.md`](docs/decisions.md), which replace its syntax |
+| The dense syntax that M17 builds, its library, and `experiments/` | [`docs/specs/dense.md`](docs/specs/dense.md), and ADR-0094 in [`docs/decisions.md`](docs/decisions.md) |
 | Memory, reference counting, the loop collector, `__gc`, weak tables | [`docs/specs/memory.md`](docs/specs/memory.md) |
 | Libraries a host grants, limits, untrusted input | [`docs/specs/sandbox.md`](docs/specs/sandbox.md) |
 | Diagnostics, codes, and `[lints]` and `[tools]` in `Lunite.toml` | [`docs/specs/diagnostics.md`](docs/specs/diagnostics.md) |

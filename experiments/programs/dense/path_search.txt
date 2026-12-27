@@ -11,10 +11,10 @@ return path
 }
 x, y = cell
 for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-next = (x + dx, y + dy)
-if grid[next[1]]?[next[0]] ?? "#" != "#" and next not in previous {
-previous[next] = cell
-queue.append(next)
+nx, ny = x + dx, y + dy
+if nx >= 0 and ny >= 0 and grid?[ny]?[nx] ?? "#" != "#" and (nx, ny) not in previous {
+previous[(nx, ny)] = cell
+queue.append((nx, ny))
 }
 }
 }

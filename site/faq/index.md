@@ -59,7 +59,7 @@ before the first release, and a just-in-time (JIT) compiler after it.
 ## Does Lunite code take fewer tokens than Python?
 
 Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with
-OpenAI's `o200k_base` vocabulary. A denser syntax and library are planned, with an estimate of 809
+OpenAI's `o200k_base` vocabulary. A denser syntax and library are planned, with an estimate of 847
 tokens for the same programs. The syntax will replace today's only if it passes a test with AI
 models.
 

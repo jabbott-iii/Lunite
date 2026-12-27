@@ -15,4 +15,4 @@ totals = summarize([
 {customer: "ann", items: {pen: 1}},
 ], prices)
 print(totals.ann, totals.bob)
-print(try summarize([{customer: "eve", items: {sofa: 1}}], prices))
+try { summarize([{customer: "eve", items: {sofa: 1}}], prices) } catch e { print(false, e) }

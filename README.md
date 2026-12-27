@@ -7,8 +7,8 @@ each script may reach and how much it may use.
 
 **Status:** in development, before the first release. Scripts run today, and Rust programs can embed
 them. A new syntax will replace today's if it passes a test with AI models. The next task in the
-[roadmap](docs/roadmap.md) is M17.1, which writes the new syntax's grammar and the short reference
-that the models get in that test.
+[roadmap](docs/roadmap.md) is M17.2, which runs programs in the new syntax by translating them to
+today's, so that the models' answers in that test can run.
 
 ## What it looks like
 

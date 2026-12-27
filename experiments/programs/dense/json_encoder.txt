@@ -3,8 +3,8 @@ fn encode(value) match type(value) {
 "boolean", "number" => str(value)
 "string" => '"' + value.gsub('[\\"]', "\\%0") + '"'
 "list" => "[" + ",".join([encode(v) for v in value]) + "]"
-"table" => {
-keys = [k for k, _ in value]
+"map" => {
+keys = [k for k in value]
 keys.sort()
 "\{" + ",".join(["{encode(k)}:{encode(value[k])}" for k in keys]) + "}"
 }
