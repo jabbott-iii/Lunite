@@ -67,6 +67,7 @@ nesting depth.
 | `crates/cli` | [`docs/specs/cli.md`](docs/specs/cli.md) |
 | `crates/testkit`, `fuzz/`, `xtask/` | [`docs/04-quality.md`](docs/04-quality.md#the-projects-own-test-tools) |
 | Lunite scripts and their Lua 5.5 twins in `tests/` and `benches/` | [`docs/04-quality.md`](docs/04-quality.md#conformance-scripts) |
+| The website, in `site/`, and `benches/compare.py` | [`docs/04-quality.md`](docs/04-quality.md#the-website) |
 | Documents, prose, commits | `.Codex/rules/roadmap-and-docs.md`, `.Codex/rules/writing.md`, and `.Codex/rules/commits.md` |
 
 ## Definition of done

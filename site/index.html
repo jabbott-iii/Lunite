@@ -1,0 +1,336 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lunite: A Scripting Language for AI Coding Agents</title>
+<meta name="description" content="Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to write. See its examples, output, and benchmarks.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0b0c2a">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script src="benchmarks.js" defer></script>
+<script src="site.js" defer></script>
+</head>
+<body>
+
+<!-- `cargo test -p lunite-cli --test site` runs each `lunite` command shown here, and checks that
+     the output under it is exactly what the command writes. -->
+
+<header class="hero">
+  <nav aria-label="Main">
+    <a class="brand" href="#top"><img src="logo.svg" alt="" width="34" height="34">Lunite</a>
+    <a href="#examples">Examples</a>
+    <a href="#benchmarks">Benchmarks</a>
+    <a href="#status">Status</a>
+    <a href="#try">Try it</a>
+    <a href="https://github.com/jabbott-iii/Lunite">GitHub</a>
+  </nav>
+
+  <div class="pitch" id="top">
+    <h1>A scripting language for AI coding agents</h1>
+    <p class="lede">Lunite is made for agents to write and for Rust programs to run. The program that embeds it, the host, decides what each script may reach and how much it may use.</p>
+    <p class="actions"><a class="button" href="#try">Try Lunite</a> <a class="button quiet" href="#examples">See it run</a></p>
+    <p class="note">In development, before the first release.</p>
+  </div>
+
+  <section class="first" aria-labelledby="first">
+    <h2 id="first">What Lunite puts first</h2>
+    <ul>
+      <li><h3>Few tokens per finished task</h3><p>The design is judged by what an agent spends to learn the language, write the code, and retry. <a href="#tokens">Today’s syntax isn’t there yet.</a></p></li>
+      <li><h3>A host in control</h3><p>The host picks each script’s libraries and files, and limits its memory and its work.</p></li>
+      <li><h3>Runs that repeat</h3><p>With the same input and seed, a script does the same thing in the same order.</p></li>
+      <li><h3>Errors that help</h3><p>Most point at the code at fault, and many say what to write instead.</p></li>
+    </ul>
+  </section>
+</header>
+
+<main>
+<section class="ice" aria-labelledby="different">
+  <div class="wrap">
+    <h2 id="different">What makes it different</h2>
+    <ul class="points">
+      <li><h3>Scripts start with nothing</h3><p>In many scripting languages, a script starts with every file its user can open. A script embedded with Lunite gets no files and no shell until its host grants them.</p></li>
+      <li><h3>Limits are on from the start</h3><p>A new state (the world that a script runs in) may use 256 MB of memory, 1,000,000,000 instructions per call, and 16 MB of source. The host can change each limit.</p></li>
+      <li><h3>Memory goes at a known moment</h3><p>A value is freed as soon as nothing refers to it. Values that refer to each other in a loop go at points that the script’s own work decides, not a timer.</p></li>
+      <li><h3>Math has the same bits everywhere</h3><p>Lunite computes its own sines, logarithms, and powers, so a result on a Mac matches the one on Linux to the last bit.</p></li>
+      <li><h3>All safe Rust, and no other code</h3><p>The build refuses <code>unsafe</code> code in every crate. Lunite uses only Rust’s standard library, so it adds no third-party crates to a project.</p></li>
+      <li><h3>The manual is in the binary</h3><p><code>lunite primer</code> prints the language on one page, and <code>lunite explain</code> says how to fix each syntax error. An agent needs no network to learn it.</p></li>
+    </ul>
+  </div>
+</section>
+
+<section class="night" aria-labelledby="examples">
+  <div class="wrap">
+    <h2 id="examples">Code, and what it prints</h2>
+    <p class="intro">Today’s language has Lua’s statements with Python’s operators, collections, and f-strings. A denser syntax will replace it if it passes a test with AI models. A test runs every <code>lunite</code> command below and compares its output with this page.</p>
+
+    <article class="example wide">
+      <header><h3>Count words</h3><p>A table maps keys to values. An f-string writes the values in its braces, and lines them up.</p></header>
+      <pre class="code" data-file="words.lit"><code>function count_words(text)
+  local counts = {}
+  for word in text:lower():gmatch("%a+") do
+    counts[word] = (counts[word] or 0) + 1
+  end
+  return counts
+end
+
+local counts = count_words("The moon rose, and the tide followed the moon.")
+for word in ["the", "moon", "tide"] do
+  print(f"{word:&lt;5} {counts[word]}")
+end
+</code></pre>
+      <pre class="run"><kbd>lunite run words.lit</kbd>
+<samp>the   3
+moon  2
+tide  1
+</samp></pre>
+    </article>
+
+    <article class="example wide">
+      <header><h3>Find the shortest route</h3><p>Lists and tuples are built in. Equal tuples are the same key, so a table can hold where the route came from for each cell of a map.</p></header>
+      <pre class="code" data-file="route.lit"><code>-- Finds the fewest steps from the top left of a map to the bottom right.
+local map = ["..#.",
+             "#...",
+             "..#."]
+
+function route(start, goal)
+  local from, queue = {[start] = start}, [start]
+  for cell in queue do
+    if cell == goal then break end
+    x, y = cell:unpack()
+    for next in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] do
+      nx, ny = next:unpack()
+      local open = 0 &lt;= nx &lt; 4 and 0 &lt;= ny &lt; 3 and map[ny]:sub(nx, nx + 1) == "."
+      if open and next not in from then
+        from[next] = cell
+        queue:append(next)
+      end
+    end
+  end
+  local path = [goal]
+  while path[-1] != start do path:append(from[path[-1]]) end
+  return path
+end
+
+local path = route((0, 0), (3, 2))
+print(f"{#path - 1} steps")
+for y = 0, #map do
+  for x = 0, 4 do
+    io.write("*" if (x, y) in path else map[y]:sub(x, x + 1))
+  end
+  print()
+end
+</code></pre>
+      <pre class="run"><kbd>lunite run route.lit</kbd>
+<samp>5 steps
+**#.
+#***
+..#*
+</samp></pre>
+    </article>
+
+    <article class="example">
+      <header><h3>See when memory goes</h3><p>A value’s <code>__gc</code> function runs when the value is freed: here, as soon as its last reference goes.</p></header>
+      <pre class="code" data-file="tide.lit"><code>local function tide(name)
+  return setmetatable({}, {
+    __gc = function() print(f"{name} freed") end,
+  })
+end
+
+local moon = tide("moon")
+print("before")
+moon = nil
+print("after")
+</code></pre>
+      <pre class="run"><kbd>lunite run tide.lit</kbd>
+<samp>before
+moon freed
+after
+</samp></pre>
+    </article>
+
+    <article class="example">
+      <header><h3>Repeat a run</h3><p>The same seed gives the same run, random numbers included. A range stops before its end, so these dice go from 1 to 6.</p></header>
+      <pre class="code" data-file="dice.lit"><code>local rolls = []
+for i = 0, 8 do
+  rolls:append(math.random(1, 7))
+end
+print(rolls)
+</code></pre>
+      <pre class="run"><kbd>lunite run --seed 7 dice.lit</kbd>
+<samp>[3, 3, 4, 4, 2, 2, 6, 5]
+</samp></pre>
+      <pre class="run"><kbd>lunite run --seed 7 dice.lit</kbd>
+<samp>[3, 3, 4, 4, 2, 2, 6, 5]
+</samp></pre>
+    </article>
+
+    <article class="example">
+      <header><h3>Fix a mistake</h3><p>The error shows the code at fault and what to write. For a tool, <code>--format json</code> gives the same facts.</p></header>
+      <pre class="code" data-file="oops.lit"><code>local xs = [3, 1, 2]
+print(len(xs))
+</code></pre>
+      <pre class="run fold"><kbd>lunite run oops.lit</kbd>
+<samp>lunite: oops.lit:2: attempt to call a nil value (global 'len')
+ --&gt; oops.lit:2:7
+2 | print(len(xs))
+  |       ^^^
+  = hint: use `#x` for the length of `x`
+</samp></pre>
+      <pre class="run fold"><kbd>lunite run --format json --seed 7 oops.lit</kbd>
+<samp>{"type":"error","message":"oops.lit:2: attempt to call a nil value (global 'len')","file":"oops.lit","line":2,"column":7,"hint":"use `#x` for the length of `x`","traceback":[{"chunk":"oops.lit","line":2,"function":"main chunk"}],"seed":"7"}
+</samp></pre>
+    </article>
+
+    <article class="example">
+      <header><h3>Stop an endless loop</h3><p>With <code>--sandbox</code>, a script gets no files and no shell, and limits apply. This one may run a million instructions.</p></header>
+      <pre class="code" data-file="forever.lit"><code>local n = 0
+while true do
+  n = n + 1
+end
+</code></pre>
+      <pre class="run fold"><kbd>lunite run --sandbox --instructions 1000000 forever.lit</kbd>
+<samp>lunite: instruction limit of 1000000 reached in one call (Limits::instructions)
+</samp></pre>
+    </article>
+
+    <article class="example wide">
+      <header><h3>Embed it in Rust</h3><p>This program gives a script a Rust function to call, then stops another script that never ends.</p></header>
+      <pre class="code" data-language="rust"><code>use lunite::{Error, Limits, Lua, Options};
+
+fn main() -&gt; Result&lt;(), Error&gt; {
+    // By default, a script gets no files and no shell. This limit is on the work of each call.
+    let limits = Limits::default().instructions(1_000_000);
+    let mut lua = Lua::new(Options::default().limits(limits))?;
+
+    let area = lua.create_function(|_, (width, height): (i64, i64)| Ok(width * height))?;
+    lua.globals()?.raw_set(&amp;mut lua, "area", area)?;
+
+    let size: i64 = lua.load("return area(6, 7)").eval()?;
+    println!("area: {size}");
+
+    if let Err(error) = lua.load("while true do end").exec() {
+        println!("stopped: {error}");
+    }
+    Ok(())
+}
+</code></pre>
+      <pre class="run fold"><kbd>cargo run</kbd>
+<samp>area: 42
+stopped: instruction limit of 1000000 reached in one call (Limits::instructions)
+</samp></pre>
+    </article>
+  </div>
+</section>
+
+<section class="ice" aria-labelledby="benchmarks">
+  <div class="wrap">
+    <h2 id="benchmarks">Quick to start, light at rest, not fast yet</h2>
+    <p class="intro">Seven languages ran the same small programs on the same laptop. Lunite starts in about 1 ms, and an empty script takes less memory than in four of the other six. Its interpreter is the slowest of the seven: it takes about 5 times as long as Python, and 11 times as long as Lua. Making it faster is planned before the first release.</p>
+    <noscript><p class="intro">The charts need JavaScript. Their numbers are in <a href="benchmarks.js">benchmarks.js</a>.</p></noscript>
+
+    <div class="charts">
+      <figure>
+        <figcaption><h3>Time to start</h3><p>An empty script, in milliseconds. Shorter is better.</p></figcaption>
+        <div class="bars" data-chart="start"></div>
+      </figure>
+      <figure>
+        <figcaption><h3>Memory at rest</h3><p>Peak memory of an empty script, in MB. Shorter is better. With the 2,000,000 values of the primes program, Lunite needs 55 MB, and Python 26.</p></figcaption>
+        <div class="bars" data-chart="memory"></div>
+      </figure>
+      <figure class="wide">
+        <figcaption><h3>Time to run</h3><p>In milliseconds, the start included. Shorter is better. LuaJIT and Node.js compile to machine code as a program runs (JIT); Lunite will too, after the first release.</p></figcaption>
+        <div class="picker" role="group" aria-label="Program"></div>
+        <div class="bars" data-chart="time" aria-live="polite"></div>
+      </figure>
+      <figure class="wide" id="tokens">
+        <figcaption><h3>Tokens to write six programs</h3><p>Tokens are the pieces of text that a model reads and writes. Fewer is better. Counted with OpenAI’s <code>o200k_base</code> vocabulary in December 2026. Nothing runs the planned syntax yet, so its count is an estimate of what it will save.</p></figcaption>
+        <div class="bars">
+          <div class="row planned"><span class="name">Lunite, planned syntax and library</span><span class="track"><i style="width:52.6%"></i></span><span class="value">809</span></div>
+          <div class="row"><span class="name">Python</span><span class="track"><i style="width:68.9%"></i></span><span class="value">1,060</span></div>
+          <div class="row ours"><span class="name">Lunite today</span><span class="track"><i style="width:100%"></i></span><span class="value">1,538</span></div>
+        </div>
+      </figure>
+    </div>
+
+    <details>
+      <summary>Every number, and how it was measured</summary>
+      <div class="scroll"><table id="numbers"></table></div>
+      <p>Each time is the median of five rounds, and that of an empty script the median of 31. The languages took turns, one process at a time, on a laptop with an Intel Core i7-11800H and Linux on x86-64, with other programs running. “All five” is the geometric mean, which gives each program the same weight. Ruby ran without its optional JIT.</p>
+      <p>The <a href="https://github.com/jabbott-iii/Lunite/tree/main/benches">programs and the script that times them</a> are in the repository, so you can run them yourself.</p>
+    </details>
+  </div>
+</section>
+
+<section class="night" aria-labelledby="status">
+  <div class="wrap">
+    <h2 id="status">Can you use it today?</h2>
+    <dl class="verdicts">
+      <div><dt>To try it out</dt><dd><b>Yes.</b> Run scripts, type at a prompt, or embed it in an experiment.</dd></div>
+      <div><dt>For code you want to keep</dt><dd><b>Not yet.</b> If the denser syntax passes its test, scripts in today’s syntax stop running before the first release.</dd></div>
+      <div><dt>For scripts you don’t trust</dt><dd><b>Not yet.</b> The limits don’t count every kind of work, memory, and stack yet, and the security review is still to come.</dd></div>
+      <div><dt>Where speed matters</dt><dd><b>Not yet.</b> The interpreter is several times slower than Python’s.</dd></div>
+    </dl>
+    <div class="lists">
+      <div>
+        <h3>Works today</h3>
+        <ul>
+          <li>Functions, closures, tables, lists, tuples, sets, coroutines, and modules</li>
+          <li>The libraries of Lua 5.5, and Lunite’s own <code>list</code>, <code>tuple</code>, and <code>set</code></li>
+          <li>The <code>lunite</code> command on Linux, Windows, and macOS</li>
+          <li>Embedding in Rust, with the libraries, files, and limits a host sets</li>
+          <li>Tests on Linux, Windows, macOS, Android, iOS, and the web</li>
+        </ul>
+      </div>
+      <div>
+        <h3>Not built yet</h3>
+        <ul>
+          <li>The denser syntax, and the short reference that teaches it to a model</li>
+          <li>Optional types, and errors for undeclared variables</li>
+          <li>Limits on output and on running time</li>
+          <li>A type checker, linter, formatter, security scanner, language server, and debugger</li>
+          <li>A just-in-time (JIT) compiler</li>
+        </ul>
+      </div>
+    </div>
+    <p>The <a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md">roadmap</a> lists every task, and how each one is checked.</p>
+  </div>
+</section>
+
+<section class="violet" aria-labelledby="try">
+  <div class="wrap">
+    <h2 id="try">Try it</h2>
+    <p class="intro">You need Git and <a href="https://rustup.rs/">Rust</a>. The build uses Rust 1.100.1, which rustup installs the first time.</p>
+    <ol class="steps">
+      <li><h3>Install the command</h3>
+        <pre class="shell"><code>git clone https://github.com/jabbott-iii/Lunite.git
+cd Lunite
+cargo install --path crates/cli --locked</code></pre></li>
+      <li><h3>Run a script</h3><p>Save the first example on this page as <code>words.lit</code>.</p>
+        <pre class="shell"><code>lunite run words.lit</code></pre></li>
+      <li><h3>Or embed it</h3><p>In a project that builds with Rust 1.100 or later:</p>
+        <pre class="shell"><code>cargo add lunite --git https://github.com/jabbott-iii/Lunite</code></pre></li>
+    </ol>
+    <p><code>lunite run</code> gives a script every file and the shell, as Python does. Add <code>--sandbox</code> to give it neither. The crates on crates.io only reserve their names, and hold older code.</p>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="logo.svg" alt="" width="34" height="34">Lunite</a>
+    <nav aria-label="Documents">
+      <a href="https://github.com/jabbott-iii/Lunite/blob/main/crates/cli/pages/primer.md">Primer</a>
+      <a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/language.md">Language</a>
+      <a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md">Standard library</a>
+      <a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/lunite.md">Embedding</a>
+      <a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/decisions.md">Decisions</a>
+      <a href="https://github.com/jabbott-iii/Lunite/blob/main/CONTRIBUTING.md">Contributing</a>
+      <a href="https://github.com/jabbott-iii/Lunite/blob/main/SECURITY.md">Security</a>
+    </nav>
+    <p>Released under the <a href="https://github.com/jabbott-iii/Lunite/blob/main/LICENSE">MIT License</a>.</p>
+  </div>
+</footer>
+</body>
+</html>

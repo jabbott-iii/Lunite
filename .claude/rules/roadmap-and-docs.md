@@ -46,8 +46,8 @@ so they can fill them in.
   yet
 - **Decision log:** `docs/decisions.md`, with `ADR-NNNN` records
 - **Feature list:** none: the roadmap's tasks track features until the first release
-- **Status locations:** the roadmap's ticks, the status line in `README.md`, and the "Status"
-  section of `CLAUDE.md`
+- **Status locations:** the roadmap's ticks, the status line in `README.md`, the "Status" section of
+  `CLAUDE.md`, and "Can you use it today?" in `site/index.html`
 - **Checked documents:** none
 - **Agent guide:** the "Read before working" table in `CLAUDE.md`
 - **Update map:** "Documentation" in `CONTRIBUTING.md`

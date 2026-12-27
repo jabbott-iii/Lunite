@@ -520,6 +520,23 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
 - `cargo xtask bench` (M5.1): runs each script in `benches/lua/` on Lunite, and its Lua 5.5
   twin in `benches/lua/reference/` on PUC-Rio Lua 5.5.1, and reports the median of several runs.
 
+## The website
+
+`site/` holds the website as static files, with no build step. It loads no font, script, or style
+from another site, as [`02-dependency-policy.md`](02-dependency-policy.md) asks. Nothing publishes
+it yet. To see it, open `site/index.html` in a browser.
+
+- **Examples:** `crates/cli/tests/site.rs` writes each script on the page to a file, runs each
+  `lunite` command shown under it, and compares all of the output with the page's. No check runs the
+  Rust example, which is the one in `README.md`.
+- **Benchmarks:** `site/benchmarks.js` holds the numbers of the charts and the table, and
+  `benches/compare.py` writes it. The script times the five programs of `benches/lua/`, and an empty
+  script, in Lunite and in six other languages, and stops when two languages give different answers.
+  It needs those languages on the machine, so no check runs it. After a run, compare the text around
+  the charts with the new numbers.
+- **Tokens:** the counts are the ones that ADR-0094 (the dense syntax) gives.
+- **Pictures:** `logo.svg` is a copy of `docs/assets/logo.svg`, and `night.svg` holds the same moon.
+
 ## Automated checks
 
 Every change passes these, locally and in CI, with the same flags:

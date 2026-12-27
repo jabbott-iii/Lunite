@@ -176,9 +176,12 @@ tests/conformance/    Lunite scripts for behavior kept from Lua 5.5
 tests/extensions/     scripts for Lunite's own behavior, with .out files written from the specs
 benches/lua/          Lunite benchmark scripts, with their Lua 5.5 twins in reference/
 benches/python/       the same programs in Python, which ADR-0097 timed; no check runs them
+benches/ruby/         the same programs in Ruby, with others in perl/ and javascript/
+benches/compare.py    times the programs in every language, for the website's charts
 experiments/          the programs for the test of the dense syntax (M17.1–M17.3)
 docs/                 these documents
   assets/             the logo and the README's banner, as SVG
+site/                 the website: static files that load nothing from another site
 ```
 
 ## Running a script
