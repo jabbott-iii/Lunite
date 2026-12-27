@@ -333,8 +333,11 @@ version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` publish
 2026-12-22 from commit `4ff4f46`, which renamed the project (ADR-0080), so crates.io holds older
 code than this repository. `site/` holds the website, `lunite-lang.org`, which
 `.github/workflows/pages.yml` publishes on each push to `main` that changes it: a test runs its
-examples, and `cargo xtask site` writes its FAQ and primer pages and its text for AI models. The
-next task is M15.8, `lunite test`, which runs each `.lit` file
+examples, and `cargo xtask site` writes its FAQ and primer pages and its text for AI models.
+`skills/lunite/` holds an Agent Skill, instructions that coding agents install to write Lunite in
+other projects, with a page that lists the library and one on embedding, and
+`.claude-plugin/marketplace.json` lets Claude Code install it; the tests run its examples and its
+tables of habits (M15.9). The next task is M15.8, `lunite test`, which runs each `.lit` file
 directly in `tests/`, or each path given, as a test in a state of its own (ADR-0085: a test is one
 file in `tests/`).
 
@@ -375,6 +378,7 @@ file in `tests/`).
 | `crates/testkit`, `fuzz/`, `xtask/` | [`docs/04-quality.md`](docs/04-quality.md#the-projects-own-test-tools) |
 | Lunite scripts and their Lua 5.5 twins in `tests/` and `benches/` | [`docs/04-quality.md`](docs/04-quality.md#conformance-scripts) |
 | The website, in `site/`, `cargo xtask site`, and `benches/compare.py` | [`docs/04-quality.md`](docs/04-quality.md#the-website) |
+| The skill for people who write Lunite, in `skills/lunite/`, and `.claude-plugin/` | [`docs/04-quality.md`](docs/04-quality.md#the-agent-skill), and ADR-0105 in [`docs/decisions.md`](docs/decisions.md) |
 | Documents, prose, commits | `.claude/rules/roadmap-and-docs.md`, `.claude/rules/writing.md`, and `.claude/rules/commits.md` |
 
 ## Definition of done

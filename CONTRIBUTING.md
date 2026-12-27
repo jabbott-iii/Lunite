@@ -156,6 +156,7 @@ Update them in the same change, in the shape
 | A new command, module, or rule | The "Read before working" table in `CLAUDE.md` |
 | A diagnostic code added, or its message or hint changed | The registry in `docs/specs/diagnostics.md`, and the code's page in `crates/cli/pages/codes/`, in the shape that [`docs/specs/cli.md`](docs/specs/cli.md#the-shape-of-a-code-page) gives |
 | A change to the language, a library, or an error message that the primer shows, or a new habit from Lua or Python that a tool reports | `crates/cli/pages/primer.md`, the page that `lunite primer` prints, in the shape that [`docs/specs/cli.md`](docs/specs/cli.md#the-shape-of-the-primer) gives, then `cargo xtask site`, which writes the website's copy |
+| A change to the language, a library, or the `lunite` command that the agent skill describes | `skills/lunite/`, as [`docs/04-quality.md`](docs/04-quality.md#the-agent-skill) describes |
 | A change to the language, a library, or an error message that the website shows, or to how fast Lunite runs | `site/`, as [`docs/04-quality.md`](docs/04-quality.md#the-website) describes |
 | A change to the workflow or the checks | This guide, the pull request template, and the issue forms in `.github/` |
 | An approved exception to the dependency rule | `docs/02-dependency-policy.md` |

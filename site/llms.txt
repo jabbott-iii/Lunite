@@ -8,6 +8,7 @@ Key facts:
 - Syntax today: Lua 5.5's statements with Python's operators, indexes from 0, ranges that stop before their end, truth, lists, tuples, sets, and f-strings. Lua and Python code both need changes to run
 - Syntax planned: a denser one, which replaces today's only if it passes a test with AI models
 - To write it: read the primer first, and check a script with `lunite parse main.lit`
+- Skill for coding agents: copy the folder `skills/lunite` from the repository to where your agent looks for skills, or in Claude Code run `/plugin marketplace add jabbott-iii/Lunite`, then `/plugin install lunite@lunite`
 - Errors: `lunite run --format json main.lit` writes each error as JSON, and `lunite explain P0026` says how to fix the error with that code
 - Speed: an empty script takes about 1 ms. Five small programs take about 5 times as long as in Python 3.12, and 11 times as long as in Lua 5.5
 - Not ready for: scripts you don't trust, code you want to keep, or work where speed matters
@@ -25,6 +26,7 @@ Key facts:
 ## Reference
 
 - [Primer in Markdown](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/crates/cli/pages/primer.md): the same page as above, which `lunite primer` prints
+- [The skill for coding agents](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/skills/lunite/SKILL.md): the order to work in, and the habits from Lua and Python that go wrong
 - [The language](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/language.md): every place where Lunite differs from the Lua 5.5 Reference Manual
 - [The standard library](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/stdlib.md): each library's functions, and what a host must grant
 - [Embedding in Rust](https://raw.githubusercontent.com/jabbott-iii/Lunite/main/docs/specs/lunite.md): the `lunite` crate's API

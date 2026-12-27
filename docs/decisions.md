@@ -6406,3 +6406,54 @@ it is `Proposed`, and no code may depend on it.
   - A library for MCP in the language: it would give a script a way out of the sandbox.
 - **Revisit when:** M17.11 shows that agents with a shell also spend fewer tokens through the
   server, or a revision of the protocol can't be served over standard input and output.
+
+## ADR-0105 — Teach coding agents Lunite with an Agent Skill, kept in this repository
+
+- **Status:** Accepted
+- **Date:** 2026-12-26
+- **Context:**
+  - An Agent Skill is a folder with a `SKILL.md` file: a name, a description, and instructions. A
+    coding agent keeps the description of each installed skill in view, and reads the rest only
+    when a task matches it. The [format](https://agentskills.io/specification) is open, and several
+    companies' agents read it. New languages such as Mojo and MoonBit publish one.
+  - No model's training holds much Lunite, so an agent that isn't told otherwise writes Lua or
+    Python from memory. Some of that runs in Lunite without an error and gives a wrong result.
+  - ADR-0095 (teach the language from the binary, in as few tokens as possible) puts the reference
+    in the `lunite` command. That helps only an agent that already knows to run `lunite primer`,
+    and that has the command.
+- **Decision** (the owner asked for a skill like those of other new languages on 2026-12-26; the
+  agent chose how to build it):
+  - **`skills/lunite/` holds one skill, `lunite`.** `SKILL.md` gives the order to work in, the
+    mistakes that run without an error, and a whole script, in at most 8,000 bytes. Two more
+    pages, which an agent reads only when it needs them, list the library and show how a Rust
+    program runs Lunite.
+  - **The binary stays the authority.** The skill sends an agent to `lunite primer` before its first
+    script, and says that the installed command is right where the two differ.
+  - **Tests run what the skill says,** as they do for the pages in the binary (ADR-0085).
+  - **`.claude-plugin/marketplace.json` lets Claude Code install it** from this repository. It
+    names only the skill's folder, so nothing else in the repository goes along. Any other agent
+    that reads the format takes a copy of the folder.
+- **Consequences:**
+  - Good: an agent learns that the primer exists, and learns to install the command, from the skill
+    alone.
+  - Good: the skill needs no model of one company, because the format is open and the pages are
+    plain Markdown.
+  - Bad: the skill repeats part of the primer, so a change to the language can change both. The
+    tests fail until the skill agrees.
+  - Bad: a copy that someone installed doesn't change with the command, so an old copy can teach
+    syntax that a newer command refuses. That is why the skill says that the command is right.
+  - Follow-up: M17.8 converts the skill to the dense syntax, M17.9 shortens it once the reference
+    and `lunite api` exist, and M17.10 decides whether the `AGENTS.md` of `lunite new` names it.
+- **Alternatives considered:**
+  - Only the binary, as ADR-0095 has it: nothing to keep in agreement, but an agent has to be told
+    that the command exists.
+  - A `lunite skill` command that writes the folder: it would always match the binary, but an agent
+    without the command couldn't get it. It can still be added.
+  - A repository of its own for the skill: a shorter address, but a change to the language and to
+    the skill could no longer be one commit, and this repository's tests couldn't check it.
+  - Telling users to install it with the third-party `skills` command from npm: it covers many
+    agents at once, but `.claude/rules/dependencies.md` allows no instructions that install
+    third-party code.
+- **Revisit when:** a test with models finds that agents with the skill spend as many tokens and
+  retries as those that have only the binary, or an agent that people use for Lunite stops reading
+  the format.

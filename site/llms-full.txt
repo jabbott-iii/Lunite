@@ -50,7 +50,7 @@ The build refuses `unsafe` code in every crate. Lunite uses only Rust’s standa
 
 ### The manual is in the binary
 
-`lunite primer` prints the language on one page, and `lunite explain` says how to fix each syntax error. An agent needs no network to learn it.
+`lunite primer` prints the language on one page, and `lunite explain` says how to fix each syntax error. An agent needs no network to learn it, and a [skill](https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite) tells it where to start.
 
 ## Code, and what it prints
 
@@ -425,6 +425,11 @@ From the `lunite` command, without a network. `lunite primer` prints the languag
 `lunite explain P0026` says what the error with that code means and how to fix it. `lunite run
 --format json` reports each error as JSON. On this site, [llms.txt](https://lunite-lang.org/llms.txt) lists the
 documents, and [llms-full.txt](https://lunite-lang.org/llms-full.txt) holds the text of every page.
+
+There is also [a skill](https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite), a folder of
+instructions that a coding agent reads when it works on Lunite. In Claude Code, run
+`/plugin marketplace add jabbott-iii/Lunite`, then `/plugin install lunite@lunite`. For another
+agent that reads Agent Skills, copy the folder to where that agent looks for skills.
 
 ## Does Lunite have a garbage collector?
 

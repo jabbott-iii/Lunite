@@ -130,6 +130,26 @@ These commands help you find your way:
 | `lunite primer` | Prints the primer |
 | `lunite --help` | Lists every command and option |
 
+## Teach your coding agent
+
+AI models have seen little or no Lunite, so an agent tends to write Lua or Python instead. The
+[Lunite skill](skills/lunite/SKILL.md) corrects that: it is a folder of instructions that an agent
+reads when it works on Lunite.
+
+In Claude Code, add this repository as a source of plugins, then install the skill:
+
+```text
+/plugin marketplace add jabbott-iii/Lunite
+/plugin install lunite@lunite
+```
+
+For another agent that reads [Agent Skills](https://agentskills.io/), such as Codex, copy the folder
+`skills/lunite` from this repository to `.agents/skills/lunite` in your project, or to wherever that
+agent looks for skills.
+
+An installed copy can fall behind the language. The skill tells the agent to run `lunite primer`,
+which always matches your version of the command.
+
 ## Embed it in a Rust program
 
 Add the `lunite` crate from this repository to a project that builds with Rust 1.100 or later:

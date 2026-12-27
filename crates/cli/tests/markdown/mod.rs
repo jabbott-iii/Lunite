@@ -1,5 +1,6 @@
-//! The parts of the Markdown pages in `pages/`, for the tests that run what they show:
-//! `tests/explain.rs`, on the pages of the diagnostic codes, and `tests/primer.rs`.
+//! The parts of the Markdown pages in `pages/`, and of the skill in `skills/lunite/`, for the tests
+//! that run what they show: `tests/explain.rs`, on the pages of the diagnostic codes,
+//! `tests/primer.rs`, and `tests/skill.rs`.
 
 /// A fenced block of a page.
 #[derive(Clone, Debug)]

@@ -4319,7 +4319,33 @@ and the pages are part of the binary).
     - The page is at most 12 KB.
   - Verify: `cargo test -p lunite-cli --locked`
 
+- [x] **M15.9 — docs: a skill that teaches coding agents Lunite**
+  - Note: added and built on 2026-12-26, before M15.8, because the owner asked for a skill like
+    those of other new languages (ADR-0105: an Agent Skill, kept in this repository).
+    [`04-quality.md`](04-quality.md#the-agent-skill) says what each file holds and what is tested.
+  - Note: 2026-12-26, a first trial: Claude Haiku, a small model, got only the skill and the
+    `lunite` command, and three programs to write: counting words, an inventory with a caught error,
+    and the shortest path through a maze. Each was correct on its first run. It read the primer and
+    the library page too. One run of one model says little about other models or harder tasks.
+  - Note: 2026-12-26, nothing has installed the skill in Claude Code yet, because its command wasn't
+    there where the skill was written. Once the change is on GitHub, try both commands in
+    [`../README.md`](../README.md#teach-your-coding-agent).
+  - Depends: M15.7
+  - Do:
+    - Write `skills/lunite/SKILL.md`, its pages on the library and on embedding, and
+      `.claude-plugin/marketplace.json`, as ADR-0105 describes.
+    - Say how to install it in `README.md`, in the website's answers, and in `site/llms.txt`, and
+      add it to the update map in [`../CONTRIBUTING.md`](../CONTRIBUTING.md#documentation).
+  - Accept:
+    - Every example gives exactly the text after it, and each habit in the skill's tables does what
+      the table says.
+    - The library page lists every function that a script can call, and no other.
+    - `SKILL.md` is at most 8,000 bytes, and its front matter follows the format.
+  - Verify: `cargo test -p lunite-cli --locked`; `cargo test -p lunite --doc --locked`
+
 - [ ] **M15.8 — cli: `lunite test`**
+  - Note (from M15.9): `skills/lunite/SKILL.md` says that there is no test command yet. Name
+    `lunite test` there instead.
   - Note (from M14.6): `Project::find` in `crates/cli/src/project.rs` finds the crate of the current
     folder and makes its graph. `lunite run` treats a script in `tests/` or `examples/` that it gets
     by its path as a loose script, which can't require its crate, so decide here whether `run` finds
@@ -4698,6 +4724,8 @@ giving each one's ID to `/next-task`, the instructions for a coding agent in
   - Verify: `cargo test -p lunite -p lunite-cli --locked`
 
 - [ ] **M18.4 — cli: `lunite run` without files or a shell by default**
+  - Note (from M15.9): `skills/lunite/SKILL.md` tells agents to pass `--sandbox`, and says what a
+    script goes without. Change both here.
   - Note: 2026-12-25, with `--sandbox` as M3.14 built it, `require("util")` doesn't find `util.lit`
     beside the script, `io.read` and `os.exit` don't exist, and no flag adds them.
   - Depends: M18.3, M18.7, M18.8, M15.5
@@ -4842,6 +4870,8 @@ On 2026-12-26 the owner approved a new order, in three parts:
     compiled from the programs in `fuzz/corpus/compiler/`, so make them again.
   - Note: 2026-12-26, `site/index.html` holds six scripts in today's syntax, which
     `crates/cli/tests/site.rs` runs, and `site/site.js` colors that syntax's keywords. Convert both.
+  - Note (from M15.9): `skills/lunite/` holds today's syntax too, in its examples and its tables of
+    habits. `crates/cli/tests/skill.rs` runs them, so it fails until they are converted.
   - Depends: M17.6, M17.7, M15.8
   - Do:
     - Write a converter from today's lossless tree to the new syntax, and run it on the scripts in
@@ -4855,6 +4885,8 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Verify: `cargo test --workspace --locked`
 
 - [ ] **M17.9 — cli: the short reference, `lunite api`, and `lunite outline`**
+  - Note (from M15.9): once `lunite api` exists, `skills/lunite/references/library.md` may not be
+    needed. Shorten the skill to what an agent needs before it reads the reference (ADR-0105).
   - Note: 2026-12-26, this task now waits for M4.8, the owner's choice, so that the reference covers
     type annotations and the strict checks from the start.
   - Depends: M17.8, M4.8
@@ -4871,6 +4903,8 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Verify: `cargo test -p lunite-cli --locked`
 
 - [ ] **M17.10 — cli: errors that say what to write, `--fix`, and `AGENTS.md`**
+  - Note (from M15.9): settle whether the `AGENTS.md` names the skill in `skills/lunite/`, and add
+    `--fix` to the skill's steps.
   - Note: 2026-12-26, this task now waits for M4.8, the owner's choice, so that it covers the errors
     of the strict checks too.
   - Depends: M17.8, M4.8

@@ -70,6 +70,11 @@ From the `lunite` command, without a network. `lunite primer` prints the languag
 --format json` reports each error as JSON. On this site, [llms.txt](../llms.txt) lists the
 documents, and [llms-full.txt](../llms-full.txt) holds the text of every page.
 
+There is also [a skill](https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite), a folder of
+instructions that a coding agent reads when it works on Lunite. In Claude Code, run
+`/plugin marketplace add jabbott-iii/Lunite`, then `/plugin install lunite@lunite`. For another
+agent that reads Agent Skills, copy the folder to where that agent looks for skills.
+
 ## Does Lunite have a garbage collector?
 
 Yes, and the program decides when it runs, not a timer. Lunite counts the references to each value,

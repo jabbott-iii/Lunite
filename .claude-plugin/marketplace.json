@@ -1,0 +1,12 @@
+{
+  "name": "lunite",
+  "owner": { "name": "jabbott-iii" },
+  "description": "The skill that teaches coding agents to write Lunite.",
+  "plugins": [
+    {
+      "name": "lunite",
+      "source": "./skills/lunite",
+      "description": "Write, run, fix, and embed Lunite, a scripting language for Rust programs."
+    }
+  ]
+}

@@ -565,6 +565,40 @@ Pages source, "GitHub Actions", are in the repository's settings, under **Pages*
   A browser drew the `icon-*.png` files from `logo.svg`, and `social-card.png`, 1200 × 630 px, from
   both.
 
+## The agent skill
+
+`skills/lunite/` holds an Agent Skill, a folder of instructions in an
+[open format](https://agentskills.io/specification) that coding agents read when a task calls for it
+(ADR-0105: an Agent Skill, kept in this repository). It is for people who write Lunite in their own
+projects. The skills in `.claude/skills/` and `.agents/skills/` are for work on this repository.
+
+| File | What it holds |
+| :- | :- |
+| `SKILL.md` | When to use the skill, the order to work in, the habits from Lua and Python that go wrong, and a whole script |
+| `references/library.md` | Every function that a script can call, with its arguments |
+| `references/embedding.md` | How a Rust program runs Lunite |
+| `.claude-plugin/marketplace.json`, in the repository's root | What Claude Code reads to install the folder, and nothing else, as the plugin `lunite` |
+
+An agent pays for each page in tokens, so `SKILL.md` holds at most 8,000 bytes and each other page
+at most 10,000. A page holds what an agent would get wrong without it, and leaves the rest to
+`lunite primer`.
+
+`crates/cli/tests/skill.rs` keeps the pages true:
+
+- **Examples:** it runs each one, and compares all of its output with the text after it. The Rust
+  example is a doc test of `lunite`, from `SkillDoctests` in `crates/lunite/src/lib.rs`.
+- **Habits:** it runs both sides of each row in the two tables. In the first, "Runs without an error,
+  and does something else", each side must give the value that the row says. In the second, "Stops
+  with an error", the habit must fail and its replacement must run.
+- **The library:** it compares the functions that the page lists with those that a script finds, in
+  both directions, and checks what a script goes without under `--sandbox`.
+- **Installing:** it checks the front matter, the links, and the files that an install copies.
+
+No check covers the rest of the prose, so read it when the language changes.
+
+To try the skill as an agent would, give a model that hasn't seen this repository the folder and the
+`lunite` command, and a script to write.
+
 ## Automated checks
 
 Every change passes these, locally and in CI, with the same flags:

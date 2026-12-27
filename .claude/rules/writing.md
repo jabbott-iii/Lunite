@@ -17,8 +17,8 @@ each value by its bold name. If a value still reads `[FILL IN: …]`, the rule i
 yet. Work out that value from the repository itself, and tell the user which values are missing
 so they can fill them in.
 
-- **Where text lives:** `README.md`, `docs/`, `site/`, `CLAUDE.md`, `.claude/`, each crate's
-  `README.md`, the doc comments, error messages, and diagnostics in the Rust crates, and the
+- **Where text lives:** `README.md`, `docs/`, `site/`, `skills/`, `CLAUDE.md`, `.claude/`, each
+  crate's `README.md`, the doc comments, error messages, and diagnostics in the Rust crates, and the
   comments in the Lua scripts under `tests/` and `benches/`
 - **Project name:** Lunite
 - **Names to spell exactly:** Lua (a name, not an acronym, so never "LUA"), PUC-Rio Lua (the

@@ -182,6 +182,11 @@ mod type_info;
 mod userdata;
 mod value;
 
+// The Rust example of the page that teaches coding agents to embed Lunite runs as a doc test.
+#[cfg(doctest)]
+#[doc = include_str!("../../../skills/lunite/references/embedding.md")]
+struct SkillDoctests;
+
 pub use api::{Api, Item, ItemKind, Signature};
 pub use error::{Error, Limit, Location, RuntimeError};
 pub use handle::{Function, List, Set, Table, Thread, Tuple};
