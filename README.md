@@ -7,7 +7,8 @@ each script may reach and how much it may use.
 
 **Status:** in development, before the first release. Scripts run today, and Rust programs can embed
 them. A new syntax will replace today's if it passes a test with AI models. The next task in the
-[roadmap](docs/roadmap.md) is M15.8, `lunite test`, a command that runs a project's tests.
+[roadmap](docs/roadmap.md) is M17.1, which writes the new syntax's grammar and the short reference
+that the models get in that test.
 
 ## What it looks like
 
@@ -68,8 +69,8 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
   metatables, error handling, and modules.
 - **The standard library:** the libraries of Lua 5.5, such as `string`, `table`, `math`, `io`, and
   `os`, and Lunite's own `list`, `tuple`, and `set`.
-- **The `lunite` command:** it runs scripts, starts a prompt, lists every syntax error in a file,
-  explains error codes, and writes errors as JSON for other programs.
+- **The `lunite` command:** it runs scripts and tests, starts a prompt, lists every syntax error in
+  a file, explains error codes, and writes errors as JSON for other programs.
 - **Clear errors:** most point at the code at fault, and many say what to write instead.
 - **Embedding:** a Rust program can run scripts, give them Rust functions and types, exchange
   values with them, and pause and resume them.
@@ -92,7 +93,6 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
 - the new syntax, and the short reference that teaches it to a model
 - optional types, and errors for undeclared variables and wrong argument counts
 - limits on output and on running time
-- `lunite test`
 - the type checker, the linter, the formatter, the security scanner, the language server, and the
   debugger
 - the just-in-time (JIT) compiler, which will turn the code that runs most into machine code
@@ -125,6 +125,7 @@ These commands help you find your way:
 | :- | :- |
 | `lunite` | Starts a prompt that shows the value of each line you type |
 | `lunite run --sandbox words.lit` | Runs a script under limits, without files or the shell |
+| `lunite test` | Runs each `.lit` file directly in `tests/` as a test, which passes if it ends without an error |
 | `lunite parse words.lit` | Lists every syntax error in a file |
 | `lunite explain P0026` | Says what an error code means and how to fix it |
 | `lunite primer` | Prints the primer |

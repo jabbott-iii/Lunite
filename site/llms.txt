@@ -10,6 +10,7 @@ Key facts:
 - To write it: read the primer first, and check a script with `lunite parse main.lit`
 - Skill for coding agents: copy the folder `skills/lunite` from the repository to where your agent looks for skills, or in Claude Code run `/plugin marketplace add jabbott-iii/Lunite`, then `/plugin install lunite@lunite`
 - Errors: `lunite run --format json main.lit` writes each error as JSON, and `lunite explain P0026` says how to fix the error with that code
+- Tests: `lunite test` runs each `.lit` file directly in `tests/` as a test, which passes if it ends without an error, and `--format json` writes one JSON object for each
 - Speed: an empty script takes about 1 ms. Five small programs take about 5 times as long as in Python 3.12, and 11 times as long as in Lua 5.5
 - Not ready for: scripts you don't trust, code you want to keep, or work where speed matters
 - Install: `git clone https://github.com/jabbott-iii/Lunite.git`, then `cargo install --path crates/cli --locked` in that folder. The crates on crates.io only reserve their names

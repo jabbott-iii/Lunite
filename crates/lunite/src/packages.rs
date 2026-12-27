@@ -1,7 +1,8 @@
-//! The script crates of a state: [`Lua::add_packages`], which installs a module graph, and the
-//! resolver with which `require` follows it. They are a module of their own because they are the
-//! one place that joins the module graph of `lunite-package` to the standard library's `require`,
-//! which knows no script crate.
+//! The script crates of a state: [`Lua::add_packages`], which installs a module graph,
+//! [`Lua::add_packages_for_tests`], which installs one for the tests of a crate, and the resolver
+//! with which `require` follows it. They are a module of their own because they are the one place
+//! that joins the module graph of `lunite-package` to the standard library's `require`, which knows
+//! no script crate.
 
 use std::rc::Rc;
 
@@ -15,13 +16,17 @@ use crate::{Error, Lua};
 /// The module graph that a state's `require` follows. The number of a crate in it is the owner of
 /// the crate's functions.
 #[derive(Debug)]
-pub(crate) struct Packages(ModuleGraph);
+pub(crate) struct Packages {
+    graph: ModuleGraph,
+    /// The crate whose tests the code outside every crate is, or `None` for a host's code.
+    tests_of: Option<PackageId>,
+}
 
 impl Packages {
     /// Returns the owner of the functions of the crate `package`, or the error of a graph without
     /// it.
     pub(crate) fn owner(&self, package: PackageId) -> Result<Owner, Error> {
-        self.0
+        self.graph
             .package_name(package)
             .map(|_| Owner(package.into()))
             .ok_or(Error::UnknownPackage)
@@ -29,7 +34,7 @@ impl Packages {
 
     /// Checks that the host's module `name` hides no crate of the graph.
     pub(crate) fn check_host_module(&self, name: &[u8]) -> Result<(), Error> {
-        self.0
+        self.graph
             .check_host_module(&String::from_utf8_lossy(name))
             .map_err(|error| GraphError::from(error).into())
     }
@@ -40,18 +45,24 @@ impl Resolver for Packages {
         // A name that isn't UTF-8 names no module, and neither does one with the U+FFFD that takes
         // the place of its other bytes.
         let name = String::from_utf8_lossy(name);
-        from.map_or_else(
-            || self.0.resolve_outside(&name),
-            |from| self.0.resolve(from.0.into(), &name),
-        )
+        match (from, self.tests_of) {
+            (Some(from), _) => self.graph.resolve(from.0.into(), &name),
+            (None, Some(of)) => self.graph.resolve_in_tests(of, &name),
+            (None, None) => self.graph.resolve_outside(&name),
+        }
         .map(|module| CrateModule {
             owner: Owner(module.package().into()),
-            package: self.0.package_name(module.package()).unwrap_or_default(),
+            package: self
+                .graph
+                .package_name(module.package())
+                .unwrap_or_default(),
             name: module.name(),
             source: module.source(),
         })
         .map_err(|error| match error {
-            RequireError::UnknownCrate { .. } => Unresolved::NoCrate { hint: error.hint() },
+            RequireError::UnknownCrate { .. } | RequireError::UnknownDevCrate { .. } => {
+                Unresolved::NoCrate { hint: error.hint() }
+            }
             RequireError::UnknownModule { .. } => Unresolved::NoModule { hint: error.hint() },
             other => Unresolved::Refused {
                 message: other.to_string(),
@@ -134,10 +145,79 @@ impl Lua {
     /// # }
     /// ```
     pub fn add_packages(&mut self, graph: ModuleGraph) -> Result<(), Error> {
+        self.install_packages(Packages {
+            graph,
+            tests_of: None,
+        })
+    }
+
+    /// Installs the script crates of `graph` for a state that runs the tests of `package`, one of
+    /// them: each script in the crate's `tests/` folder runs in a state like this one, as code
+    /// outside every crate. It does what [`Lua::add_packages`] does, except that the code outside
+    /// every crate sees the crates as [`ModuleGraph::resolve_in_tests`] says:
+    ///
+    /// - It finds the root module and the exported ones of `package`, and of each crate that
+    ///   `package` depends on or dev-depends on, under the names `package` gives them. The private
+    ///   modules of `package` are refused, so a test checks what another crate would see.
+    /// - In a state with `package`, the library, it finds that library's modules after them, such
+    ///   as the helpers that tests share, and those see the crates the same way.
+    ///
+    /// Only a graph that [`ModuleGraph::from_metadata`] makes knows the dev-dependencies.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::UnknownPackage`] when `graph` has no crate with the ID `package`, and the
+    /// errors of [`Lua::add_packages`]. The state has no script crates after an error, or the ones
+    /// it had.
+    ///
+    /// ```
+    /// use lunite::{Error, Lua, ModuleGraph, Options};
+    /// use lunite_package::{Module, Package};
+    ///
+    /// static PACKAGE: Package = Package::new(
+    ///     "game",
+    ///     "0.3.1",
+    ///     &[
+    ///         Module::exported("", b"return {title = 'Tiles'}"),
+    ///         Module::private("names", b"return {}"),
+    ///     ],
+    ///     &[],
+    /// );
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// let graph = ModuleGraph::of(&[&PACKAGE])?;
+    /// let game = graph.package("game").ok_or(Error::UnknownPackage)?;
+    /// let mut lua = Lua::new(Options::default())?;
+    /// lua.add_packages_for_tests(graph, game)?;
+    /// lua.load("assert(require('game').title == 'Tiles')").exec()?;
+    ///
+    /// let refused = lua.load("require('game.names')").name("=test").exec();
+    /// assert_eq!(
+    ///     refused.unwrap_err().to_string(),
+    ///     "test:1: module 'game.names' is private to crate 'game'"
+    /// );
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn add_packages_for_tests(
+        &mut self,
+        graph: ModuleGraph,
+        package: PackageId,
+    ) -> Result<(), Error> {
+        let packages = Packages {
+            graph,
+            tests_of: Some(package),
+        };
+        packages.owner(package)?;
+        self.install_packages(packages)
+    }
+
+    /// Makes `require` in this state follow `packages`, unless the state has a graph already.
+    fn install_packages(&mut self, packages: Packages) -> Result<(), Error> {
         if self.packages.is_some() {
             return Err(Error::PackagesInstalled);
         }
-        let packages = Rc::new(Packages(graph));
+        let packages = Rc::new(packages);
         self.enter(|_, vm| {
             host_modules(vm)
                 .map_err(Fault::Vm)

@@ -66,9 +66,11 @@ models.
 ## How does an AI agent learn Lunite?
 
 From the `lunite` command, without a network. `lunite primer` prints the language on one page, and
-`lunite explain P0026` says what the error with that code means and how to fix it. `lunite run
---format json` reports each error as JSON. On this site, [llms.txt](../llms.txt) lists the
-documents, and [llms-full.txt](../llms-full.txt) holds the text of every page.
+`lunite explain P0026` says what the error with that code means and how to fix it. `lunite test`
+runs each script directly in a project's `tests/` folder, and shows what a script printed only when
+it failed. With `--format json`, `lunite run` and `lunite test` report each error as JSON. On this
+site, [llms.txt](../llms.txt) lists the documents, and [llms-full.txt](../llms-full.txt) holds the
+text of every page.
 
 There is also [a skill](https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite), a folder of
 instructions that a coding agent reads when it works on Lunite. In Claude Code, run

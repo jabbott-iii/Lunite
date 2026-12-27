@@ -69,7 +69,7 @@ pub(crate) fn run(
             Format::Text => text::render(path, &source, lexed.lines(), diagnostic),
             Format::Json => {
                 let place = Place::new(path, lexed.lines(), diagnostic.span.start);
-                json::diagnostic(place, diagnostic, 0)
+                json::line(&json::diagnostic(place, diagnostic, 0))
             }
         })
         .collect();

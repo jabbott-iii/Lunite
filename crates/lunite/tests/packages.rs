@@ -5,7 +5,8 @@
 //! crates given to the graph export, before the modules of `package`. Each module runs once per
 //! state for each version of its crate, in a cache that no script reaches, and a host's module
 //! that would hide a crate is refused. A module reads as a host's source module does, under the
-//! source length, the instruction limit, and the memory limit.
+//! source length, the instruction limit, and the memory limit. `Lua::add_packages_for_tests` gives
+//! the code outside every crate what a script in one crate's `tests/` finds.
 
 use std::error::Error as _;
 
@@ -932,6 +933,122 @@ fn a_state_takes_one_graph() {
             .eval(),
         Ok((1, false, 3))
     );
+}
+
+/// Returns a new state with `libraries` for the tests of `game`, one of the crates of `packages`,
+/// which are installed. The global `loads` is 0.
+fn for_tests_of_game(libraries: Libraries, packages: &[&'static Package]) -> Lua {
+    let graph = ModuleGraph::of(packages).expect("a graph");
+    let game = graph.package("game").expect("the crate");
+    let options = Options::default().hash_seed(SEED).libraries(libraries);
+    let mut lua = Lua::new(options).expect("a state");
+    lua.globals()
+        .and_then(|globals| globals.raw_set(&mut lua, "loads", 0))
+        .expect("a store");
+    lua.add_packages_for_tests(graph, game)
+        .expect("the crates are installed");
+    lua
+}
+
+#[test]
+fn a_test_sees_its_crate_and_its_dependencies_as_a_dependent_does() {
+    let extra = package("extra", vec![Module::exported("", b"return 1")]);
+    let mut lua = for_tests_of_game(Libraries::SAFE, &[&GAME, extra]);
+    lua.add_module("engine", "the host's").expect("a module");
+    // `json` is the version that `game` depends on, which no code outside a crate finds by itself.
+    assert_eq!(
+        lua.load(
+            "return require('game').json == require('json'), require('json').version,
+                require('util.run')(function() return 'ran' end), require('engine')"
+        )
+        .eval(),
+        Ok((true, 2, "ran".to_owned(), "the host's".to_owned()))
+    );
+    // The crate's own code still finds its private modules.
+    assert_eq!(
+        lua.load("return (require('game.try')('game.rules'))")
+            .eval(),
+        Ok(true)
+    );
+    for (name, message, hint) in [
+        (
+            "game.rules",
+            "main:1: module 'game.rules' is private to crate 'game'",
+            None,
+        ),
+        (
+            "json.lexer",
+            "main:1: module 'json.lexer' is private to crate 'json'",
+            None,
+        ),
+        (
+            "game.nothing",
+            "main:1: module 'game.nothing' not found",
+            Some("the crate `game` has no module `nothing`"),
+        ),
+        // Another crate of the graph, which `game` doesn't depend on.
+        (
+            "extra",
+            "main:1: module 'extra' not found",
+            Some(
+                "add the script crate `extra` to `[dev-dependencies]` in the `Cargo.toml` of `game`",
+            ),
+        ),
+        ("string", "main:1: module 'string' not found", None),
+    ] {
+        let error = raised(&mut lua, &format!("require('{name}')"));
+        assert_eq!(String::from_utf8_lossy(&error.message), message);
+        assert_eq!(error.hint.as_deref(), hint, "{name}");
+    }
+}
+
+#[test]
+fn a_test_finds_packages_modules_after_the_crates_and_they_see_the_crates_as_it_does() {
+    let mut lua = for_tests_of_game(Libraries::SAFE | Libraries::PACKAGE, &[&GAME]);
+    lua.load(
+        "package.preload.helper = function() return require('json').version end
+        package.preload.json = function() return 'hidden' end
+        package.preload['game.nothing'] = function() return 'hidden' end",
+    )
+    .exec()
+    .expect("the modules are set");
+    assert_eq!(
+        lua.load(
+            "return require('helper'), require('json').version, (pcall(require, 'game.nothing'))"
+        )
+        .eval(),
+        Ok((2, 2, false))
+    );
+}
+
+#[test]
+fn a_state_for_tests_refuses_a_crate_its_graph_lacks_a_second_graph_and_a_name_the_host_has() {
+    let larger = ModuleGraph::of(&[&JSON_1, &GAME]).expect("a graph");
+    let second = larger.package("game").expect("the crate");
+    let graph = ModuleGraph::of(&[&JSON_1]).expect("a graph");
+    let json = graph.package("json").expect("the crate");
+    let mut lua = Lua::new(Options::default()).expect("a state");
+    assert_eq!(
+        lua.add_packages_for_tests(graph.clone(), second),
+        Err(Error::UnknownPackage)
+    );
+    lua.add_module("json", 1).expect("a module");
+    let error = lua
+        .add_packages_for_tests(graph.clone(), json)
+        .expect_err("the host's module would hide the crate");
+    assert!(matches!(error, Error::Packages(_)), "{error:?}");
+    // Neither failure left the state a graph.
+    let extra = package("extra", vec![Module::exported("", b"return 1")]);
+    let free = ModuleGraph::of(&[extra]).expect("a graph");
+    assert_eq!(lua.add_packages(free), Ok(()));
+
+    let mut other = Lua::new(Options::default()).expect("a state");
+    assert_eq!(other.add_packages_for_tests(graph.clone(), json), Ok(()));
+    assert_eq!(
+        other.add_packages_for_tests(graph.clone(), json),
+        Err(Error::PackagesInstalled)
+    );
+    assert_eq!(other.add_packages(graph), Err(Error::PackagesInstalled));
 }
 
 #[test]

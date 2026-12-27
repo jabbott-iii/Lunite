@@ -19,6 +19,7 @@ use lunite_testkit::{Config, Source};
 const USAGE: &str = "\
 usage: lunite [options]
        lunite run [options] [<script> [args...]]
+       lunite test [options] [<path>...]
        lunite parse [--tree] [--format <format>] <file>
        lunite new <path>
        lunite init
@@ -33,6 +34,7 @@ and otherwise runs standard input as a script.
 commands:
   run <script>   run a Lunite script, which gets the arguments after it
   run            in a script crate, run its program, src/main.lit
+  test           run each .lit file directly in tests/, or at each path, as a test
   parse <file>   report the syntax errors in a Lunite file
   new <path>     create a script crate, a Rust crate that holds Lunite modules
   init           make the current folder a script crate, keeping its files
@@ -49,19 +51,21 @@ options:
   -W             with run, turn warnings on
   --sandbox      with run or no command, give the code only the safe libraries,
                  under limits
-  --seed <n>     with run or no command, fix the order of a table's keys and the
-                 numbers of math.random, so that a run can be repeated
+  --seed <n>     with run, test, or no command, fix the order of a table's keys
+                 and the numbers of math.random, so that a run can be repeated
   --memory <bytes>
-                 with run or no command, stop code that would hold more memory
+                 with run, test, or no command, stop code that would hold more
+                 memory
   --instructions <n>
-                 with run or no command, stop code that runs more instructions
-                 in one call, such as the one that runs the script
+                 with run, test, or no command, stop code that runs more
+                 instructions in one call, such as the one that runs the script
   --format <format>
                  with run or parse, report errors as text, the default, or as
-                 json, one object on a line of standard error for each error
-  --locked       with run or sync, fail instead of changing Cargo.lock or
-                 src/scripts.rs
-  --offline      with run or sync, keep Cargo off the network
+                 json, one object on a line of standard error for each error;
+                 with test, report each test, on standard output
+  --locked       with run, test, or sync, fail instead of changing Cargo.lock
+                 or src/scripts.rs
+  --offline      with run, test, or sync, keep Cargo off the network
   --tree         with parse, also print the file's lossless syntax tree
   -h, --help     print this help
 ";
@@ -452,6 +456,27 @@ fn stops_with_status_2_when_the_tree_cannot_be_written() {
     assert_eq!(output.status.code(), Some(2));
 }
 
+#[test]
+fn stops_with_status_2_when_a_tests_line_cannot_be_written() {
+    let folder = folder("closed-output-test");
+    let first = folder.join("a.lit");
+    fs::write(&first, "").expect("the file can be written");
+    let second = folder.join("b.lit");
+    fs::write(&second, "io.open(arg[0] + '.ran', 'w'):close()").expect("the file can be written");
+    let output = run_with_closed_output(&mut lunite(&[
+        "test",
+        first.to_str().expect("UTF-8"),
+        second.to_str().expect("UTF-8"),
+    ]));
+    assert_eq!(
+        stderr(&output),
+        format!("lunite: cannot write the output: {}\n", closed_pipe_error())
+    );
+    assert_eq!(output.status.code(), Some(2));
+    // No more tests run when nothing can show what they come to.
+    assert!(!folder.join("b.lit.ran").exists());
+}
+
 /// Writes a script crate in `folder`, the current folder of the property test's commands. Cargo
 /// needs no network for it: its one dependency is in this repository.
 fn write_crate(folder: &Path) {
@@ -474,12 +499,16 @@ lunite-package = {{ path = '{}' }}
 ",
         package.display()
     );
-    fs::create_dir_all(folder.join("src")).expect("the folder can be made");
+    for inside in ["src", "tests"] {
+        fs::create_dir_all(folder.join(inside)).expect("the folder can be made");
+    }
     for (path, text) in [
         ("Cargo.toml", manifest.as_str()),
         ("src/lib.rs", "mod scripts;\n\npub use scripts::PACKAGE;\n"),
         ("src/init.lit", "return 'game'\n"),
         ("src/main.lit", "print((require('game')))\nwarn('x')\n"),
+        ("tests/a.lit", "assert(require('game') == 'game')\n"),
+        ("tests/b.lit", "print('b')\nassert(1 == 2)\n"),
     ] {
         fs::write(folder.join(path), text).expect("the file can be written");
     }
@@ -510,6 +539,7 @@ fn pieces(folder: &Path) -> Vec<String> {
         String::from("--tree=1"),
         String::new(),
         String::from("run"),
+        String::from("test"),
         String::from("-W"),
         String::from("-e"),
         String::from("-l"),

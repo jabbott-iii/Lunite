@@ -1,14 +1,15 @@
 //! The JSON format of diagnostics and of the errors that stop a script, for programs to read, as
 //! the [diagnostics spec] describes: [`diagnostic`] writes a problem that has a code, and [`error`]
 //! a runtime error, or a limit that stopped the script (ADR-0084: the errors of `run` as JSON on
-//! standard error).
+//! standard error). [`test`] writes how a test of `lunite test` ended, with the object of the error
+//! that failed it inside.
 //!
 //! ```text
 //! {"type":"limit","message":"memory limit of 1000 bytes reached (Limits::memory)","seed":"7"}
 //! ```
 //!
-//! Each writes one object, on one line that ends with a line feed. The field names are stable, so
-//! that a program can rely on them.
+//! Each gives one object, which [`line`] writes on one line that ends with a line feed. The field
+//! names are stable, so that a program can rely on them.
 //!
 //! [diagnostics spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/diagnostics.md#the-json-format
 
@@ -40,7 +41,7 @@ impl<'a> Place<'a> {
 /// Returns the object of `diagnostic`, which starts at `place`. The offsets of its fixes count from
 /// `skipped` bytes into the file, where the source that the tool read starts, and the object's
 /// count from the start of the file.
-pub(crate) fn diagnostic(place: Place<'_>, diagnostic: &Diagnostic, skipped: u32) -> String {
+pub(crate) fn diagnostic(place: Place<'_>, diagnostic: &Diagnostic, skipped: u32) -> Json {
     let notes = diagnostic.notes.iter().cloned().map(Json::String).collect();
     let fixes = diagnostic
         .fixes
@@ -48,7 +49,7 @@ pub(crate) fn diagnostic(place: Place<'_>, diagnostic: &Diagnostic, skipped: u32
         .filter_map(|fix| fix_object(fix, skipped))
         .collect();
     let [file, line, column] = place_fields(Some(place));
-    one_line(vec![
+    object(vec![
         ("type", string("diagnostic")),
         ("message", string(&diagnostic.message)),
         file,
@@ -67,19 +68,19 @@ pub(crate) fn diagnostic(place: Place<'_>, diagnostic: &Diagnostic, skipped: u32
 ///
 /// Only a runtime error has a hint and frames, so any other error, such as one of the compiler's
 /// own, which has no code, has `null` and an empty list in their place.
-pub(crate) fn error(error: &Error, place: Option<Place<'_>>, seed: u64) -> String {
+pub(crate) fn error(error: &Error, place: Option<Place<'_>>, seed: u64) -> Json {
     let message = ("message", string(error));
     // A string, because many programs read a number as an `f64`, which can't hold every seed.
     let seed = ("seed", string(seed));
     if matches!(error, Error::Limit(_)) {
-        return one_line(vec![("type", string("limit")), message, seed]);
+        return object(vec![("type", string("limit")), message, seed]);
     }
     let (hint, traceback) = match error {
         Error::Runtime(error) => (error.hint.clone(), error.traceback.as_slice()),
         _ => (None, &[][..]),
     };
     let [file, line, column] = place_fields(place);
-    one_line(vec![
+    object(vec![
         ("type", string("error")),
         message,
         file,
@@ -92,6 +93,22 @@ pub(crate) fn error(error: &Error, place: Option<Place<'_>>, seed: u64) -> Strin
         ),
         seed,
     ])
+}
+
+/// Returns the object of the test in `file`, which passed, or else failed with an error, whose
+/// object `failure` holds, after it wrote the text beside it. Only a test that failed has the
+/// fields `error` and `output`, so a run whose tests all pass costs its reader little.
+pub(crate) fn test(file: &Path, failure: Option<(Json, &[u8])>) -> Json {
+    let mut fields = vec![
+        ("type", string("test")),
+        ("file", string(file.display())),
+        ("passed", Json::Bool(failure.is_none())),
+    ];
+    if let Some((error, output)) = failure {
+        fields.push(("error", error));
+        fields.push(("output", string(String::from_utf8_lossy(output))));
+    }
+    object(fields)
 }
 
 /// Returns the fields `file`, `line`, and `column` of an object, each `null` without a place.
@@ -163,7 +180,7 @@ fn object(fields: Vec<(&str, Json)>) -> Json {
     )
 }
 
-/// Returns the object of `fields` as one line, which ends with a line feed.
+/// Returns `object` as one line, which ends with a line feed.
 ///
 /// The writer escapes the control characters below U+0020. This escapes the others too, from U+007F
 /// to U+009F, which could move a terminal's cursor, and the line and paragraph separators, U+2028
@@ -171,9 +188,9 @@ fn object(fields: Vec<(&str, Json)>) -> Json {
 /// U+0085, U+2028, and U+2029, so without the escapes they would cut the object in two. The
 /// characters outside a string are all ASCII, so each of these is in a string, where JSON allows
 /// the escape.
-fn one_line(fields: Vec<(&str, Json)>) -> String {
+pub(crate) fn line(object: &Json) -> String {
     let mut line = String::new();
-    for c in write(&object(fields)).chars() {
+    for c in write(object).chars() {
         if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
             line.push_str(&format!("\\u{:04x}", u32::from(c)));
         } else {
@@ -193,7 +210,7 @@ mod tests {
     use lunite_syntax::{Code, Diagnostic, Edit, Fix, LineMap, Severity, SourceId, Span, Tool};
     use lunite_testkit::{Config, Source};
 
-    use super::{Place, diagnostic, error};
+    use super::{Place, diagnostic, error, line, test};
 
     /// The span from `start` to `end` in the tests' one source.
     fn span(start: u32, end: u32) -> Span {
@@ -254,7 +271,7 @@ mod tests {
         let lines = LineMap::new(b"#!\na\nb").expect("the source is short");
         let place = Place::new(Path::new("a \"b\".lit"), &lines, 5);
         assert_eq!(
-            diagnostic(place, &found, 3),
+            line(&diagnostic(place, &found, 3)),
             concat!(
                 r#"{"type":"diagnostic","message":"'x' expected","file":"a \"b\".lit","#,
                 r#""line":3,"column":1,"code":"P0013","severity":"error","notes":["one","two"],"#,
@@ -268,7 +285,11 @@ mod tests {
     #[test]
     fn writes_a_limit_with_its_message_and_the_whole_seed() {
         assert_eq!(
-            error(&Error::Limit(Limit::Instructions(5)), None, u64::MAX),
+            line(&error(
+                &Error::Limit(Limit::Instructions(5)),
+                None,
+                u64::MAX
+            )),
             concat!(
                 r#"{"type":"limit","message":"#,
                 r#""instruction limit of 5 reached in one call (Limits::instructions)","#,
@@ -281,7 +302,11 @@ mod tests {
     #[test]
     fn writes_an_error_that_is_not_the_scripts_without_a_place_a_hint_or_frames() {
         assert_eq!(
-            error(&Error::Syntax(b"a.lit:1: caf\xe9".to_vec()), None, 0),
+            line(&error(
+                &Error::Syntax(b"a.lit:1: caf\xe9".to_vec()),
+                None,
+                0
+            )),
             concat!(
                 "{\"type\":\"error\",\"message\":\"a.lit:1: caf\u{fffd}\",",
                 r#""file":null,"line":null,"column":null,"hint":null,"traceback":[],"seed":"0"}"#,
@@ -294,13 +319,37 @@ mod tests {
     fn writes_the_frames_of_native_functions_without_a_line() {
         let raised = raised(b"local function f()\n  error('x', 0)\nend\nf()\n");
         assert_eq!(
-            error(&raised, None, 7),
+            line(&error(&raised, None, 7)),
             concat!(
                 r#"{"type":"error","message":"x","file":null,"line":null,"column":null,"#,
                 r#""hint":null,"traceback":["#,
                 r#"{"chunk":"[C]","line":null,"function":"global 'error'"},"#,
                 r#"{"chunk":"chunk","line":2,"function":"local 'f'"},"#,
                 r#"{"chunk":"chunk","line":4,"function":"main chunk"}],"seed":"7"}"#,
+                "\n"
+            )
+        );
+    }
+
+    #[test]
+    fn writes_a_test_with_its_error_and_output_only_when_it_failed() {
+        let file = Path::new("tests/a.lit");
+        assert_eq!(
+            line(&test(file, None)),
+            concat!(
+                r#"{"type":"test","file":"tests/a.lit","passed":true}"#,
+                "\n"
+            )
+        );
+        let limit = error(&Error::Limit(Limit::Memory(9)), None, 1);
+        assert_eq!(
+            line(&test(file, Some((limit, b"caf\xe9\n\x7f")))),
+            concat!(
+                r#"{"type":"test","file":"tests/a.lit","passed":false,"error":"#,
+                r#"{"type":"limit","message":"memory limit of 9 bytes reached (Limits::memory)","#,
+                r#""seed":"1"},"output":"caf"#,
+                "\u{fffd}",
+                r#"\n\u007f"}"#,
                 "\n"
             )
         );
@@ -336,7 +385,7 @@ mod tests {
                     .collect::<Vec<u8>>()
             },
             |message: &Vec<u8>| {
-                let line = error(&Error::Syntax(message.clone()), None, 0);
+                let line = line(&error(&Error::Syntax(message.clone()), None, 0));
                 let object = object(&line);
                 let read = object.get("message").and_then(Json::as_str);
                 let expected = String::from_utf8_lossy(message);

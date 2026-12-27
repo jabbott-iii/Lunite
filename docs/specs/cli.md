@@ -7,8 +7,8 @@ own arguments, with no third-party parser (ADR-0002). It is the only crate that 
 variables, writes to standard output and standard error, or starts another program: `cargo`, to list
 the crates of a project (ADR-0081: Lunite packages are Rust crates, managed by Cargo). The first
 command, `parse`, came in M1.10, `run` in M2.15, the interactive prompt, which `lunite`
-starts without a command, in M3.19, `new`, `init`, and `sync` in M14.6, `explain` in M15.6, and
-`primer` in M15.7; each later command lands with its milestone.
+starts without a command, in M3.19, `new`, `init`, and `sync` in M14.6, `explain` in M15.6,
+`primer` in M15.7, and `test` in M15.8; each later command lands with its milestone.
 
 ## Why one binary
 
@@ -23,7 +23,7 @@ the logic lives.
 | :- | :- | :- |
 | `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree, and `--format json` reports the errors as JSON | M1.10, M15.5 |
 | `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, `--seed`, `--memory`, `--instructions`, `--format json`, and `--jit`. With no script, inside a script crate, runs its `src/main.lit`. From M18.4 on, a script gets files and the shell only from a flag | M2.15, M3.14, M14.6, M15.3, M15.5, M18.4 |
-| `lunite test [paths...]` | Runs each script in `tests/`, or each path given, as a test | M15.8 |
+| `lunite test [options] [paths...]` | Runs each script directly in `tests/`, or each path given, as a test, in a state of its own; `--seed`, `--memory`, `--instructions`, and `--format json` | M15.8 |
 | `lunite check [paths...]` | Type checks files and reports `P`, `C`, and `T` diagnostics | M6.10 |
 | `lunite lint [paths...]` | Runs the lint rules; `--fix` applies certain fixes | M7.6 |
 | `lunite fmt [paths...]` | Formats files in place; `--check` reports instead | M7.6 |
@@ -339,12 +339,13 @@ A script crate is a Rust crate that also holds Lunite modules
 settled) gives `lunite` four commands for one, and leaves everything else to Cargo. Built in M14.6
 as described here, in `crates/cli/src/project.rs` and `crates/cli/src/create.rs`.
 
-**Finding the crate.** `sync`, and `run` without a script and without `-e`, work on the crate of the
-closest `Cargo.toml`, in the current folder or a folder above it. When that file has no
-`[package.metadata.lunite]` table, or there is no such file, the folder isn't in a script crate:
-`run` gives its usage error, `sync` fails with a hint that names `lunite init`, and neither starts
-Cargo. A file that `lunite-toml` can't read may still be one that Cargo reads, so `lunite` then asks
-Cargo. In a workspace, the crate is the member whose folder it is, not the whole workspace.
+**Finding the crate.** `sync`, `run` without a script and without `-e`, and since M15.8 `test`, work
+on the crate of the closest `Cargo.toml`, in the current folder or a folder above it. When that file
+has no `[package.metadata.lunite]` table, or there is no such file, the folder isn't in a script
+crate: `run` gives its usage error, `sync` fails with a hint that names `lunite init`, `test` runs
+the tests of the current folder, and none starts Cargo. A file that `lunite-toml` can't read may
+still be one that Cargo reads, so `lunite` then asks Cargo. In a workspace, the crate is the member
+whose folder it is, not the whole workspace.
 
 **`lunite new <path>`** creates the folder, and any above it that are missing, and writes five
 files:
@@ -404,9 +405,11 @@ adds them.
 - A crate without `src/main.lit` fails, with a hint.
 
 `lunite run <script>` runs any script by its path as a loose script, even one inside a script crate.
+To find the crate, it would start Cargo in the project's folder, where Cargo's settings can name a
+program to run, even with `--sandbox`. `lunite test <path>` runs a script that needs its crate.
 
-`--locked` and `--offline` are options of `run` and `sync`. With a script or `-e`, `run` starts no
-Cargo, so they do nothing there.
+`--locked` and `--offline` are options of `run`, `test`, and `sync`. With a script or `-e`, `run`
+starts no Cargo, so they do nothing there.
 
 **Errors.** Cargo writes its messages to standard error itself. When it fails, `lunite` adds nothing
 and exits with 1. An error in a crate's `Cargo.toml` or layout is a diagnostic with an `M` code, at
@@ -528,7 +531,8 @@ ADR-0084 (the errors of `run` as JSON, with flags for its seed and limits) lets 
 repeat a failure, and run code nobody has read yet. Built in M15.3 as described here, in
 `options` in `crates/cli/src/run.rs`, three flags work with `lunite run`, for a script, the code of
 `-e`, or the program of a script crate, and with `lunite` without a command, for a script on
-standard input and at the interactive prompt:
+standard input and at the interactive prompt. Since M15.8, they work with `lunite test` too, for
+each test:
 
 | Flag | Sets |
 | :- | :- |
@@ -583,22 +587,55 @@ the flag.
 ## `lunite test` (ADR-0085)
 
 ADR-0085 (a test is one file in `tests/`) makes a test an ordinary script, which checks what it
-needs with `assert`. M15.8 will build `lunite test [paths...]`:
+needs with `assert`. A test passes when it ends without an error. Built in M15.8 as described here,
+in `crates/cli/src/test.rs`:
 
-- With no paths, it runs each `.lit` file directly in `tests/`: the crate's folder in a script
-  crate, and otherwise the one in the current folder. It doesn't look in the subfolders of `tests/`,
-  which hold the helpers that tests share, as in Cargo. A path names a file to run, wherever it is.
-- The tests run one after another, in the order of their paths, each in a new state made as
-  `lunite run` makes one. A test passes when it ends without an error.
-- The command writes a line for each test, and then how many passed and failed. For a test that
-  failed, it also shows the error, as `run` shows one, and what the test wrote. What a test that
-  passed wrote isn't shown.
-- `--seed`, `--memory`, and `--instructions` apply to each test on its own, so an endless loop in
-  one stops at its limit and the next test still runs.
-- With `--format json`, each test is one object on a line of its own: its file, whether it passed,
-  and for one that failed, the error's object and what the test wrote.
-- It exits with 0 when every test passes, with 1 when one fails, and with 2 when it finds none, so a
-  wrong folder can't look like success.
+```text
+ok tests/open.lit
+FAILED tests/score.lit
+lunite: tests/score.lit:4: the bonus counts twice
+output:
+score: 30
+1 passed, 1 failed
+```
+
+- **Which files.** With no paths, `lunite test` runs each `.lit` file directly in `tests/`: the
+  crate's folder in a script crate, and otherwise the one in the current folder. It doesn't look in
+  the subfolders of `tests/`, which hold the helpers that tests share, as in Cargo. A path names a
+  file to run, wherever it is and whatever its extension, and a path to a folder is a file that
+  can't be read. The options and the paths come in any order, and after `--` every argument is a
+  path.
+- **Order.** The tests run one after another, in the order of their paths, so two runs list them the
+  same way. The command reads every file before it runs the first, so a mistyped path runs nothing.
+- **State.** Each test gets a new state, made as `lunite run` makes one, with every library, every
+  file, and the shell. `LUNITE_INIT` runs in it first. `arg` holds what it would for that test
+  alone: the path at 0, and `test` before it. The tests share the current folder, the files, and
+  standard input.
+- **Crate.** In a script crate, a test sees the crate as a dependent does, with the crate's
+  dev-dependencies too ([`package.md`](package.md#how-a-state-uses-the-graph)), and so do the
+  helpers it finds through `package.path`. The command first does what `lunite sync` does, as `run`
+  does, and takes `--locked` and `--offline`.
+- **Limits and seed.** `--seed`, `--memory`, and `--instructions` apply to each test on its own, so
+  an endless loop stops at its limit and the next test still runs. Without `--seed`, each test draws
+  its own.
+- **`os.exit`** ends only the test that calls it. The test passes when the status would be 0 for a
+  process, and otherwise fails with `the test called os.exit with status 3`.
+- **Text.** Each test gets a line on standard output as soon as it ends, and the last line counts
+  them. Under a test that failed comes the error, as `run` shows one, and then what the test wrote
+  through `print`, `io`, and warnings, in the order it wrote it. What a test that passed wrote isn't
+  shown.
+- **A long output.** Only its last 16 KB show, after a line that says how many bytes were left out,
+  and the command holds no more than 48 KB of it. What a program that the test starts writes itself,
+  as with `os.execute`, isn't held, so it shows at once.
+- **JSON.** With `--format json`, each test is one object on a line of standard output, as
+  [`diagnostics.md`](diagnostics.md#the-json-format) describes. No line counts them. A program that
+  a test starts writes to the same standard output, so its lines can come between the objects unless
+  the test sends them elsewhere.
+- **Status.** The command exits with 0 when every test passes, with 1 when one fails, and with 2
+  when it finds none, so a wrong folder can't look like success.
+
+`lunite test` has no `--sandbox`. M18.4 asks the owner whether a test gets the safe default that
+`lunite run` will have.
 
 ## `lunite explain` and `lunite primer` (ADR-0085)
 
@@ -682,21 +719,22 @@ three tools over MCP). The application starts it, and the model calls its tools:
 | Status | Meaning |
 | :- | :- |
 | 0 | Success, and no diagnostic at error severity |
-| 1 | A diagnostic at error severity, a script that raised an error, or a command on a script crate that failed: Cargo missing or failing, a file that `--locked` kept from changing, or a request that `new`, `init`, `sync`, or `run` refused, such as a path that exists. From M15.8, a test that failed |
-| 2 | A usage error, a file or standard input that couldn't be read, a file that couldn't be written, or output that couldn't be written, such as to a pipe whose reader has closed. A file of a script crate that `lunite` refuses to read, such as a link that leaves the crate, counts as one that couldn't be read. From M15.8, no tests to run |
+| 1 | A diagnostic at error severity, a script that raised an error, or a command on a script crate that failed: Cargo missing or failing, a file that `--locked` kept from changing, or a request that `new`, `init`, `sync`, or `run` refused, such as a path that exists. Since M15.8, a test that failed |
+| 2 | A usage error, a file or standard input that couldn't be read, a file that couldn't be written, or output that couldn't be written, such as to a pipe whose reader has closed. A file of a script crate that `lunite` refuses to read, such as a link that leaves the crate, counts as one that couldn't be read. Since M15.8, no tests to run |
 | n | `lunite run`, and `lunite` without a command, pass on the low 8 bits of the status from `os.exit(n)` |
 
 ## Environment
 
-`lunite` reads `NO_COLOR`, which turns off colored output, and, since M3.14, `LUNITE_INIT`
-for `lunite run`, and since M3.19 for `lunite` without a command, which works as `LUA_INIT` does for PUC-Rio's `lua`: a chunk of Lunite code,
-or `@` followed by a file name, run before the options and the script. It doesn't read
-`LUA_INIT_5_5` or `LUA_INIT`, which hold Lua 5.5 code (ADR-0024: the details Python's operators and
-0-based indexes leave open). In a script crate, since M14.6, `lunite` starts `cargo` from the
-`PATH`, which reads its own variables, such as `CARGO_HOME`. The commands that only read a project,
-from M6.10, will also read `CARGO_HOME`, and when it isn't set, `HOME`, or `USERPROFILE` on Windows,
-to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-finds-the-crates)).
-`lunite` reads no other environment variable.
+`lunite` reads `NO_COLOR`, which turns off colored output, and, since M3.14, `LUNITE_INIT` for
+`lunite run`, since M3.19 for `lunite` without a command, and since M15.8 for each test of `lunite
+test`. It works as `LUA_INIT` does for PUC-Rio's `lua`: a chunk of Lunite code, or `@` followed by a
+file name, run before the options and the script. It doesn't read `LUA_INIT_5_5` or `LUA_INIT`,
+which hold Lua 5.5 code (ADR-0024: the details Python's operators and 0-based indexes leave open).
+In a script crate, since M14.6, `lunite` starts `cargo` from the `PATH`, which reads its own
+variables, such as `CARGO_HOME`. The commands that only read a project, from M6.10, will also read
+`CARGO_HOME`, and when it isn't set, `HOME`, or `USERPROFILE` on Windows, to find the folder they
+start Cargo in ([`package.md`](package.md#how-lunite-finds-the-crates)). `lunite` reads no other
+environment variable.
 
 ## Invariants
 
@@ -823,8 +861,15 @@ to find the folder they start Cargo in ([`package.md`](package.md#how-lunite-fin
   hostile message and lines that the script left unfinished on standard error. `tests/crates.rs`
   does so with the program of a script crate, and `tests/cli.rs` checks a missing and an unknown
   format (M15.5).
-- Invariant 9: a test runs two files, the first of which sets a global that the second must not see
-  (M15.8).
+- Invariant 9, and the rest of `lunite test`: in `crates/cli/tests/test_command.rs`, one test
+  changes a global, the `string` library, the strings' metatable, `package`, the registry, and the
+  warnings, and the next checks that all are as new. The file also checks which files run and in
+  what order, a failed `assert`, each limit, `os.exit`, that each error is the one that `run` gives,
+  the output shown and cut, the JSON objects, a failure replayed with the seed it gives, a folder
+  without tests, a file that can't be read, `LUNITE_INIT`, and what a test of a script crate can
+  require. Unit tests in `crates/cli/src/test.rs` compare the end that is kept of an output with the
+  output itself, at the limit and past it, however it was written. They also fill the output at
+  each byte of a report, and `tests/cli.rs` closes it, to check that no more tests run (M15.8).
 - Invariant 10: `crates/cli/tests/explain.rs` runs the code of every code page through the binary:
   `parse` on each script and `sync` on each script crate. It compares all of the output with the
   page's, and checks that the fixed code gives no error and, for a script, runs. `M0018` needs

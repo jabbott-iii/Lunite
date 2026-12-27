@@ -308,7 +308,7 @@ The [programs and the script that times them](https://github.com/jabbott-iii/Lun
 
 - Functions, closures, tables, lists, tuples, sets, coroutines, and modules
 - The libraries of Lua 5.5, and Lunite’s own `list`, `tuple`, and `set`
-- The `lunite` command on Linux, Windows, and macOS
+- The `lunite` command, which runs scripts and tests, on Linux, Windows, and macOS
 - Embedding in Rust, with the libraries, files, and limits a host sets
 - Tests on Linux, Windows, macOS, Android, iOS, and the web
 
@@ -422,9 +422,11 @@ models.
 ## How does an AI agent learn Lunite?
 
 From the `lunite` command, without a network. `lunite primer` prints the language on one page, and
-`lunite explain P0026` says what the error with that code means and how to fix it. `lunite run
---format json` reports each error as JSON. On this site, [llms.txt](https://lunite-lang.org/llms.txt) lists the
-documents, and [llms-full.txt](https://lunite-lang.org/llms-full.txt) holds the text of every page.
+`lunite explain P0026` says what the error with that code means and how to fix it. `lunite test`
+runs each script directly in a project's `tests/` folder, and shows what a script printed only when
+it failed. With `--format json`, `lunite run` and `lunite test` report each error as JSON. On this
+site, [llms.txt](https://lunite-lang.org/llms.txt) lists the documents, and [llms-full.txt](https://lunite-lang.org/llms-full.txt) holds the
+text of every page.
 
 There is also [a skill](https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite), a folder of
 instructions that a coding agent reads when it works on Lunite. In Claude Code, run

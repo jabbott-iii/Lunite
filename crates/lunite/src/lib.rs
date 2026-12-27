@@ -41,7 +41,8 @@
 //!   Lunite modules, so that `require` finds their modules after the host's own (ADR-0081: Lunite
 //!   packages are Rust crates, managed by Cargo). The code of a crate, whose [`PackageId`] tells it
 //!   from the others, finds only its own modules, those its dependencies export, and the host's,
-//!   and [`Chunk::package`] makes a host's chunk belong to one. A [`GraphError`], or the
+//!   and [`Chunk::package`] makes a host's chunk belong to one. [`Lua::add_packages_for_tests`]
+//!   installs the crates for a state that runs a test of one of them. A [`GraphError`], or the
 //!   [`NameError`] in it, says why crates make no graph, or can't stand beside the host's modules.
 //! - [`Value`] is a value the host gets or gives: `nil`, a boolean, a number, a copy of a string's
 //!   bytes, or a handle: a [`Table`], a [`Function`], a [`List`], a [`Tuple`], a [`Set`], a

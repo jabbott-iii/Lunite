@@ -1,8 +1,9 @@
 //! `lunite-cli` builds `lunite`, the command that runs Lunite scripts, and will check,
 //! lint, format, and scan them and start the editor servers, as the [command-line spec] describes.
 //! Its commands so far are `lunite run`, which runs a script as PUC-Rio's `lua` runs one, or the
-//! program of a script crate, a Rust crate that also holds Lunite modules; `lunite new`, `init`,
-//! and `sync`, which make a script crate and keep its list of modules up to date; `lunite parse`,
+//! program of a script crate, a Rust crate that also holds Lunite modules; `lunite test`, which
+//! runs each script in `tests/` as a test; `lunite new`, `init`, and `sync`, which make a script
+//! crate and keep its list of modules up to date; `lunite parse`,
 //! which reports the syntax errors of a file and prints its lossless tree; `lunite explain`, which
 //! prints the page of a diagnostic code; `lunite primer`, which prints a page on how Lunite differs
 //! from Lua and from Python; and `lunite` with no command, which starts an interactive prompt. The
@@ -19,6 +20,7 @@
 //! - [`args`] reads the command line into a command, or into the usage error that says what is
 //!   wrong with it, and holds the help text.
 //! - [`run`] runs `lunite run`.
+//! - [`test`] runs `lunite test`.
 //! - [`project`] finds the script crate that a command works on, asks Cargo for its dependencies,
 //!   and runs `lunite sync` and `lunite run` without a script.
 //! - [`create`] runs `lunite new` and `lunite init`.
@@ -39,9 +41,10 @@
 //! standard output. The diagnostics, a usage error with the help text after it, and every other
 //! error go to standard error, after the command's output; a script's warnings go there as it
 //! warns, and Cargo's messages as Cargo writes them. The binary exits with a [`Status`]: 0 for
-//! success, 1 when a diagnostic is an error, a script raised one, or a command on a script crate
-//! was refused or Cargo failed, 2 for a usage error, a file that couldn't be read, or a file or
-//! output that couldn't be written, and the low 8 bits of the status a script gave `os.exit`.
+//! success, 1 when a diagnostic is an error, a script raised one, a test failed, or a command on a
+//! script crate was refused or Cargo failed, 2 for a usage error, a file that couldn't be read, no
+//! test to run, or a file or output that couldn't be written, and the low 8 bits of the status that
+//! a script gave `os.exit`.
 //!
 //! [command-line spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/cli.md
 //! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
@@ -57,6 +60,7 @@ mod prompt;
 mod run;
 #[cfg(test)]
 mod scratch;
+mod test;
 mod text;
 mod tree;
 
@@ -90,11 +94,11 @@ fn main() -> ExitCode {
 enum Status {
     /// 0: the command did what it was asked, and found no error in the source.
     Success,
-    /// 1: a diagnostic is an error, a script raised one, or a command on a script crate was
-    /// refused or Cargo failed.
+    /// 1: a diagnostic is an error, a script raised one, a test failed, or a command on a script
+    /// crate was refused or Cargo failed.
     Failure,
-    /// 2: a usage error, a file that couldn't be read, or a file or output that couldn't be
-    /// written.
+    /// 2: a usage error, a file that couldn't be read, no test to run, or a file or output that
+    /// couldn't be written.
     Trouble,
     /// The status a script gave `os.exit`, of which the binary passes on the low 8 bits on every
     /// system, as Unix keeps of C's `exit`'s (ADR-0078).
@@ -212,8 +216,7 @@ fn command(program: &OsStr, args: &[OsString], out: &mut impl Write) -> io::Resu
     }
 }
 
-/// Runs `command`, which works on a script crate, in `folder`, the current folder, writing its
-/// output to `out`.
+/// Runs `command`, which `folder`, the current folder, decides, writing its output to `out`.
 ///
 /// # Errors
 ///
@@ -226,6 +229,7 @@ fn in_folder(
 ) -> io::Result<Report> {
     match command {
         CrateCommand::Run { script, cargo } => project::run(program, script, folder, cargo),
+        CrateCommand::Test(tests) => test::run(program, &tests, folder, out),
         CrateCommand::New(path) => create::new(&path, folder, out),
         CrateCommand::Init => create::init(folder, out),
         CrateCommand::Sync(cargo) => project::sync(folder, cargo, out),

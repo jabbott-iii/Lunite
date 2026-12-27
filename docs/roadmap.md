@@ -4343,7 +4343,15 @@ and the pages are part of the binary).
     - `SKILL.md` is at most 8,000 bytes, and its front matter follows the format.
   - Verify: `cargo test -p lunite-cli --locked`; `cargo test -p lunite --doc --locked`
 
-- [ ] **M15.8 — cli: `lunite test`**
+- [x] **M15.8 — cli: `lunite test`**
+  - Note: 2026-12-26, built. A state asks for a test's view of the crates with
+    `Lua::add_packages_for_tests`, which `lunite` gained for it. Every test sees the crate of the
+    current folder, wherever the test's file is.
+  - Note: `lunite run` still runs a script by its path as a loose script, in `tests/` and
+    `examples/` too. To find the crate, it would start Cargo in the project's folder, whose settings
+    can name a program to run, even with `--sandbox`. M18.4 settles that folder.
+  - Note: a test that calls `os.exit` passes with status 0 and fails with any other. A report shows
+    the last 16 KB of what a failed test wrote. Both are this task's choices.
   - Note (from M15.9): `skills/lunite/SKILL.md` says that there is no test command yet. Name
     `lunite test` there instead.
   - Note (from M14.6): `Project::find` in `crates/cli/src/project.rs` finds the crate of the current
@@ -4701,6 +4709,8 @@ giving each one's ID to `/next-task`, the instructions for a coding agent in
   - Verify: `cargo test -p lunite -p lunite-vm -p lunite-stdlib --locked`
 
 - [ ] **M18.3 — vm: a limit on output, and a host's check on a running script**
+  - Note (from M15.8): `lunite test` takes the seed and the limits of `lunite run`, so give it
+    `--output` and `--timeout` too. It holds only the end of what a test writes, whatever the limit.
   - Note: 2026-12-26, ADR-0100 counts every byte that leaves the state through a library, and lists
     the output sink, the error sink, and files. It names neither warnings, which go to a sink of
     their own, and which the VM also writes for an error in a finalizer, nor the message of an error
@@ -4724,6 +4734,10 @@ giving each one's ID to `/next-task`, the instructions for a coding agent in
   - Verify: `cargo test -p lunite -p lunite-cli --locked`
 
 - [ ] **M18.4 — cli: `lunite run` without files or a shell by default**
+  - Note (from M15.8): a test gets the state that `test_command` in `crates/cli/src/args.rs` asks
+    for, today `StateOptions::default()`, which grants everything. `project::synced` finds the crate
+    for `run` and `test`, and `Project::find` picks the folder that Cargo starts in. Once that is
+    settled, decide whether `lunite run examples/a.lit` finds its crate, which it doesn't today.
   - Note (from M15.9): `skills/lunite/SKILL.md` tells agents to pass `--sandbox`, and says what a
     script goes without. Change both here.
   - Note: 2026-12-25, with `--sandbox` as M3.14 built it, `require("util")` doesn't find `util.lit`

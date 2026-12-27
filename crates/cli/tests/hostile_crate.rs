@@ -1,6 +1,6 @@
-//! Runs `lunite run` and `lunite sync` on hostile script crates: ones that a user downloaded, or
-//! that a crate of the user's depends on. No crate gets its Rust code to run, or a file outside its
-//! folder read or written, as invariants 5 and 6 of `docs/specs/package.md` say.
+//! Runs `lunite run`, `lunite test`, and `lunite sync` on hostile script crates: ones that a user
+//! downloaded, or that a crate of the user's depends on. No crate gets its Rust code to run, or a
+//! file outside its folder read or written, as invariants 5 and 6 of `docs/specs/package.md` say.
 //!
 //! Which programs a project's settings can name depends on where Cargo starts. The unit tests of
 //! `src/project/cargo.rs` check that.
@@ -13,7 +13,7 @@ use std::path::Path;
 use workspace::{Workspace, native};
 
 /// The commands that read the crates of a project.
-const COMMANDS: [&str; 2] = ["run", "sync"];
+const COMMANDS: [&str; 3] = ["run", "test", "sync"];
 
 /// A workspace whose crate `game` depends on the crate `text`, with a file beside them that belongs
 /// to neither. The crate has a `Cargo.lock`, so Cargo has nothing to say when `lunite` runs it, and
@@ -67,6 +67,7 @@ fn no_command_runs_a_build_script() {
             r#"fn main() { std::fs::write("ran", "").expect("the file can be written"); }"#,
         );
     }
+    workspace.write("game/tests/a.lit", "require('text')\n");
     let ran = |folder: &str| workspace.path(&format!("{folder}/ran")).exists();
     workspace.lunite("text", &["sync"]).printed();
     for args in [
@@ -74,6 +75,8 @@ fn no_command_runs_a_build_script() {
         &["sync"],
         &["run", "--locked"],
         &["run", "--sandbox"],
+        &["test"],
+        &["test", "--locked"],
         &["sync", "--locked"],
     ] {
         workspace.lunite("game", args).printed();

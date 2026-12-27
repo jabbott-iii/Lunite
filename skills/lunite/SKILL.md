@@ -35,8 +35,11 @@ the command is right.
 5. When it fails, read the line that starts with `= hint:`, which often says
    what to write. `lunite explain P0026` explains the code of a syntax error,
    and `lunite run --format json main.lit` gives errors as JSON.
-6. Check results with `assert(value, "message")` in a script of its own. There
-   is no test command yet.
+6. Check results with `assert(value, "message")` in scripts directly in
+   `tests/`, and run them all with `lunite test --instructions 100000000`, which
+   stops an endless one. Each test runs in a state of its own, passes if it ends
+   without an error, and shows what it printed only when it fails. A test can
+   reach every file and the shell, so run only tests that you trust.
 
 ## Runs without an error, and does something else
 

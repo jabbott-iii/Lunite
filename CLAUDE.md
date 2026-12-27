@@ -212,7 +212,9 @@ each default limit (M3.20), and `Chunk::env`, which gives a chunk a table of the
 each script crate the modules of its own names, each loaded once per state for each version of its
 crate, `Chunk::package`, which makes a host's chunk belong to a crate, and `Error::Packages`,
 `Error::PackagesInstalled`, and `Error::UnknownPackage`, with the hostile tests of a crate that
-tries to reach another's modules (M14.5);
+tries to reach another's modules (M14.5), and `Lua::add_packages_for_tests`, which installs the
+graph for a state that runs a test of one crate, whose scripts see the crate as a dependent does,
+with its dev-dependencies (M15.8);
 `lunite-compiler`, which holds name resolution: each name as a local, an upvalue, a global, a
 constant, or the running function, function-wide locals with the reads that must check them,
 `global` and `nonlocal` declarations, upvalues in PUC-Rio's order, and self-recursion without an
@@ -256,7 +258,9 @@ and `explain`, which prints the page of a diagnostic code, one of the Markdown f
 `crates/cli/pages/codes/`, which are built into the binary, one for each code in the registry, and
 whose examples the tests run (M15.6), and `primer`, which prints `crates/cli/pages/primer.md`, one
 page of at most 12 KB on how Lunite differs from Lua and from Python, whose examples the tests run
-too (M15.7);
+too (M15.7), and `test`, which runs each `.lit` file directly in `tests/`, or each path given, as a
+test in a state of its own, with the crate that the current folder is in, shows what a test wrote
+only when it failed, and with `--format json` writes one object for each test (M15.8);
 `lunite-toml`, which holds TOML 1.0.0's values, each with its span, and `Datetime`; `parse`,
 which refuses each document TOML 1.0.0 forbids with an `ErrorKind` and its line and column, under
 `Limits` of 1 MiB and `MAX_DEPTH`, 128 levels, by default; `Document`, which keeps a document's text
@@ -337,9 +341,8 @@ examples, and `cargo xtask site` writes its FAQ and primer pages and its text fo
 `skills/lunite/` holds an Agent Skill, instructions that coding agents install to write Lunite in
 other projects, with a page that lists the library and one on embedding, and
 `.claude-plugin/marketplace.json` lets Claude Code install it; the tests run its examples and its
-tables of habits (M15.9). The next task is M15.8, `lunite test`, which runs each `.lit` file
-directly in `tests/`, or each path given, as a test in a state of its own (ADR-0085: a test is one
-file in `tests/`).
+tables of habits (M15.9). The next task is M17.1, the grammar of the denser syntax and the
+reference that M17.3's test with real models uses.
 
 ## Read before working
 

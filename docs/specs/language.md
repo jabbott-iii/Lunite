@@ -46,8 +46,8 @@ The extension matters only where Lunite finds a file without being given its nam
   ([`stdlib.md`](stdlib.md#libraries)). A script or a host may set any path, `./?.lua` included.
 - A script crate's modules are the `.lit` files under its `src/`
   ([`package.md`](package.md#script-crates-and-modules)).
-- `lunite test` (M15.8) and the commands that check code (M6 to M8) will look for `.lit` files when
-  the command line names none.
+- `lunite test` runs the `.lit` files directly in `tests/` when the command line names none, and the
+  commands that check code (M6 to M8) will look for `.lit` files the same way.
 
 A file that a command line or a script names is read whatever its extension, as `lunite run old.lua`
 and `dofile("rules.txt")` do, and its content decides what it means.

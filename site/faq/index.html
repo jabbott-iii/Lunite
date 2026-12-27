@@ -44,7 +44,7 @@
    {"@type": "Question", "name": "Does Lunite code take fewer tokens than Python?",
     "acceptedAnswer": {"@type": "Answer", "text": "Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with OpenAI's o200k_base vocabulary. A denser syntax and library are planned, with an estimate of 809 tokens for the same programs. The syntax will replace today's only if it passes a test with AI models."}},
    {"@type": "Question", "name": "How does an AI agent learn Lunite?",
-    "acceptedAnswer": {"@type": "Answer", "text": "From the lunite command, without a network. lunite primer prints the language on one page, and lunite explain P0026 says what the error with that code means and how to fix it. lunite run --format json reports each error as JSON. On this site, llms.txt lists the documents, and llms-full.txt holds the text of every page. There is also a skill, a folder of instructions that a coding agent reads when it works on Lunite. In Claude Code, run /plugin marketplace add jabbott-iii/Lunite, then /plugin install lunite@lunite. For another agent that reads Agent Skills, copy the folder to where that agent looks for skills."}},
+    "acceptedAnswer": {"@type": "Answer", "text": "From the lunite command, without a network. lunite primer prints the language on one page, and lunite explain P0026 says what the error with that code means and how to fix it. lunite test runs each script directly in a project's tests/ folder, and shows what a script printed only when it failed. With --format json, lunite run and lunite test report each error as JSON. On this site, llms.txt lists the documents, and llms-full.txt holds the text of every page. There is also a skill, a folder of instructions that a coding agent reads when it works on Lunite. In Claude Code, run /plugin marketplace add jabbott-iii/Lunite, then /plugin install lunite@lunite. For another agent that reads Agent Skills, copy the folder to where that agent looks for skills."}},
    {"@type": "Question", "name": "Does Lunite have a garbage collector?",
     "acceptedAnswer": {"@type": "Answer", "text": "Yes, and the program decides when it runs, not a timer. Lunite counts the references to each value, and frees a value as soon as nothing refers to it. A second collector frees values that refer to each other in a loop, at points that the script's own work decides. So with the same input and seed, a script frees the same values at the same points."}},
    {"@type": "Question", "name": "Which platforms does Lunite run on?",
@@ -156,9 +156,11 @@ tokens for the same programs. The syntax will replace today's only if it passes 
 models.</p>
 <h2 id="how-does-an-ai-agent-learn-lunite">How does an AI agent learn Lunite?</h2>
 <p>From the <code>lunite</code> command, without a network. <code>lunite primer</code> prints the language on one page, and
-<code>lunite explain P0026</code> says what the error with that code means and how to fix it. <code>lunite run
---format json</code> reports each error as JSON. On this site, <a href="../llms.txt">llms.txt</a> lists the
-documents, and <a href="../llms-full.txt">llms-full.txt</a> holds the text of every page.</p>
+<code>lunite explain P0026</code> says what the error with that code means and how to fix it. <code>lunite test</code>
+runs each script directly in a project's <code>tests/</code> folder, and shows what a script printed only when
+it failed. With <code>--format json</code>, <code>lunite run</code> and <code>lunite test</code> report each error as JSON. On this
+site, <a href="../llms.txt">llms.txt</a> lists the documents, and <a href="../llms-full.txt">llms-full.txt</a> holds the
+text of every page.</p>
 <p>There is also <a href="https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite">a skill</a>, a folder of
 instructions that a coding agent reads when it works on Lunite. In Claude Code, run
 <code>/plugin marketplace add jabbott-iii/Lunite</code>, then <code>/plugin install lunite@lunite</code>. For another

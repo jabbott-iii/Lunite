@@ -233,7 +233,9 @@ With `lunite run`:
 2. `lunite-package` reads the JSON with `lunite-json` and builds the same graph, reading each module
    from its crate's folder ([`specs/package.md`](specs/package.md#how-lunite-finds-the-crates)).
 3. `lunite run` updates the crate's `src/scripts.rs`, the generated file that holds its `PACKAGE`,
-   creates a state, installs the graph, and runs the crate's `src/main.lit`.
+   creates a state, installs the graph, and runs the crate's `src/main.lit`. `lunite test` does the
+   same for each of the crate's tests, with `Lua::add_packages_for_tests`, so that a test sees the
+   crate as a dependent does, with its dev-dependencies.
 
 Either way, each `require` resolves in the namespaces of the crate that holds the calling function,
 and each module loads once per state.

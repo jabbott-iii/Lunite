@@ -47,8 +47,8 @@ register holds, which the verifier can't check, ends the host's call with an int
 no protected call catches, `InvalidCode` (ADR-0051).
 
 Two presets cover common cases: `Libraries::SAFE`, the defaults above, and `Libraries::ALL`,
-everything, which the `lunite run` command uses because its user runs their own script. Since
-M3.14, `lunite run --sandbox` runs a script in a state made with `Options::default()` instead, so
+everything, which the `lunite run` command uses because its user runs their own script, and since
+M15.8 `lunite test`, for each test. Since M3.14, `lunite run --sandbox` runs a script in a state made with `Options::default()` instead, so
 a person can see what a script does with the defaults
 ([`cli.md`](cli.md#lunite-run)). Since M15.3, `--memory` and `--instructions` each set one limit of
 `lunite run`, with or without `--sandbox`

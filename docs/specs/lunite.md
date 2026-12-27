@@ -510,6 +510,11 @@ assert_eq!(result, "hello, world");
   crate, which `add_packages`, `add_module`, and `add_source_module` each refuse;
   `Error::PackagesInstalled` refuses a second graph; and `Error::UnknownPackage` refuses a chunk of
   a crate the state doesn't have.
+- Built in M15.8: `Lua::add_packages_for_tests(graph, package)` installs the graph for a state that
+  runs a test of the crate `package`, as `lunite test` does. Code outside every crate then sees the
+  crates as a script in that crate's `tests/` does, dev-dependencies included
+  ([`package.md`](package.md#how-a-state-uses-the-graph)). An ID that the graph lacks gives
+  `Error::UnknownPackage`.
 - Built in M3.22: a Rust function returns `Yield(values)` to suspend the coroutine that called
   it, and `Lua::spawn(&function, args)` starts a `Task` that the host runs with
   `Task::resume(&mut lua, args)`, which gives `Poll::Yielded`, `Poll::Done`, `Poll::Failed`, or,
@@ -746,8 +751,9 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   state; and a source module under the memory limit, the instruction limit, and the source
   length. `crates/vm/src/error.rs` checks `Error::ModuleNotFound`'s message with and without what
   the searchers said, and with a name that isn't valid UTF-8.
-- The script crates of a state, built in M14.5: `crates/lunite/tests/packages.rs`, as
-  [`package.md`](package.md#tests) describes for its invariant 2.
+- The script crates of a state, built in M14.5, and since M15.8 those of a state for a crate's
+  tests: `crates/lunite/tests/packages.rs`, as [`package.md`](package.md#tests) describes for its
+  invariant 2.
 - Invariant 1: `using_a_handle_after_its_state_is_dropped_returns_state_dropped` in
   `crates/lunite/tests/handles.rs` keeps a value, a table, a function, a list, and a set, drops
   their state, and checks that each use returns `Error::StateDropped` and each drop does nothing.

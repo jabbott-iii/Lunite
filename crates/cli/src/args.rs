@@ -15,6 +15,7 @@ use std::path::PathBuf;
 pub(crate) const USAGE: &str = "\
 usage: lunite [options]
        lunite run [options] [<script> [args...]]
+       lunite test [options] [<path>...]
        lunite parse [--tree] [--format <format>] <file>
        lunite new <path>
        lunite init
@@ -29,6 +30,7 @@ and otherwise runs standard input as a script.
 commands:
   run <script>   run a Lunite script, which gets the arguments after it
   run            in a script crate, run its program, src/main.lit
+  test           run each .lit file directly in tests/, or at each path, as a test
   parse <file>   report the syntax errors in a Lunite file
   new <path>     create a script crate, a Rust crate that holds Lunite modules
   init           make the current folder a script crate, keeping its files
@@ -45,19 +47,21 @@ options:
   -W             with run, turn warnings on
   --sandbox      with run or no command, give the code only the safe libraries,
                  under limits
-  --seed <n>     with run or no command, fix the order of a table's keys and the
-                 numbers of math.random, so that a run can be repeated
+  --seed <n>     with run, test, or no command, fix the order of a table's keys
+                 and the numbers of math.random, so that a run can be repeated
   --memory <bytes>
-                 with run or no command, stop code that would hold more memory
+                 with run, test, or no command, stop code that would hold more
+                 memory
   --instructions <n>
-                 with run or no command, stop code that runs more instructions
-                 in one call, such as the one that runs the script
+                 with run, test, or no command, stop code that runs more
+                 instructions in one call, such as the one that runs the script
   --format <format>
                  with run or parse, report errors as text, the default, or as
-                 json, one object on a line of standard error for each error
-  --locked       with run or sync, fail instead of changing Cargo.lock or
-                 src/scripts.rs
-  --offline      with run or sync, keep Cargo off the network
+                 json, one object on a line of standard error for each error;
+                 with test, report each test, on standard output
+  --locked       with run, test, or sync, fail instead of changing Cargo.lock
+                 or src/scripts.rs
+  --offline      with run, test, or sync, keep Cargo off the network
   --tree         with parse, also print the file's lossless syntax tree
   -h, --help     print this help
 ";
@@ -81,7 +85,7 @@ pub(crate) enum Command {
         /// How to report the errors.
         format: Format,
     },
-    /// Do something with a script crate, one that is in the current folder or will be.
+    /// Do something that the current folder decides, such as with the script crate it is in.
     Crate(CrateCommand),
     /// Print the page of a diagnostic code, which this is, as the command line gives it.
     Explain(OsString),
@@ -89,7 +93,8 @@ pub(crate) enum Command {
     Primer,
 }
 
-/// What the command line asks for of a script crate, which the current folder decides.
+/// What the command line asks for that the current folder decides: something of the script crate
+/// that is there or will be, or the tests, which are in the crate or in the folder itself.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum CrateCommand {
     /// Run the program of the crate that the current folder is in, `src/main.lit`.
@@ -99,6 +104,9 @@ pub(crate) enum CrateCommand {
         /// How to ask Cargo for the crate.
         cargo: CargoOptions,
     },
+    /// Run tests, those of the crate that the current folder is in, those in the folder itself, or
+    /// those that the command line names.
+    Test(Tests),
     /// Create a crate in a new folder, whose path this is.
     New(PathBuf),
     /// Make the current folder a crate.
@@ -127,7 +135,21 @@ pub(crate) struct Script {
     pub(crate) args: Vec<OsString>,
 }
 
-/// How `run` and `parse` report errors, which `--format` chooses (ADR-0084: the errors of `run` as
+/// The tests to run, and how.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Tests {
+    /// The files that the command line names, or none, for those directly in `tests/`.
+    pub(crate) paths: Vec<PathBuf>,
+    /// The state that each test runs in. It is a trusted one, as `lunite run` gives a script, since
+    /// no option of `test` chooses another.
+    pub(crate) state: StateOptions,
+    /// How to report each test.
+    pub(crate) format: Format,
+    /// How to ask Cargo for the crate, when there is one.
+    pub(crate) cargo: CargoOptions,
+}
+
+/// How `run` and `parse` report errors, and `test` how each test ended, which `--format` chooses (ADR-0084: the errors of `run` as
 /// JSON on standard error).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Format {
@@ -316,6 +338,7 @@ pub(crate) fn parse(args: &[OsString]) -> Result<Command, Usage> {
     };
     match first.to_str() {
         Some("run") => run_command(args),
+        Some("test") => test_command(rest),
         Some("parse") => parse_command(rest),
         Some("new") => new_command(rest),
         Some("init") => init_command(rest),
@@ -379,6 +402,41 @@ fn parse_command(args: &[OsString]) -> Result<Command, Usage> {
     }
     path.map(|path| Command::Parse { path, tree, format })
         .ok_or(Usage::NoFile)
+}
+
+/// Reads the arguments of `test`: its options and the paths of the tests, in any order. After `--`,
+/// every argument is a path, so `test -- --seed` runs a file named `--seed`.
+fn test_command(args: &[OsString]) -> Result<Command, Usage> {
+    let mut tests = Tests {
+        paths: Vec::new(),
+        state: StateOptions::default(),
+        format: Format::default(),
+        cargo: CargoOptions::default(),
+    };
+    let mut options = true;
+    let mut position = 0;
+    while let Some(arg) = args.get(position) {
+        match arg.to_str() {
+            Some("--") if options => options = false,
+            Some("--seed") if options => {
+                tests.state.seed = Some(number(args, &mut position, "--seed")?);
+            }
+            Some("--memory") if options => {
+                tests.state.memory = Some(number(args, &mut position, "--memory")?);
+            }
+            Some("--instructions") if options => {
+                tests.state.instructions = Some(number(args, &mut position, "--instructions")?);
+            }
+            Some("--format") if options => tests.format = format_argument(args, &mut position)?,
+            Some("--locked") if options => tests.cargo.locked = true,
+            Some("--offline") if options => tests.cargo.offline = true,
+            Some("-h" | "--help") if options => return Ok(Command::Help),
+            _ if options && is_option(arg) => return Err(Usage::UnknownOption(arg.clone())),
+            _ => tests.paths.push(PathBuf::from(arg)),
+        }
+        position += 1;
+    }
+    Ok(Command::Crate(CrateCommand::Test(tests)))
 }
 
 /// Reads the arguments of `new`: the path of the crate to create. After `--`, every argument is a
@@ -585,7 +643,7 @@ mod tests {
 
     use super::{
         CargoOptions, Command, CrateCommand, Format, Prompt, Script, Start, StateOptions, Step,
-        Trust, Usage, parse,
+        Tests, Trust, Usage, parse,
     };
 
     fn parse_args(args: &[&str]) -> Result<Command, Usage> {
@@ -1003,6 +1061,87 @@ mod tests {
         );
     }
 
+    /// What `test` asks for with `paths` and `state`, in the text format.
+    fn run_tests(
+        paths: &[&str],
+        state: StateOptions,
+        cargo: CargoOptions,
+    ) -> Result<Command, Usage> {
+        Ok(Command::Crate(CrateCommand::Test(Tests {
+            paths: paths.iter().map(PathBuf::from).collect(),
+            state,
+            format: Format::Text,
+            cargo,
+        })))
+    }
+
+    #[test]
+    fn reads_test_with_its_paths_and_options_in_any_order() {
+        let none = StateOptions::default();
+        assert_eq!(parse_args(&["test"]), run_tests(&[], none, cargo(&[])));
+        assert_eq!(
+            parse_args(&["test", "b.lit", "--locked", "a.lit", "--offline"]),
+            run_tests(&["b.lit", "a.lit"], none, cargo(&["--locked", "--offline"]))
+        );
+        let limited = StateOptions {
+            seed: Some(3),
+            memory: Some(1_000_000),
+            instructions: Some(5),
+            ..none
+        };
+        assert_eq!(
+            parse_args(&[
+                "test",
+                "--seed",
+                "1",
+                "--memory",
+                "1000000",
+                "a.lit",
+                "--instructions",
+                "5",
+                "--seed",
+                "3"
+            ]),
+            run_tests(&["a.lit"], limited, cargo(&[]))
+        );
+        // After `--`, every argument is a path.
+        assert_eq!(
+            parse_args(&[
+                "test", "-", "--", "--seed", "--help", "--locked", "--", "-x"
+            ]),
+            run_tests(
+                &["-", "--seed", "--help", "--locked", "--", "-x"],
+                none,
+                cargo(&[])
+            )
+        );
+        for args in [&["test", "--help"][..], &["test", "a.lit", "-h"]] {
+            assert_eq!(parse_args(args), Ok(Command::Help), "{args:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_the_options_that_test_lacks_and_a_missing_number() {
+        for option in ["--sandbox", "-W", "-e", "-l", "-i", "--tree", "--seed=1"] {
+            assert_eq!(
+                parse_args(&["test", option]),
+                Err(Usage::UnknownOption(OsString::from(option))),
+                "{option}"
+            );
+        }
+        for option in ["--seed", "--memory", "--instructions"] {
+            assert_eq!(
+                parse_args(&["test", option]),
+                Err(Usage::MissingArgument(option))
+            );
+            assert_eq!(
+                parse_args(&["test", option, "x"]),
+                parse_args(&["run", option, "x"])
+            );
+            assert!(parse_args(&["test", option, "x"]).is_err(), "{option}");
+        }
+    }
+
     #[test]
     fn reads_new_and_the_path_of_the_crate() {
         let new = |path: &str| Ok(Command::Crate(CrateCommand::New(PathBuf::from(path))));
@@ -1196,13 +1335,14 @@ mod tests {
             Command::Run(script) | Command::Crate(CrateCommand::Run { script, .. }) => {
                 Some(script.format)
             }
+            Command::Crate(CrateCommand::Test(tests)) => Some(tests.format),
             Command::Parse { format, .. } => Some(format),
             _ => None,
         })
     }
 
     #[test]
-    fn reads_the_format_of_run_and_parse_and_the_last_of_two_counts() {
+    fn reads_the_format_of_run_test_and_parse_and_the_last_of_two_counts() {
         for (args, format) in [
             (&["run", "a.lit"][..], Format::Text),
             (&["run", "--format", "json", "a.lit"], Format::Json),
@@ -1211,6 +1351,12 @@ mod tests {
             (&["run", "--format", "json", "--locked"], Format::Json),
             (
                 &["run", "--format", "json", "--format", "text", "a.lit"],
+                Format::Text,
+            ),
+            (&["test"], Format::Text),
+            (&["test", "--format", "json"], Format::Json),
+            (
+                &["test", "--format", "json", "a.lit", "--format", "text"],
                 Format::Text,
             ),
             (&["parse", "a.lit"], Format::Text),
@@ -1227,7 +1373,7 @@ mod tests {
             assert_eq!(format_of(args), Ok(Some(format)), "{args:?}");
         }
         // The help is the same in every format.
-        for command in ["run", "parse"] {
+        for command in ["run", "test", "parse"] {
             let args = [command, "--format", "json", "--help"];
             assert_eq!(format_of(&args), Ok(None), "{command}");
         }
@@ -1243,7 +1389,7 @@ mod tests {
 
     #[test]
     fn rejects_a_missing_or_unknown_format() {
-        for command in ["run", "parse"] {
+        for command in ["run", "test", "parse"] {
             assert_eq!(
                 parse_args(&[command, "--format"]),
                 Err(Usage::MissingArgument("--format")),

@@ -1,7 +1,7 @@
 //! The script crate that a command works on, a Rust crate that also holds Lunite modules (ADR-0081:
 //! packages are Rust crates, managed by Cargo), as the [package spec] describes. [`Project::find`]
 //! finds it from the current folder and asks Cargo for its dependencies, [`run`] runs its program,
-//! and [`sync`] writes its `src/scripts.rs`.
+//! [`synced`] gives it to `lunite test`, and [`sync`] writes its `src/scripts.rs`.
 //!
 //! # The parts
 //!
@@ -45,12 +45,13 @@ pub(crate) enum Synced {
 
 /// A script crate that Cargo listed, with the crates it depends on.
 #[derive(Debug)]
-struct Project {
+pub(crate) struct Project {
     /// The crate's folder, which holds its `Cargo.toml`.
-    folder: PathBuf,
-    graph: ModuleGraph,
+    pub(crate) folder: PathBuf,
+    /// The crate and all it depends on.
+    pub(crate) graph: ModuleGraph,
     /// The crate, one of `graph`'s.
-    package: PackageId,
+    pub(crate) package: PackageId,
     /// What the crate's `src/scripts.rs` must hold.
     scripts: String,
 }
@@ -116,6 +117,17 @@ impl Project {
     }
 }
 
+/// Returns the script crate that `from`, the current folder, is in, as [`Project::find`] finds it,
+/// once its `src/scripts.rs` is up to date, or `None` outside a script crate. `lunite run` and
+/// `lunite test` both start this way, so that a module they reach is one that a host will find too.
+pub(crate) fn synced(from: &Path, options: CargoOptions) -> Result<Option<Project>, Report> {
+    Project::find(from, options).and_then(|project| {
+        project
+            .map(|project| project.sync(from, options).map(|_| project))
+            .transpose()
+    })
+}
+
 /// Runs the program of the script crate that `from`, the current folder, is in, as `lunite run`
 /// without a script does: it writes the crate's `src/scripts.rs` when that is out of date, and then
 /// runs `src/main.lit` as [`run_program`] says. `script` is the command line, without a script.
@@ -131,9 +143,8 @@ pub(crate) fn run(
     from: &Path,
     options: CargoOptions,
 ) -> io::Result<Report> {
-    let main = Project::find(from, options)
+    let main = synced(from, options)
         .and_then(|project| project.ok_or_else(|| Report::usage(&Usage::NoScript)))
-        .and_then(|project| project.sync(from, options).map(|_| project))
         .and_then(|project| project.program(from));
     match main {
         Ok((path, main)) => {

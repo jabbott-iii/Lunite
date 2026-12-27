@@ -230,19 +230,21 @@ it has: its message alone, or its message and then its hint, after two spaces.
 
 Built in M15.5 as described here, in `crates/cli/src/json.rs`, for `lunite run` and `lunite parse`
 (ADR-0084: the errors of `run` as JSON on standard error). `lunite check` will reuse its writer
-(M6.10). Each object is on one line, which ends with a line feed. Its `type` says what it reports:
+(M6.10), and since M15.8 `lunite test` writes an object for each test, on standard output. Each
+object is on one line, which ends with a line feed. Its `type` says what it reports:
 
 - `diagnostic`: a problem that has a code, such as a syntax error
 - `error`: any other error that stopped a script, such as a runtime error
 - `limit`: a limit that stopped a script
+- `test`: how a test of `lunite test` ended (M15.8)
 
 The names and meanings of the fields are stable, so a program can rely on them. A later version may
 add a field, so a program ignores each one it doesn't know.
 
 | Field | In | Holds |
 | :- | :- | :- |
-| `type` | All | `"diagnostic"`, `"error"`, or `"limit"` |
-| `message` | All | The message. A diagnostic's is the one after its code in the text format, and any other's is the one after `lunite:` |
+| `type` | All | `"diagnostic"`, `"error"`, `"limit"`, or `"test"` |
+| `message` | `diagnostic`, `error`, `limit` | The message. A diagnostic's is the one after its code in the text format, and any other's is the one after `lunite:` |
 | `file`, `line`, `column` | `diagnostic`, `error` | Where the span starts: the file as the command names it, then the line and the column, both counted from 1, with columns in bytes. All three are `null` for an error that points at no place in the script |
 | `code`, `severity` | `diagnostic` | Two strings, such as `"P0013"` and `"error"` |
 | `notes` | `diagnostic` | A list of strings, which the text format shows after `= hint:` |
@@ -250,6 +252,10 @@ add a field, so a program ignores each one it doesn't know.
 | `hint` | `error` | The hint, a string, or `null` |
 | `traceback` | `error` | A list of frames, the innermost first, each with its `chunk`, `line`, and `function`. The `line` of a native function is `null`, and its `chunk` is `"[C]"` |
 | `seed` | `error`, `limit` | The state's seed, a string of decimal digits |
+| `file` | `test` | The test's file, as the text format names it |
+| `passed` | `test` | `true` or `false` |
+| `error` | `test` that failed | The object of the error that ended the test: a `diagnostic`, an `error`, or a `limit` |
+| `output` | `test` that failed | What the test wrote, a string, cut as [`cli.md`](cli.md#lunite-test-adr-0085) says. Bytes that aren't UTF-8 become U+FFFD |
 
 For example, `print(t.x)` on line 3 of `main.lit`, where `t` is `nil`, gives this object, shown here
 on several lines:
@@ -286,6 +292,13 @@ A file that holds `if x:`, `  print(2)`, and `end`, each on a line of its own, g
     }
   ]
 }
+```
+
+A test that fails gives an object such as this one, where `…` stands for the rest of the error's
+object:
+
+```text
+{"type":"test","file":"tests/score.lit","passed":false,"error":{"type":"error",…},"output":"score: 30\n"}
 ```
 
 - `parse` writes an object for each error of a file. `run` stops at the first, and writes the object
