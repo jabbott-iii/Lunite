@@ -9,6 +9,8 @@
 //! metamethods, as `rawlen` and `rawget` read them, and counts a work unit for each before it
 //! reads them.
 
+use std::convert::identity;
+
 use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{raise, table_handle, type_error, type_name, value};
@@ -225,12 +227,12 @@ pub(crate) fn release_all(heap: &mut Heap, values: Vec<Value>) -> Result<(), Err
 /// Returns the new collection `build` makes of `values`, as a counted reference that the caller
 /// owns, and releases `values`.
 pub(crate) fn built(
-    heap: &mut Heap,
+    call: &mut NativeCall<'_>,
     values: Vec<Value>,
-    build: fn(&mut Heap, &[Value]) -> Result<Value, Error>,
+    build: fn(&mut NativeCall<'_>, &[Value]) -> Result<Value, Error>,
 ) -> Result<Value, Error> {
-    let made = build(heap, &values);
-    release_all(heap, values).and(made)
+    let made = build(call, &values);
+    release_all(call.heap(), values).and(made)
 }
 
 /// Returns a new list of `values`, as a counted reference that the caller owns. The list counts its
@@ -249,16 +251,25 @@ pub(crate) fn list_of(heap: &mut Heap, values: &[Value]) -> Result<Value, Error>
 
 /// Returns a new set of `values`, as a counted reference that the caller owns, or the error a set
 /// raises for a value that can't be a member, such as `unhashable type: 'list'`.
-pub(crate) fn set_of(heap: &mut Heap, values: &[Value]) -> Result<Value, Error> {
-    heap.create_set(values.len()).and_then(|set| {
+///
+/// Adding a value counts the work of comparing it with an equal member, a long string or the parts
+/// of a tuple, and can't stop partway, so the instruction limit is checked before each value: those
+/// that hold one large tuple would otherwise compare it once each (ADR-0107).
+pub(crate) fn set_of(call: &mut NativeCall<'_>, values: &[Value]) -> Result<Value, Error> {
+    let left = call.heap().work_left().unwrap_or(u64::MAX);
+    let start = call.heap().work_units();
+    call.heap().create_set(values.len()).and_then(|set| {
         let filled = set_handle(set).map_or(Ok(()), |handle| {
-            values
-                .iter()
-                .try_for_each(|&value| heap.set_add(handle, value))
+            values.iter().try_for_each(|&value| {
+                // Past the limit, no unit is left to take, so this one is refused.
+                let passed = call.heap().work_units().saturating_sub(start) > left;
+                call.spend(usize::from(passed))
+                    .and_then(|()| call.heap().set_add(handle, value))
+            })
         });
         filled
             .map(|()| set)
-            .or_else(|error| heap.release(set).and(Err(error)))
+            .or_else(|error| call.heap().release(set).and(Err(error)))
     })
 }
 
@@ -286,16 +297,17 @@ fn constructor_error(call: &mut NativeCall<'_>, kind: &str, source: Value) -> Er
         || kind.as_bytes().to_vec(),
         |variable| variable.name.as_bytes().to_vec(),
     );
-    let got = type_name(call.heap(), source);
-    let message = [
-        b"bad argument #1 to '",
-        name.as_slice(),
-        b"' (",
-        SOURCES.as_bytes(),
-        b" expected, got ",
-        &got,
-        b")",
-    ]
-    .concat();
-    raise(call, &message)
+    type_name(call, source).map_or_else(identity, |got| {
+        let message = [
+            b"bad argument #1 to '",
+            name.as_slice(),
+            b"' (",
+            SOURCES.as_bytes(),
+            b" expected, got ",
+            &got,
+            b")",
+        ]
+        .concat();
+        raise(call, &message)
+    })
 }

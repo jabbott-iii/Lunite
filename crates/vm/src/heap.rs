@@ -17,7 +17,7 @@ use crate::string::Strings;
 use crate::table::{self, Context, KeyChange, Mode, Sizes, Table};
 use crate::userdata::Userdata;
 use crate::vm::Thread;
-use crate::work::Work;
+use crate::work::{Work, byte_units};
 use crate::{Arena, Arenas, Error, Handle, Meter, Object, Value};
 
 /// The bytes each entry of the table of object IDs counts: the object, its ID, and the hash table's
@@ -372,8 +372,13 @@ impl Heap {
         self.meter.bytes()
     }
 
-    /// Returns the work units the heap has counted since it was made: one for each probe step past
-    /// the first in a table's hash part or in the intern table of short strings. The count stops
+    /// Returns the work units the heap has counted since it was made, for the work inside one
+    /// operation that grows with a script's data. Among them are one for each probe step past the
+    /// first in a hash table, for each 64 bytes that an operation copies, compares, or reads, for
+    /// each element that an operator on lists, tuples, or sets goes through, and for each object
+    /// that a loop collection visits past those that allocations have paid for, as
+    /// [`Heap::collect`] says, and what native functions count with [`Heap::spend`]. The sandbox
+    /// spec lists them all (ADR-0107: one work unit for each 64 bytes in the VM). The count stops
     /// at `u64::MAX`.
     #[must_use]
     pub const fn work_units(&self) -> u64 {
@@ -447,6 +452,54 @@ impl Heap {
                 Ok(())
             }
         }
+    }
+
+    /// Checks that the running call from the host hasn't taken more than its instruction limit
+    /// allows, for an operation that counts its work as it goes, because it can't know it first:
+    /// it checks before each step, and so stops one step past the limit at most.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InstructionLimit`] when the call has taken more.
+    pub(crate) fn check_limit(&self) -> Result<(), Error> {
+        self.limits
+            .instructions
+            .filter(|&limit| self.spent() > limit)
+            .map_or(Ok(()), |limit| Err(Error::InstructionLimit { limit }))
+    }
+
+    /// Returns whether an instruction of a task that may pause may do more work than the instruction
+    /// limit leaves: it may until it has gone a whole budget past the limit, so that a loop inside
+    /// one instruction ends.
+    pub(crate) fn may_overrun(&self) -> bool {
+        self.limits
+            .instructions
+            .is_none_or(|limit| self.spent() <= limit.saturating_mul(2))
+    }
+
+    /// Runs `operation` with a whole instruction budget of its own, whatever the running call from
+    /// the host has taken, and then counts its work in the call's too, so that the call stops or
+    /// pauses at its next instruction if it has none left.
+    pub(crate) fn with_budget<T>(&mut self, operation: impl FnOnce(&mut Self) -> T) -> T {
+        let start = self.budget_start;
+        self.start_budget();
+        let done = operation(self);
+        self.budget_start = start;
+        done
+    }
+
+    /// Runs `operation`, and keeps only the work units it counts past `credit`, for work that
+    /// something before it has paid for.
+    pub(crate) fn on_credit<T>(
+        &mut self,
+        credit: u64,
+        operation: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let before = self.work.units();
+        let done = operation(self);
+        let units = self.work.units().saturating_sub(before);
+        self.work.take_back(units.min(credit));
+        done
     }
 
     /// Returns the work units and instructions that the running call from the host may still take
@@ -611,7 +664,7 @@ impl Heap {
     ///
     /// Returns [`Error::StaleHandle`] when `handle` names no live string.
     pub fn string_hash(&mut self, handle: Handle) -> Result<u64, Error> {
-        self.strings.hash(handle, self.key)
+        self.strings.hash(handle, self.key, &mut self.work)
     }
 
     /// Returns whether the strings `a` and `b` name have the same bytes.
@@ -624,6 +677,31 @@ impl Heap {
     /// Returns [`Error::StaleHandle`] when `a` or `b` names no live string.
     pub fn strings_equal(&self, a: Handle, b: Handle) -> Result<bool, Error> {
         self.strings.equal(a, b)
+    }
+
+    /// Returns the length of the string `handle` names, or 0 for a handle that names no live
+    /// string, which the operation that works on it then refuses.
+    pub(crate) fn string_len(&self, handle: Handle) -> usize {
+        self.string_bytes(handle).map_or(0, <[u8]>::len)
+    }
+
+    /// Returns the work units that [`Heap::raw_equal`] takes for `a` and `b`: one for each 64 bytes
+    /// of two strings of the same length that aren't one string, and none for any other pair, which
+    /// their handles, their lengths, or their values settle.
+    pub(crate) fn equal_units(&self, a: Value, b: Value) -> usize {
+        match (a, b) {
+            (Value::String(a), Value::String(b)) if a != b => {
+                let len = self.string_len(a);
+                let units = byte_units(len);
+                // A short string counts none, so most comparisons look at one length.
+                if units > 0 && len == self.string_len(b) {
+                    units
+                } else {
+                    0
+                }
+            }
+            _ => 0,
+        }
     }
 
     /// Returns the text of `error`, as PUC-Rio Lua 5.5.1's `lua` writes an error that reaches it:

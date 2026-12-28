@@ -14,10 +14,13 @@ use std::fmt;
 use std::mem;
 
 use crate::arena::{IDENTIFIED, Left};
-use crate::function::Cell;
+use crate::collection::Sequence;
+use crate::function::{Cell, Closure, Native};
 use crate::meta::Marked;
 use crate::meter;
 use crate::table::{Mode, Table};
+use crate::userdata::Userdata;
+use crate::vm::Thread;
 use crate::{Error, Handle, Heap, Value};
 
 /// The bytes each entry of the list of candidates counts: a [`Collectable`] takes 12, and the
@@ -29,6 +32,13 @@ const WEAK_CHARGE: u64 = 8;
 
 /// The most entries the list of candidates or the list of weak tables holds.
 const MAX_ENTRIES: usize = u32::MAX as usize;
+
+/// The bytes allocated since the last collection that pay for one work unit of the next
+/// (ADR-0107). A scheduled collection comes once a state has allocated as many bytes as the last
+/// one left in use, at the `pause` a state starts with, so it visits at most twice what was
+/// allocated: at most one object for each 16 bytes, since the smallest object a script makes, a
+/// cell, counts 40. So the call that a scheduled collection falls in doesn't pay for it.
+const PAID_BYTES: u64 = 16;
 
 /// The collector field of an object that is neither a candidate nor visited.
 const UNLISTED: u32 = 0;
@@ -372,6 +382,12 @@ impl Heap {
     /// the bytes in use after the collection. The finalizers that a limit held for the next
     /// collection may run again, first, at the next safe point (ADR-0059).
     ///
+    /// Each object that the collection visits counts a work unit, and one for each 64 bytes of the
+    /// references it holds, and so does each weak table each time the collection looks through it
+    /// (ADR-0107). The bytes allocated since the last collection have paid for one unit each 16 of
+    /// them, so only the units past those count. The instruction limit never stops a collection
+    /// partway: a script that one took past it stops at its next instruction.
+    ///
     /// # Errors
     ///
     /// Returns [`Error::OutOfMemory`] when the collection's own table of the objects it visits
@@ -405,6 +421,12 @@ impl Heap {
         if self.finalizing {
             return Ok(false);
         }
+        let paid = self.allocated_since() / PAID_BYTES;
+        self.on_credit(paid, Self::collect_loops).map(|()| true)
+    }
+
+    /// Runs one loop collection, as [`Heap::collect`] describes it.
+    fn collect_loops(&mut self) -> Result<(), Error> {
         self.release_finalizers();
         let before = self.bytes();
         let swept = self.sweep_weak();
@@ -426,10 +448,14 @@ impl Heap {
                     .and_then(|()| self.sweep_weak())
                     .map(|()| garbage)
             })
-            .map(|garbage| {
-                self.finish(before, garbage);
-                true
-            })
+            .map(|garbage| self.finish(before, garbage))
+    }
+
+    /// Returns the bytes allocated since the last collection ended.
+    const fn allocated_since(&self) -> u64 {
+        self.meter
+            .allocated()
+            .saturating_sub(self.collector.allocated)
     }
 
     /// Returns whether the schedule by allocation count calls for a collection: automatic
@@ -438,10 +464,9 @@ impl Heap {
     pub(crate) fn collection_due(&self) -> bool {
         let collector = &self.collector;
         let pause = u64::from(collector.params[CollectorParam::Pause as usize]);
-        let since = self.meter.allocated().saturating_sub(collector.allocated);
         collector.automatic
             && !self.finalizing
-            && since > collector.in_use.saturating_mul(pause) / 100
+            && self.allocated_since() > collector.in_use.saturating_mul(pause) / 100
     }
 
     /// Starts the schedule by allocation count from the bytes in use now, as if a collection had
@@ -682,6 +707,19 @@ impl Heap {
         if !self.collector.overflowed {
             return Ok(list);
         }
+        // The walk looks at the free slots too, of which a script may have left many.
+        [
+            self.tables.slots(),
+            self.sequences.slots(),
+            self.sets.slots(),
+            self.closures.slots(),
+            self.natives.slots(),
+            self.cells.slots(),
+            self.userdata.slots(),
+            self.threads.slots(),
+        ]
+        .into_iter()
+        .for_each(|slots| self.work.add(slots));
         let objects = self
             .tables
             .live_objects()
@@ -744,7 +782,33 @@ impl Heap {
 
     /// Takes `table`, whose mode has just become strong, out of the list of weak tables.
     pub(crate) fn unlist_weak(&mut self, table: Handle) {
+        self.count_weak_list();
         self.collector.weak.retain(|&weak| weak != table);
+    }
+
+    /// Counts the work of a search through the list of weak tables, by the bytes it takes.
+    fn count_weak_list(&self) {
+        let charge = meter::charge(self.collector.weak.len(), WEAK_CHARGE);
+        self.work.add_charge(charge);
+    }
+
+    /// Counts the work of looking at `object` and at each reference it holds: a unit, and one for
+    /// each 64 bytes that its parts count (ADR-0107).
+    fn count_look(&self, object: Collectable) {
+        let parts = match object {
+            Collectable::Table(handle) => self.tables.get(handle).map(Table::parts_charge),
+            Collectable::List(handle) | Collectable::Tuple(handle) => {
+                self.sequences.get(handle).map(Sequence::parts_charge)
+            }
+            Collectable::Set(handle) => self.sets.get(handle).map(Table::parts_charge),
+            Collectable::Function(handle) => self.closures.get(handle).map(Closure::parts_charge),
+            Collectable::Native(handle) => self.natives.get(handle).map(Native::parts_charge),
+            Collectable::Cell(_) => Ok(0),
+            Collectable::Userdata(handle) => self.userdata.get(handle).map(Userdata::parts_charge),
+            Collectable::Thread(handle) => self.threads.get(handle).map(Thread::parts_charge),
+        };
+        self.work.step();
+        self.work.add_charge(parts.unwrap_or(0));
     }
 
     /// Removes the dead entries of every weak table, and releases the parts of them that the
@@ -769,8 +833,10 @@ impl Heap {
     }
 
     /// Removes the dead entries of the weak table `table`, adding the parts it counted to
-    /// `dropped`. The table leaves its slot meanwhile, as [`Heap::with_table`] takes it.
+    /// `dropped`. The table leaves its slot meanwhile, as [`Heap::with_table`] takes it, and counts
+    /// a work unit on top of those of its parts, since a script may make many empty ones.
     fn remove_dead(&mut self, table: Handle, dropped: &mut Vec<Value>) -> Result<(), Error> {
+        self.work.step();
         let mut taken = self
             .tables
             .get_mut(table)
@@ -792,6 +858,7 @@ impl Heap {
             .collector
             .weak
             .iter()
+            .inspect(|&&handle| self.count_look(Collectable::Table(handle)))
             .filter_map(|&handle| self.tables.get(handle).ok().map(|table| (handle, table)))
             .flat_map(|(handle, table)| {
                 table
@@ -927,6 +994,7 @@ impl Heap {
         let mut done = Ok(());
         while let Some(position) = analysis.stack.pop() {
             let object = analysis.entries[position].object;
+            self.count_look(object);
             done = done
                 .and_then(|()| self.children(object, analysis))
                 .and_then(|()| {
@@ -1315,6 +1383,7 @@ impl Heap {
         }
         // The objects held for the next collection stay in the tables of weak values until then.
         self.collector.cleared = self.finalizers.len() - self.held;
+        self.count_weak_list();
         let weak_values = self.collector.weak.iter().any(|&table| {
             self.tables
                 .get(table)
@@ -1355,6 +1424,7 @@ impl Heap {
         let mut entries = Vec::new();
         let mut found = Ok(());
         for &handle in &self.collector.weak {
+            self.count_look(Collectable::Table(handle));
             let table = self
                 .tables
                 .get(handle)

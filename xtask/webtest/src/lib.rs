@@ -1,7 +1,8 @@
 //! `lunite-webtest` is the WebAssembly module that the browser test harness runs. It checks the
-//! conformance and extension scripts, their stored collection logs, the saved fuzz inputs, and a
-//! script crate compiled into it through the API of the `lunite` crate, in a browser, and hands its
-//! report to the page that loaded it, as the [quality document] describes.
+//! conformance and extension scripts, their stored collection logs, the saved fuzz inputs, the test
+//! kit's scripts whose work is counted, and a script crate compiled into it through the API of the
+//! `lunite` crate, in a browser, and hands its report to the page that loaded it, as the
+//! [quality document] describes.
 //!
 //! `cargo xtask test --target wasm32-unknown-unknown` builds the crate's binary for
 //! `wasm32-unknown-unknown`, serves it with the page `xtask/webtest/page.html` from a local HTTP
@@ -41,6 +42,13 @@
 //!   purpose, are left out.
 //! - `tests/conformance/io.lit`, `tests/conformance/os.lit`, and `tests/extensions/files.lit` are
 //!   left out, because they open files (ADR-0076).
+//!
+//! The case after those is `crates/testkit/src/units.rs`, the file of the test kit's counted
+//! scripts, which Cargo compiles into this module. Each must take the instructions and work units
+//! recorded for it, so that a script stops at the same point in a browser as anywhere else
+//! (ADR-0107: one work unit for each 64 bytes in the VM). The search for what a script takes runs it
+//! again and again under other instruction limits, each time in a fresh state with hash seed 0,
+//! every library, a clock at the Unix epoch, and no other limit.
 //!
 //! The last case is `xtask/webtest/fixture`, the folder of `lunite-fixture`, a script crate: a Rust
 //! crate that also holds Lunite modules, which Cargo compiles into this module as it does into any

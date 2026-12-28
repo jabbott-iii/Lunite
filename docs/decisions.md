@@ -1737,7 +1737,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0037 — Let scripts wait on the host, and let a budget pause a script instead of stopping it
 
 - **Status:** Accepted; ADR-0066 settles what it left open: tasks run only from the host, a dropped
-  task closes at the state's next operation, and a pause holds a task's whole chain of coroutines
+  task closes at the state's next operation, and a pause holds a task's whole chain of coroutines;
+  ADR-0107 lets a comparison pause partway, and other work inside an instruction pass the budget
 - **Date:** 2026-11-24
 - **Context:**
   - Game and server scripts often wait: `wait(1.0)` until a later frame, or `await_input()` until
@@ -4959,7 +4960,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0076 — Report the web harness's results through repeated calls of `main`, and leave the scripts that open files out of the web run
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0107 raises the `interpreter` target's limit, which a saved input runs
+  under, to 40,000 instructions
 - **Date:** 2026-12-13
 - **Context:**
   - ADR-0028 (the targets, host services, math, and tests of the six platforms) has a harness of
@@ -6584,3 +6586,133 @@ it is `Proposed`, and no code may depend on it.
     exceptions, or `while`. Of the 128 answers that passed in Python, 80 use one of them.
 - **Revisit when:** M17.11 finds that a session costs a median of more than 1.77 times Python's
   price, this test's result, although the models then have the finished errors and page.
+
+## ADR-0107 — Count one work unit for each 64 bytes that the VM copies or compares, and count compiling, collections, and caught errors
+
+- **Status:** Accepted
+- **Date:** 2026-12-27
+- **Context:**
+  - The instruction limit bounds a script's time only if every operation whose work grows with its
+    data counts that work. The library's functions count a work unit for each byte or element they
+    touch (ADR-0060, ADR-0062 to ADR-0064), and tables count their probe steps (ADR-0020). M3.25
+    found that joining strings with `+` counts nothing. On 2026-12-26 the agent found more
+    operations like it, for which the owner added M18.6.
+  - The agent measured the gap on 2026-12-27, in a release build on x86-64 Linux with a Core
+    i7-11800H. A limit of 10,000,000 stops a plain loop after 0.22 s, about 21 ns for each
+    instruction. Under far smaller limits, these scripts ran much longer than a plain loop would:
+
+    | Script, in a loop | Limit | Time |
+    | :- | -: | -: |
+    | Joins two strings into one of 1 MB | 10,000 | 0.52 s |
+    | Reads a table with a new key of 1 MB | 10,000 | 2.1 s |
+    | Catches an error raised after 65,536 statements | 100,000 | 0.46 s |
+    | Compiles a source of 655 KB | 1,000 | 29 s |
+
+  - Some instructions would never have ended. `==` on two tuples of 60 levels, each of which holds
+    the level below twice, compares 2^60 pairs of values, and no limit stopped it. No limit stopped
+    `<` on such tuples, a lookup with one as the key, or `==` on sets that hold them either.
+  - Joining, comparing, searching, or quoting 64 bytes of a string of 64 KB or 1 MB took 3 to 140 ns
+    there. So one unit for each 64 bytes makes a limit mean about the same time, whatever a script
+    does.
+  - Until M4.9, a loop that appends to a string copies the whole string on each pass. Under the
+    default limit of 1,000,000,000, a loop that appends one byte at a time stops near 44,000 bytes
+    with a unit for each byte, near 357,000 with one for each 64, and near 715,000 with one for each
+    256.
+- **Decision** (the owner chose the rate on 2026-12-27, from 64 bytes, 1 byte, and 256 bytes. The
+  question also said that compiling would count one unit for each byte, and a collection one for
+  each object it visits. The agent settled the rest, and added that allocations pay for collections,
+  which the question didn't say):
+  - **An operator counts one work unit for each 64 bytes that it copies, compares, or reads,**
+    rounded down, so an operator on short strings costs only its instruction. That holds for `+`,
+    `==`, `is`, `<`, `<=`, and `in` on strings, for the text of an f-string, for the first hash of a
+    long key and each comparison with an equal one, and for the names that an error's message
+    copies. `<` and its relatives count the length of the shorter string, even when an early byte
+    decides them. `==` and `is` count only for two strings of one length.
+  - **A value counts as 16 bytes and an instruction as 4,** so four values, or 16 instructions of a
+    function's code, are one unit. A call, a return, `...`, and a constructor count the values that
+    they move or copy, a closure the variables it captures, and an error the code that is read to
+    name its variable. An ordinary call moves no arguments, because they already lie where the
+    function reads them. A table that is rebuilt counts its slots and nodes at their sizes in the
+    memory spec.
+  - **A walk counts one unit for each step:** each pair of elements that a comparison compares, each
+    slot and node of a set that an operator goes through, each tuple inside a tuple that is hashed,
+    and each step of an `__index` or `__newindex` chain after the first.
+  - **A tuple as a key compares each pair of its parts once,** so a lookup takes time in proportion
+    to the key's size, even when the key holds one part many times. A lookup can't stop partway,
+    because the host makes lookups too, when no budget is left to take from.
+  - **A call that no instruction makes counts one unit,** as the instruction would: the calls that a
+    library function makes, and those of message handlers and hooks.
+  - **Compiling counts one unit for each byte** of the source or the precompiled chunk that a script
+    loads, and 16 more, which is about what an empty source takes. A chunk that the host loads
+    counts nothing: its length limit bounds it.
+  - **A loop collection counts one unit for each object it visits,** and one for each 64 bytes of
+    what the object holds. A weak table counts the same each time a collection goes through it,
+    which is three times. **The bytes allocated since the last collection pay for one unit each 16
+    of them,** and the script pays for the rest. Under the default pause, a scheduled collection
+    then normally costs the call that it falls in nothing, because the script has already paid with
+    the instructions that allocated. Without that rule, a call would pay for a collection of
+    everything that the state holds, and the first call of a new state for the libraries' own
+    objects. A script that calls `collectgarbage` in a loop pays for each run. A collection that the
+    host asks for takes nothing from the budget of its finalizers.
+  - **A finalizer counts one unit before it runs,** on top of its instructions.
+  - **Library functions keep one unit for each byte or element,** and those that counted nothing,
+    such as `print`, `error`, and `tonumber`, now count the same way. What a function leaves to the
+    VM, such as a comparison in `table.sort` or the lookup in `rawget`, counts at the VM's rate.
+  - **An operation that knows its work takes the units first,** and the limit stops the script
+    before the work starts. A comparison, an operator on sets, and `set` check the limit as they go.
+    A call, a rebuild, a collection, and the naming of an error finish what they began, as a lookup
+    does, and the limit stops the script at its next instruction.
+  - **The end of a budget inside an instruction ends a task that may pause only when the work is
+    larger than a whole budget.** ADR-0037 has every such end stop the task. With more operations
+    counting, a short `print` near the end of a slice would then stop it. So:
+    - a comparison of lists or tuples waits between two pairs of elements, and goes on in the next
+      resume;
+    - work that grows only as fast as its data, such as a join, a `print`, a load, or the text of a
+      list, goes on as long as the call has taken no more than twice its limit when the work starts;
+    - work that can make far more than it is given, such as `*` on a list or the padding of an
+      f-string's field, runs again with one whole budget of its own;
+    - the functions that counted before M18.6, such as `string.rep`, still end the task.
+  - **The embedding API counts what it copies out of a state for a Rust function:** one unit for
+    each 64 bytes of a string, and one for each element of a collection. What the function does
+    itself, the values it returns, and the host's own calls count nothing.
+
+  [`specs/sandbox.md`](specs/sandbox.md#work-units) lists the units of every operation.
+- **Consequences:**
+  - Good: the instruction limit now bounds the time of every script by the same measure. In a
+    release build on the machine above, 268 scripts that each repeat one kind of work took at most
+    about 350 ns for each unit, against 12 ns for the shortest loop. The scripts of the table above
+    now stop at their limits within 3 ms.
+  - Good: every operation ends. The comparisons that no limit stopped now stop at the limit, and a
+    lookup with such a key finishes at once.
+  - Good: a test fails when a library function is in neither of its two lists, those whose work
+    grows and those whose work doesn't, so a new function can't be forgotten.
+  - Good: the `interpreter` fuzz target runs 40,000 instructions of each call, up from 10,000, and
+    its slowest input takes no longer than before. The harness for browsers takes the same limits
+    (ADR-0076).
+  - Bad: a script near its limit can stop earlier than before. The default limit is far from what
+    most scripts use, and a host that set a tight limit may have to raise it.
+  - Bad: `<` on long strings that differ early counts more than it reads.
+  - Bad: the VM counts bytes at one rate and the library at another, so `a + b` costs 1/64 of what
+    `string.join` does for the same text.
+  - Bad: a resume can take up to twice its budget, and then one more operation on data that the task
+    already holds, before it pauses.
+  - Bad: a loop that does nothing but compare short strings with `==` runs about 5% slower. Seven
+    other programs together changed by less than 1%.
+  - Follow-up: M18.7 bounds the memory that these operations hold while they run, such as the text
+    of an f-string before it becomes a string.
+- **Alternatives considered:**
+  - **One unit for each byte in operators too,** as the library counts: one rule for everything, but
+    a limit would stop a script that joins strings of 64 KB to 1 MB after 1/320 to 1/24 of the time
+    that it allows a loop.
+  - **One unit for each 256 bytes:** appending to a string could go further before M4.9, but a
+    search with `in` or a `!r` could then run for about 25 times as long as the same limit allows a
+    loop.
+  - **A limit on time instead:** it bounds everything without counting, but a script would stop at a
+    different point on each run (ADR-0018).
+  - **Refusing a collection that would pass the limit:** the collection would stay due, so every
+    later call would stop at the same point.
+  - **Counting every collection in full:** one rule fewer, but whether a call reaches a tight limit
+    would depend on whether a collection happens to fall in it.
+- **Revisit when:** M5.9's benchmarks find that counting costs a budgeted benchmark more than 1% of
+  its time, or a script stops at the default limit because of an operator that ran for less than a
+  tenth of the time that a loop of as many instructions takes.

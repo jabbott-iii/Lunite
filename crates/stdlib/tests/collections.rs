@@ -587,6 +587,28 @@ fn each_function_counts_a_work_unit_for_each_element_it_touches() {
 }
 
 #[test]
+fn a_new_set_stops_between_two_members_once_they_pass_the_limit() {
+    let mut state = State::new();
+    // A hundred strings of 6,400 bytes, equal but separate, each of which takes 100 units to hash
+    // and 100 to compare with the member that is there.
+    let values = state.values(
+        "local xs = [] for i = 0, 100 do xs:append(string.rep('x', 6400)) end return set, xs",
+    );
+    let limit = 1000;
+    let before = state.vm.heap().work_units();
+    assert_eq!(
+        state.call(values[0], &values[1..], Limits::none().instructions(limit)),
+        Err(Error::InstructionLimit { limit })
+    );
+    let taken = state.vm.heap().work_units() - before;
+    assert!(
+        (limit..limit + 200).contains(&taken),
+        "{taken} units, one member past the limit at most"
+    );
+    state.release(&values);
+}
+
+#[test]
 fn sort_and_join_make_room_before_they_work() {
     for (function, arguments) in [
         ("list.sort", "[0] * 10000"),

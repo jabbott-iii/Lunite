@@ -44,9 +44,9 @@ names, so take Lunite from its repository.
 
 ## Can Lunite run code that I don't trust?
 
-Not yet. An embedded script gets no files and no shell until its host grants them, and it has
-limits on its memory, its instructions, and its source. But the limits don't count every kind of
-work, memory, and stack yet, and the security review is still to come.
+Not yet. An embedded script gets no files and no shell until its host grants them, and it has limits
+on its memory, its instructions, and its source. But the limits don't count all memory and stack use
+yet, and the security review is still to come.
 
 ## How fast is Lunite?
 

@@ -19,6 +19,7 @@ use crate::meta::Event;
 use crate::meter;
 use crate::number::{self, Arithmetic, Bitwise};
 use crate::stack::MAX_SLOTS;
+use crate::work::{code_units, value_units};
 use crate::{Arenas, Error, Handle, Value};
 
 /// The largest count a named vararg table's field `n` may hold: PUC-Rio Lua 5.5.1's `INT_MAX / 2`.
@@ -481,7 +482,6 @@ impl Vm {
                 self.equal(frame, a, b, jump_if).map(running)
             }
             Instruction::Is { lhs, rhs, jump_if } => self
-                .heap
                 .raw_equal(self.register(frame, lhs), self.register(frame, rhs))
                 .map(|equal| operators::branch(frame, equal, jump_if)),
             Instruction::EqK {
@@ -489,7 +489,6 @@ impl Vm {
                 constant,
                 jump_if,
             } => self
-                .heap
                 .raw_equal(
                     self.register(frame, lhs),
                     self.constant(frame, usize::from(constant)),
@@ -817,6 +816,7 @@ impl Vm {
             0 => self.top.saturating_sub(at + 1),
             count => usize::from(count),
         };
+        self.heap.work.add(value_units(count));
         let extent = frame.extent;
         self.extra(frame)
             .and_then(|start| match self.stack.get(at) {
@@ -846,6 +846,7 @@ impl Vm {
             0 => self.top.saturating_sub(at + 1),
             count => usize::from(count),
         };
+        self.heap.work.add(value_units(count));
         match self.stack.get(at) {
             Value::List(handle) => (0..count)
                 .try_for_each(|index| {
@@ -929,6 +930,7 @@ impl Vm {
         kind: Kind,
     ) -> Result<Flow, Error> {
         let lua = frame.kind != Kind::Base;
+        self.heap.work.add(value_units(pushed));
         match request {
             Request::Protected { handler, .. } => self.protect(frame, func, pushed, handler, kind),
             Request::Resume(thread) => {
@@ -952,6 +954,7 @@ impl Vm {
         if self.to_close.last().is_some_and(|&open| open >= frame.base) {
             return Err(Error::InvalidCode);
         }
+        self.heap.work.add(value_units(count));
         let (target, kind, asked) = (frame.func, frame.kind, count);
         self.close(frame.base)
             .and_then(|()| self.callable(at, count))
@@ -1031,6 +1034,7 @@ impl Vm {
         let count = frame.varargs;
         let first = frame.base.saturating_sub(count);
         self.open_results(start, count, results).and_then(|wanted| {
+            self.heap.work.add(value_units(wanted));
             (0..wanted).try_for_each(|index| {
                 let value = if index < count {
                     self.stack.get(first + index)
@@ -1049,6 +1053,7 @@ impl Vm {
         let count = frame.varargs;
         let first = frame.base.saturating_sub(count);
         let at = slot(frame, dst);
+        self.heap.work.add(value_units(count));
         self.heap.new_table(count, 1).and_then(|table| {
             let stored = self
                 .heap
@@ -1083,6 +1088,7 @@ impl Vm {
         match self.register(frame, table) {
             Value::Table(handle) => self.vararg_count(handle).and_then(|count| {
                 self.open_results(start, count, results).and_then(|wanted| {
+                    self.heap.work.add(value_units(wanted));
                     (0..wanted).try_for_each(|index| {
                         let value = if index < count {
                             self.heap.table_get(handle, integer(index))
@@ -1231,7 +1237,7 @@ impl Vm {
     }
 
     /// Runs `CLOSURE`: puts a new closure of the running function's child `child` in `dst`, with a
-    /// cell for each of its upvalues.
+    /// cell for each of its upvalues, of which each four count a work unit.
     fn closure(&mut self, frame: &Frame, dst: u8, child: u16) -> Result<(), Error> {
         let found = self
             .heap
@@ -1250,6 +1256,7 @@ impl Vm {
             .get_mut(child)
             .map(|proto| mem::take(&mut proto.upvalues))
             .unwrap_or_default();
+        self.heap.work.add(value_units(descriptions.len()));
         let mut cells = Vec::new();
         let made = cells
             .try_reserve_exact(descriptions.len())
@@ -1310,9 +1317,9 @@ impl Vm {
             .get(frame.proto)
             .ok()
             .and_then(|proto| {
-                proto
-                    .debug
-                    .locals
+                let locals = &proto.debug.locals;
+                self.heap.work.add(code_units(locals.len()));
+                locals
                     .iter()
                     .find(|local| {
                         usize::from(local.register) == register

@@ -205,6 +205,13 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
   `lunite_stdlib::argument_error`, with the Rust type's name:
   `bad argument #1 to 'greet' (String expected, got number)`, or `got no value` for a missing
   argument. A method call counts the arguments after `self`.
+- Since M18.6, what the API copies out of the state for the function counts work units: one for each
+  64 bytes of its strings, and one for each element of a `Vec`, a `HashSet`, or a `HashMap` that a
+  conversion reads (ADR-0107: one work unit for each 64 bytes in the VM). That covers its arguments,
+  a value that it reads from a handle, and the results of a call that it makes. A copy that the
+  limit refuses fails with `Error::Limit`, so a script whose argument is too long stops before the
+  function runs. What the host copies outside a call, and what the function returns, counts nothing.
+  Nor does the work that the function does itself, in Rust, which the API gives it no way to count.
 - An error the function returns is raised where it was called. A `RuntimeError` is raised as it
   was: one that an instruction raised keeps its kind, and an error value its value.
   `Error::runtime(message)` raises the message's string, as `error(message, 0)` does.
@@ -434,7 +441,10 @@ the host's resumes of coroutines, and their pauses.
   it passes. A budget that runs out inside a library function's own work, such as a long
   `string.rep`, or inside a plain call, a finalizer, a message handler, or the `__close` calls of
   an error or a close, stops the task with `Error::Limit` as `Poll::Failed`, as the memory limit
-  does. A pause holds the call's waiting finalizers for the next collection, as a limit does.
+  does. A pause holds the call's waiting finalizers for the next collection, as a limit does. Since
+  M18.6, an operator, a chunk that a script loads, and the functions that began to count then, such
+  as `print`, don't end the task: a comparison of lists or tuples pauses partway, and the others
+  finish what they began ([`sandbox.md`](sandbox.md#tasks-that-pause)).
 - **Dropping a task** queues its coroutine in the state's link, beside the values of dropped
   handles. The state closes it at its next operation from the host, before the operation, as
   `coroutine.close` closes one, with a budget of its own: its pending `<close>` variables close,
@@ -558,7 +568,9 @@ assert_eq!(result, "hello, world");
   the host chooses ([`memory.md`](memory.md#schedule)). It is a call like any other: since M3.2,
   its finalizers count against the instruction limit, and if the limit stops them, it returns the
   limit error and the rest run first in the next collection (ADR-0021: instructions are limited
-  per call, a collection's finalizers included, and bytes are counted alike on every target).
+  per call, a collection's finalizers included, and bytes are counted alike on every target). Since
+  M18.6, the collection itself counts nothing here, so the finalizers have the whole budget
+  ([`memory.md`](memory.md#schedule)).
 - Built in M3.2: `Limits` holds a state's memory limit in bytes, its instruction limit for each
   call from the host, and the longest source it reads, each set with a builder method, as in
   `Limits::default().memory(1 << 20)`; it is `lunite_vm::Limits`, re-exported.
@@ -684,7 +696,9 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   [the table of conversions](#conversions) and each it refuses, and the values of calls.
   `crates/lunite/tests/functions.rs` checks Rust functions: their arguments and results, the
   argument errors, each kind of error they return, their calls back into the state, and what their
-  closures capture. `crates/vm/tests/interpreter.rs` checks that a native closure keeps what it
+  closures capture. Since M18.6, it also checks the work units that each value handed to a Rust
+  function counts, that a value that the limit refuses is released, and that what the host converts
+  itself counts nothing. `crates/vm/tests/interpreter.rs` checks that a native closure keeps what it
   captures until the VM frees it.
 - Userdata, built in M3.26: `crates/lunite/tests/userdata.rs` checks that scripts read and write
   fields, call methods, and use metamethods, and that `type` gives `userdata`; the `__index` and
@@ -714,7 +728,9 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   finalizer after a task returns, which is the resume's error; the close of a dropped task at the
   next operation, from the host and from inside a Rust function, with its errors dropped and their
   values released; a paused task's close, which leaves the coroutine it resumed dead; and the
-  states a task is checked against.
+  states a task is checked against. Since M18.6, it also checks a comparison that pauses partway,
+  goes on, and is freed when its task is dropped; the operators and formatted fields that get one
+  whole budget; how far work can pass a slice's budget; and a pause among finalizers.
   `crates/vm/tests/coroutines.rs` checks `Vm::resume_coroutine` and `Vm::close_coroutine`: each end
   of a resume, each refusal, an internal error, pauses and the statuses scripts see meanwhile, the
   close of a paused coroutine, and a coroutine the host resumed that closes itself.

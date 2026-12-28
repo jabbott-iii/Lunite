@@ -21,6 +21,10 @@ impl Vm {
     /// collection don't run, and no hook runs while they do, as PUC-Rio's `GCTM` stops hooks
     /// (ADR-0072).
     ///
+    /// Each finalizer counts a work unit before it runs, as an instruction does, since a native one
+    /// runs none (ADR-0107). Where a task may pause, the finalizers left once its budget has run
+    /// out stay in the queue, and the task pauses before its next instruction.
+    ///
     /// # Errors
     ///
     /// Returns the error that stopped a finalizer, a limit's, [`Error::MemoryLimit`] or
@@ -34,10 +38,17 @@ impl Vm {
         let (top, blocked) = (self.top, self.hook.blocked);
         self.hook.blocked = true;
         let mut ran = Ok(());
-        while ran.is_ok()
-            && let Some(object) = self.heap.next_finalizer()
-        {
-            ran = self.finalize(object);
+        while ran.is_ok() && self.heap.has_finalizers() {
+            match self.heap.spend(1) {
+                Err(_) if self.pausing().is_some() => break,
+                Err(limit) => ran = Err(limit),
+                Ok(()) => {
+                    ran = self
+                        .heap
+                        .next_finalizer()
+                        .map_or(Ok(()), |object| self.finalize(object));
+                }
+            }
         }
         if ran.is_err() {
             self.heap.hold_finalizers();

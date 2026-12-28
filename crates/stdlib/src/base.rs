@@ -8,17 +8,25 @@
 //! `loadfile` come in M3.9 (ADR-0054). `list`, `tuple`, and `set` are libraries of their own, which
 //! a call of builds a collection (ADR-0063).
 //!
+//! A function that copies or reads a whole string counts a work unit for each of its bytes first:
+//! `print` each byte it writes, `error` and `assert` a message they put a place before, `warn` its
+//! message, `tonumber` its string, and `load` its source, name, and mode. The others do a fixed
+//! amount of work, or leave it to the VM, which counts it: the text of a value, the hash of a key,
+//! a comparison of two strings, the arguments and results of a call, and a collection (ADR-0107).
+//!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
 use lunite_vm::{
-    Arenas, CollectorMode, CollectorParam, Error, Event, Heap, NativeCall, NativeFunction, Value,
-    Vm,
+    Arenas, CollectorMode, CollectorParam, Error, Event, Handle, Heap, NativeCall, NativeFunction,
+    Value, Vm,
 };
 
 use crate::arguments::{
     LOADED, argument, argument_error, check_any, check_integer, check_option, check_string,
-    check_table, get, location, opt_integer, opt_string, raise, table_handle, type_error, value,
+    check_table, copied, get, location, opt_integer, opt_string, raise, table_handle, type_error,
+    value,
 };
+use crate::string::text;
 
 /// The registry's key for the iteration function that `pairs` returns, the base library's `next`.
 const NEXT: &[u8] = b"_NEXT";
@@ -269,15 +277,21 @@ pub(crate) fn first(call: &mut NativeCall<'_>, results: Vec<Value>) -> Result<Va
         .map(|()| first)
 }
 
-/// Returns the bytes of the string `value`, a copy, or nothing for any other value.
-pub(crate) fn bytes_of(heap: &Heap, value: Value) -> Vec<u8> {
+/// Returns the bytes of the string `value`, a copy, after counting a work unit for each, or nothing
+/// for any other value.
+pub(crate) fn bytes_of(call: &mut NativeCall<'_>, value: Value) -> Result<Vec<u8>, Error> {
     match value {
-        Value::String(handle) => heap
-            .string_bytes(handle)
-            .map(<[u8]>::to_vec)
-            .unwrap_or_default(),
-        _ => Vec::new(),
+        Value::String(handle) => copied(call, handle),
+        _ => Ok(Vec::new()),
     }
+}
+
+/// Returns the bytes of argument `n`, a string, as [`copied`] copies them, or `None` when it is
+/// `nil` or absent.
+fn opt_bytes(call: &mut NativeCall<'_>, n: usize) -> Result<Option<Vec<u8>>, Error> {
+    opt_string(call, n)?
+        .map(|handle| copied(call, handle))
+        .transpose()
 }
 
 /// Returns whether `byte` is one of PUC-Rio's `SPACECHARS`, the spaces of C's `isspace`.
@@ -290,10 +304,11 @@ const fn is_space(byte: u8) -> bool {
 /// is.
 fn raise_at(call: &mut NativeCall<'_>, value: Value, level: i64) -> Result<(), Error> {
     let raised = match value {
-        Value::String(_) if level > 0 => {
+        Value::String(message) if level > 0 => {
             let level = usize::try_from(level).unwrap_or(usize::MAX);
-            let text = [location(call, level), bytes_of(call.heap(), value)].concat();
-            call.heap().create_string(&text)
+            let place = location(call, level);
+            copied(call, message)
+                .and_then(|message| call.heap().create_string(&[place, message].concat()))
         }
         other => call.heap().increment(other).map(|()| other),
     };
@@ -444,31 +459,27 @@ fn ipairs_next(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// `load(chunk [, chunkname [, mode [, env]]])`: compiles `chunk`, a string or a function that
 /// returns its pieces, or reads it as a precompiled chunk when the mode and the host allow it, and
-/// returns a function of it, or `nil` and the message of its first error.
+/// returns a function of it, or `nil` and the message of its first error. Each byte of the chunk
+/// counts a work unit before it is compiled, and one more as a function returns it.
 fn load(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let mode = opt_string(call, 3)?.map(|mode| bytes_of(call.heap(), Value::String(mode)));
+    let mode = opt_bytes(call, 3)?;
     if mode.as_ref().is_some_and(|mode| mode.contains(&b'B')) {
         return Err(argument_error(call, 3, b"invalid mode"));
     }
     let env = argument(call, 4);
-    let chunk = value(call, 1);
-    let (source, name) = if let Value::String(_) = chunk {
-        let name = opt_string(call, 2)?;
-        let source = bytes_of(call.heap(), chunk);
-        let name = name.map_or_else(
-            || source.clone(),
-            |name| bytes_of(call.heap(), Value::String(name)),
-        );
-        (Ok(source), name)
-    } else {
-        let name = opt_string(call, 2)?.map_or_else(
-            || b"=(load)".to_vec(),
-            |name| bytes_of(call.heap(), Value::String(name)),
-        );
-        if !matches!(chunk, Value::Function(_) | Value::Native(_)) {
-            return Err(type_error(call, 1, "function"));
+    let name = opt_bytes(call, 2)?;
+    let (source, name) = match value(call, 1) {
+        Value::String(chunk) => {
+            // `load_chunk` counts these bytes, which are the name too when the call gives none.
+            let source = text(call.heap(), chunk).to_vec();
+            let name = name.unwrap_or_else(|| source.clone());
+            (Ok(source), name)
         }
-        (read(call, chunk), name)
+        reader @ (Value::Function(_) | Value::Native(_)) => (
+            read(call, reader),
+            name.unwrap_or_else(|| b"=(load)".to_vec()),
+        ),
+        _ => return Err(type_error(call, 1, "function")),
     };
     let loaded = source.and_then(|source| load_chunk(call, &source, &name, mode.as_deref(), env));
     push_loaded(call, loaded)
@@ -506,7 +517,8 @@ const CHUNK_START: u8 = 27;
 /// precompiled chunk, which starts with the byte 27, through [`NativeCall::load_binary`], and text
 /// through [`NativeCall::load_text`], each only when `mode` allows its kind, as PUC-Rio's
 /// `checkmode` checks it. A state whose host didn't grant binary chunks checks a precompiled chunk
-/// against the mode without `b` (ADR-0054, ADR-0073), so its scripts never load one.
+/// against the mode without `b` (ADR-0054, ADR-0073), so its scripts never load one. Each byte of
+/// `source` counts a work unit, whether its mode allows it or not.
 pub(crate) fn load_chunk(
     call: &mut NativeCall<'_>,
     source: &[u8],
@@ -515,13 +527,12 @@ pub(crate) fn load_chunk(
     env: Option<Value>,
 ) -> Result<Value, Error> {
     let binary = source.first() == Some(&CHUNK_START);
-    check_mode(binary, mode, call.binary_chunks()).and_then(|()| {
-        if binary {
-            call.load_binary(source, name, env)
-        } else {
-            call.load_text(source, name, env)
-        }
-    })
+    match check_mode(binary, mode, call.binary_chunks()) {
+        // The functions that load a chunk count its bytes themselves.
+        Ok(()) if binary => call.load_binary(source, name, env),
+        Ok(()) => call.load_text(source, name, env),
+        Err(refused) => call.spend(source.len()).and(Err(refused)),
+    }
 }
 
 /// Returns [`Error::Syntax`] with the message `load` gives when `mode` doesn't allow a chunk of
@@ -560,7 +571,8 @@ fn check_mode(binary: bool, mode: Option<&[u8]>, granted: bool) -> Result<(), Er
 /// `reader function must return a string` for a piece of another type.
 ///
 /// It stops reading once the pieces pass the state's source length, so that the lexer refuses the
-/// chunk without the reader's pieces piling up past it.
+/// chunk without the reader's pieces piling up past it. Each byte of a piece counts a work unit as
+/// it is read.
 fn read(call: &mut NativeCall<'_>, reader: Value) -> Result<Vec<u8>, Error> {
     let longest = usize::try_from(call.heap().limits().source_len).unwrap_or(usize::MAX);
     let mut source = Vec::new();
@@ -569,9 +581,12 @@ fn read(call: &mut NativeCall<'_>, reader: Value) -> Result<Vec<u8>, Error> {
             .call(reader, &[])
             .and_then(|results| first(call, results))
             .and_then(|piece| {
-                let bytes = bytes_of(call.heap(), piece);
+                let bytes = bytes_of(call, piece);
                 let kind = (piece == Value::Nil, matches!(piece, Value::String(_)));
-                call.heap().release(piece).map(|()| (kind.0, kind.1, bytes))
+                call.heap()
+                    .release(piece)
+                    .and(bytes)
+                    .map(|bytes| (kind.0, kind.1, bytes))
             })?;
         if end || (string && bytes.is_empty()) {
             return Ok(source);
@@ -639,13 +654,15 @@ fn pcall(call: &mut NativeCall<'_>) -> Result<(), Error> {
 /// `print(...)`: writes the text of each argument, as `tostring` gives it, separated by tabs and
 /// followed by a line feed, to the state's output sink. Each argument's text is written once it is
 /// made, as PUC-Rio's `print` writes it, so an error in a later argument's `__tostring` leaves the
-/// earlier ones written. A sink that stops the script stops `print` at that piece (ADR-0079).
+/// earlier ones written. A sink that stops the script stops `print` at that piece (ADR-0079). Each
+/// byte it writes counts a work unit: the tabs and the line feed first, then each text.
 fn print(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let arguments = call.arguments().to_vec();
+    call.spend(arguments.len().max(1))?;
     for (index, argument) in arguments.into_iter().enumerate() {
         let text = call.tostring(argument).and_then(|text| {
-            let bytes = text_bytes(call.heap(), text);
-            call.heap().release(text).map(|()| bytes)
+            let bytes = text_bytes(call, text);
+            call.heap().release(text).and(bytes)
         })?;
         let tab = if index > 0 {
             call.write_output(b"\t")
@@ -658,11 +675,14 @@ fn print(call: &mut NativeCall<'_>) -> Result<(), Error> {
 }
 
 /// Returns the bytes of `text`, what `tostring` gave: a string's own, or a number's text, for the
-/// number a `__tostring` may return.
-fn text_bytes(heap: &Heap, text: Value) -> Vec<u8> {
+/// number a `__tostring` may return, after counting a work unit for each.
+pub(crate) fn text_bytes(call: &mut NativeCall<'_>, text: Value) -> Result<Vec<u8>, Error> {
     match text {
-        Value::String(_) => bytes_of(heap, text),
-        number => number.to_number_text().unwrap_or_default().into_bytes(),
+        Value::String(text) => copied(call, text),
+        number => {
+            let text = number.to_number_text().unwrap_or_default().into_bytes();
+            call.spend(text.len()).map(|()| text)
+        }
     }
 }
 
@@ -670,8 +690,7 @@ fn text_bytes(heap: &Heap, text: Value) -> Vec<u8> {
 fn rawequal(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let a = check_any(call, 1)?;
     let b = check_any(call, 2)?;
-    call.heap()
-        .raw_equal(a, b)
+    call.raw_equal(a, b)
         .and_then(|equal| call.push(Value::Boolean(equal)))
 }
 
@@ -721,8 +740,9 @@ fn rawset(call: &mut NativeCall<'_>) -> Result<(), Error> {
 fn select(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let count = call.arguments().len().saturating_sub(1);
     let counted = i64::try_from(count).unwrap_or(i64::MAX);
-    let first = value(call, 1);
-    if bytes_of(call.heap(), first).first() == Some(&b'#') {
+    if let Value::String(first) = value(call, 1)
+        && text(call.heap(), first).first() == Some(&b'#')
+    {
         return call.push(Value::Integer(counted));
     }
     let index = check_integer(call, 1)?;
@@ -767,10 +787,7 @@ fn tonumber(call: &mut NativeCall<'_>) -> Result<(), Error> {
     if matches!(argument(call, 2), None | Some(Value::Nil)) {
         let number = match argument(call, 1) {
             Some(number @ (Value::Integer(_) | Value::Float(_))) => Ok(number),
-            Some(Value::String(handle)) => call
-                .heap()
-                .string_bytes(handle)
-                .map(|bytes| Value::from_number_text(bytes).unwrap_or(Value::Nil)),
+            Some(Value::String(handle)) => numeral(call, handle),
             _ => check_any(call, 1).map(|_| Value::Nil),
         };
         return number.and_then(|number| call.push(number));
@@ -785,8 +802,16 @@ fn tonumber(call: &mut NativeCall<'_>) -> Result<(), Error> {
     else {
         return Err(argument_error(call, 2, b"base out of range"));
     };
-    let text = bytes_of(call.heap(), Value::String(handle));
+    let text = copied(call, handle)?;
     call.push(integer_in_base(&text, base).map_or(Value::Nil, Value::Integer))
+}
+
+/// Returns the number that the string `handle` writes, or `nil` when it writes none, after counting
+/// a work unit for each of its bytes.
+fn numeral(call: &mut NativeCall<'_>, handle: Handle) -> Result<Value, Error> {
+    let len = text(call.heap(), handle).len();
+    call.spend(len)
+        .map(|()| Value::from_number_text(text(call.heap(), handle)).unwrap_or(Value::Nil))
 }
 
 /// Returns the integer that `text` writes in `base`, as PUC-Rio's `b_str2int` reads it: spaces, a
@@ -865,7 +890,7 @@ fn warn(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let mut message = Vec::new();
     for n in 1..=count {
         let piece = check_string(call, n)?;
-        message.extend(bytes_of(call.heap(), Value::String(piece)));
+        message.extend(copied(call, piece)?);
     }
     call.warn(&message);
     Ok(())

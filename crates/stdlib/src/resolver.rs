@@ -203,7 +203,7 @@ pub(crate) fn require_crate(
     let Some(crates) = crates else {
         return Ok(Err(Unresolved::NoCrate { hint: None }));
     };
-    call.heap().spend(name.len())?;
+    call.spend(name.len())?;
     match crates.0.resolve(from, name) {
         Ok(module) => load(call, &module).map(Ok),
         Err(unresolved) => Ok(Err(unresolved)),

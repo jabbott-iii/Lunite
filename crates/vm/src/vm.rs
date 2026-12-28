@@ -6,6 +6,7 @@
 //! finalizers, protected calls, native functions' calls, coroutines, and names of errors are in
 //! modules of their own.
 
+mod budget;
 mod compare;
 mod debug;
 mod finalizers;
@@ -37,6 +38,7 @@ use crate::error::Position;
 use crate::function::Cell;
 use crate::meter;
 use crate::stack::{MAX_SLOTS, Stack};
+use crate::work::{byte_units, value_units};
 use crate::{Arenas, Clock, Error, Handle, Heap, Object, Value};
 
 use debug::{Hook, NativeLevel};
@@ -450,14 +452,19 @@ pub(crate) struct Frame {
 
 /// Returns the chunk and line of the instruction that `frame`, a Lua function's, runs: the one
 /// before its next, which for a waiting frame is the call it waits on. A line the debug information
-/// doesn't give is no position, as PUC-Rio's `luaL_where` gives none.
+/// doesn't give is no position, as PUC-Rio's `luaL_where` gives none. The position holds a copy of
+/// the chunk's name, whose bytes count their work, since a chunk that `load` names by its source has
+/// a name as long as that.
 fn frame_position(heap: &Heap, frame: &Frame) -> Option<Position> {
     heap.prototypes.get(frame.proto).ok().and_then(|proto| {
         proto
             .debug
             .lines
             .get(frame.pc.saturating_sub(1))
-            .map(|&line| Position::new(&proto.debug.source, Some(line)))
+            .map(|&line| {
+                heap.work.add(byte_units(proto.debug.source.len()));
+                Position::new(&proto.debug.source, Some(line))
+            })
     })
 }
 
@@ -854,7 +861,8 @@ impl Vm {
     /// Runs the finalizers that wait, those held for this collection first, one loop collection,
     /// and the finalizers it queued, as the host's `Lua::collect` does (ADR-0021: a collection's
     /// finalizers run in the call that ran it). [`Heap::collect`] describes the collection. It is a
-    /// call from the host, whose instruction limit counts from its start.
+    /// call from the host, whose instruction limit counts from its start, but the collection's own
+    /// work, which the host asked for, leaves the finalizers all of it.
     ///
     /// # Errors
     ///
@@ -865,7 +873,7 @@ impl Vm {
         self.heap.start_budget();
         self.heap.release_finalizers();
         self.run_finalizers().and_then(|()| {
-            let collected = self.heap.collect();
+            let collected = self.heap.on_credit(u64::MAX, Heap::collect);
             self.run_finalizers().and(collected.map(drop))
         })
     }
@@ -1071,6 +1079,7 @@ impl Vm {
         wanted: Option<u8>,
     ) -> Result<usize, Error> {
         let kept = wanted.map_or(count, usize::from);
+        self.heap.work.add(value_units(kept));
         self.drop_natives(func);
         (0..kept)
             .try_for_each(|index| {

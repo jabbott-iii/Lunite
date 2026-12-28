@@ -6,6 +6,10 @@
 //! Each operator works on numbers, and on strings where it takes them, without a metamethod. For
 //! any other operands it calls the metamethod of the first that has one, then the second's, and
 //! raises its error when neither does.
+//!
+//! An operator whose work grows with its operands counts that work before it starts, one unit for
+//! each 64 bytes of strings and one for each value of a collection (ADR-0107), as `super::budget`
+//! says.
 
 use std::cmp::Ordering;
 
@@ -16,6 +20,7 @@ use super::{Frame, Vm};
 use crate::collection::SetOp;
 use crate::meta::Event;
 use crate::number::{self, Arithmetic, Bitwise};
+use crate::work::byte_units;
 use crate::{Arenas, Error, Handle, Value};
 
 /// Returns the metamethod event of an arithmetic operator.
@@ -148,25 +153,25 @@ impl Vm {
             move |vm, a, b| match (op, a, b) {
                 (Arithmetic::Add, Value::String(a), Value::String(b)) => vm.join_strings(a, b),
                 (Arithmetic::Add, Value::List(a), Value::List(b)) => {
-                    vm.heap.concatenate(a, b, Value::List)
+                    vm.within_budget(|heap| heap.concatenate(a, b, Value::List))
                 }
                 (Arithmetic::Add, Value::Tuple(a), Value::Tuple(b)) => {
-                    vm.heap.concatenate(a, b, Value::Tuple)
+                    vm.within_budget(|heap| heap.concatenate(a, b, Value::Tuple))
                 }
                 (Arithmetic::Multiply, Value::List(list), times)
                 | (Arithmetic::Multiply, times, Value::List(list))
                     if is_number(times) =>
                 {
-                    vm.heap.repeat(list, times, Value::List)
+                    vm.within_budget(|heap| heap.repeat(list, times, Value::List))
                 }
                 (Arithmetic::Multiply, Value::Tuple(tuple), times)
                 | (Arithmetic::Multiply, times, Value::Tuple(tuple))
                     if is_number(times) =>
                 {
-                    vm.heap.repeat(tuple, times, Value::Tuple)
+                    vm.within_budget(|heap| heap.repeat(tuple, times, Value::Tuple))
                 }
                 (Arithmetic::Subtract, Value::Set(a), Value::Set(b)) => {
-                    vm.heap.set_operation(SetOp::Difference, a, b)
+                    vm.within_budget(|heap| heap.set_operation(SetOp::Difference, a, b))
                 }
                 _ => number::arithmetic(op, a, b),
             },
@@ -176,8 +181,8 @@ impl Vm {
     /// Returns a new string, the bytes of `a` followed by those of `b`, as a counted reference.
     fn join_strings(&mut self, a: Handle, b: Handle) -> Result<Value, Error> {
         let mut joined = Vec::new();
-        self.heap
-            .string_bytes(a)
+        self.spend(byte_units(self.both_lengths(a, b)))
+            .and_then(|()| self.heap.string_bytes(a))
             .and_then(|a| {
                 self.heap.string_bytes(b).and_then(|b| {
                     joined
@@ -215,7 +220,7 @@ impl Vm {
             bitwise_event(op),
             needs,
             move |vm, a, b| match sets {
-                Some((op, a, b)) => vm.heap.set_operation(op, a, b),
+                Some((op, a, b)) => vm.within_budget(|heap| heap.set_operation(op, a, b)),
                 None => number::bitwise(op, a, b),
             },
         )
@@ -294,8 +299,7 @@ impl Vm {
         }
         if let (Value::Set(x), Value::Set(y)) = (a, b) {
             return self
-                .heap
-                .sets_equal(x, y)
+                .within_budget(|heap| heap.sets_equal(x, y))
                 .map(|equal| branch_on(frame, equal, jump_if));
         }
         let handler = match (a, b) {
@@ -308,8 +312,7 @@ impl Vm {
         };
         handler.and_then(|handler| {
             if handler == Value::Nil {
-                self.heap
-                    .raw_equal(a, b)
+                self.raw_equal(a, b)
                     .map(|equal| branch_on(frame, equal, jump_if))
             } else {
                 let at = self.stack.len();
@@ -339,8 +342,7 @@ impl Vm {
         }
         if let (Value::Set(x), Value::Set(y)) = (a, b) {
             return self
-                .heap
-                .subset(x, y, !or_equal)
+                .within_budget(|heap| heap.subset(x, y, !or_equal))
                 .map(|result| branch_on(frame, result, jump_if));
         }
         let event = if or_equal { Event::Le } else { Event::Lt };
@@ -398,13 +400,36 @@ impl Vm {
             })
     }
 
-    /// Returns whether `a < b`, or `a <= b` when `or_equal` is set, without metamethods: for two
-    /// numbers by value, and for two strings by their bytes, as C's `strcmp` orders them.
+    /// Returns whether `a` and `b` are equal without metamethods, as [`Heap::raw_equal`] finds it,
+    /// after counting the bytes that it compares.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::Compare`] for any other pair, naming `a`'s type, then `b`'s.
-    pub(super) fn order(&self, a: Value, b: Value, or_equal: bool) -> Result<bool, Error> {
+    /// Returns [`Error::InstructionLimit`] when its work units would pass the instruction limit,
+    /// and the error of [`Heap::raw_equal`].
+    ///
+    /// [`Heap::raw_equal`]: crate::Heap::raw_equal
+    pub(super) fn raw_equal(&mut self, a: Value, b: Value) -> Result<bool, Error> {
+        self.spend(self.heap.equal_units(a, b))
+            .and_then(|()| self.heap.raw_equal(a, b))
+    }
+
+    /// Returns the length of the string `a` plus that of `b`.
+    fn both_lengths(&self, a: Handle, b: Handle) -> usize {
+        self.heap
+            .string_len(a)
+            .saturating_add(self.heap.string_len(b))
+    }
+
+    /// Returns whether `a < b`, or `a <= b` when `or_equal` is set, without metamethods: for two
+    /// numbers by value, and for two strings by their bytes, as C's `strcmp` orders them. Two
+    /// strings count the bytes of the shorter one, the most that the comparison reads of either.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::Compare`] for any other pair, naming `a`'s type, then `b`'s, and
+    /// [`Error::InstructionLimit`] when its work units would pass the instruction limit.
+    pub(super) fn order(&mut self, a: Value, b: Value, or_equal: bool) -> Result<bool, Error> {
         let numbers = if or_equal {
             number::less_equal(a, b)
         } else {
@@ -412,13 +437,18 @@ impl Vm {
         };
         match (numbers, a, b) {
             (Some(result), _, _) => Ok(result),
-            (None, Value::String(a), Value::String(b)) => self.heap.string_bytes(a).and_then(|a| {
-                self.heap.string_bytes(b).map(|b| match a.cmp(b) {
-                    Ordering::Less => true,
-                    Ordering::Equal => or_equal,
-                    Ordering::Greater => false,
+            (None, Value::String(a), Value::String(b)) => {
+                let shorter = self.heap.string_len(a).min(self.heap.string_len(b));
+                self.spend(byte_units(shorter)).and_then(|()| {
+                    self.heap.string_bytes(a).and_then(|a| {
+                        self.heap.string_bytes(b).map(|b| match a.cmp(b) {
+                            Ordering::Less => true,
+                            Ordering::Equal => or_equal,
+                            Ordering::Greater => false,
+                        })
+                    })
                 })
-            }),
+            }
             _ => Err(Error::Compare {
                 left: a.type_name(),
                 right: b.type_name(),
@@ -428,13 +458,14 @@ impl Vm {
 
     /// Returns whether `key in container`: whether a table has an entry for `key`, or a set a
     /// member equal to it, without metamethods, or whether a string occurs in another as plain text
-    /// (ADR-0024).
+    /// (ADR-0024). A search in a string counts the bytes of both, since it reads each of them once.
     ///
     /// # Errors
     ///
     /// Returns [`Error::MembershipInString`] when `container` is a string and `key` isn't,
-    /// [`Error::Unhashable`] when `container` is a table or a set and `key` a list or a set, and
-    /// [`Error::Membership`] when `container` is neither a table, a set, nor a string.
+    /// [`Error::Unhashable`] when `container` is a table or a set and `key` a list or a set,
+    /// [`Error::Membership`] when `container` is neither a table, a set, nor a string, and
+    /// [`Error::InstructionLimit`] when a search's work units would pass the instruction limit.
     pub(super) fn contains(&mut self, key: Value, container: Value) -> Result<bool, Error> {
         match (key, container) {
             (_, Value::Set(set)) => self.heap.set_contains(set, key),
@@ -443,13 +474,14 @@ impl Vm {
                     .release(value)
                     .map(|()| !matches!(value, Value::Nil))
             }),
-            (Value::String(needle), Value::String(haystack)) => {
-                self.heap.string_bytes(needle).and_then(|needle| {
+            (Value::String(needle), Value::String(haystack)) => self
+                .spend(byte_units(self.both_lengths(needle, haystack)))
+                .and_then(|()| self.heap.string_bytes(needle))
+                .and_then(|needle| {
                     self.heap
                         .string_bytes(haystack)
                         .and_then(|haystack| occurs(needle, haystack))
-                })
-            }
+                }),
             (other, Value::String(_)) => Err(Error::MembershipInString(other.type_name())),
             (_, other) => Err(Error::Membership(other.type_name())),
         }

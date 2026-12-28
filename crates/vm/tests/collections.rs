@@ -2,9 +2,9 @@
 //! sets beside tables; ADR-0026: their details; ADR-0050: element metamethods, loops, tuple keys,
 //! and messages). Most compile a Lunite source, run it in a `Vm`, and check the values it
 //! returns, described as `tostring` will write them, or the exact error it raises; the rest use the
-//! heap's API to check charges, the loop collector, weak tables, and tuples as keys. The scripts get
-//! a `set` that builds a set from a list or a tuple, as the base library's will (M3.15), and a
-//! `setmetatable`, as the base library's will (M2.13).
+//! heap's API to check charges, work units, the loop collector, weak tables, and tuples as keys. The
+//! scripts get a `set` that builds a set from a list or a tuple, as the base library's will (M3.15),
+//! and a `setmetatable`, as the base library's will (M2.13).
 
 use lunite_bytecode::Prototype;
 use lunite_compiler::compile;
@@ -701,6 +701,131 @@ fn each_value_joined_or_repeated_counts_a_work_unit() {
     assert_eq!(
         units(&mut vm, "local xs = [0] return xs + [1, 2] * 0") - none,
         1
+    );
+}
+
+/// Returns the source that makes `a` and `b` two equal collections of `levels` levels, built apart
+/// from the literals `inner` and `outer` gives. Each level holds the one below it twice, so there
+/// are 2^`levels` paths through each, though it holds only two values for each level.
+fn doubled(levels: usize, inner: &str, outer: fn(&str) -> String) -> String {
+    format!(
+        "local a, b = {inner}, {inner} for i = 0, {levels} do a = {} b = {} end ",
+        outer("a, a"),
+        outer("b, b")
+    )
+}
+
+#[test]
+fn a_comparison_stops_at_the_instruction_limit_between_two_elements() {
+    let limit = 10_000;
+    let lists = |values: &str| format!("[{values}]");
+    let tuples = |values: &str| format!("({values})");
+    for made in [doubled(20, "[1]", lists), doubled(20, "(1,)", tuples)] {
+        for test in ["a == b", "a < b", "a <= b", "a in [b]"] {
+            let mut vm = state();
+            vm.heap_mut()
+                .set_limits(lunite_vm::Limits::default().instructions(limit));
+            let before = vm.heap().work_units();
+            let source = format!("{made}return {test}");
+            assert_eq!(
+                run_in(&mut vm, &source),
+                Err(Error::InstructionLimit { limit }),
+                "{source}"
+            );
+            // It stopped inside the comparison, one unit past the limit at most.
+            let counted = vm.heap().work_units() - before;
+            assert!(counted <= limit + 1, "{source}: {counted} units");
+        }
+    }
+}
+
+#[test]
+fn a_set_operation_stops_between_two_lookups_once_they_pass_the_limit() {
+    let mut heap = Heap::with_seed(0);
+    // Each set has 100 members, `(i, part)`, that share one tuple of 4,000 zeros, of which the
+    // other set has one of its own. A lookup compares the two, a unit for each pair of values.
+    let [(a, a_handle), (b, b_handle)] = [(), ()].map(|()| {
+        let zeros = [Value::Integer(0); 4_000];
+        let part = heap.create_tuple(&zeros).expect("a tuple");
+        let members: Vec<Value> = (0..100)
+            .map(|i| {
+                heap.create_tuple(&[Value::Integer(i), part])
+                    .expect("a tuple")
+            })
+            .collect();
+        let made = new_set(&mut heap, &members);
+        for value in members.into_iter().chain([part]) {
+            heap.release(value).expect("a release");
+        }
+        made
+    });
+    assert_eq!(heap.set_is_subset(a_handle, b_handle), Ok(true));
+    let mut stops = |operation: &dyn Fn(&mut Heap) -> Result<(), Error>| {
+        let before = heap.work_units();
+        let limit = before + 10_000;
+        heap.set_limits(lunite_vm::Limits::none().instructions(limit));
+        assert_eq!(operation(&mut heap), Err(Error::InstructionLimit { limit }));
+        let taken = heap.work_units() - before;
+        assert!(
+            (10_000..=10_000 + 4_002).contains(&taken),
+            "{taken} units, one lookup past the limit at most"
+        );
+        heap.set_limits(lunite_vm::Limits::none());
+    };
+    stops(&|heap| heap.set_is_subset(a_handle, b_handle).map(drop));
+    for op in [
+        SetOp::Union,
+        SetOp::Intersection,
+        SetOp::Difference,
+        SetOp::SymmetricDifference,
+    ] {
+        stops(&|heap| heap.set_operation(op, a_handle, b_handle).map(drop));
+    }
+    heap.release(a).expect("a release");
+    heap.release(b).expect("a release");
+    heap.collect().expect("a collection");
+    assert_eq!(heap.bytes(), 0);
+}
+
+#[test]
+fn a_tuple_key_costs_no_more_than_its_parts_however_often_it_holds_them() {
+    let mut vm = state();
+    let made = doubled(20, "(1,)", |values| format!("({values})"));
+    let before = vm.heap().work_units();
+    let found = run_in(
+        &mut vm,
+        &format!("{made}local t = {{}} t[a] = 1 return t[b], b in t, b in set([a])"),
+    );
+    assert_eq!(found, Ok(["1", "true", "true"].map(str::to_owned).to_vec()));
+    let counted = vm.heap().work_units() - before;
+    assert!(counted < 1000, "{counted} units");
+}
+
+#[test]
+fn each_tuple_inside_a_key_counts_a_work_unit_each_time_its_hash_is_worked_out() {
+    let mut vm = state();
+    // Reads a table with a key of `levels` tuples of one value, each inside the next, around
+    // `inner`.
+    let units =
+        |vm: &mut Vm, levels: usize, inner: &str, read: &str, expected: Result<(), Error>| {
+            let source = format!(
+                "local k = ({inner},) for i = 0, {levels} do k = (k,) end local t = {{}} {read}"
+            );
+            let before = vm.heap().work_units();
+            assert_eq!(run_in(vm, &source).map(drop), expected, "{source}");
+            vm.heap().work_units() - before
+        };
+    // A tuple keeps its hash, so a second read counts none.
+    for read in ["return t[k]", "return t[k], t[k]"] {
+        let flat = units(&mut vm, 0, "1", read, Ok(()));
+        assert_eq!(units(&mut vm, 100, "1", read, Ok(())) - flat, 100, "{read}");
+    }
+    // One that holds a list can't have a hash, so each read would go through its levels again.
+    let unhashable = || Err(Error::Unhashable("list"));
+    let flat = units(&mut vm, 0, "[]", "return t[k]", unhashable());
+    assert_eq!(
+        units(&mut vm, 100, "[]", "return t[k]", unhashable()) - flat,
+        100
     );
 }
 

@@ -175,7 +175,8 @@ pub(crate) enum KeyChange {
 /// lists and tuples, to compare tuple keys by value, with the hash each tuple key keeps; the hash
 /// key, for reference keys; the bits `#` searches a hash part with; and the count of work units, to
 /// which each probe step past the first adds one (ADR-0020: probe steps bounded), as does each pair
-/// of elements a comparison of tuple keys looks at.
+/// of elements a comparison of tuple keys looks at, and each 64 bytes of a long string that a
+/// lookup hashes or compares, and of the parts that a rebuild goes through (ADR-0107).
 ///
 /// For a weak table, `live` tells whether a weak key or value still names a live object, and
 /// `dropped` collects the counted references of the dead entries an operation removes, which the
@@ -209,7 +210,8 @@ impl Context<'_> {
             Value::Boolean(true) => 1 & mask,
             // A handle that names no live string, which only a bug in Lunite makes, hashes as 0.
             Value::String(handle) => {
-                low_bits(self.strings.hash(handle, self.key).unwrap_or(0), mask)
+                let hash = self.strings.hash(handle, self.key, self.work);
+                low_bits(hash.unwrap_or(0), mask)
             }
             // A tuple that names no live tuple, or has no hash yet, which only a bug in Lunite
             // makes, hashes as 0.
@@ -242,7 +244,7 @@ impl Context<'_> {
             || node.value != Value::Nil
                 && match (node.key, key) {
                     (Value::String(held), Value::String(wanted)) => {
-                        self.strings.equal(held, wanted).unwrap_or(false)
+                        self.strings.equal_keys(held, wanted, self.work)
                     }
                     (Value::Tuple(held), Value::Tuple(wanted)) => collection::tuples_equal(
                         self.sequences,
@@ -545,12 +547,14 @@ impl Table {
 
     /// Deletes every dead entry, as PUC-Rio's collector clears an entry of a weak table whose
     /// object it collected, and puts the counted references those entries held in `cx.dropped`.
-    /// A deleted entry's node keeps its key, as any deleted entry's does.
+    /// A deleted entry's node keeps its key, as any deleted entry's does. Looking through the
+    /// table counts one work unit for each 64 bytes of its parts.
     ///
     /// # Errors
     ///
     /// Returns [`Error::OutOfMemory`] when `cx.dropped` can't grow, and changes nothing then.
     pub(crate) fn remove_dead(&mut self, cx: &mut Context<'_>) -> Result<(), Error> {
+        cx.work.add_charge(self.parts_charge());
         let mode = self.mode();
         let end = self.array.len() + self.hash.nodes.len();
         let is_dead = |table: &Self, cx: &Context<'_>, position| {
@@ -588,7 +592,8 @@ impl Table {
 
     /// Returns the references that a change of the table's weak mode from its own to `to` makes
     /// it count, and those it makes it stop counting, after deleting its dead entries into
-    /// `cx.dropped`. The caller increments the first and decrements the second.
+    /// `cx.dropped`. The caller increments the first and decrements the second. A table that was
+    /// strong and stays strong has neither, and no dead entry, so it isn't looked through.
     ///
     /// # Errors
     ///
@@ -599,6 +604,9 @@ impl Table {
         cx: &mut Context<'_>,
     ) -> Result<(Vec<Value>, Vec<Value>), Error> {
         let from = self.mode();
+        if from == Mode::Strong && to == Mode::Strong {
+            return Ok((Vec::new(), Vec::new()));
+        }
         self.remove_dead(cx).and_then(|()| {
             // The parts of the entries whose counting goes from `before` to `after`.
             let changed = |before: bool, after: bool| {
@@ -631,6 +639,11 @@ impl Table {
     /// Returns the number of entries whose value isn't `nil`.
     pub(crate) const fn entries(&self) -> usize {
         self.entries
+    }
+
+    /// Returns the number of slots and nodes, which looking through every entry looks at.
+    pub(crate) const fn positions(&self) -> usize {
+        self.array.len() + self.hash.nodes.len()
     }
 
     /// Returns the values the table holds counted references to: its metatable, and the key and
@@ -987,7 +1000,8 @@ impl Table {
     /// Gives the table the new parts `part` and `array`, all `nil`, and puts every entry back, as
     /// PUC-Rio's `luaH_resize` does: first the old array part's entries past the new one's end,
     /// into the new hash part, then the old hash part's, node by node. Every count of references
-    /// and entries stays as it was.
+    /// and entries stays as it was. The rebuild counts one work unit for each 64 bytes of the old
+    /// parts, and of the new ones.
     fn rebuild(
         &mut self,
         mut part: Part,
@@ -996,6 +1010,7 @@ impl Table {
         meter: &mut Meter,
     ) {
         meter.refund(self.parts_charge());
+        cx.work.add_charge(self.parts_charge());
         let kept = array.len().min(self.array.len());
         for (slot, &value) in self.array.iter().enumerate().skip(kept) {
             if value != Value::Nil {
@@ -1015,6 +1030,7 @@ impl Table {
             }
         }
         meter.charge(self.parts_charge());
+        cx.work.add_charge(self.parts_charge());
     }
 
     /// Puts an entry in the table after a rehash made room for it, as PUC-Rio's `newcheckedkey`

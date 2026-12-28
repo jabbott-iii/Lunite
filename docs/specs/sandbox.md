@@ -179,7 +179,7 @@ metamethod, and finalizer as `Error::Exit` does (ADR-0079: an output sink may st
 | Limit | Counts | Default without a host limit |
 | :- | :- | :- |
 | Memory | Bytes the state has allocated ([`memory.md`](memory.md)) | 256 MB. Without a limit, as under `Options::trusted()`, a failed allocation runs the loop collector, then raises a catchable `not enough memory` |
-| Instructions | Bytecode instructions one call from the host runs, plus work units inside library calls and table operations | 1,000,000,000 |
+| Instructions | Bytecode instructions one call from the host runs, plus the [work units](#work-units) of the work inside them | 1,000,000,000 |
 | Call depth | Nested calls, Lua and native | PUC-Rio Lua 5.5.1's fixed limits: 1,000,000 stack slots, and 200 nested calls of native functions, metamethods, and finalizers |
 | String size | Bytes in one string | `2^63 - 1`, limited by memory in practice |
 | Source size | Bytes of one chunk passed to `load` | 16 MB, 16,777,216 bytes |
@@ -206,22 +206,10 @@ reading is refused, and report a refusal as the memory limit's error. `load` sto
 reader function once its pieces pass the source size, so a reader that never ends is refused
 like a source that is too long.
 
-Library functions that can run long count their work against the instruction limit: one unit per
-byte that `string.sub`, `string.lower`, `string.upper`, `string.reverse`, `string.rep`,
-`string.char`, `string.gsub`, `table.concat`, `string.format`, `string.join`, `format`, and f-string
-fields produce, one per value that `string.byte` returns, one per element that joining, repeating,
-comparing, or combining lists, tuples, and sets visits or produces (ADR-0025: lists, tuples, and
-sets), and one per step of the pattern matcher in `string.find`, `string.match`, `string.gmatch`,
-and `string.gsub`, which [`stdlib.md`](stdlib.md#libraries) defines (ADR-0060: every string function
-counts the work it does). `string.pack`, `string.packsize`, and `string.unpack` count one unit per
-item of the format they read, `string.pack` one more per byte it writes, and `string.unpack` one per
-byte of each string it returns ([`stdlib.md`](stdlib.md#packing-binary-data)). A pattern built to
-make the matcher backtrack is stopped like a loop. Table operations count too (ADR-0020): each probe
-step past the first is one unit, so keys crafted to collide are stopped the same way.
-
-Some work isn't counted yet: joining strings with `+`, for example, copies their bytes and counts no
-units. M18.6 finds every operation whose work grows with its data and has each count it, and M18.7
-does the same for memory that the limit misses.
+An instruction or a library function whose work grows with its data counts that work against the
+instruction limit too, in work units, so no script runs long on few instructions.
+[Work units](#work-units) says what each operation counts. M18.7 does the same for memory that the
+memory limit misses.
 
 From M18.3 on, a host can also give a state a closure that the VM calls between instructions, at
 points that the count of instructions fixes. The closure returns a `ControlFlow`, and breaking stops
@@ -236,10 +224,11 @@ call of a Lua function or a resume from Rust, or `Lua::collect`. Everything that
 against it, including the finalizers that run during it and the Lua code that the host's Rust
 functions call in turn. Since M3.22, a task that the host made with `pause_on_limit` pauses where
 the budget runs out between two instructions, instead of stopping, and goes on in the host's next
-resume with that call's budget; a budget that runs out inside a library call still stops it
-(ADR-0037: scripts that wait on the host; [`lunite.md`](lunite.md#tasks-as-m322-built-them)).
-The host can change the limits between calls, so a collection can have a budget other than its
-scripts'. The memory limit counts the bytes the state holds, across calls.
+resume with that call's budget (ADR-0037: scripts that wait on the host;
+[`lunite.md`](lunite.md#tasks-as-m322-built-them)). [Tasks that pause](#tasks-that-pause) says what
+happens when the budget runs out inside an operation. The host can change the limits between calls,
+so a collection can have a budget other than its scripts'. The memory limit counts the bytes the
+state holds, across calls.
 
 The call depth has no setting (ADR-0059: no Lua code runs after a limit stops a call, a stopped
 call's finalizers wait for the next collection, a dropped state's finalizers run under its limits,
@@ -260,18 +249,111 @@ sets it, with `Libraries::ALL` and `FileAccess::Unrestricted`, as PUC-Rio's `lua
 every library and file. A host that only wants the limits off sets `Limits::none()` on
 `Options::default()`, which keeps `Libraries::SAFE` and `FileAccess::NoFiles`. The memory limit is
 checked before each allocation, against the charges of [`memory.md`](memory.md#charges-and-growth),
-so the count never passes it. The instruction limit counts each instruction the interpreter runs,
-and each work unit that a table, the intern table, or an operator on lists, tuples, and sets counts.
-An operator that knows its work before it starts, such as `[0] * n`, takes all its units at once, so
-it stops before it allocates. The library functions that count work units land with their libraries:
-the string functions in M3.3, which count their work before they start it wherever they know its
-size first, `string.format`, `format`, and f-string fields with a format spec in M3.4, and the
-table functions in M3.6, which count a unit for each element they read or write, for each byte
-`table.concat` makes, and for each slot `table.create` makes, and `table.sort` as it goes
-(ADR-0062: the table functions count each element they touch), and the `utf8` functions in M3.7,
-which count a unit for each byte they read or make, with `math.min` and `math.max`, which count one
-for each argument after the first (ADR-0064: a work unit for each byte the `utf8` functions
-touch).
+so the count never passes it.
+
+### Work units
+
+A work unit stands for about as much work as an instruction: copying 64 bytes, reading one element,
+or compiling one byte. The instruction limit counts both together, so it bounds a script's time,
+whatever the script does. A release build on x86-64 Linux with a Core i7-11800H ran 268 scripts,
+most of them a loop of one kind of operation, under a limit of 1,000,000 instructions and 200 MB of
+memory. A plain loop took 12 ns for each instruction, and the slowest script about 350 ns for each
+instruction or unit. On that machine, a script therefore reaches the default limit of 1,000,000,000
+after about 12 s to 6 minutes.
+
+M3 built the counts of tables, collections, and most library functions, and M18.6 those of
+everything else whose work grows with its data (ADR-0107: one work unit for each 64 bytes that the
+VM copies or compares, and counts for compiling, collections, and caught errors). The units come
+from lengths, element counts, and the charges of [`memory.md`](memory.md#charges-and-growth), so a
+script takes the same number on every target.
+
+The VM counts these units, on top of the instruction itself:
+
+| Operation | Units |
+| :- | :- |
+| `+` on strings | One for each 64 bytes of the result |
+| `==`, `!=`, `is`, and `is not` on strings | One for each 64 bytes of their length, when two separate strings have the same length |
+| `<`, `<=`, `>`, and `>=` on strings | One for each 64 bytes of the shorter string |
+| `in` and `not in` a string | One for each 64 bytes of both strings |
+| Each part of an f-string, and `!r` | One for each 64 bytes of a string |
+| An f-string's field with a spec, and `format` | One for each byte of the spec, and of the text it writes |
+| The text of a list, a tuple, or a set | One for each byte, and for each member of a set |
+| `+` and `*` on lists and tuples | One for each element of the result |
+| `==` and the orderings on lists and tuples | One for each pair of elements, besides what comparing the pair counts |
+| `\|`, `&`, `-`, `^`, `==`, and the orderings on sets | One for each slot and node of the sets they go through |
+| Any lookup in a table or a set | One for each probe step past the first (ADR-0020: keys crafted to collide are stopped like a loop) |
+| A long string or a tuple as a key | One for each 64 bytes, or each four elements, when it is first hashed, and one for each tuple inside it; and one for each 64 bytes, or each pair of elements, when a lookup finds an equal key that is another object |
+| A store that makes a table grow | One for each 64 bytes of its old and its new parts |
+| A chain of `__index` or `__newindex` | One for each step after the first |
+| A call, a return, `...`, a constructor, a resume, and a yield | One for each four values that they move |
+| A function's closure | One for each four variables that it captures |
+| A call that no instruction makes: by a library function, of a message handler, or of a hook | One, as the instruction of a call counts one |
+| An error | One for each 16 instructions, or 16 local variables, that are read to name the value at fault; and one for each 64 bytes of its message, the variable's name, and the chunk's name |
+| Compiling a chunk that a script loads | 16, and one for each byte of the source text or the precompiled chunk |
+| A loop collection | One for each object it visits, and one for each 64 bytes of what the object holds, less one for each 16 bytes allocated since the last collection ([`memory.md`](memory.md#schedule)) |
+| A finalizer | One, besides the instructions that it runs; and when the state has weak tables, those of finding what they must let go of first ([`memory.md`](memory.md#schedule)) |
+| A change of a table's metatable, when its mode is weak before or after | One for each 64 bytes of what the table holds |
+
+A count for each 64 bytes, or for each few values, is rounded down, so an operation on little data
+costs its instruction alone. A chunk loaded without a name is named by its whole source, which an
+error in it then copies.
+
+A library function counts one unit for each byte or element that it reads, copies, or makes, on top
+of what the VM counts for the work it hands over, such as a comparison in `table.sort`:
+
+| Library | Units |
+| :- | :- |
+| Base functions | One for each byte that `print` writes; of the message of `error`, `assert`, and `warn`; of the string of `tonumber`; of the name and the mode of `load`, and of what its reader function returns; and of a file that `loadfile` and `dofile` read |
+| `string` | One for each byte that a function makes or searches, for each value that `string.byte` returns, for each step of the pattern matcher, and for each `%` of a replacement string; for `string.pack` and its relatives, one for each item of the format, and one more for each further 64 bytes of a longer item |
+| `table` | One for each element read or written, for each byte that `table.concat` makes, and for each slot that `table.create` makes |
+| `list`, `tuple`, `set` | One for each element or member read, written, moved, or compared |
+| `math` | One for each argument of `math.max` and `math.min` after the first |
+| `utf8` | One for each byte read or made |
+| `io` | One for each byte read, skipped, or written, and of each file name, mode, and command |
+| `os` | One for each byte of a file name, a command, or a variable's name and value; for `os.date`, one for each byte that it writes, or for each two bytes of its format when those are more |
+| `package`, and `require` | One for each byte of a name, and for each that the search compares or makes; one for each searcher tried; and one for each byte of a module's source, which then counts once more as it is compiled |
+| `debug` | One for each level of the stack read, for each byte of a traceback, a chunk's name, a variable's name, or an option string, and for each line of `activelines` |
+| An argument error, in any library | One for each loaded name that is searched to name the function, and for each byte of the names in its message |
+
+[`stdlib.md`](stdlib.md#libraries) gives each library's rules in full. A pattern built to make the
+matcher backtrack is stopped like a loop.
+
+A Rust function that a script calls counts what the embedding API hands it: one unit for each 64
+bytes of a string, and one for each element of a list, a tuple, a set, or a table that it converts.
+What the function does itself, the values it returns, and everything else the host does count
+nothing.
+
+Four kinds of work count nothing, because something else bounds them: freeing an object, which takes
+as long as making it did; a stack or a buffer that doubles as it grows; a collection, as far as
+allocations paid for it; and a chunk that the host loads, whose length the source size limits.
+
+An operation takes its units before it starts, where it knows them, so the limit stops a script
+before the work: `[0] * n` stops before it allocates. A comparison of collections, an operator on
+sets, a sort, and the pattern matcher check the limit as they go. A key lookup, a table that grows,
+a call, a collection, and the naming of an error finish what they began, and the script stops at its
+next instruction. Each takes time in proportion to the data that exists: a tuple as a key compares
+each pair of its parts once, even one whose levels each hold the level below twice.
+
+### Tasks that pause
+
+A task made with `pause_on_limit` pauses between two instructions. Work inside an instruction would
+end it instead, so these rules let a task with a small budget go on (ADR-0107):
+
+- A comparison of lists or tuples pauses between two pairs of elements, and goes on from there in
+  the next resume.
+- An operator on strings, a chunk that a script loads, the text of a collection, and a library
+  function that began to count in M18.6, such as `print`, finish what they began. Each piece of such
+  work starts only while the call has taken at most twice its limit. One resume can therefore take
+  up to twice its budget, and then one more piece, whose size is that of data that the task already
+  holds.
+- An operator on lists, tuples, or sets, and an f-string's field with a spec, which can make far
+  more than they are given, get one whole budget of their own.
+- A finalizer that the budget has no unit for waits for the next collection.
+
+Three things still end the task: an operation that needs more than those rules give it; a library
+function that counted before M18.6, such as a long `string.rep`; and a budget that runs out inside a
+finalizer, a metamethod that a library function calls, or any other place where a coroutine can't
+yield.
 
 ### When a limit is reached
 
@@ -340,6 +422,8 @@ memory is.
    endlessly growing table at the memory limit.
 10. A module in a script crate reaches only the modules its crate's namespaces hold, and no script
     can read or replace a module another crate loaded (ADR-0038).
+11. An operation whose work grows with its data counts that work against the instruction limit, and
+    a script takes the same number of instructions and work units on every target.
 
 ## Tests
 
@@ -406,6 +490,17 @@ memory is.
   `coroutine.resume`, `string.gsub`'s replacement function, a metamethod, and a chunk from `load`;
   tries names shaped like paths and like the cache's keys; and writes to `package.loaded`,
   `package.preload`, and `package.searchers`.
+- Invariant 11, built in M18.6: `crates/lunite/tests/work_units.rs` runs each operator and each
+  library function whose work grows with its data on large data under a limit of 1,000, and does the
+  same for lookups, calls, constructors, compiling, and a loop collection with its finalizers. Each
+  must stop. It lists the operations whose work doesn't grow, which must finish, and fails when a
+  library function is in neither group. It also stops work on tuples and lists of 60 levels that
+  each hold the level below twice, which would take 2^60 steps. For the same count on every target,
+  the test kit holds 14 scripts with the exact number of instructions and work units that each
+  takes. A test checks them wherever Rust's tests run, and the web harness in a browser
+  ([`../04-quality.md`](../04-quality.md#lunite-testkit)). [`vm.md`](vm.md#tests),
+  [`memory.md`](memory.md#tests), [`stdlib.md`](stdlib.md#tests), and [`lunite.md`](lunite.md#tests)
+  list the tests of each part's units, and of the tasks that pause.
 
 Built in M3.2 for invariants 2, 3, and 8, apart from the patterns, which M3.3 built, and a
 coroutine that a script resumes, which M3.8 built with the `coroutine` library. M3.3 stops a pattern

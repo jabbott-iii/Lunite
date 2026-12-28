@@ -5,8 +5,9 @@
 //! the script).
 //!
 //! It is a module of its own because it reads the state only to explain an error that the script
-//! can no longer see, and changes nothing in it: no count, no counted byte, and no work unit. A
-//! wrong hint misleads, so each one applies only where the code shows the fix it names.
+//! can no longer see, and changes nothing in it but the count of work units, to which the code that
+//! it reads adds (ADR-0107: one work unit for each 64 bytes in the VM). A wrong hint misleads, so
+//! each one applies only where the code shows the fix it names.
 
 use std::iter;
 

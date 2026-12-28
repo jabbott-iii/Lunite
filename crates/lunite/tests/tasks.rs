@@ -2,7 +2,7 @@
 //! return `Yield`, the tasks that `Lua::spawn` makes and `Task::resume` runs, the pauses of a task
 //! made with `pause_on_limit`, and the close of a dropped task's coroutine.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use lunite::{
@@ -135,8 +135,8 @@ fn a_task_that_pauses_on_its_limit_goes_on_in_the_next_call_and_prints_what_one_
     };
     assert_eq!(done, 1286);
     assert_eq!(take(&printed), whole);
-    // The same run pauses at the same points every time.
-    assert_eq!(slices, 21);
+    // The same run pauses at the same points every time. The 81 bytes that `print` writes count too.
+    assert_eq!(slices, 23);
     let (mut lua, _printed) = state(Limits::default().instructions(25));
     let script = function(&mut lua, SLICED);
     let mut task = lua.spawn(&script, ()).expect("a task").pause_on_limit();
@@ -162,6 +162,276 @@ fn a_task_that_runs_out_inside_string_rep_stops_with_the_limit_error() {
     assert_eq!(take(&printed), "before\n");
     let again = task.resume::<_, ()>(&mut lua, ()).expect_err("a refusal");
     assert_eq!(message(&again), "cannot resume dead coroutine");
+}
+
+/// Runs `source`, a chunk whose arguments are the values that `data` returns, as a task that pauses
+/// each time it has taken `limit` instructions and work units, and returns how many slices it took
+/// and what ended it.
+fn sliced(data: &str, source: &str, limit: u64) -> (usize, Poll<Variadic<Value>>) {
+    let (mut lua, _printed) = state(Limits::none());
+    let values: Variadic<Value> = lua.load(data).name("=data").eval().expect("the data");
+    let script = function(&mut lua, source);
+    let mut task = lua.spawn(&script, values).expect("a task").pause_on_limit();
+    lua.set_limits(Limits::none().instructions(limit));
+    let mut slices = 1;
+    loop {
+        match resume(&mut task, &mut lua) {
+            Poll::OutOfBudget => slices += 1,
+            ended => return (slices, ended),
+        }
+    }
+}
+
+/// Returns the end of a task that returned `values`.
+fn done(values: &[Value]) -> Poll<Variadic<Value>> {
+    Poll::Done(Variadic(values.to_vec()))
+}
+
+/// Returns the end of a task that its limit of `limit` instructions stopped.
+fn out_of(limit: u64) -> Poll<Variadic<Value>> {
+    Poll::Failed(Error::Limit(Limit::Instructions(limit)))
+}
+
+#[test]
+fn a_task_pauses_in_the_middle_of_a_comparison_and_goes_on() {
+    for (data, source, value) in [
+        ("[1] * 5000, [1] * 5000", "a == b", true),
+        ("[1] * 5000 + [2], [1] * 5000 + [3]", "a == b", false),
+        ("[1] * 5000 + [2], [1] * 5000 + [3]", "a < b", true),
+        ("(1,) * 5000 + (2,), (1,) * 5000 + (3,)", "a >= b", false),
+        ("2, [1] * 5000 + [2]", "a in b", true),
+        // Each list holds others, and a pause falls inside those too.
+        ("[ [1] * 100] * 50, [ [1] * 100] * 50", "a == b", true),
+    ] {
+        let source = format!("local a, b = ... return {source}");
+        let (slices, ended) = sliced(&format!("return {data}"), &source, 1_000);
+        assert_eq!(ended, done(&[Value::Boolean(value)]), "{source}");
+        // A pair of elements takes a unit, so 5,000 of them take six slices of 1,000.
+        assert_eq!(slices, 6, "{source}");
+    }
+}
+
+#[test]
+fn a_pause_in_a_comparison_leaves_its_coroutine_and_its_metamethods_as_they_were() {
+    // The comparison runs in a coroutine that the task resumed.
+    let source = "local a, b = ... \
+                  local compare = coroutine.wrap(function() coroutine.yield(a == b) return a < b end) \
+                  local equal = compare() return equal, compare()";
+    let (slices, ended) = sliced("return [1] * 5000 + [2], [1] * 5000 + [3]", source, 1_000);
+    assert_eq!(ended, done(&[Value::Boolean(false), Value::Boolean(true)]));
+    assert_eq!(slices, 11);
+    // Each pair of elements calls an `__eq`, and a pause falls inside those calls too.
+    let data = "local calls = 0 \
+                local mt = {__eq = function(a, b) nonlocal calls calls = calls + 1 return a.v == b.v end} \
+                local a, b = [], [] \
+                for i = 0, 300 do \
+                  a:append(setmetatable({v = i}, mt)) b:append(setmetatable({v = i}, mt)) \
+                end \
+                return a, b, function() return calls end";
+    let source = "local a, b, calls = ... return a == b, calls()";
+    for limit in 20..60 {
+        let (slices, ended) = sliced(data, source, limit);
+        assert_eq!(
+            ended,
+            done(&[Value::Boolean(true), Value::Integer(300)]),
+            "{limit}"
+        );
+        assert!(slices > 30, "{limit}: {slices} slices");
+    }
+}
+
+#[test]
+fn a_task_dropped_in_the_middle_of_a_comparison_frees_what_it_compared() {
+    let (mut lua, _printed) = state(Limits::none());
+    let script = function(
+        &mut lua,
+        "local a, b = [ [1] * 5000], [ [1] * 5000] return a == b",
+    );
+    lua.record_collections();
+    let mut bytes_left = || {
+        let mut task = lua.spawn(&script, ()).expect("a task").pause_on_limit();
+        lua.set_limits(Limits::none().instructions(12_000));
+        assert_eq!(resume(&mut task, &mut lua), Poll::OutOfBudget);
+        drop(task);
+        lua.set_limits(Limits::none());
+        lua.collect().expect("a collection");
+        lua.collections().last().expect("an entry").after
+    };
+    // The first task grows the state's own lists, which keep their room.
+    let settled = bytes_left();
+    assert_eq!([bytes_left(), bytes_left()], [settled; 2]);
+}
+
+#[test]
+fn an_operator_on_collections_gets_one_whole_budget_in_a_task_that_pauses() {
+    // Each join takes 600 units, and each operator on two sets of 200 members a unit for each of
+    // their 512 nodes, so a slice of 1,000 has too few left for every second one, which runs all
+    // the same, and the task pauses after it.
+    let count = "local a, b = ... local n = 0 for i = 0, 20 do n = n + #(a OP b) end return n";
+    let numbers = "local function numbers(from, to) \
+                   local made = set() for i = from, to do made:add(i) end return made end";
+    let sets = "numbers(0, 200), numbers(100, 300)";
+    for (data, operator, count_of_each) in [
+        ("[0] * 300, [0] * 300", "+", 600),
+        ("(0,) * 300, (0,) * 300", "+", 600),
+        ("[0], 600", "*", 600),
+        ("(0,), 600", "*", 600),
+        (sets, "|", 300),
+        (sets, "&", 100),
+        (sets, "-", 100),
+        (sets, "^", 200),
+    ] {
+        let source = count.replace("OP", operator);
+        let (slices, ended) = sliced(&format!("{numbers} return {data}"), &source, 1_000);
+        assert_eq!(
+            ended,
+            done(&[Value::Integer(20 * count_of_each)]),
+            "{source}"
+        );
+        assert!(
+            (10..=11).contains(&slices),
+            "{source}: {slices} slices of {data}"
+        );
+    }
+    // One that takes more than a whole budget ends the task.
+    for (data, operator) in [("[0] * 600, [0] * 600", "+"), ("[0], 1001", "*")] {
+        let source = count.replace("OP", operator);
+        let (slices, ended) = sliced(&format!("return {data}"), &source, 1_000);
+        assert_eq!((slices, ended), (1, out_of(1_000)), "{source}");
+    }
+}
+
+#[test]
+fn a_comparison_of_sets_gets_one_whole_budget_in_a_task_that_pauses() {
+    // The members of a set share one tuple of 100 values, of which each other set has one of its
+    // own, so each lookup takes 102 units, and no pause falls between two. `c` has one member more.
+    let data = |members: usize| {
+        format!(
+            "local function make(count) \
+             local part, made = tuple([0] * 100), set() \
+             for i = 0, count do made:add((i, part)) end return made end \
+             return make({members}), make({members}), make({members} + 1)"
+        )
+    };
+    let yes = Value::Boolean(true);
+    for test in ["a == b", "a <= b", "[a] == [b]", "[a] < [c]"] {
+        // Each takes 816 units, so the second has too few left in its slice, and runs all the same.
+        let twice = format!("local a, b, c = ... return {test}, {test}");
+        assert_eq!(
+            sliced(&data(8), &twice, 1_000),
+            (2, done(&[yes.clone(), yes.clone()])),
+            "{test}"
+        );
+        // One that takes more than a whole budget ends the task, and gives it no wrong answer.
+        let once = format!("local a, b, c = ... return {test}");
+        assert_eq!(
+            sliced(&data(100), &once, 1_000),
+            (1, out_of(1_000)),
+            "{test}"
+        );
+    }
+}
+
+#[test]
+fn a_formatted_field_gets_one_whole_budget_in_a_task_that_pauses() {
+    let source = "local width = ... local n = 0 \
+                  for i = 0, 20 do n = n + #f'{i:>{width}}' end return n";
+    let (slices, ended) = sliced("return 900", source, 1_000);
+    assert_eq!(ended, done(&[Value::Integer(20 * 900)]));
+    // Two fields fall in a slice, as the joins above do.
+    assert_eq!(slices, 11);
+    assert_eq!(sliced("return 1100", source, 1_000), (1, out_of(1_000)));
+}
+
+#[test]
+fn work_that_grows_with_its_data_overruns_a_slice_by_one_budget_at_most() {
+    // Joining, writing, and reading what is there already takes the task past its slice, and it
+    // pauses at its next instruction.
+    for (data, source, value) in [
+        // 100,000 bytes are 1,562 units.
+        (
+            "return ('x'):rep(100000)",
+            "local s = ... return #(s + s)",
+            Value::Integer(200_000),
+        ),
+        (
+            "return ('x'):rep(100000), ('x'):rep(100000)",
+            "local a, b = ... return a == b",
+            Value::Boolean(true),
+        ),
+        (
+            // Its text takes a unit for each of its 1,200 bytes.
+            "return [1] * 400",
+            "local xs = ... return #tostring(xs)",
+            Value::Integer(1_200),
+        ),
+        (
+            "return ('x'):rep(1500)",
+            "local s = ... print(s) return #s",
+            Value::Integer(1_500),
+        ),
+        (
+            "return '--' + ('x'):rep(1500)",
+            "local s = ... return type(load(s))",
+            Value::String(b"function".to_vec()),
+        ),
+    ] {
+        let (slices, ended) = sliced(data, source, 1_000);
+        assert_eq!((slices, ended), (2, done(&[value])), "{source}");
+    }
+    // An instruction that has gone more than a whole budget past the slice ends the task, so that
+    // one that uses the same data over and over stops.
+    for (data, source) in [
+        (
+            "return ('x'):rep(1500)",
+            "local s = ... print(s, s, s) return #s",
+        ),
+        ("return [ [1] * 400] * 3", "return tostring(...)"),
+    ] {
+        assert_eq!(sliced(data, source, 1_000), (1, out_of(1_000)), "{source}");
+    }
+}
+
+#[test]
+fn a_task_that_pauses_among_its_finalizers_runs_the_rest_at_a_later_collection() {
+    let (mut lua, _printed) = state(Limits::none());
+    let ran = Rc::new(Cell::new(0));
+    let count = Rc::clone(&ran);
+    let tick = lua
+        .create_function(move |_, _: Value| {
+            count.set(count.get() + 1);
+            Ok(())
+        })
+        .expect("a function");
+    let globals = lua.globals().expect("the globals");
+    globals.raw_set(&mut lua, "tick", tick).expect("a store");
+    lua.load(
+        "collectgarbage('stop') local gc = {__gc = tick} \
+         for i = 0, 3000 do local t = setmetatable({}, gc) t.self = t end",
+    )
+    .exec()
+    .expect("the tables");
+    let script = function(
+        &mut lua,
+        "for i = 0, 5 do collectgarbage() end return 'the end'",
+    );
+    let mut task = lua.spawn(&script, ()).expect("a task").pause_on_limit();
+    lua.set_limits(Limits::none().instructions(1_000));
+    // The first collection queues all 3,000, and each takes a unit, so the slice ends among them.
+    assert_eq!(resume(&mut task, &mut lua), Poll::OutOfBudget);
+    let first = ran.get();
+    assert!((900..1_000).contains(&first), "{first} finalizers");
+    // The next collections run the ones left, as far as each slice goes.
+    let mut slices = 1;
+    let ended = loop {
+        slices += 1;
+        match resume(&mut task, &mut lua) {
+            Poll::OutOfBudget => {}
+            ended => break ended,
+        }
+    };
+    assert_eq!(ended, done(&[Value::String(b"the end".to_vec())]));
+    assert_eq!((slices, ran.get()), (4, 3_000));
 }
 
 #[test]

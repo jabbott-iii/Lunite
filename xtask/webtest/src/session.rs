@@ -71,6 +71,7 @@ impl Session {
                 check::input(bytes, *binary);
                 Ok(())
             }
+            Check::WorkUnits => check::work_units(),
             Check::ScriptCrate => check::script_crate(),
             Check::Skip(why) => return format!("skip {}: {why}\n", case.path),
             Check::Missing(problem) => Err((*problem).to_owned()),
@@ -184,8 +185,8 @@ mod tests {
             .filter(|line| line.starts_with("fail "))
             .collect();
         assert_eq!(failed, Vec::<&str>::new());
-        assert_eq!(count("run "), 40);
-        assert_eq!(count("pass "), 36);
+        assert_eq!(count("run "), 41);
+        assert_eq!(count("pass "), 37);
         let skipped: Vec<&str> = lines
             .iter()
             .copied()

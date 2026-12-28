@@ -464,9 +464,10 @@ pub(crate) fn chunk_id(source: &[u8]) -> Vec<u8> {
             [MORE, &rest[rest.len() - kept..]].concat()
         }
         _ => {
-            // Room for the prefix, `...`, the suffix, and the zero.
+            // Room for the prefix, `...`, the suffix, and the zero. A line feed past it changes
+            // nothing, so the rest of the name, which may be a whole source, isn't searched.
             let room = ID_SIZE - b"[string \"...\"]".len() - 1;
-            let line = source.iter().position(|&byte| byte == b'\n');
+            let line = source.iter().take(room).position(|&byte| byte == b'\n');
             let mut id = b"[string \"".to_vec();
             match line {
                 None if source.len() < room => id.extend_from_slice(source),

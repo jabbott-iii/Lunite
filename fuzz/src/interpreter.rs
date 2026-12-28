@@ -16,9 +16,10 @@
 //! byte it reads or writes (ADR-0068), and `require` and `package.searchpath`, which count one for
 //! each byte they compare or make and one for each searcher tried (ADR-0070), and a read of a
 //! stack's levels, which counts one for each level, and `debug.traceback`, which counts one for each
-//! byte it writes (ADR-0072). A hook runs within the call's limits too. The limits count what
-//! every coroutine of a call runs and holds, so a coroutine that loops forever ends the call that
-//! resumed it (ADR-0053).
+//! byte it writes (ADR-0072). So does any other work that grows with its data, such as joining
+//! strings, compiling a source, and collecting garbage (ADR-0107). A hook runs within the call's
+//! limits too. The limits count what every coroutine of a call runs and holds, so a coroutine that
+//! loops forever ends the call that resumed it (ADR-0053).
 //!
 //! For each input, the target makes a state with [`Vm::with_seed`], opens the base, string, table,
 //! list, tuple, set, math, utf8, coroutine, and `debug` libraries in it, `os` with [`Os::Time`], and `io`
@@ -56,18 +57,19 @@ const CHUNK: &[u8] = b"=fuzz";
 /// table, list, tuple, set, math, utf8, coroutine, `debug`, `os`, `io`, and `package` libraries takes
 /// 38,084 of them, and reading a source at most 176 for each byte (ADR-0042), so every source of up
 /// to 5,741 bytes can be read: each input of the corpus, and all but four of the programs that
-/// `generate_program` writes from seeds 0 to 199,999, whose median length is 47 bytes. The limit
-/// also bounds the bytes that one instruction can copy, as [`INSTRUCTIONS`] describes.
+/// `generate_program` writes from seeds 0 to 199,999, whose median length is 47 bytes.
 const MEMORY: u64 = 1 << 20;
 
 /// The most instructions and work units each call from the target may run.
 ///
-/// In a debug build on an Intel Core i7-11800H, a loop runs 10,000 instructions in under 2 ms, so
-/// a program that loops forever costs little of a campaign's time. Joining strings with `+`
-/// copies their bytes, which counts no work units, so one instruction can copy up to the memory
-/// limit's bytes: 10,000 instructions of joins of strings of 256 KiB took 0.14 s, a seventh of
-/// the fuzzer's default time limit, where 100,000 took 1.47 s, past it.
-const INSTRUCTIONS: u64 = 10_000;
+/// In a debug build on an Intel Core i7-11800H, a loop runs 40,000 instructions in about 5 ms, so
+/// a program that loops forever costs little of a campaign's time. All work that grows with its
+/// data counts (ADR-0107). Of 271 scripts, most of them a loop of one kind of operation, the
+/// slowest was a loop that makes a table and collects the garbage on each pass. It took 0.28 s for
+/// its two calls there, about a quarter of the fuzzer's default time limit. A program that doubles
+/// a string takes about 33,000 units to reach the memory limit, so the target still reaches that
+/// limit in a few instructions.
+const INSTRUCTIONS: u64 = 40_000;
 
 /// How many times the target calls the function it loads.
 const CALLS: usize = 2;
@@ -247,7 +249,7 @@ mod tests {
             let chunk = vm.load_text(source, b"=t", None).unwrap();
             assert_eq!(
                 vm.call(chunk, &[]),
-                Err(Error::InstructionLimit { limit: 10_000 })
+                Err(Error::InstructionLimit { limit: 40_000 })
             );
             interpreter(source);
         }
@@ -258,7 +260,7 @@ mod tests {
         for (source, error) in [
             (
                 &b"coroutine.wrap(function() while true do end end)()"[..],
-                Error::InstructionLimit { limit: 10_000 },
+                Error::InstructionLimit { limit: 40_000 },
             ),
             (
                 b"coroutine.resume(coroutine.create(function() \

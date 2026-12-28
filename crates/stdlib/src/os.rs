@@ -12,6 +12,11 @@
 //! - `os.exit` ends no process: it raises [`Error::Exit`], which stops the script for the host.
 //! - `os.setlocale` knows only the locale `C`.
 //!
+//! A function that reads a string, such as a file's name or a command, counts a work unit for each
+//! of its bytes, and `os.getenv` one more for each byte it returns. `os.date` counts one for each
+//! byte it writes, or one for each two bytes of its format when those are more, since a conversion,
+//! which can write nothing, takes two bytes at least (ADR-0107).
+//!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
 use std::env;
@@ -24,8 +29,8 @@ use std::rc::Rc;
 use lunite_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm, Zone};
 
 use crate::arguments::{
-    argument, argument_error, check_integer, check_option, check_string, check_table, opt_integer,
-    opt_string, raise, value,
+    argument, argument_error, check_integer, check_option, check_string, check_table, copied_name,
+    opt_integer, opt_string, raise, value,
 };
 use crate::base::{open_library, set};
 use crate::date::{self, Fields, Tm};
@@ -198,9 +203,13 @@ fn clock(call: &mut NativeCall<'_>) -> Result<(), Error> {
 /// default `%c`, in local time, or in UTC when `format` starts with `!`; or as a date table when
 /// `format` is `*t` or `!*t`.
 fn date(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let format = opt_string(call, 1)?.map_or_else(
+    let given = opt_string(call, 1)?;
+    let len = given.map_or(0, |format| text(call.heap(), format).len());
+    let mut counted = len.div_ceil(2);
+    call.spend(counted)?;
+    let format = given.map_or_else(
         || b"%c".to_vec(),
-        |handle| text(call.heap(), handle).to_vec(),
+        |format| text(call.heap(), format).to_vec(),
     );
     let time = if matches!(argument(call, 2), None | Some(Value::Nil))
         && let Some(clock) = call.clock()
@@ -231,7 +240,10 @@ fn date(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let mut made = 0_usize;
     let written = date::format(spec, &tm, |bytes| {
         made = made.saturating_add(bytes);
-        call.heap().spend(bytes).and_then(|()| {
+        // What the format counted stands for the first bytes written.
+        let more = made.saturating_sub(counted);
+        counted += more;
+        call.spend(more).and_then(|()| {
             call.heap()
                 .make_room(u64::try_from(made).unwrap_or(u64::MAX))
         })
@@ -406,9 +418,13 @@ const fn c_int(n: i64) -> i32 {
 /// first zero byte, or `nil` when it has none.
 fn getenv(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let name = check_string(call, 1)?;
-    let name = path_of(text(call.heap(), name));
+    let name = path_of(&copied_name(call, name)?);
     match name.ok().and_then(|name| env::var_os(name.as_os_str())) {
-        Some(found) => push_bytes(call, &bytes_of(&found)),
+        Some(found) => {
+            let found = bytes_of(&found);
+            call.spend(found.len())
+                .and_then(|()| push_bytes(call, &found))
+        }
         None => call.push(Value::Nil),
     }
 }
@@ -421,7 +437,7 @@ fn setlocale(call: &mut NativeCall<'_>) -> Result<(), Error> {
     check_option(call, 2, Some(b"all"), &CATEGORIES)?;
     let known = match locale {
         None => true,
-        Some(locale) => matches!(c_string(text(call.heap(), locale)), b"" | b"C" | b"POSIX"),
+        Some(locale) => matches!(&copied_name(call, locale)?[..], b"" | b"C" | b"POSIX"),
     };
     if known {
         push_bytes(call, b"C")
@@ -551,7 +567,8 @@ fn run(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
     if let Err(refusal) = files.unrestricted() {
         return refused(call, 1, refusal, None);
     }
-    let status = shell(text(call.heap(), command)).and_then(|mut shell| shell.status());
+    let command = copied_name(call, command)?;
+    let status = shell(&command).and_then(|mut shell| shell.status());
     exec_result(call, status)
 }
 
@@ -559,7 +576,7 @@ fn run(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
 /// and returns what `luaL_fileresult` returns for it.
 fn delete(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
     let name = check_string(call, 1)?;
-    let name = c_string(text(call.heap(), name)).to_vec();
+    let name = copied_name(call, name)?;
     let path = match files.resolve(&name, Access::Write) {
         Ok(path) => path,
         Err(refusal) => return refused(call, 1, refusal, Some(&name)),
@@ -579,8 +596,8 @@ fn delete(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
 fn move_file(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
     let from = check_string(call, 1)?;
     let to = check_string(call, 2)?;
-    let from = c_string(text(call.heap(), from)).to_vec();
-    let to = c_string(text(call.heap(), to)).to_vec();
+    let from = copied_name(call, from)?;
+    let to = copied_name(call, to)?;
     let from = match files.resolve(&from, Access::Write) {
         Ok(path) => path,
         Err(refusal) => return refused(call, 1, refusal, None),

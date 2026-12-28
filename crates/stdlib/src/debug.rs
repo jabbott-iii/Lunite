@@ -11,9 +11,11 @@
 //! strings and numbers (ADR-0023), so `debug.traceback` returns a number as its message untouched.
 //! A hook belongs to a thread, and its function stays in the thread, not in the registry.
 //!
-//! Reading a stack's levels counts a work unit for each frame and native call it looks at; the
-//! other functions count none of their own, as each does a fixed amount of work, apart from the
-//! table reads that `traceback` makes to name functions, which count as table reads do.
+//! Reading a stack's levels counts a work unit for each frame and native call it looks at. So does
+//! each byte of a string that a function reads, copies, or makes, such as the options of `getinfo`,
+//! the name of a local or an upvalue, and an error that `debug.debug` writes, and each line that
+//! `getinfo` puts in `activelines` (ADR-0107). To name a function, `traceback` counts what an
+//! argument's error does.
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
@@ -23,10 +25,10 @@ use lunite_vm::{
 };
 
 use crate::arguments::{
-    argument, argument_error, check_any, check_integer, check_string, loaded_name, opt_integer,
-    opt_string, table_handle, type_error, value,
+    argument, argument_error, check_any, check_integer, check_string, copied_name, loaded_name,
+    opt_integer, opt_string, table_handle, type_error, value,
 };
-use crate::base::{open_library, push_copy, set};
+use crate::base::{open_library, push_copy, set, text_bytes};
 use crate::string::{buffer, push_bytes};
 
 /// The `debug` functions, by name, in the order of PUC-Rio Lua 5.5.1's `dblib`.
@@ -148,10 +150,17 @@ fn check_level(
     }
 }
 
-/// Pushes the string of `name`, or `nil` for none.
-fn push_name(call: &mut NativeCall<'_>, name: Option<&str>) -> Result<(), Error> {
+/// Pushes the string of `name`, the name of a variable, after counting a work unit for each of its
+/// bytes.
+fn push_name(call: &mut NativeCall<'_>, name: &str) -> Result<(), Error> {
+    call.spend(name.len())
+        .and_then(|()| push_bytes(call, name.as_bytes()))
+}
+
+/// Pushes the string of `name` as [`push_name`] does, or `nil` for none.
+fn push_name_or_nil(call: &mut NativeCall<'_>, name: Option<&str>) -> Result<(), Error> {
     match name {
-        Some(name) => push_bytes(call, name.as_bytes()),
+        Some(name) => push_name(call, name),
         None => call.push(Value::Nil),
     }
 }
@@ -191,18 +200,18 @@ fn debug(call: &mut NativeCall<'_>) -> Result<(), Error> {
         // A limit's error leaves `debug.debug`, as no protected call catches it, and so does one
         // that `tostring` raises for the error's value, as `luaL_tolstring` raises it.
         if let Err(error) = ran {
-            call.error_value(error)
+            let mut text = call
+                .error_value(error)
                 .and_then(|error| {
                     let text = call.tostring(error);
                     call.heap().release(error).and(text)
                 })
                 .and_then(|text| {
-                    // `tostring` gives a string, whose bytes are its text.
-                    let mut bytes = call.heap().error_text(&Error::Value(text));
-                    bytes.push(b'\n');
-                    call.write_error(&bytes);
-                    call.heap().release(text)
+                    let bytes = text_bytes(call, text);
+                    call.heap().release(text).and(bytes)
                 })?;
+            text.push(b'\n');
+            call.write_error(&text);
         }
     }
 }
@@ -299,10 +308,7 @@ fn sethook(call: &mut NativeCall<'_>) -> Result<(), Error> {
         let mask = check_string(call, arg + 2)?;
         let function = check_function(call, arg + 1)?;
         let count = opt_integer(call, arg + 3, 0)?;
-        // The mask is an argument, so it is live.
-        let mask = call.heap().string_bytes(mask).unwrap_or_default();
-        // The mask runs up to its first `NUL`, as `strchr` reads it.
-        let mask = mask.split(|&byte| byte == 0).next().unwrap_or_default();
+        let mask = copied_name(call, mask)?;
         HookSpec {
             function,
             on_call: mask.contains(&b'c'),
@@ -321,21 +327,10 @@ fn sethook(call: &mut NativeCall<'_>) -> Result<(), Error> {
 /// but `L` by default. Returns `fail` for a level the stack doesn't have.
 fn getinfo(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let (thread, arg) = get_thread(call);
-    // The options are an argument, so they are live.
     let options = match opt_string(call, arg + 2)? {
-        Some(handle) => call
-            .heap()
-            .string_bytes(handle)
-            .map(<[u8]>::to_vec)
-            .unwrap_or_default(),
+        Some(handle) => copied_name(call, handle)?,
         None => DEFAULT_OPTIONS.to_vec(),
     };
-    // The options run up to their first `NUL`, as C reads them.
-    let options = options
-        .split(|&byte| byte == 0)
-        .next()
-        .unwrap_or_default()
-        .to_vec();
     if options.first() == Some(&b'>') {
         return Err(argument_error(call, arg + 2, b"invalid option '>'"));
     }
@@ -401,12 +396,15 @@ fn fill_info(
     }
     if has(b'n') {
         if let Some(name) = &info.name {
+            call.spend(name.name.len())?;
+            let heap = call.heap();
             set_bytes(heap, table, b"name", name.name.as_bytes())?;
             set_bytes(heap, table, b"namewhat", name.kind.name().as_bytes())?;
         } else {
             set_bytes(heap, table, b"namewhat", b"")?;
         }
     }
+    let heap = call.heap();
     if has(b'r') {
         set(heap, table, b"ftransfer", count(info.transfer.0))?;
         set(heap, table, b"ntransfer", count(info.transfer.1))?;
@@ -423,6 +421,8 @@ fn fill_info(
     if has(b'L')
         && let Some(lines) = heap.active_lines(info.function)
     {
+        call.spend(lines.len())?;
+        let heap = call.heap();
         let active = heap.create_table(0, 0)?;
         // `create_table` gives a table.
         let filled = table_handle(active).map_or(Ok(()), |handle| {
@@ -438,7 +438,7 @@ fn fill_info(
         heap.release(active).and(stored)?;
     }
     if has(b'f') && info.function != Value::Nil {
-        set(heap, table, b"func", info.function)?;
+        set(call.heap(), table, b"func", info.function)?;
     }
     Ok(())
 }
@@ -464,14 +464,12 @@ fn getlocal(call: &mut NativeCall<'_>) -> Result<(), Error> {
             .ok()
             .and_then(|n| call.heap().parameter_name(target, n))
             .map(str::to_owned);
-        return push_name(call, name.as_deref());
+        return push_name_or_nil(call, name.as_deref());
     }
     let level = check_integer(call, arg + 1)?;
     let (levels, level) = check_level(call, thread, arg + 1, level)?;
     match call.local(&levels, level, n) {
-        Some((name, local)) => {
-            push_bytes(call, name.as_bytes()).and_then(|()| push_copy(call, local))
-        }
+        Some((name, local)) => push_name(call, &name).and_then(|()| push_copy(call, local)),
         None => call.push(Value::Nil),
     }
 }
@@ -486,7 +484,7 @@ fn setlocal(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let (levels, level) = check_level(call, thread, arg + 1, level)?;
     let stored = check_any(call, arg + 3)?;
     call.set_local(&levels, level, n, stored)
-        .and_then(|name| push_name(call, name.as_deref()))
+        .and_then(|name| push_name_or_nil(call, name.as_deref()))
 }
 
 /// `debug.getregistry()`: returns the registry.
@@ -528,9 +526,7 @@ fn getupvalue(call: &mut NativeCall<'_>) -> Result<(), Error> {
         .ok()
         .and_then(|n| call.function_upvalue(function, n));
     match upvalue {
-        Some((name, held)) => {
-            push_bytes(call, name.as_bytes()).and_then(|()| push_copy(call, held))
-        }
+        Some((name, held)) => push_name(call, &name).and_then(|()| push_copy(call, held)),
         None => Ok(()),
     }
 }
@@ -545,11 +541,12 @@ fn setupvalue(call: &mut NativeCall<'_>) -> Result<(), Error> {
         Ok(n) => call.set_function_upvalue(function, n, stored),
         Err(_) => Ok(None),
     };
-    name.and_then(|name| name.map_or(Ok(()), |name| push_bytes(call, name.as_bytes())))
+    name.and_then(|name| name.map_or(Ok(()), |name| push_name(call, &name)))
 }
 
 /// Returns upvalue `n` of the function that is argument `f`, from argument `up`, after checking
-/// both, with whether the function has it, as PUC-Rio's `checkupval` checks them.
+/// both, with whether the function has it, as PUC-Rio's `checkupval` checks them. The VM gives the
+/// upvalue with a copy of its name, each byte of which counts a work unit.
 fn check_upvalue(
     call: &mut NativeCall<'_>,
     f: usize,
@@ -558,8 +555,9 @@ fn check_upvalue(
     let n = check_integer(call, up)?;
     let function = check_function(call, f)?;
     let n = usize::try_from(n).unwrap_or(usize::MAX);
-    let has = call.function_upvalue(function, n).is_some();
-    Ok((function, n, has))
+    let name = call.function_upvalue(function, n).map(|(name, _)| name);
+    call.spend(name.as_deref().map_or(0, str::len))
+        .map(|()| (function, n, name.is_some()))
 }
 
 /// `debug.upvalueid(f, n)`: returns the ID of upvalue `n`, from 0, of the function `f`, an integer

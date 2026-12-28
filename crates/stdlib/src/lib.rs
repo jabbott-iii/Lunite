@@ -128,6 +128,10 @@
 //! - `string.format` and `format` write every NaN as `nan`, whatever its sign (ADR-0028).
 //! - `string.pack` writes the same bytes on every target, apart from a NaN's bits: its sizes,
 //!   alignment, and byte order are those PUC-Rio has on x86-64 Linux (ADR-0028).
+//! - A function that copies a string, or reads a whole one, counts a work unit for each of its
+//!   bytes: the text that `print` writes, the message of `error`, the source of `load`, a file's
+//!   name, or the options of `debug.getinfo`. Each call that a function makes counts one (ADR-0107:
+//!   one work unit for each 64 bytes in the VM, and one for each byte in the library).
 //! - Each string function, and `format`, counts its work against the state's instruction limit
 //!   before it does it, and makes room for a result it builds under the memory limit first, so a
 //!   long string, a wide format, or a pattern that backtracks stops at a limit (ADR-0060).
@@ -139,11 +143,13 @@
 //!   value's error, such as `list.remove(x): x not in list`, doesn't write the value (ADR-0063).
 //! - Each `utf8` function counts a work unit for each byte it reads or makes, and `math.min` and
 //!   `math.max` one for each argument after the first (ADR-0064).
-//! - The `coroutine` functions count no work units of their own, and a coroutine's instructions
-//!   count against the limits of the host's call that resumed it, as the main thread's do.
+//! - The `coroutine` functions count no work units of their own: the VM counts one for each four
+//!   values that a resume or a yield passes. A coroutine's instructions count against the limits of
+//!   the host's call that resumed it, as the main thread's do.
 //! - `require` and `package.searchpath` count a work unit for each byte they compare or make while
 //!   they build the names of files, `require` one for each searcher it tries, and the Lua searcher
-//!   one for each byte it reads (ADR-0070), as `require` does for a host's source module.
+//!   one for each byte it reads (ADR-0070), as `require` does for a host's source module. The
+//!   module's source counts once more as it is compiled.
 //! - A state with a fixed seed draws the same `math.random` numbers on every run and every target,
 //!   and the math functions that IEEE 754 doesn't define exactly give the same bits on every
 //!   target (ADR-0027).

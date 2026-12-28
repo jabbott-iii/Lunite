@@ -17,6 +17,9 @@ use std::rc::Rc;
 
 use lunite_vm::{Arenas, Error, Event, Handle, Heap, NativeCall, Value, VariableKind};
 
+use crate::files::c_string;
+use crate::string::text;
+
 /// The registry's table of loaded modules, whose `_G` is the table of globals.
 pub(crate) const LOADED: &[u8] = b"_LOADED";
 
@@ -86,6 +89,21 @@ pub(crate) fn opt_string(call: &mut NativeCall<'_>, n: usize) -> Result<Option<H
         None | Some(Value::Nil) => Ok(None),
         Some(_) => check_string(call, n).map(Some),
     }
+}
+
+/// Returns a copy of the bytes of the string `handle`, after counting a work unit for each
+/// (ADR-0107).
+pub(crate) fn copied(call: &mut NativeCall<'_>, handle: Handle) -> Result<Vec<u8>, Error> {
+    let len = text(call.heap(), handle).len();
+    call.spend(len).map(|()| text(call.heap(), handle).to_vec())
+}
+
+/// Returns a copy of the bytes of the string `handle` before its first zero byte, which is all
+/// that C reads of a name, after counting a work unit for each byte of the string (ADR-0107).
+pub(crate) fn copied_name(call: &mut NativeCall<'_>, handle: Handle) -> Result<Vec<u8>, Error> {
+    let len = text(call.heap(), handle).len();
+    call.spend(len)
+        .map(|()| c_string(text(call.heap(), handle)).to_vec())
 }
 
 /// Returns the integer that is argument `n`, as `luaL_checkinteger` does, except that a float
@@ -162,8 +180,7 @@ pub(crate) fn check_option(
 ) -> Result<usize, Error> {
     let name = match (argument(call, n), default) {
         (None | Some(Value::Nil), Some(default)) => Ok(default.to_vec()),
-        _ => check_string(call, n)
-            .and_then(|handle| call.heap().string_bytes(handle).map(<[u8]>::to_vec)),
+        _ => check_string(call, n).and_then(|handle| copied(call, handle)),
     }?;
     options
         .iter()
@@ -178,23 +195,20 @@ pub(crate) fn check_option(
 /// expected, then what came, as its metatable's `__name` names it when that is a string, or by its
 /// type, or `no value` past the last argument.
 pub(crate) fn type_error(call: &mut NativeCall<'_>, n: usize, expected: &str) -> Error {
-    let got = argument(call, n).map_or_else(
-        || b"no value".to_vec(),
-        |value| type_name(call.heap(), value),
-    );
-    let message = [expected.as_bytes(), b" expected, got ", &got].concat();
-    argument_error(call, n, &message)
+    let got =
+        argument(call, n).map_or_else(|| Ok(b"no value".to_vec()), |value| type_name(call, value));
+    got.map_or_else(identity, |got| {
+        let message = [expected.as_bytes(), b" expected, got ", &got].concat();
+        argument_error(call, n, &message)
+    })
 }
 
 /// Returns the name of `value`'s type as an argument error writes it: its metatable's `__name`
-/// when that is a string, and its type otherwise.
-pub(crate) fn type_name(heap: &mut Heap, value: Value) -> Vec<u8> {
-    match heap.metamethod(value, Event::Name) {
-        Ok(Value::String(name)) => heap
-            .string_bytes(name)
-            .map(<[u8]>::to_vec)
-            .unwrap_or_default(),
-        _ => value.type_name().as_bytes().to_vec(),
+/// when that is a string, whose bytes count their work, and its type otherwise.
+pub(crate) fn type_name(call: &mut NativeCall<'_>, value: Value) -> Result<Vec<u8>, Error> {
+    match call.heap().metamethod(value, Event::Name) {
+        Ok(Value::String(name)) => copied(call, name),
+        _ => Ok(value.type_name().as_bytes().to_vec()),
     }
 }
 
@@ -207,6 +221,10 @@ pub(crate) fn type_name(heap: &mut Heap, value: Value) -> Vec<u8> {
 /// function that called the native function, as `luaL_error` writes them. A native function
 /// returns it, as the base library's functions do. The name is the one the call gave the function,
 /// such as `greet` for `greet(1)`, or its key in a table of the registry's `_LOADED`, or `?`.
+///
+/// A name that the call doesn't give is searched for among the libraries and the globals, of which
+/// a script can make any number, so each one looked at counts a work unit, and the error is the
+/// limit's when the search passes the instruction limit (ADR-0107).
 ///
 /// # Example
 ///
@@ -296,7 +314,8 @@ fn global_name(call: &mut NativeCall<'_>) -> Result<Vec<u8>, Error> {
 
 /// Returns the name of `function` as PUC-Rio's `pushglobalfuncname` finds it: a key of a table in
 /// the registry's `_LOADED` whose value is the function, after the table's own key and a `.`,
-/// without the `_G.` of the table of globals, or a key of `_LOADED` itself; or `None`.
+/// without the `_G.` of the table of globals, or a key of `_LOADED` itself; or `None`. Each key it
+/// looks at counts a work unit.
 pub(crate) fn loaded_name(
     call: &mut NativeCall<'_>,
     function: Value,
@@ -304,8 +323,8 @@ pub(crate) fn loaded_name(
     call.registry()
         .and_then(|registry| get(call.heap(), registry, LOADED))
         .and_then(|loaded| {
-            let found = find_field(call.heap(), loaded, function, 2);
-            found.and_then(|found| call.heap().release(loaded).map(|()| found))
+            let found = find_field(call, loaded, function, 2);
+            call.heap().release(loaded).and(found)
         })
         .map(|found| {
             found.map(|name| {
@@ -327,9 +346,10 @@ pub(crate) fn get(heap: &mut Heap, table: Value, name: &[u8]) -> Result<Value, E
 
 /// Returns the key of `table` whose value is `target`, among its string keys, or for a table that
 /// a string key names, that key, a `.`, and the key in the inner table, searching `level` tables
-/// deep, as PUC-Rio's `findfield` does.
+/// deep, as PUC-Rio's `findfield` does. Each entry it looks at counts a work unit, since a script
+/// can put any number in the tables it searches.
 fn find_field(
-    heap: &mut Heap,
+    call: &mut NativeCall<'_>,
     table: Value,
     target: Value,
     level: u8,
@@ -340,16 +360,16 @@ fn find_field(
     let mut key = Value::Nil;
     loop {
         // The key came from the table, which still holds it, so the walk goes on from it.
-        let step = heap
-            .table_next(handle, key)
-            .and_then(|entry| heap.release(key).map(|()| entry));
-        match step {
+        let step = call
+            .spend(1)
+            .and_then(|()| call.heap().table_next(handle, key));
+        match call.heap().release(key).and(step) {
             Ok(Some((next, value))) => {
                 key = next;
-                let found = visit(heap, next, value, target, level);
-                match heap.release(value).and(found) {
+                let found = visit(call, next, value, target, level);
+                match call.heap().release(value).and(found) {
                     Ok(None) => {}
-                    other => return heap.release(key).and(other),
+                    other => return call.heap().release(key).and(other),
                 }
             }
             other => return other.map(|_| None),
@@ -360,7 +380,7 @@ fn find_field(
 /// Returns the name that the entry of `key` and `value` gives `target`, as [`find_field`] finds
 /// it: `key` when it is a string and `value` is `target`, and the name inside `value` otherwise.
 fn visit(
-    heap: &mut Heap,
+    call: &mut NativeCall<'_>,
     key: Value,
     value: Value,
     target: Value,
@@ -369,14 +389,13 @@ fn visit(
     let Value::String(name) = key else {
         return Ok(None);
     };
-    heap.raw_equal(value, target).and_then(|equal| {
+    call.heap().raw_equal(value, target).and_then(|equal| {
         if equal {
-            heap.string_bytes(name).map(|name| Some(name.to_vec()))
+            copied(call, name).map(Some)
         } else {
-            find_field(heap, value, target, level - 1).and_then(|inner| {
+            find_field(call, value, target, level - 1).and_then(|inner| {
                 inner.map_or(Ok(None), |inner| {
-                    heap.string_bytes(name)
-                        .map(|outer| Some([outer, b".", inner.as_slice()].concat()))
+                    copied(call, name).map(|outer| Some([outer.as_slice(), b".", &inner].concat()))
                 })
             })
         }

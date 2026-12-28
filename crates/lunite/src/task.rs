@@ -138,6 +138,13 @@ impl Task {
     /// `string.rep`, or inside a call that a native function makes, a finalizer, a message handler,
     /// or the `__close` calls of an error or a close. The memory limit stops it too.
     ///
+    /// An operator whose own work passes the budget doesn't stop the task. Joining two long strings
+    /// finishes first, as printing one does, and a comparison of lists or tuples pauses in the
+    /// middle. So one resume can take up to twice its limit, and then one more such operation. An
+    /// operator that can make far more than it is given, such as `[0] * n`, gets one whole budget
+    /// of its own, and stops the task when it needs more (ADR-0107: one work unit for each 64 bytes
+    /// in the VM).
+    ///
     /// ```
     /// use lunite::{Error, Limits, Lua, Options, Poll};
     ///
@@ -221,12 +228,12 @@ impl Task {
             })
             .and_then(|resumed| {
                 let traceback = vm.take_traceback();
-                let heap = vm.heap_mut();
                 match resumed {
-                    Resumed::Yielded(values) => owned_all(shared, heap, values).map(Poll::Yielded),
-                    Resumed::Returned(values) => owned_all(shared, heap, values).map(Poll::Done),
+                    Resumed::Yielded(values) => owned_all(shared, vm, values).map(Poll::Yielded),
+                    Resumed::Returned(values) => owned_all(shared, vm, values).map(Poll::Done),
                     Resumed::Failed(error) => {
-                        Ok(Poll::Failed(convert(shared, heap, error, traceback)))
+                        let error = convert(shared, vm.heap_mut(), error, traceback);
+                        Ok(Poll::Failed(error))
                     }
                     Resumed::Paused => Ok(Poll::OutOfBudget),
                 }

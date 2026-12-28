@@ -708,7 +708,8 @@ fn gsub(call: &mut NativeCall<'_>) -> Result<(), Error> {
 }
 
 /// Adds to `buffer` the subject's bytes from `src` to the start of `found`, and what `replacement`
-/// makes of `found`, and returns whether that changed the match, as PUC-Rio's `add_value` does.
+/// makes of `found`, and returns whether that changed the match, as PUC-Rio's `add_value` does. Each
+/// `%` of a replacement string counts a work unit, on top of the bytes it adds.
 fn replace(
     call: &mut NativeCall<'_>,
     buffer: &mut Vec<u8>,
@@ -723,6 +724,8 @@ fn replace(
         Replacement::Text(template) => {
             let mut parts = expand(template, whole, &found.captures)
                 .map_err(|message| raise(call, &message))?;
+            // Each `%` makes two parts, which may both be empty, so `add` may count nothing for it.
+            call.heap().spend(parts.len() / 2)?;
             parts.insert(0, before);
             return add(call, buffer, subject, &parts).map(|()| true);
         }

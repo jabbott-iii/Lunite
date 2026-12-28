@@ -1,7 +1,8 @@
 //! The traceback of an error that reaches the host: the frames that the error leaves, gathered when
 //! it is raised, before any of them is left (ADR-0084: `RuntimeError` holds the frames an error
 //! left). It is a module of its own because it reads the levels that the debug interface numbers,
-//! but changes nothing in the state: no count, no counted byte, and no work unit.
+//! but changes nothing in the state except the count of work units, to which naming a function adds
+//! (ADR-0107: one work unit for each 64 bytes in the VM).
 
 use std::fmt;
 use std::iter;

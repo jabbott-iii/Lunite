@@ -7,7 +7,7 @@ use std::mem;
 
 use crate::hash::Key;
 use crate::meter::{self, Meter};
-use crate::work::Work;
+use crate::work::{Work, byte_units};
 use crate::{Arena, Error, Handle, Object};
 
 /// The longest string the heap interns, in bytes, as the VM spec sets.
@@ -104,11 +104,15 @@ impl Strings {
     }
 
     /// Returns the hash of the string `handle` names under `key`, computing it the first time a
-    /// long string is hashed and keeping it.
-    pub(crate) fn hash(&mut self, handle: Handle, key: Key) -> Result<u64, Error> {
-        self.arena
-            .get_mut(handle)
-            .map(|string| *string.hash.get_or_insert_with(|| key.hash(&string.bytes)))
+    /// long string is hashed and keeping it. Computing it counts one unit of `work` for each 64
+    /// bytes.
+    pub(crate) fn hash(&mut self, handle: Handle, key: Key, work: &mut Work) -> Result<u64, Error> {
+        self.arena.get_mut(handle).map(|string| {
+            *string.hash.get_or_insert_with(|| {
+                work.add(byte_units(string.bytes.len()));
+                key.hash(&string.bytes)
+            })
+        })
     }
 
     /// Returns whether the strings `a` and `b` name have the same bytes. Two short strings have the
@@ -117,6 +121,27 @@ impl Strings {
         let first = self.arena.get(a)?;
         let second = self.arena.get(b)?;
         Ok(a == b || (first.bytes.len() > SHORT_MAX && first.bytes == second.bytes))
+    }
+
+    /// Returns whether the strings `a` and `b` name have the same bytes, as [`Strings::equal`] does,
+    /// for two strings that are keys, or parts of keys, so both have their hashes. Only strings
+    /// whose hashes are the same compare their bytes, so a lookup compares a key's bytes with those
+    /// of an equal key alone, and counts one unit of `work` for each 64 of them.
+    pub(crate) fn equal_keys(&self, a: Handle, b: Handle, work: &mut Work) -> bool {
+        // A string that names no live string, which only a bug in Lunite makes, equals nothing.
+        a == b
+            || self
+                .arena
+                .get(a)
+                .ok()
+                .zip(self.arena.get(b).ok())
+                .filter(|(first, second)| {
+                    first.bytes.len() == second.bytes.len() && first.hash == second.hash
+                })
+                .is_some_and(|(first, second)| {
+                    work.add(byte_units(first.bytes.len()));
+                    first.bytes == second.bytes
+                })
     }
 
     /// Adds a reference to the string `handle` names.
@@ -552,7 +577,7 @@ mod tests {
         let first = strings
             .create(b"first", key, &mut meter, &mut work)
             .unwrap();
-        let hash = strings.hash(first, key).unwrap();
+        let hash = strings.hash(first, key, &mut work).unwrap();
         let mut work = Work::new();
         // The string is at its home bucket.
         assert_eq!(

@@ -38,10 +38,12 @@ use lunite_vm::{
     Arenas, Error, Handle, Heap, Hint, NativeCall, NativeFunction, Owner, RuntimeError, Value, Vm,
 };
 
-use crate::arguments::{LOADED, check_string, get, opt_string, raise, table_handle, userdata_at};
-use crate::base::{bytes_of, first, load_chunk, open_library, set, subtable};
+use crate::arguments::{
+    LOADED, check_string, copied, copied_name, get, opt_string, raise, table_handle, userdata_at,
+};
+use crate::base::{first, load_chunk, open_library, set, subtable};
 use crate::collection::release_all;
-use crate::files::{Access, FileAccess, c_string};
+use crate::files::{Access, FileAccess};
 use crate::io::{cannot, skip_comment};
 use crate::resolver::{Unresolved, require_crate};
 use crate::stream::BUFFER;
@@ -315,7 +317,9 @@ fn keys(heap: &mut Heap, table: Handle) -> Result<Vec<Vec<u8>>, Error> {
     let mut keys = Vec::new();
     let mut walked = heap.table_next(table, Value::Nil);
     while let Ok(Some((key, value))) = walked {
-        keys.push(bytes_of(heap, key));
+        if let Value::String(name) = key {
+            keys.push(text(heap, name).to_vec());
+        }
         walked = heap
             .release(value)
             .and_then(|()| heap.table_next(table, key))
@@ -463,23 +467,19 @@ fn loadlib(call: &mut NativeCall<'_>) -> Result<(), Error> {
 }
 
 /// Returns the bytes of the string argument `n`, up to its first zero byte, as C reads the string
-/// `luaL_checkstring` gives.
+/// `luaL_checkstring` gives and [`copied_name`] copies it.
 fn name_argument(call: &mut NativeCall<'_>, n: usize) -> Result<Vec<u8>, Error> {
-    check_string(call, n).map(|handle| c_string(text(call.heap(), handle)).to_vec())
+    check_string(call, n).and_then(|handle| copied_name(call, handle))
 }
 
 /// Returns the bytes of the string argument `n`, up to its first zero byte, or `default` when it
-/// is `nil` or absent, as C reads the string `luaL_optstring` gives.
+/// is `nil` or absent, as C reads the string `luaL_optstring` gives and [`copied_name`] copies it.
 fn optional_argument(
     call: &mut NativeCall<'_>,
     n: usize,
     default: &[u8],
 ) -> Result<Vec<u8>, Error> {
-    opt_string(call, n).map(|handle| {
-        handle.map_or(default.to_vec(), |handle| {
-            c_string(text(call.heap(), handle)).to_vec()
-        })
-    })
+    opt_string(call, n)?.map_or_else(|| Ok(default.to_vec()), |handle| copied_name(call, handle))
 }
 
 /// Returns the loader that upvalue `n` of the running native function holds, in its userdata.
@@ -646,15 +646,13 @@ fn field_of_package(call: &mut NativeCall<'_>, name: &[u8]) -> Result<Vec<u8>, E
     let package = call.upvalue(0).unwrap_or(Value::Nil);
     let field = index_by(call, package, name)?;
     let bytes = match field {
-        Value::String(handle) => Some(c_string(text(call.heap(), handle)).to_vec()),
-        _ => None,
-    };
-    call.heap().release(field).and_then(|()| {
-        bytes.ok_or_else(|| {
+        Value::String(handle) => copied_name(call, handle),
+        _ => {
             let message = [&b"'package."[..], name, b"' must be a string"].concat();
-            raise(call, &message)
-        })
-    })
+            Err(raise(call, &message))
+        }
+    };
+    call.heap().release(field).and(bytes)
 }
 
 /// Reads the chunk of the module `name` from `reader`, the file `file` opened, as `loadfile`
@@ -766,7 +764,7 @@ fn read_source(
 /// each other runs until the plain calls nested at once reach their limit.
 fn require(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let handle = check_string(call, 1)?;
-    let name = c_string(text(call.heap(), handle)).to_vec();
+    let name = copied_name(call, handle)?;
     call.heap().create_string(&name).and_then(|key| {
         let required = call
             .registry()
@@ -1093,8 +1091,7 @@ fn judge(
             return release_all(call.heap(), rest).map(|()| Step::Found(first, second));
         }
         Value::String(handle) => {
-            let piece = text(call.heap(), handle).to_vec();
-            append(call, message, &[&piece, b"\n\t"])
+            copied(call, handle).and_then(|piece| append(call, message, &[&piece, b"\n\t"]))
         }
         _ => Ok(()),
     };

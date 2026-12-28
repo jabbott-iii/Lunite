@@ -62,8 +62,11 @@ tasks add the other kinds of object:
   `Heap::string_hash` hashes a long string the first time it is asked, and keeps the hash.
 
 Each bucket that a lookup, an insertion, or a removal in the intern table examines after its first
-counts one work unit against the instruction limit, as a table's probe steps do (ADR-0020,
-ADR-0043: the intern table's probes count as work units). `Heap::work_units` reports the count.
+counts one work unit against the instruction limit, as a table's probe steps do (ADR-0020, ADR-0043:
+the intern table's probes count as work units). Since M18.6, the first hash of a long string counts
+one for each 64 bytes, and so does a comparison of two long strings, which happens only when their
+lengths are the same (ADR-0107: one work unit for each 64 bytes in the VM). `Heap::work_units`
+reports the count.
 
 `s = s + t` and `s += t` on a local append to `s` in place when its count shows that nothing else
 holds it and it is longer than 40 bytes, so it isn't interned (ADR-0032: strings and lists grow in
@@ -176,14 +179,24 @@ Each probe step past the first counts one work unit, which `Heap::work_units` re
 - a lookup counts each link it follows along a chain;
 - an insertion counts each node the search for a free node examines, and each link it follows to
   the node before a key it moves;
-- a rehash counts its insertions;
+- a rehash counts its insertions, and one unit for each 64 bytes of the parts it replaces and of
+  those it makes, at their charges;
 - `next` counts the probe steps of finding its key, and each slot or node it examines past the
   first;
-- `#` counts the probe steps of its lookups in the hash part.
+- `#` counts the probe steps of its lookups in the hash part;
+- a long string or a tuple as a key counts what hashing it takes the first time, and what comparing
+  it takes with a key of the same hash, which is nearly always an equal one.
 
 Keys crafted to share a main position build a long chain, so a lookup counts one unit for each
 key ahead of its own in the chain. Since M3.2 these units count against the instruction limit
 ([Limits](#limits)), so such keys are stopped like a loop.
+
+A table operation adds to the count and never refuses, because the host runs the same operations
+between its calls, when no budget is left to take from. So its work must grow only with the data
+that exists. Two tuple keys that hold one part many times, such as a tuple of 60 levels that each
+hold the level below twice, have far more pairs of values than memory. So a comparison of tuple keys
+remembers which parts it took to be equal, once it has looked at 64 pairs, and compares each part
+with one other at most.
 
 ## Lists, tuples, and sets
 
@@ -267,10 +280,16 @@ open:
   whose members are visited in the same order.
 - **`#` and truth.** `#` gives a collection's exact length and never calls `__len`, as a string's
   doesn't. An empty list, tuple, or set is false.
-- **Work units.** `+` and `*` count one work unit for each value of the result; a comparison one
-  for each pair of elements it looks at, and a comparison of tuple keys one for each pair too; the
-  set operators one for each member of either set; and a set's subset test one for each member it
-  looks up.
+- **Work units.** `+` and `*` count one work unit for each value of the result, before they make it.
+  A comparison counts one for each pair of elements it looks at, and a comparison of tuple keys one
+  for each pair too. The set operators, `==` on sets, and the subset tests count one for each slot
+  and node of the sets they go through, as `next` does, and what each lookup compares. Hashing a
+  tuple counts one for each four values, and one for each tuple inside it.
+- **Where the limit stops them.** Since M18.6, a comparison checks the instruction limit before each
+  pair of elements, and a set operator after each lookup, because collections that share parts can
+  hold far more pairs than memory (ADR-0107). In a task that may pause, an instruction's comparison
+  waits between two pairs, as it waits for a metamethod, and goes on when the task's next resume
+  runs the instruction again.
 - **The generic `for`.** For a list or a tuple, `TFORPREP` puts the position 0 in the loop's state
   register, `TFORCALL` puts the element at the position in the first variable and `nil` in the
   others, and moves the position on, or puts `nil` in it past the last element, and `TFORLOOP`
@@ -580,7 +599,7 @@ nested call, so more than 200 at once raise `C stack overflow`, and each byte of
 work unit, with room made for it under the memory limit first. `JOIN` writes a string's own bytes
 without asking its metatable, since the text between an f-string's fields is a string too. `REPR`
 writes a `!r` field when the field is evaluated, and `JOIN` writes the other fields when it joins
-them.
+them. Since M18.6, each string that they copy counts a work unit for each 64 bytes (ADR-0107).
 
 Built in M3.4 (ADR-0061: format widths count UTF-8 characters, spec errors use Python's words, and
 each f-string field is written when it is evaluated):
@@ -595,7 +614,7 @@ each f-string field is written when it is evaluated):
   it, as in `(local 't')`. A spec the mini-language refuses raises CPython's message, lowercased.
 - The mini-language knows the length of its text before writing it, so `FORMAT` counts a work unit
   for each byte and makes room for the text under the memory limit first, as
-  [`sandbox.md`](sandbox.md#limits) asks.
+  [`sandbox.md`](sandbox.md#limits) asks. Since M18.6, each byte of the spec counts one too.
 - The compiler adds a `JOIN` of one register after each plain field that another field follows,
   so each field becomes text when it is evaluated, left to right, as in Python. A `JOIN` of one
   string leaves it in place. So in `f"{t} {g!r}"`, the table `t` gets its ID, and its `__tostring`
@@ -623,15 +642,38 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
   with `Error::InstructionLimit` once the instructions and units since the start reach the limit, so
   a script that needs `n` runs under a limit of `n` and stops under `n - 1`. Since M3.22, a
   coroutine that the host resumed with `OnLimit::Pause` pauses before that instruction instead,
-  where [Coroutines](#coroutines) says a pause can fall. A table operation counts its probe steps as
-  it goes, so the instruction after it stops the script. An operator that knows its work before it
-  starts, such as joining or repeating a list, takes all its units at once, and stops before it
-  allocates when they would pass the limit. A native function calls Lua through `NativeCall::call`
-  or a protected call, never through `Vm::call`, so the budget restarts only when the host calls.
-  Since M3.3, a native function counts its own work with `Heap::spend`, which takes the units before
-  the work and refuses them all when they would pass the limit, and reads the units left with
-  `Heap::work_left`, so work it measures as it goes, such as the pattern matcher's steps, stops
-  before it passes the limit (ADR-0060).
+  where [Coroutines](#coroutines) says a pause can fall. A native function calls Lua through
+  `NativeCall::call` or a protected call, never through `Vm::call`, so the budget restarts only when
+  the host calls.
+- **The work units.** [`sandbox.md`](sandbox.md#work-units) lists what each operation counts, and
+  `crates/vm/src/work.rs` holds the rates: 64 bytes, four values, or 16 instructions of a function's
+  code are one unit (ADR-0107). An operation counts in one of three ways:
+  - One that knows its work first, such as joining two strings or repeating a list, takes all its
+    units at once, and stops before it allocates when they would pass the limit.
+  - One that finds its work as it goes, such as a comparison of lists or an operator on sets, checks
+    the limit at each step.
+  - One that can't stop partway only adds to the count, so the instruction after it stops the
+    script: a table operation, the values that a call moves, a rebuild, a collection, and the code
+    that is read to name an error's variable.
+- **Calls without an instruction.** An instruction that makes a call counts one. The VM also makes
+  calls that no instruction asks for one by one: those of a native function, of a message handler,
+  which an error in it calls again, and of a hook. Each counts a unit. Otherwise, one instruction
+  could make up to 200 calls for the price of one, as a `__tostring` that is `tostring` does until
+  the calls nest too deep.
+- **A native function's work.** Since M3.3, a native function counts its own work with
+  `Heap::spend`, which takes the units before the work and refuses them all when they would pass the
+  limit, and reads the units left with `Heap::work_left`, so work it measures as it goes, such as
+  the pattern matcher's steps, stops before it passes the limit (ADR-0060). Since M18.6,
+  `NativeCall::spend` does the same, but lets a task that may pause go on, as the next point says,
+  and `NativeCall::raw_equal` compares two values as `is` does and counts it.
+- **Work inside an instruction of a task that may pause.** A pause falls between instructions, so a
+  budget that runs out inside one would end the task. `crates/vm/src/vm/budget.rs` holds what
+  happens instead, wherever the task could pause at that point (ADR-0107):
+  - `Vm::spend`, which `NativeCall::spend` calls, counts the units and lets the work go on as long
+    as the call has taken no more than twice its limit. It is for work that grows only as fast as
+    its data, such as copying a string.
+  - `Vm::within_budget` runs an operation that was refused again, with one whole budget of its own.
+    It is for work that can make far more than it is given, such as repeating a list.
 - **The memory limit.** Every allocation admits its charge before it allocates
   ([`memory.md`](memory.md#charges-and-growth)). One that can be tried again whole runs inside
   `Heap::with_room`, which runs one loop collection when the allocation fails for want of memory,
@@ -656,9 +698,10 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
 - **Finalizers after a limit.** `Vm::call` holds every finalizer still waiting for the next
   collection ([`memory.md`](memory.md#finalizers)), and so does a host's resume that pauses. A
   finalizer that a limit stops after the call's work ended stops the call too: its results, or its
-  error's value, are released, and the limit's error is returned. Dropping the state runs the
-  finalizers that remain under its limits, and writes a limit's error as the warning
-  `error in __gc (` and its message and `)`.
+  error's value, are released, and the limit's error is returned. Since M18.6, a finalizer counts a
+  work unit before it runs, and a task that may pause pauses with those that its budget has no unit
+  for still waiting. Dropping the state runs the finalizers that remain under its limits, and writes
+  a limit's error as the warning `error in __gc (` and its message and `)`.
 
 ### The host's clock
 
@@ -793,9 +836,9 @@ and `crates/vm/src/vm/hints.rs` holds the hints:
 - **When a hint is gathered.** `describe` asks for a hint only when the error leaves the script: no
   protected call is in progress, the running coroutine, if any, is one the host resumed, whose
   error the host gets (M3.22), and no finalizer runs. It reads the failing frame, which still holds
-  every value, before any frame is left, and changes nothing in the state: no count, no counted
-  byte, and no work unit. An error that `pcall`, a coroutine's `resume`, or a finalizer's warning
-  catches costs only that test.
+  every value, before any frame is left, and changes nothing in the state but the count of work
+  units, which the code it reads adds to since M18.6. An error that `pcall`, a coroutine's `resume`,
+  or a finalizer's warning catches costs only that test.
 - **The hints**, as `Hint`'s `Display` writes them:
   - `DidYouMean`, "did you mean `print`?", for a message that names a global, a field, or a
     method whose value is `nil`. The candidates are the string keys of the table the name was read
@@ -881,10 +924,11 @@ a traceback of each error that reaches the host as a runtime error, in
   `NativeCall::take_traceback` and gives them back with `NativeCall::set_traceback`. The VM tells
   the first case by comparing the two errors, and NaN isn't equal to itself, so an error whose value
   is NaN gets the frames of the native function's own call.
-- As `describe` does, it changes nothing in the state: no count, no counted byte, and no work unit.
-  So it bounds what it takes: at most 21 frames, each with at most 200 bytes of a name, which a
-  script may make as long as its source, and one walk of the loaded modules for the names of the
-  functions that no Lua function called by a name.
+- As `describe` does, it changes nothing in the state but the count of work units, which naming each
+  level adds to. No limit stops it, because the script has already ended. So it bounds what it
+  takes: at most 21 frames, each with at most 200 bytes of a name, which a script may make as long
+  as its source, and one walk of the loaded modules for the names of the functions that no Lua
+  function called by a name.
 
 Built in M2.11, as ADR-0051 decided (the script checked in the VM's tests, protected calls as
 frames of the one loop, runtime errors kept typed, and `pcall` catching all but internal errors).
@@ -923,7 +967,9 @@ left open:
   to. An operator names the first operand at fault, PUC-Rio's choice, when a register holds it; a
   constant or an immediate operand isn't named. Lunite's own errors whose messages end with an
   operand's type name it too: `attempt to test membership in a number value (local 'c')` and
-  `attempt to perform bitwise operation on a float value (local 'f')`.
+  `attempt to perform bitwise operation on a float value (local 'f')`. Since M18.6, this search
+  counts a work unit for each 16 instructions or locals it reads, and an error one for each 64 bytes
+  of the names and the message it copies, since a script can catch errors in a loop (ADR-0107).
 - **Protected calls.** A native function ends its call with a protected call through
   `NativeCall::protected_call`: the VM calls the first value it pushed with the others, as a frame
   of its one loop, and the native's results become `true` and the callee's results, or `false` and
@@ -1081,6 +1127,7 @@ thread's object, and `wrap`'s resumes). The code settled what the design left op
   the coroutine that ran, drops the values it passes, and goes on from the instruction that
   stopped, under that call's budget. Closing a paused coroutine closes it as a suspended one, and
   leaves each coroutine it resumed that hadn't yielded back dead, without its `__close` calls.
+  [Limits](#limits) says what happens when the budget runs out inside an instruction.
 
 ## Debug hooks
 
@@ -1135,7 +1182,8 @@ level). M10.1 builds the breakpoints. The code settled what the design left open
   `tail call`, `return`, `line`, or `count`, and the new line for `line`, as PUC-Rio's `hookf`
   calls it. It can't yield, no hook runs while a hook or a finalizer of its thread runs, and the
   201st nested call raises `C stack overflow`. The frame that runs waits in the list of suspended
-  frames while the hook runs, so the hook's level 2 is the function the event is for.
+  frames while the hook runs, so the hook's level 2 is the function the event is for. Since M18.6,
+  each call of a hook counts a work unit.
 - The call hook runs when a Lua function's frame starts and before a native function runs, the
   return hook before a function's results are placed, and the line and count hooks before each
   instruction, as PUC-Rio's `luaD_hookcall`, `rethook`, and `luaG_traceexec` run them. The line hook
@@ -1383,6 +1431,15 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   hashes collide under a known seed and check the exact units each store, lookup, and interning
   counts, and those of keys that don't collide; unit tests in `crates/vm/src/table.rs` and
   `crates/vm/src/string.rs` check the units of each kind of probe.
+- [The work units](#limits) of every other operation, since M18.6:
+  `crates/lunite/tests/work_units.rs` runs each on large data under a small limit, as
+  [`sandbox.md`](sandbox.md#tests) describes for its invariant 11. Unit tests check the rates, in
+  `crates/vm/src/work.rs`, and the units of each search through a function's code and locals, in
+  `crates/vm/src/vm/names.rs`. `crates/vm/tests/collections.rs` checks that a comparison stops at
+  the limit between two elements, and a set operation between two lookups, that a tuple as a key
+  costs no more than its parts however often it holds them, and the unit of each tuple inside a key.
+  `crates/lunite/tests/tasks.rs` checks a comparison that pauses, the operations that get one whole
+  budget, and how far a slice can pass its budget.
 - Invariants 20 and 21: `crates/lunite/tests/hostile_sandbox.rs` finds the least limit of each
   kind that a script runs within, by bisection, in a plain call and inside `pcall`, `xpcall`, and a
   metamethod that the host calls, so the only Lua code is the script's, and checks the error one

@@ -263,12 +263,15 @@ fn a_search_counts_a_work_unit_for_each_byte_it_compares_or_makes() {
     let mut state = State::new(Bundled::default());
     state.run(
         "_G.long = string.rep('a', 10000)\n\
+         _G.once = string.rep('a', 600)\n\
          _G.marks = string.rep('?;', 5000)",
     );
     // Each source searches 10,000 bytes or more: the name for each `.`, the path for each `?`, or
-    // the files it tried for each `;`.
+    // the files it tried for each `;`. A copy of the name `once` stays within the lower limit, and
+    // its search for each `.` passes it.
     for source in [
         "return package.searchpath(long, '?')",
+        "return package.searchpath(once, '?')",
         "return package.searchpath('a', marks)",
         "return package.searchpath(long, '?', '')",
         "package.path = marks return pcall(require, 'a')",
@@ -318,10 +321,13 @@ fn reading_a_module_counts_its_bytes_and_makes_room_for_them() {
     let comment = format!("--{}\nreturn 'read'", "x".repeat(1 << 20));
     let mut state = State::new(Bundled::of(&[("./big.lit", &comment)]));
     let source = "package.loaded.big = nil return require('big')";
-    assert_eq!(
-        state.run_under(source, |_| Limits::default().instructions(10_000)),
-        Err(Error::InstructionLimit { limit: 10_000 })
-    );
+    // Each of its bytes, more than 2^20, counts once as it is read and once as it is compiled.
+    for limit in [10_000, 1 << 20, 2 << 20] {
+        assert_eq!(
+            state.run_under(source, |_| Limits::default().instructions(limit)),
+            Err(Error::InstructionLimit { limit })
+        );
+    }
     let mut limit = 0;
     let ran = state.run_under(source, |bytes| {
         limit = bytes + (64 << 10);
@@ -331,7 +337,7 @@ fn reading_a_module_counts_its_bytes_and_makes_room_for_them() {
     assert_eq!(
         state.run_under(source, |bytes| {
             Limits::default()
-                .instructions(2 << 20)
+                .instructions((2 << 20) + 1000)
                 .memory(bytes + (16 << 20))
         }),
         Ok(String::new())

@@ -23,6 +23,7 @@ use super::{FRAME_CHARGE, Flow, Frame, Kind, PROTECTION_CHARGE, Vm};
 use crate::meta::Event;
 use crate::meter;
 use crate::stack::MAX_SLOTS;
+use crate::work::byte_units;
 use crate::{Arenas, Error, Value};
 
 /// The most calls that may be nested while a message handler handles an error: PUC-Rio Lua
@@ -213,14 +214,18 @@ impl Vm {
 
     /// Returns the Lua value of `error`, a counted reference that the caller owns: an error value's
     /// own value, or the string of any other error's message, as PUC-Rio's runtime errors are.
-    /// When the system refuses the string's allocation, the value is `nil`, which needs none.
+    /// When the system refuses the string's allocation, the value is `nil`, which needs none. A
+    /// message counts the work of its bytes, since it may quote a script's own names, of any length.
     pub(super) fn error_value(&mut self, error: Error) -> Value {
         match error {
             Error::Value(value) => value,
-            other => self
-                .heap
-                .create_string(other.to_string().as_bytes())
-                .unwrap_or(Value::Nil),
+            other => {
+                let message = other.to_string();
+                self.heap.work.add(byte_units(message.len()));
+                self.heap
+                    .create_string(message.as_bytes())
+                    .unwrap_or(Value::Nil)
+            }
         }
     }
 
@@ -228,6 +233,8 @@ impl Vm {
     /// innermost protected call, `protection`, caught: calls its message handler, if it has one,
     /// or leaves the frames above it. Once 220 calls are nested, the handler isn't called, and the
     /// error's value becomes `error in error handling`, as PUC-Rio's `luaE_checkcstack` makes it.
+    /// Each call of the handler counts a work unit, since one that fails is called again and again
+    /// with no instruction in between (ADR-0107).
     fn handle(
         &mut self,
         frame: &mut Frame,
@@ -248,6 +255,7 @@ impl Vm {
         // as one on a full stack, ends with `error in error handling` too. It can't yield.
         self.nested += 1;
         self.nny += 1;
+        self.heap.work.step();
         let at = self.stack.len();
         let handler = self.stack.get(protection.func);
         let pushed = self

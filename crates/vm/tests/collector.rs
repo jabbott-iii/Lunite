@@ -2,7 +2,8 @@
 //! each kind freed by one collection, what the host and the registers reach kept, ephemerons, weak
 //! tables swept, finalizers queued by a collection in the reverse of the order their tables were
 //! marked, §2.5.4 of the Lua 5.5 manual for objects being finalized, the schedule by allocation
-//! count and its options, and the collection log.
+//! count and its options, the work units of collections and finalizers (ADR-0107), and the
+//! collection log.
 
 use std::cell::RefCell;
 use std::thread;
@@ -996,4 +997,243 @@ fn a_candidate_that_the_list_had_no_room_for_is_found_by_looking_at_every_object
     assert_eq!(heap.collect(), Ok(true));
     assert_eq!(heap.collections()[1].freed, []);
     assert_eq!(heap.bytes(), 0);
+}
+
+/// The units that the list of candidates pays for, which [`touch`] gives room for four entries of 16
+/// bytes, since a collection leaves it empty.
+const CANDIDATES_PAY: u64 = 4;
+
+/// Returns the work units that the next collection of `heap` counts, after one that leaves the
+/// bytes allocated so far behind, so that they pay for none of them, and after `prepare`.
+fn collection_units(heap: &mut Heap, prepare: impl FnOnce(&mut Heap)) -> u64 {
+    heap.collect().expect("a collection");
+    prepare(heap);
+    let before = heap.work_units();
+    heap.collect().expect("a collection");
+    heap.work_units() - before
+}
+
+/// Makes the live table `handle` a candidate of the next collection, as a script does that stores
+/// it in a local and drops it.
+fn touch(heap: &mut Heap, handle: Handle) {
+    heap.increment(Value::Table(handle)).expect("a copy");
+    heap.release(Value::Table(handle)).expect("a release");
+}
+
+#[test]
+fn a_collection_counts_a_unit_for_each_object_and_each_64_bytes_of_its_parts() {
+    let mut heap = Heap::with_seed(12);
+    // Nothing is a candidate, so the collection visits nothing.
+    let first = table(&mut heap);
+    assert_eq!(collection_units(&mut heap, |_| {}), 0);
+    // A chain of 1,000 tables, each with one node of 40 bytes, which are less than 64.
+    let mut last = first;
+    for _ in 1..1_000 {
+        let next = table(&mut heap);
+        set_field(&mut heap, last, b"next", Value::Table(next));
+        heap.release(Value::Table(next)).expect("a release");
+        last = next;
+    }
+    let touched = |heap: &mut Heap| touch(heap, first);
+    assert_eq!(collection_units(&mut heap, touched), 1_000 - CANDIDATES_PAY);
+    // An array part of 4,096 slots of 16 bytes at the end of the chain takes 1,024 more.
+    for index in 0..4_096 {
+        heap.table_set(last, Value::Integer(index), Value::Boolean(true))
+            .expect("a store");
+    }
+    assert_eq!(collection_units(&mut heap, touched), 2_024 - CANDIDATES_PAY);
+    heap.release(Value::Table(first)).expect("a release");
+}
+
+#[test]
+fn the_bytes_allocated_since_the_last_collection_pay_for_its_visits() {
+    let mut heap = Heap::with_seed(13);
+    let root = table(&mut heap);
+    for index in 0..1_000 {
+        let member = table(&mut heap);
+        heap.table_set(root, Value::Integer(index), Value::Table(member))
+            .expect("a store");
+        heap.release(Value::Table(member)).expect("a release");
+    }
+    touch(&mut heap, root);
+    // The first collection visits what the 1,001 tables' own bytes have paid for.
+    let before = heap.work_units();
+    heap.collect().expect("a collection");
+    assert_eq!(heap.work_units(), before);
+    // The next one visits as much: 1,001 objects, and an array part of 1,024 slots of 16 bytes.
+    let visits = 1_001 + 256;
+    assert_eq!(
+        collection_units(&mut heap, |heap| touch(heap, root)),
+        visits - CANDIDATES_PAY
+    );
+    // A string of 8,000 bytes made since counts 48 more bytes, and pays for one unit each 16.
+    let paid = collection_units(&mut heap, |heap| {
+        touch(heap, root);
+        let bytes = heap.bytes();
+        let text = heap.create_string(&[b'x'; 8_000]).expect("a string");
+        assert_eq!(heap.bytes() - bytes, 8_048);
+        heap.release(text).expect("a release");
+    });
+    assert_eq!(paid, visits - CANDIDATES_PAY - 503);
+    heap.release(Value::Table(root)).expect("a release");
+}
+
+#[test]
+fn a_collection_counts_each_weak_table_each_time_it_looks_through_it() {
+    let mut heap = Heap::with_seed(14);
+    // Even an empty one takes a unit three times: in the sweep before the collection, in the search
+    // for the values that live keys keep, and in the sweep after it.
+    let weak: Vec<Handle> = (0..100).map(|_| weak_table(&mut heap, b"v")).collect();
+    assert_eq!(collection_units(&mut heap, |_| {}), 300);
+    // Its parts count each time too: here 1,024 array slots of 16 bytes, 256 units.
+    for index in 0..1_024 {
+        heap.table_set(weak[0], Value::Integer(index), Value::Boolean(true))
+            .expect("a store");
+    }
+    assert_eq!(collection_units(&mut heap, |_| {}), 300 + 3 * 256);
+    for handle in weak {
+        heap.release(Value::Table(handle)).expect("a release");
+    }
+}
+
+#[test]
+fn a_search_through_the_list_of_weak_tables_counts_a_unit_for_each_64_bytes_of_the_list() {
+    let mut vm = state();
+    vm.heap_mut().set_automatic(false);
+    // The first finalizer makes the names that the later ones find.
+    let finalize = |vm: &mut Vm| {
+        let before = vm.heap().work_units();
+        run(vm, "local t = setmetatable({}, {__gc = say})");
+        assert_eq!(said().len(), 1);
+        vm.heap().work_units() - before
+    };
+    finalize(&mut vm);
+    let without = finalize(&mut vm);
+    // The list takes 8 bytes for each of its 800 tables.
+    let weak: Vec<Handle> = (0..800).map(|_| weak_table(vm.heap_mut(), b"k")).collect();
+    // An object whose finalizer runs next leaves the tables of weak values, which takes a search.
+    assert_eq!(finalize(&mut vm) - without, 100);
+    // So does a table that stops being weak.
+    let heap = vm.heap_mut();
+    let before = heap.work_units();
+    heap.set_metatable(Value::Table(weak[0]), None)
+        .expect("no metatable");
+    assert_eq!(heap.work_units() - before, 100);
+    for handle in weak {
+        heap.release(Value::Table(handle)).expect("a release");
+    }
+}
+
+#[test]
+fn a_collection_that_looks_at_every_object_counts_each_slot_it_walks() {
+    let mut heap = Heap::with_seed(15);
+    let held = table(&mut heap);
+    // 2,000 tables made and freed leave their slots behind.
+    let freed: Vec<Handle> = (0..2_000).map(|_| table(&mut heap)).collect();
+    for handle in freed {
+        heap.release(Value::Table(handle)).expect("a release");
+    }
+    let units = collection_units(&mut heap, |heap| {
+        // The memory limit leaves no room for the list of candidates, so the next collection looks
+        // at every object.
+        heap.set_limits(lunite_vm::Limits::default().memory(heap.bytes()));
+        touch(heap, held);
+        heap.set_limits(lunite_vm::Limits::default());
+    });
+    // Each slot of the tables, and the visit of the one that is alive.
+    assert_eq!(units, 2_001 + 1);
+    heap.release(Value::Table(held)).expect("a release");
+}
+
+#[test]
+fn a_script_pays_for_collections_that_its_allocations_did_not_call_for() {
+    // The loop touches a chain of 1,000 tables and makes one table each time around.
+    let source = "local chain = {} for i = 0, 1000 do chain = {next = chain} end
+                  tune()
+                  for i = 0, 100 do local touched = chain touched = nil local made = {} end";
+    let units = |tune: NativeFunction| {
+        let mut vm = state();
+        let native = vm.heap_mut().create_native(tune).expect("a native");
+        let Value::Table(globals) = vm.globals() else {
+            unreachable!("the globals are a table");
+        };
+        set_field(vm.heap_mut(), globals, b"tune", native);
+        vm.heap_mut().release(native).expect("a release");
+        run(&mut vm, source);
+        vm.heap().work_units()
+    };
+    // On the schedule that a state starts with, no collection costs the script anything.
+    let scheduled = units(nothing);
+    assert_eq!(scheduled, units(stop));
+    // A pause of 0 collects after every allocation, each time with the whole chain to visit, for
+    // which one small table doesn't pay.
+    let eager = units(collect_at_once);
+    assert!(eager > scheduled + 90_000, "{eager} units, {scheduled}");
+}
+
+/// Stops the automatic collections.
+fn stop(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    call.heap().set_automatic(false);
+    Ok(())
+}
+
+/// Has a collection run after each allocation, as `collectgarbage("param", "pause", 0)` does.
+fn collect_at_once(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    call.heap().set_collector_param(CollectorParam::Pause, 0);
+    Ok(())
+}
+
+#[test]
+fn a_collection_the_host_asks_for_leaves_its_finalizers_the_whole_budget() {
+    let mut vm = state();
+    vm.heap_mut().set_automatic(false);
+    // 2,000 live tables, one of which refers to a loop whose finalizer runs a few instructions.
+    let results = run(
+        &mut vm,
+        &format!(
+            "{FINALIZE}
+             local all = {{}} for i = 0, 2000 do all[i] = {{}} end
+             local t = setmetatable({{name = 'in a loop'}}, gc) t.self = t
+             return all"
+        ),
+    );
+    vm.collect().expect("a collection");
+    assert_eq!(said(), ["finalize in a loop nil"]);
+    run(
+        &mut vm,
+        "local t = setmetatable({name = 'the next'}, {__gc = function(o) say(o.name) end})
+         t.self = t",
+    );
+    let Value::Table(all) = results[0] else {
+        panic!("a table: {results:?}");
+    };
+    touch(vm.heap_mut(), all);
+    vm.heap_mut()
+        .set_limits(lunite_vm::Limits::default().instructions(20));
+    let before = vm.heap().work_units();
+    assert_eq!(vm.collect(), Ok(()));
+    assert_eq!(said(), ["the next"]);
+    // Only the finalizer's own unit is left of the collection's.
+    assert_eq!(vm.heap().work_units() - before, 1);
+    vm.heap_mut().release(results[0]).expect("a release");
+}
+
+#[test]
+fn each_finalizer_counts_a_unit_before_it_runs_and_the_ones_left_wait_for_the_next_collection() {
+    let mut vm = state();
+    vm.heap_mut().set_automatic(false);
+    // Native finalizers run no instruction of their own. Every table is in a loop, so that one
+    // collection queues them all.
+    let source = "local gc = {__gc = say}
+                  for i = 0, 100 do local t = setmetatable({}, gc) t.self = t end";
+    run(&mut vm, source);
+    vm.heap_mut()
+        .set_limits(lunite_vm::Limits::default().instructions(60));
+    assert_eq!(vm.collect(), Err(Error::InstructionLimit { limit: 60 }));
+    assert_eq!(said().len(), 60);
+    // The collection of the next call runs the rest first.
+    assert_eq!(vm.collect(), Ok(()));
+    assert_eq!(said().len(), 40);
+    assert_eq!(vm.collect(), Ok(()));
+    assert_eq!(said(), Vec::<String>::new());
 }

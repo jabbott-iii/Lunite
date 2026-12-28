@@ -142,10 +142,12 @@ pub(crate) fn format(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// Returns the conversion spec at the start of `rest`, the bytes after a `%`, as PUC-Rio's
 /// `getformat` copies it: a `%`, the flags, digits, and points, and the byte after them, the
-/// specifier, which is the byte 0 past the end, as C's terminator.
+/// specifier, which is the byte 0 past the end, as C's terminator. It reads no more than make the
+/// spec [`TOO_LONG`], whatever follows them.
 fn conversion_spec(rest: &[u8]) -> Vec<u8> {
     let spanned = rest
         .iter()
+        .take(TOO_LONG)
         .take_while(|byte| SPANNED.contains(byte))
         .count();
     let specifier = rest.get(spanned).copied().unwrap_or(0);
@@ -490,7 +492,9 @@ fn string(
     call.heap().release(value).and(written)
 }
 
-/// Appends `text` by the conversion spec `form` of `%s` to `out`, as [`string`] describes it.
+/// Appends `text` by the conversion spec `form` of `%s` to `out`, as [`string`] describes it. A spec
+/// with a flag, a width, or a precision searches the whole text for a zero byte, however little of
+/// it the precision keeps, so each of its bytes counts a work unit before that.
 fn padded_string(
     call: &mut NativeCall<'_>,
     arg: usize,
@@ -500,6 +504,7 @@ fn padded_string(
 ) -> Result<(), Error> {
     let len = text.bytes(call.heap()).len();
     if form.len() > 2 {
+        call.heap().spend(len)?;
         if text.bytes(call.heap()).contains(&0) {
             return Err(argument_error(call, arg, b"string contains zeros"));
         }

@@ -164,7 +164,14 @@ published (M0.2):
   share it;
 - `expected_from_twin`, which gives what a conformance script must print from the output PUC-Rio
   recorded for its twin, with each `.lua` as `.lit` (ADR-0092). The conformance runner, its binary
-  pass, and `lunite-webtest` share it.
+  pass, and `lunite-webtest` share it;
+- `wrong_counts` (M18.6), which holds 14 scripts, each with the exact number of instructions and
+  work units that it takes, and gives a line for each that takes another number. Between them, the
+  scripts do every kind of work that counts work units
+  ([`specs/sandbox.md`](specs/sandbox.md#work-units)). A test of `lunite` runs them on every target
+  that runs Rust's tests, and `lunite-webtest` in a browser, so a script stops at the same point on
+  every target. A change to what an operation counts changes these numbers. Before you record a new
+  one, work out from the change how much it must differ.
 
 A generator is a function that builds a case from the random choices of a `Source`, which records
 each choice. To shrink a failing case, the runner edits that record: it deletes runs of choices and
@@ -305,22 +312,22 @@ against their own memory limit:
   any other.
 - `interpreter` runs the input in a new state with the base, string, table, `list`, `tuple`, `set`,
   `math`, `utf8`, `coroutine`, and `debug` libraries, the time functions of `os`, and `io` and
-  `package` with no file access, under a memory limit of 1 MiB and an instruction limit of 10,000 instructions and
-  work units for each call (M3.2), so that a program that loops forever, as many generated programs
-  do, stops at a limit. So does a pattern that makes the matcher backtrack, since each of its steps
-  is a work unit (ADR-0060: the string functions count their work, and the fuzzer runs the string
-  library), and so does a table function given a long range, since each element it reads or writes
-  is a work unit (ADR-0062: the table functions count each element they touch). It loads the input
-  as `load` reads a string, and checks that this gives a function, a syntax error, or the memory
-  limit's error. It calls the function twice, since the state must be ready for another call however
-  a call ends, releases each call's results or error value, releases the function, and runs a
-  collection. It checks that no step gives an internal error, which only a bug in Lunite raises,
-  and that the heap counts no more bytes than the memory limit after each call and after the
-  collection. A hang shows work that the instruction limit doesn't count. Joining strings with `+`
-  is such work: it copies the strings' bytes and counts no work units, so one instruction can copy
-  up to the memory limit's bytes. Under the target's limits, 10,000 instructions of it take 0.14 s
-  in a debug build on an Intel Core i7-11800H, a seventh of the time limit, which is why the
-  instruction limit is that low.
+  `package` with no file access, under a memory limit of 1 MiB and an instruction limit of 40,000
+  instructions and work units for each call (M3.2, M18.6), so that a program that loops forever, as
+  many generated programs do, stops at a limit. So does a pattern that makes the matcher backtrack,
+  since each of its steps is a work unit (ADR-0060: the string functions count their work, and the
+  fuzzer runs the string library), and so does a table function given a long range, since each
+  element it reads or writes is a work unit (ADR-0062: the table functions count each element they
+  touch). It loads the input as `load` reads a string, and checks that this gives a function, a
+  syntax error, or the memory limit's error. It calls the function twice, since the state must be
+  ready for another call however a call ends, releases each call's results or error value, releases
+  the function, and runs a collection. It checks that no step gives an internal error, which only a
+  bug in Lunite raises, and that the heap counts no more bytes than the memory limit after each call
+  and after the collection. A hang shows work that the instruction limit doesn't count. Since M18.6,
+  all work that grows with its data counts (ADR-0107: a work unit for each 64 bytes that an operator
+  copies or compares, and counts for compiling, collections, and caught errors). In a debug build on
+  an Intel Core i7-11800H, the slowest of 271 scripts, most of them a loop of one kind of operation,
+  took 0.28 s for its two calls, about a quarter of the time limit.
 - `chunk` reads the input as a precompiled chunk, as `load` reads one in binary mode, with no
   budget but the reader's own of 64 bytes for each byte of the chunk, which runs the verifier. For a
   chunk it reads, it checks that the prototype written with all its debug information reads back
@@ -399,12 +406,12 @@ next, because a child runs many inputs, and shrinking runs one again alone.
 
 The WebAssembly test module of the browser harness, in `xtask/webtest/` (M3.17). Rust's test harness
 can't run in a browser, so this module, built for `wasm32-unknown-unknown`, runs the conformance and
-extension scripts, the saved fuzz inputs, the stored collection logs, and a script crate through
-`lunite`'s API, and reports each result to the page that loaded it, `xtask/webtest/page.html`.
-`cargo xtask test --target wasm32-unknown-unknown` serves the module and the page from a local HTTP
-server written with the standard library, opens the page in a headless browser, and collects the
-results (ADR-0027: a browser harness of Lunite's own). ADR-0076 settles how it reports and what
-it leaves out:
+extension scripts, the saved fuzz inputs, the stored collection logs, the test kit's counted
+scripts, and a script crate through `lunite`'s API, and reports each result to the page that loaded
+it, `xtask/webtest/page.html`. `cargo xtask test --target wasm32-unknown-unknown` serves the module
+and the page from a local HTTP server written with the standard library, opens the page in a
+headless browser, and collects the results (ADR-0027: a browser harness of Lunite's own). ADR-0076
+settles how it reports and what it leaves out:
 
 - Its build script builds in the files it reads: `tests/conformance/`, with each twin's recorded
   `.out` file but not the twin, `tests/extensions/`, and `fuzz/regressions/`.
@@ -416,6 +423,10 @@ it leaves out:
   input of the `chunk` target as a precompiled chunk, and passes it when it doesn't trap. It
   reports the inputs of the fuzzer's two fixtures, and `io.lit`, `os.lit`, and `files.lit`, which
   open files, as skipped.
+- It runs the test kit's counted scripts as one case (M18.6), which it reports as
+  `crates/testkit/src/units.rs`. It finds the least instruction limit under which each script ends,
+  each time in a fresh state with the hash seed 0, every library, a clock fixed at the start of
+  1970, and no other limit.
 - It uses a script crate last (M14.8): `lunite-fixture`, in `xtask/webtest/fixture/`, which it
   depends on, as any host depends on a script crate, so Cargo compiles the crate's modules into it.
   A script requires the root module and the exported one, and is refused the private one. It runs

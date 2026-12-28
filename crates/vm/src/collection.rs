@@ -9,6 +9,8 @@
 //! each with the value `true`, in an arena of its own, so it hashes, compares, and counts work units
 //! as a table's keys do, and visits its members in an order the hash seed fixes.
 
+use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, DefaultHasher};
 use std::mem;
 
 use crate::arena::Arena;
@@ -16,7 +18,7 @@ use crate::meter::{self, Meter};
 use crate::number;
 use crate::string::Strings;
 use crate::table::{self, Context, KeyChange, Sizes, Table};
-use crate::work::Work;
+use crate::work::{Work, value_units};
 use crate::{Arenas, Error, Handle, Heap, Object, Value};
 
 /// The bytes each slot of a list's or a tuple's buffer counts: the size of a [`Value`].
@@ -31,6 +33,10 @@ pub(crate) const MAX_LENGTH: usize = 1 << 31;
 /// nested metamethods. A deeper one raises [`Error::CStackOverflow`], as Python's recursion limit
 /// stops a comparison or a hash of collections nested too deep (ADR-0050).
 pub(crate) const MAX_DEPTH: usize = 200;
+
+/// How many pairs of tuples and long strings inside two tuple keys a comparison looks at before it
+/// starts to remember them, so that comparing small keys allocates nothing.
+const REMEMBER_AFTER: usize = 64;
 
 /// The value a set's table holds for each member.
 const MEMBER: Value = Value::Boolean(true);
@@ -141,8 +147,12 @@ pub(crate) fn integer_index(index: Value) -> Result<i64, Error> {
 ///
 /// Both tuples have their hashes, which the heap works out before a tuple becomes a key or is
 /// looked up, so tuples whose hashes differ are unequal at once. Each pair of values looked at
-/// counts one work unit. The recursion goes no deeper than [`MAX_DEPTH`], the most levels a hashed
-/// tuple has.
+/// counts one work unit, and so does each 64 bytes of a pair of long strings. The recursion goes no
+/// deeper than [`MAX_DEPTH`], the most levels a hashed tuple has.
+///
+/// A lookup can't stop partway, so the work must grow with what the tuples hold, and not with the
+/// number of ways to reach it: a tuple of 60 levels, each holding the one below it twice, has 2^60
+/// paths through 120 values. [`Alike`] keeps each part from being compared again.
 pub(crate) fn tuples_equal(
     sequences: &Arena<Sequence>,
     strings: &Strings,
@@ -150,39 +160,115 @@ pub(crate) fn tuples_equal(
     a: Handle,
     b: Handle,
 ) -> bool {
-    // A tuple that names no live tuple, which only a bug in Lunite makes, equals nothing.
-    a == b
-        || sequences
-            .get(a)
-            .ok()
-            .zip(sequences.get(b).ok())
-            .is_some_and(|(x, y)| {
-                x.hashed().map(|(hash, _)| hash) == y.hashed().map(|(hash, _)| hash)
+    Comparison {
+        sequences,
+        strings,
+        work,
+        alike: Alike::default(),
+    }
+    .tuples(a, b)
+}
+
+/// A comparison of two tuple keys in progress.
+struct Comparison<'a> {
+    sequences: &'a Arena<Sequence>,
+    strings: &'a Strings,
+    work: &'a mut Work,
+    alike: Alike,
+}
+
+impl Comparison<'_> {
+    /// Returns whether the tuples `a` and `b` hold equal values.
+    fn tuples(&mut self, a: Handle, b: Handle) -> bool {
+        // A tuple that names no live tuple, which only a bug in Lunite makes, equals nothing.
+        let pair = self.sequences.get(a).ok().zip(self.sequences.get(b).ok());
+        a == b
+            || pair.is_some_and(|(x, y)| {
+                x.hashed().map(first) == y.hashed().map(first)
                     && x.values.len() == y.values.len()
-                    && x.values.iter().zip(&y.values).all(|(&p, &q)| {
-                        work.step();
-                        match (p, q) {
-                            (Value::String(p), Value::String(q)) => {
-                                strings.equal(p, q).unwrap_or(false)
-                            }
-                            (Value::Tuple(p), Value::Tuple(q)) => {
-                                tuples_equal(sequences, strings, work, p, q)
-                            }
-                            _ => number::equal(p, q).unwrap_or(p == q),
-                        }
-                    })
+                    && x.values
+                        .iter()
+                        .zip(&y.values)
+                        .all(|(&p, &q)| self.values(p, q))
             })
+    }
+
+    /// Returns whether two values of the tuples are equal.
+    fn values(&mut self, p: Value, q: Value) -> bool {
+        self.work.step();
+        match (p, q) {
+            (Value::String(p), Value::String(q)) => {
+                self.alike.join(Inner::String(p), Inner::String(q))
+                    || self.strings.equal_keys(p, q, self.work)
+            }
+            (Value::Tuple(p), Value::Tuple(q)) => {
+                self.alike.join(Inner::Tuple(p), Inner::Tuple(q)) || self.tuples(p, q)
+            }
+            _ => number::equal(p, q).unwrap_or(p == q),
+        }
+    }
+}
+
+/// A string or a tuple inside a tuple key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+enum Inner {
+    String(Handle),
+    Tuple(Handle),
+}
+
+/// The strings and tuples inside two tuple keys that a comparison takes to be equal, in groups of
+/// equal ones, so that it compares each with one other at most.
+///
+/// Every pair it joins is one it has compared or is comparing. A pair found unequal ends the whole
+/// comparison, so whatever was taken to be equal by then no longer matters. Groups do more than a
+/// list of the pairs seen would: `n` tuples in each key can make `n`² pairs, but only 2`n` − 1
+/// joins, which bounds both the work and the memory.
+#[derive(Debug, Default)]
+struct Alike {
+    /// The pairs looked at so far.
+    pairs: usize,
+    /// For each member of a group but one, another member, on the way to that one.
+    next: HashMap<Inner, Inner, BuildHasherDefault<DefaultHasher>>,
+}
+
+impl Alike {
+    /// Puts `p` and `q` in one group, and returns whether they were in one already. It remembers no
+    /// pair until it has seen [`REMEMBER_AFTER`], and none when the system refuses the room.
+    fn join(&mut self, p: Inner, q: Inner) -> bool {
+        self.pairs += 1;
+        if self.pairs <= REMEMBER_AFTER {
+            return false;
+        }
+        let (p, q) = (self.last(p), self.last(q));
+        if p != q && self.next.try_reserve(1).is_ok() {
+            self.next.insert(p, q);
+        }
+        p == q
+    }
+
+    /// Returns the member that stands for the group of `inner`, and makes the way there shorter
+    /// for the next time.
+    fn last(&mut self, mut inner: Inner) -> Inner {
+        while let Some(&next) = self.next.get(&inner) {
+            let after = self.next.get(&next).copied().unwrap_or(next);
+            // The entry is there, so this makes no room.
+            self.next.entry(inner).and_modify(|next| *next = after);
+            inner = after;
+        }
+        inner
+    }
 }
 
 /// Returns the tag and the word that stand for `value` in the bytes a tuple's hash is taken of:
 /// a number with an integer value as that integer, so that `1` and `1.0` hash alike, a string as
 /// its hash, a tuple as its hash, which its caller has worked out, and any other object as the hash
-/// of its handle.
+/// of its handle. The first hash of a long string counts its units of `work`.
 fn element_word(
     value: Value,
     sequences: &Arena<Sequence>,
     strings: &mut Strings,
     key: crate::hash::Key,
+    work: &mut Work,
 ) -> (u8, u64) {
     // A string or a tuple that names no live object, which only a bug in Lunite makes, hashes as
     // 0, as a table's key does.
@@ -194,7 +280,7 @@ fn element_word(
             Some(integer) => (2, integer.cast_unsigned()),
             None => (3, number.to_bits()),
         },
-        Value::String(handle) => (4, strings.hash(handle, key).unwrap_or(0)),
+        Value::String(handle) => (4, strings.hash(handle, key, work).unwrap_or(0)),
         Value::Tuple(handle) => (
             5,
             sequences
@@ -831,9 +917,12 @@ impl Heap {
     }
 
     /// Works out the hash of the tuple `tuple`, which has none yet, at `level`, as
-    /// [`Heap::hash_tuple`] describes, and keeps it in the tuple.
+    /// [`Heap::hash_tuple`] describes, and keeps it in the tuple. A tuple inside another counts one
+    /// work unit, and each four values one more, every time, because a tuple that can't be a key
+    /// keeps no hash, so each lookup goes through its levels again.
     fn work_out_hash(&mut self, tuple: Handle, level: usize) -> Result<(u64, u8), Error> {
         let len = self.len_of(tuple);
+        self.work.add(value_units(len) + usize::from(level > 1));
         let mut bytes = Vec::new();
         bytes
             .try_reserve_exact(len.saturating_mul(9))
@@ -852,8 +941,13 @@ impl Heap {
                         }
                         _ => Ok(()),
                     });
-                    let (tag, word) =
-                        element_word(value, &self.sequences, &mut self.strings, self.key);
+                    let (tag, word) = element_word(
+                        value,
+                        &self.sequences,
+                        &mut self.strings,
+                        self.key,
+                        &mut self.work,
+                    );
                     bytes.push(tag);
                     bytes.extend_from_slice(&word.to_le_bytes());
                 }
@@ -1041,15 +1135,50 @@ impl Heap {
 
     /// Returns the members of the set `set` names, without counted references of their own, in
     /// the order `next` visits them: none for a handle that names no set, which no caller passes.
-    fn members(&self, set: Handle) -> Result<Vec<Value>, Error> {
-        let members = self.sets.get(set).ok();
-        let mut list = Vec::new();
-        list.try_reserve_exact(members.map_or(0, Table::entries))
-            .map_err(Error::from)
-            .map(|()| {
-                list.extend(members.into_iter().flat_map(Table::keys));
-                list
+    /// Each slot and node it looks at counts one work unit, as `next` counts them, so a set that
+    /// lost most of its members counts more than those it has left.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InstructionLimit`] when its work units would pass the instruction limit,
+    /// and [`Error::OutOfMemory`] when an allocation is refused.
+    fn members(&mut self, set: Handle) -> Result<Vec<Value>, Error> {
+        self.spend(self.sets.get(set).map_or(0, Table::positions))
+            .and_then(|()| {
+                let members = self.sets.get(set).ok();
+                let mut list = Vec::new();
+                list.try_reserve_exact(members.map_or(0, Table::entries))
+                    .map_err(Error::from)
+                    .map(|()| {
+                        list.extend(members.into_iter().flat_map(Table::keys));
+                        list
+                    })
             })
+    }
+
+    /// Looks up each of `members` in the set `set`, and passes it to `visit` with whether the set
+    /// holds it, until `visit` returns `false`. A lookup counts work units for what it compares, a
+    /// long string or the parts of a tuple, and can't stop partway, so the instruction limit is
+    /// checked after each: members that share one large tuple would otherwise compare it once each.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InstructionLimit`] when the lookups took more than the limit allows.
+    fn look_up(
+        &mut self,
+        set: Handle,
+        members: &[Value],
+        mut visit: impl FnMut(Value, bool) -> bool,
+    ) -> Result<(), Error> {
+        let left = self.work_left().unwrap_or(u64::MAX);
+        self.with_set(set, |set, cx, _| {
+            let start = cx.work.units();
+            members.iter().all(|&member| {
+                let held = set.get(member, cx) != Value::Nil;
+                visit(member, held) && cx.work.units() - start <= left
+            });
+        })
+        .and_then(|()| self.check_limit())
     }
 
     /// Removes the member equal to `member` from the set `set` names, compared as [`Heap::set_add`]
@@ -1123,7 +1252,8 @@ impl Heap {
     }
 
     /// Returns whether every member of the set `a` is a member of `b`, as Python's `issubset`
-    /// does, and as `a <= b` is. Each member of `a` looked up counts one work unit.
+    /// does, and as `a <= b` is. Each slot and node of `a` counts one work unit, and each lookup
+    /// what it compares.
     ///
     /// # Errors
     ///
@@ -1139,8 +1269,8 @@ impl Heap {
     }
 
     /// Returns whether every member of the set `a` is a member of `b`, and `b` has more members
-    /// when `proper` is set: `a <= b`, or `a < b`. Each member of `a` looked up counts one work
-    /// unit.
+    /// when `proper` is set: `a <= b`, or `a < b`. Each slot and node of `a` counts one work unit,
+    /// and each lookup what it compares.
     ///
     /// # Errors
     ///
@@ -1152,13 +1282,12 @@ impl Heap {
             return Ok(false);
         }
         self.members(a).and_then(|members| {
-            self.spend(members.len()).and_then(|()| {
-                self.with_set(b, |set, cx, _| {
-                    members
-                        .iter()
-                        .all(|&member| set.get(member, cx) != Value::Nil)
-                })
+            let mut held = true;
+            self.look_up(b, &members, |_, found| {
+                held = found;
+                found
             })
+            .map(|()| held)
         })
     }
 
@@ -1177,8 +1306,8 @@ impl Heap {
 
     /// Returns a new set of the members `op` takes from the sets `a` and `b`, as a counted
     /// reference that the caller owns, as `a | b`, `a & b`, `a - b`, and `a ^ b` give it: the
-    /// members of `a` that it keeps, in `a`'s order, then those of `b`. Each member of either set
-    /// looked at counts one work unit.
+    /// members of `a` that it keeps, in `a`'s order, then those of `b`. Each slot and node of
+    /// either set counts one work unit, and each lookup what it compares.
     ///
     /// # Errors
     ///
@@ -1225,28 +1354,24 @@ impl Heap {
         self.members(a)
             .and_then(|left| self.members(b).map(|right| (left, right)))
             .and_then(|(left, right)| {
-                let count = left.len().saturating_add(right.len());
-                self.spend(count)
-                    .and_then(|()| kept.try_reserve_exact(count).map_err(Error::from))
+                kept.try_reserve_exact(left.len().saturating_add(right.len()))
+                    .map_err(Error::from)
                     .map(|()| (left, right))
             })
             .and_then(|(left, right)| {
                 // `kept` has room for every member of both, so these pushes don't allocate.
-                self.with_set(b, |set, cx, _| {
-                    kept.extend(
-                        left.iter()
-                            .copied()
-                            .filter(|&member| from_a(set.get(member, cx) != Value::Nil)),
-                    );
+                self.look_up(b, &left, |member, held| {
+                    if from_a(held) {
+                        kept.push(member);
+                    }
+                    true
                 })
                 .and_then(|()| {
-                    self.with_set(a, |set, cx, _| {
-                        kept.extend(
-                            right
-                                .iter()
-                                .copied()
-                                .filter(|&member| from_b(set.get(member, cx) != Value::Nil)),
-                        );
+                    self.look_up(a, &right, |member, held| {
+                        if from_b(held) {
+                            kept.push(member);
+                        }
+                        true
                     })
                 })
             })

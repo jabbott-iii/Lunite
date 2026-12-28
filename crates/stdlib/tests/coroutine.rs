@@ -303,18 +303,16 @@ fn the_functions_count_no_work_units_of_their_own() {
     let [status, resume, isyieldable, running, close, co] = functions[..] else {
         panic!("six values: {functions:?}");
     };
-    // The body runs fewer than 10 instructions, and a resume that counted a unit for each of its
-    // 100 arguments would pass the limit.
+    // The body runs fewer than 10 instructions.
     state
         .vm
         .heap_mut()
         .set_limits(Limits::default().instructions(10));
-    let many: Vec<Value> = (0..100).map(Value::Integer).collect();
     for (function, arguments) in [
         (status, &[co][..]),
         (isyieldable, &[co]),
         (running, &[]),
-        (resume, &[&[co][..], &many].concat()),
+        (resume, &[co]),
         (status, &[co]),
         (close, &[co]),
     ] {
@@ -323,4 +321,36 @@ fn the_functions_count_no_work_units_of_their_own() {
     }
     state.vm.heap_mut().set_limits(Limits::default());
     state.release(&functions);
+}
+
+#[test]
+fn a_resume_and_a_yield_count_a_unit_for_each_four_values_each_time_the_vm_moves_them() {
+    // Returns the work units that the host's resume of a new coroutine of `body` with `count`
+    // arguments counts.
+    let units = |body: &str, count: i64| {
+        let mut state = State::new();
+        let source = format!("return coroutine.resume, coroutine.create({body})");
+        let values = state.call(&source).expect("the values");
+        let arguments: Vec<Value> = [values[1]]
+            .into_iter()
+            .chain((0..count).map(Value::Integer))
+            .collect();
+        let before = state.vm.heap().work_units();
+        state.vm.call(values[0], &arguments).expect("the results");
+        state.vm.heap().work_units() - before
+    };
+    // 400 values are 100 units each time they move, and a function that counted one for each value
+    // would add 400.
+    for (body, moves) in [
+        // The resume passes them to the body.
+        ("function() end", 1),
+        // The body reads them from `...` and puts them in a list.
+        ("function(...) local values = [...] end", 3),
+        // The body reads them and returns them, its end places them, and so does the resume's.
+        ("function(...) return ... end", 5),
+        // The body reads them and passes them to the yield, and the resume's end places them.
+        ("function(...) coroutine.yield(...) end", 4),
+    ] {
+        assert_eq!(units(body, 400) - units(body, 0), 100 * moves, "{body}");
+    }
 }

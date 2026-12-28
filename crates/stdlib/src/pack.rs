@@ -14,7 +14,9 @@
 //!
 //! Each function counts a work unit for each item it reads, and `pack` one for each byte of its
 //! result and `unpack` one for each byte of each string it returns, counted before they are made,
-//! with room made for them under the memory limit (ADR-0060).
+//! with room made for them under the memory limit (ADR-0060). An item longer than [`ITEM_BYTES`],
+//! whose size starts with that many zeros, counts one more for each time that many, and a string
+//! that `z` searches for a zero byte before it raises an error one for each byte (ADR-0107).
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
@@ -58,6 +60,10 @@ const NATIVE_ALIGN: u64 = 16;
 
 /// The byte order that `=` sets: little-endian, as on every target Lunite supports.
 const NATIVE_LITTLE: bool = true;
+
+/// The bytes of a format that one work unit stands for: more than an item takes unless its size
+/// starts with zeros, so an item counts one unit.
+const ITEM_BYTES: usize = 64;
 
 /// The error of an `X` with no option after it that it can align to.
 const BAD_ALIGN_OPTION: &[u8] = b"invalid next option for option 'X'";
@@ -285,17 +291,20 @@ fn c_int(size: u64) -> i32 {
         .cast_signed()
 }
 
-/// Reads the next item of the format, the string `format`, and counts a work unit for it, or
-/// returns `None` at the format's end.
+/// Reads the next item of the format, the string `format`, and counts a work unit for it, or one
+/// for each [`ITEM_BYTES`] of a longer one, or returns `None` at the format's end.
 fn next_item(
     call: &mut NativeCall<'_>,
     format: Handle,
     reader: &mut Reader,
     offset: u64,
 ) -> Result<Option<Step>, Error> {
-    match reader.item(text(call.heap(), format), offset) {
-        Ok(Some(step)) => call.heap().spend(1).map(|()| Some(step)),
-        Ok(None) => Ok(None),
+    let start = reader.at;
+    let step = reader.item(text(call.heap(), format), offset);
+    call.heap()
+        .spend((reader.at - start).div_ceil(ITEM_BYTES))?;
+    match step {
+        Ok(step) => Ok(step),
         Err(Fault::Message(message)) => Err(raise(call, &message)),
         Err(Fault::Format(reason)) => Err(argument_error(call, 1, reason)),
     }
@@ -471,6 +480,7 @@ pub(crate) fn pack(call: &mut NativeCall<'_>) -> Result<(), Error> {
                 let string = packed(call, arg, "string", check_string)?;
                 let len = text(call.heap(), string).len();
                 if text(call.heap(), string).contains(&0) {
+                    call.heap().spend(len)?;
                     return Err(argument_error(call, arg, b"string contains zeros"));
                 }
                 room(call, &mut out, len + 1)?;
@@ -589,6 +599,7 @@ pub(crate) fn unpack(call: &mut NativeCall<'_>) -> Result<(), Error> {
             Item::Zero => {
                 let rest = text(call.heap(), data).get(pos..).unwrap_or_default();
                 let Some(string_len) = rest.iter().position(|&byte| byte == 0) else {
+                    call.heap().spend(len - pos)?;
                     let reason = b"unfinished string for format 'z'";
                     return Err(argument_error(call, 2, reason));
                 };

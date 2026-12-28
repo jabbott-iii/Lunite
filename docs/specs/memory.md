@@ -265,6 +265,10 @@ leaves. The code settled what the design left open:
   counts as one of the 200 nested calls of [`vm.md`](vm.md#metamethods), so one that a safe point
   meets at that limit gives the warning `error in __gc (C stack overflow)`. An error stops it,
   releases what its frames held, and becomes a warning; the script goes on.
+- **Work units.** Since M18.6, each finalizer counts one work unit before it runs, on top of its
+  instructions, because a native one runs none (ADR-0107: one work unit for each 64 bytes in the VM,
+  and counts for collections and finalizers). One that the limit has no unit for is held with the
+  rest.
 - **No collection inside a finalizer.** While a finalizer runs, the schedule runs no collection and
   `Heap::collect` returns `false` without running one, as PUC-Rio Lua 5.5.1 runs no collector step
   and makes `collectgarbage` return `fail` there (M2.17).
@@ -415,6 +419,30 @@ finalizers run at the same safe point. No scheduled collection runs while a fina
 `Heap::set_automatic`, `Heap::set_collector_param` with `CollectorParam::Pause`, and `Vm::collect`
 are the operations behind the first two cases, which M2.13's `collectgarbage` and M3.1's
 `lunite::Options` and `Lua::collect` give scripts and hosts.
+
+Since M18.6, a collection counts work units against the instruction limit (ADR-0107):
+
+- **What it counts.** Each object that it visits counts one unit, and one more for each 64 bytes of
+  what the object holds, at its charges. A weak table counts the same each time the collection goes
+  through it: when it removes the dead entries, before and after the trial deletion, and when it
+  looks for the values that a live key keeps alive.
+- **What allocations pay for.** The bytes allocated since the last collection pay for one unit each
+  16 of them, and only the units past those count. At the default `pause`, a scheduled collection
+  visits at most twice the bytes that were allocated, and the smallest object a script makes counts
+  40, so the allocations normally pay for the whole collection. Without this rule, a call would pay
+  for a collection of everything that the state holds because it made the allocation that started
+  it.
+- **What the script pays for.** A script that calls `collectgarbage` in a loop, or sets a small
+  `pause`, pays for the collections that its allocations didn't call for. A collection that the host
+  asks for with `Lua::collect` counts nothing, so its finalizers have the whole budget.
+- **Where the limit stops it.** A collection always runs to its end, because one that stopped would
+  stay due and stop each later call at the same point. A script that it takes past the limit stops
+  at its next instruction.
+- **Weak tables outside a collection.** Before a finalizer runs, its object and the others that wait
+  leave the tables of weak values. The search for what only they reach counts as a collection does,
+  and goes through each weak table once. `setmetatable` counts one unit for each 64 bytes of what
+  the table holds when its mode is weak, before the call or after. Both count one for each 64 bytes
+  of the list of weak tables when they search it.
 
 ### Determinism
 
@@ -739,3 +767,9 @@ and the rest don't run; the arenas still free every object.
   limit partway through its finalizers, and checks where the rest run
   ([`sandbox.md`](sandbox.md#tests)). Built in M3.2, with a dropped state whose finalizers a limit
   stops, and finalizers that count against the call they run in.
+- The work units of collections and finalizers, since M18.6: `crates/vm/tests/collector.rs` checks
+  the units of each kind of object, of a weak table that a collection goes through three times, of a
+  search through the list of weak tables, and of the walk over every object when the list of
+  candidates is full; what the bytes allocated since the last collection pay for; that a script pays
+  for the collections it asks for and `Vm::collect` leaves its finalizers the whole budget; and that
+  a finalizer with no unit left waits for the next collection.

@@ -64,7 +64,7 @@ pub fn open_set(vm: &mut Vm) -> Result<(), Error> {
 /// when `c` is `nil` or absent (ADR-0055).
 fn make_set(call: &mut NativeCall<'_>) -> Result<(), Error> {
     constructor_values(call, "set")
-        .and_then(|values| built(call.heap(), values, set_of))
+        .and_then(|values| built(call, values, set_of))
         .and_then(|set| call.push(set))
 }
 
@@ -226,7 +226,7 @@ fn with_set_of<R>(
     match value(call, n) {
         Value::Set(handle) => operate(call, handle),
         _ => source_values(call, n)
-            .and_then(|values| built(call.heap(), values, set_of))
+            .and_then(|values| built(call, values, set_of))
             .and_then(|made| {
                 let result = set_handle(made)
                     .ok_or(Error::OutOfMemory)

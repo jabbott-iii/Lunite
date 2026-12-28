@@ -44,7 +44,8 @@
 //!   its caller gives one, and 0 on `wasm32-unknown-unknown`, whose standard library has no source
 //!   of randomness. It holds tables, whose array part holds the keys 0 to n − 1 and whose
 //!   hash part is laid out as PUC-Rio Lua 5.5.1's, so that `#` gives PUC-Rio's border, and it
-//!   counts a work unit for each probe step past the first in a hash table. It holds lists and
+//!   counts a work unit for each probe step past the first in a hash table, and more for any other
+//!   work that grows with a script's data, as [`Heap::work_units`] says. It holds lists and
 //!   tuples, which index from 0 with an exact length, and sets, which keep their members as a table
 //!   keeps its keys; a tuple used as a key is found by its values. A list grows, shrinks, and
 //!   reverses in place, and lends its values to a sort with [`Heap::list_take`], and

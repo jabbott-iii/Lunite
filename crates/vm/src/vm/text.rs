@@ -16,6 +16,7 @@ use super::metamethods::MAX_NESTED;
 use super::{Frame, Vm};
 use crate::format::{self, Formatted, Subject};
 use crate::meta::Event;
+use crate::work::byte_units;
 use crate::{Arenas, Error, Handle, Value, number};
 
 /// Appends `bytes` to `out`.
@@ -246,8 +247,9 @@ impl Vm {
     }
 
     /// Puts the members of the set `set` names in `members`, in the order `next` visits them, each
-    /// with a counted reference that the caller owns.
+    /// with a counted reference that the caller owns, after counting a work unit for each.
     fn take_members(&mut self, set: Handle, members: &mut Vec<Value>) -> Result<(), Error> {
+        self.heap.set_len(set).and_then(|len| self.spend(len))?;
         let mut member = Value::Nil;
         loop {
             match self.heap.set_next(set, member) {
@@ -320,9 +322,7 @@ impl Vm {
     /// limit before it is written (ADR-0060).
     fn make_text_room(&mut self, out: &[u8], more: usize) -> Result<(), Error> {
         let total = u64::try_from(out.len().saturating_add(more)).unwrap_or(u64::MAX);
-        self.heap
-            .spend(more)
-            .and_then(|()| self.heap.make_room(total))
+        self.spend(more).and_then(|()| self.heap.make_room(total))
     }
 
     /// Appends the text of `value` to `out`, as `tostring` gives it, for the running Lua function
@@ -370,10 +370,7 @@ impl Vm {
     /// named as a table is.
     fn default_text(&mut self, value: Value, out: &mut Vec<u8>) -> Result<(), Error> {
         match value {
-            Value::String(handle) => self
-                .heap
-                .string_bytes(handle)
-                .and_then(|bytes| extend(out, bytes)),
+            Value::String(handle) => self.string_text(handle, out),
             Value::Nil | Value::Unassigned => extend(out, b"nil"),
             Value::Boolean(truth) => extend(out, if truth { b"true" } else { b"false" }),
             Value::Integer(_) | Value::Float(_) => {
@@ -391,9 +388,7 @@ impl Vm {
                 .metamethod(value, Event::Name)
                 .and_then(|name| {
                     if let Value::String(handle) = name {
-                        self.heap
-                            .string_bytes(handle)
-                            .and_then(|bytes| extend(out, bytes))
+                        self.string_text(handle, out)
                     } else {
                         extend(out, value.type_name().as_bytes())
                     }
@@ -401,6 +396,13 @@ impl Vm {
                 .and_then(|()| self.heap.object_id(value))
                 .and_then(|id| extend(out, format!(": #{}", id.unwrap_or_default()).as_bytes())),
         }
+    }
+
+    /// Appends the bytes of the string `string` to `out`, after counting their work.
+    fn string_text(&mut self, string: Handle, out: &mut Vec<u8>) -> Result<(), Error> {
+        self.spend(byte_units(self.heap.string_len(string)))
+            .and_then(|()| self.heap.string_bytes(string))
+            .and_then(|bytes| extend(out, bytes))
     }
 
     /// Runs `JOIN`: puts in register `first` one string, the text of each of the `count` registers
@@ -416,10 +418,7 @@ impl Vm {
         let mut joined = Vec::new();
         (0..usize::from(count))
             .try_for_each(|index| match self.stack.get(start + index) {
-                Value::String(handle) => self
-                    .heap
-                    .string_bytes(handle)
-                    .and_then(|bytes| extend(&mut joined, bytes)),
+                Value::String(handle) => self.string_text(handle, &mut joined),
                 other => self.append_text(frame, other, &mut joined),
             })
             .and_then(|()| self.heap.create_string(&joined))
@@ -427,14 +426,14 @@ impl Vm {
     }
 
     /// Runs `REPR`: puts in register `dst` the text an f-string field's `!r` writes for register
-    /// `src`: a string quoted, as `string.format("%q")` quotes it, and any other value's text, as
-    /// `tostring` gives it.
+    /// `src`: a string quoted, as `string.format("%q")` quotes it, after counting the work of its
+    /// bytes, and any other value's text, as `tostring` gives it.
     pub(super) fn repr(&mut self, frame: &Frame, dst: u8, src: u8) -> Result<(), Error> {
         let mut text = Vec::new();
         let written = match self.register(frame, src) {
             Value::String(handle) => self
-                .heap
-                .string_bytes(handle)
+                .spend(byte_units(self.heap.string_len(handle)))
+                .and_then(|()| self.heap.string_bytes(handle))
                 .and_then(|bytes| quote(bytes, &mut text)),
             other => self.append_text(frame, other, &mut text),
         };
@@ -453,7 +452,7 @@ impl Vm {
     ///
     /// Each byte of a number's or a string's text counts as a work unit, and room is made for the
     /// text under the memory limit, before the text is written, as the sandbox spec's "Limits"
-    /// asks.
+    /// asks. Each byte of the spec counts one too, before the spec is read (ADR-0107).
     pub(super) fn format(
         &mut self,
         caller: &Frame,
@@ -496,13 +495,16 @@ impl Vm {
         value: Value,
         spec: Handle,
     ) -> Result<Value, Error> {
+        self.spend(self.heap.string_len(spec))?;
         match self.with_formatted(value, spec, |formatted| formatted.len())? {
             None => self.tostring(caller, value),
             Some(len) => {
                 let len = len
                     .and_then(|len| usize::try_from(len).ok())
                     .ok_or(Error::OutOfMemory)?;
-                self.heap.spend(len)?;
+                // A width can make a text far longer than what it is given, so a task goes on past
+                // its budget only for a text that a whole budget pays for.
+                self.within_budget(|heap| heap.spend(len))?;
                 self.heap
                     .make_room(u64::try_from(len).unwrap_or(u64::MAX))?;
                 let mut text = Vec::new();

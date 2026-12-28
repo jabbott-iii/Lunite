@@ -15,6 +15,9 @@
 ///   zero at the start of each: [`Vm::call`](crate::Vm::call) and
 ///   [`Vm::collect`](crate::Vm::collect), finalizers included (ADR-0021). The next instruction
 ///   past it stops the script with [`Error::InstructionLimit`](crate::Error::InstructionLimit).
+///   Work inside an instruction or a native function that grows with its data counts work units,
+///   such as one for each 64 bytes that `+` copies, so no script runs long on few instructions
+///   (ADR-0107: one work unit for each 64 bytes in the VM).
 /// - **Source length:** the longest chunk of source text, in bytes, that
 ///   [`Vm::load_text`](crate::Vm::load_text) reads.
 ///

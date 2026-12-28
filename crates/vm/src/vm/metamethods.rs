@@ -18,6 +18,7 @@ use super::{CLOSE_CHARGE, Frame, Kind, Vm};
 use crate::meta::Event;
 use crate::meter;
 use crate::stack::MAX_SLOTS;
+use crate::work::value_units;
 use crate::{Arenas, Error, Handle, Value};
 
 /// The most `__index` or `__newindex` metamethods that aren't functions an access goes through:
@@ -300,7 +301,7 @@ impl Vm {
                     let at = self.stack.len();
                     return self.call_meta(frame, handler, &[object, key], at, Finish::Store(dst));
                 }
-                Ok(Step::Next(next)) => object = next,
+                Ok(Step::Next(next)) => object = self.follow(next),
                 Err(error) => {
                     self.operand_fault = step == 0;
                     return Err(error);
@@ -308,6 +309,13 @@ impl Vm {
             }
         }
         Err(Error::IndexChain)
+    }
+
+    /// Returns `next`, the `__index` or `__newindex` value that an access goes on to, after
+    /// counting the step as a work unit, since an access takes up to 2,000 of them (ADR-0107).
+    fn follow(&self, next: Value) -> Value {
+        self.heap.work.step();
+        next
     }
 
     /// Returns `object[key]`, as a counted reference that the caller owns, through `__index`
@@ -328,7 +336,7 @@ impl Vm {
                         .plain_call(caller, handler, &[object, key])
                         .and_then(|results| self.keep_first(results));
                 }
-                Step::Next(next) => object = next,
+                Step::Next(next) => object = self.follow(next),
             }
         }
         Err(Error::IndexChain)
@@ -376,7 +384,7 @@ impl Vm {
                 }
                 // As in `set_into`, a step that finds a table or a list to store into is an arm
                 // above, so `Done` here never happens; it shares the arm that goes on.
-                Step::Done(next) | Step::Next(next) => object = next,
+                Step::Done(next) | Step::Next(next) => object = self.follow(next),
             }
         }
         Err(Error::NewIndexChain)
@@ -466,7 +474,7 @@ impl Vm {
                 }
                 // A step that finds a table or a list to store into is an arm above, so `Done` here
                 // never happens; it shares the arm that goes on, which has no branch of its own.
-                Ok(Step::Done(next) | Step::Next(next)) => object = next,
+                Ok(Step::Done(next) | Step::Next(next)) => object = self.follow(next),
                 Err(error) => {
                     self.operand_fault = step == 0;
                     return Err(error);
@@ -535,6 +543,7 @@ impl Vm {
     /// Moves the value in slot `func` and the `count` arguments after it up one slot, and puts
     /// `handler` in slot `func`, with a counted reference of its own.
     fn shift_in(&mut self, func: usize, count: usize, handler: Value) -> Result<(), Error> {
+        self.heap.work.add(value_units(count));
         self.heap
             .with_room(|heap| self.stack.ensure(func + count + 2, &mut heap.meter))
             .and_then(|()| {

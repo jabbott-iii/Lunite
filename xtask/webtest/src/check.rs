@@ -1,5 +1,6 @@
 //! Runs a case's script or saved input through `lunite`'s API, and checks what it printed, as
-//! the conformance runner in `crates/lunite/tests/conformance.rs` does. It also uses the script
+//! the conformance runner in `crates/lunite/tests/conformance.rs` does. It also checks what the
+//! test kit's counted scripts take, as `crates/lunite/tests/work_units.rs` does, and uses the script
 //! crate compiled into the module, as a host does.
 
 use std::cell::RefCell;
@@ -8,12 +9,13 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use lunite::{ChunkMode, Clock, Libraries, Limits, Lua, ModuleGraph, Options};
+use lunite_testkit::wrong_counts;
 
 use crate::files::{Embedded, FolderLoader};
 
 /// The limits a saved fuzz input runs under: those of the fuzzer's `interpreter` target, 1 MB of
-/// memory and 10,000 instructions and work units, so an input that loops forever ends at once.
-const INPUT_LIMITS: Limits = Limits::none().memory(1 << 20).instructions(10_000);
+/// memory and 40,000 instructions and work units, so an input that loops forever ends at once.
+const INPUT_LIMITS: Limits = Limits::none().memory(1 << 20).instructions(40_000);
 
 /// Why opening a state can't fail here: `Lua::new` fails only when the system refuses memory, and
 /// then the module can't go on.
@@ -122,6 +124,35 @@ pub(crate) fn run(
         .libraries(Libraries::ALL)
         .loader(FolderLoader { files, folder });
     run_in(Lua::new(options).expect(OPENS), file, source)
+}
+
+/// Checks that each of the test kit's counted scripts takes the instructions and work units recorded
+/// for it. Returns what failed.
+pub(crate) fn work_units() -> Result<(), String> {
+    all_right(&wrong_counts(ends))
+}
+
+/// Runs `source` in a fresh state with hash seed 0, every library, and no limit but `limit`
+/// instructions and work units, as a chunk that error messages call `counted`. Returns whether it
+/// ended.
+fn ends(source: &str, limit: u64) -> bool {
+    let options = Options::default()
+        .hash_seed(0)
+        .limits(Limits::none())
+        .clock(Epoch)
+        .libraries(Libraries::ALL);
+    let mut lua = Lua::new(options).expect(OPENS);
+    lua.set_limits(Limits::none().instructions(limit));
+    lua.load(source).name("=counted").exec().is_ok()
+}
+
+/// Returns `wrong`, a line for each thing that went wrong, as an error, or no error for no line.
+fn all_right(wrong: &[String]) -> Result<(), String> {
+    if wrong.is_empty() {
+        Ok(())
+    } else {
+        Err(wrong.join("\n"))
+    }
 }
 
 /// Checks that a host can use the script crate `lunite-fixture`, as [`with_the_crate`] runs
@@ -263,7 +294,8 @@ fn first_difference(printed: &[u8], expected: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        Printed, Run, compare, holds_an_address, input, run, script, script_crate, with_the_crate,
+        Printed, Run, all_right, compare, ends, holds_an_address, input, run, script, script_crate,
+        with_the_crate, work_units,
     };
     use crate::files::Embedded;
 
@@ -395,6 +427,23 @@ mod tests {
             )
         );
         assert_eq!(compare(&runs, b"", Some(b"logged\n")), Ok(()));
+    }
+
+    #[test]
+    fn each_counted_script_takes_what_is_recorded_for_it() {
+        assert_eq!(work_units(), Ok(()));
+        assert_eq!(all_right(&[]), Ok(()));
+        assert_eq!(
+            all_right(&["first".to_owned(), "second".to_owned()]),
+            Err("first\nsecond".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_counted_script_ends_only_within_its_limit() {
+        // `return 1` takes two instructions.
+        assert!(ends("return 1", 2));
+        assert!(!ends("return 1", 1));
     }
 
     #[test]

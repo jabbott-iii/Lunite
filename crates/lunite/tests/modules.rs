@@ -437,7 +437,8 @@ fn a_source_modules_bytes_count_only_once_a_script_requires_it() {
 #[test]
 fn reading_a_source_module_counts_against_the_instruction_limit_and_the_source_length() {
     let mut lua = state();
-    // Each of the module's 10,008 bytes counts a work unit as it is read.
+    // Each of the module's 10,008 bytes counts a work unit as it is read, and one more as it is
+    // compiled.
     lua.add_source_module("long", format!("return 1{}", " ".repeat(10_000)))
         .expect("the module is added");
     lua.set_limits(Limits::default().instructions(10_000));
@@ -457,6 +458,11 @@ fn reading_a_source_module_counts_against_the_instruction_limit_and_the_source_l
         ))
     );
     lua.set_limits(Limits::default().instructions(20_000).source_len(10_008));
+    assert_eq!(
+        lua.load("return require('long')").exec(),
+        Err(Error::Limit(Limit::Instructions(20_000)))
+    );
+    lua.set_limits(Limits::default().instructions(21_000).source_len(10_008));
     assert_eq!(
         lua.load("return require('long')").eval(),
         Ok((1, ":host:".to_owned()))

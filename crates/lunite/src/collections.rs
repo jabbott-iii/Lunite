@@ -1,7 +1,8 @@
 //! The conversions of Rust's collections: a `Vec` to and from a list, a `HashSet` to and from a
 //! set, and a `HashMap` to and from a table (ADR-0025: lists, tuples, and sets beside tables;
 //! ADR-0026). They are a module of their own because each makes or walks a collection in the
-//! state's heap, which the conversions of single values never do.
+//! state's heap, which the conversions of single values never do. A collection converted for a Rust
+//! function counts a work unit for each value it holds before it is walked (ADR-0107).
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{BuildHasher, Hash};
@@ -12,7 +13,7 @@ use lunite_vm::{Arenas, Handle, Heap};
 use crate::error::Fault;
 use crate::handle::store;
 use crate::multi::owned_all;
-use crate::state::{Shared, State, within};
+use crate::state::{Access, Shared, State, within};
 use crate::value::mismatch;
 use crate::{Error, ErrorKind, FromLua, IntoLua, List, Set, Table, Type, TypeInfo, Value};
 
@@ -30,17 +31,15 @@ impl<T: FromLua> FromLua for Vec<T> {
     fn from_lua<S: State>(value: Value, lua: &mut S) -> Result<Self, Error> {
         match value {
             Value::List(list) => within(lua, |shared, access| {
-                let heap = access.heap();
                 list.0
                     .handle_in(shared)
-                    .and_then(|list| list_items(shared, heap, list))
+                    .and_then(|list| list_items(shared, access, list))
             }),
             Value::Table(table) => within(lua, |shared, access| {
-                let heap = access.heap();
                 table
                     .0
                     .handle_in(shared)
-                    .and_then(|table| table_items(shared, heap, table))
+                    .and_then(|table| table_items(shared, access, table))
             }),
             other => mismatch(&other, "Vec"),
         }
@@ -54,29 +53,46 @@ impl<T: FromLua> FromLua for Vec<T> {
 }
 
 /// Returns the items of the list `list` names.
-fn list_items(shared: &Rc<Shared>, heap: &mut Heap, list: Handle) -> Result<Vec<Value>, Fault> {
-    heap.elements(list)
-        .map(<[lunite_vm::Value]>::to_vec)
+fn list_items(
+    shared: &Rc<Shared>,
+    access: &mut dyn Access,
+    list: Handle,
+) -> Result<Vec<Value>, Fault> {
+    let len = access.heap().elements(list).map(<[_]>::len);
+    len.and_then(|len| access.spend(len))
+        .and_then(|()| access.heap().elements(list).map(<[_]>::to_vec))
         .and_then(|items| {
+            let heap = access.heap();
             items
                 .iter()
                 .try_for_each(|&item| heap.increment(item))
                 .map(|()| items)
         })
         .map_err(Fault::Vm)
-        .and_then(|items| owned_all(shared, heap, items))
+        .and_then(|items| owned_all(shared, access, items))
 }
 
 /// Returns the values of the table `table` names at the keys 0 to `#t - 1`.
-fn table_items(shared: &Rc<Shared>, heap: &mut Heap, table: Handle) -> Result<Vec<Value>, Fault> {
-    heap.table_length(table)
+fn table_items(
+    shared: &Rc<Shared>,
+    access: &mut dyn Access,
+    table: Handle,
+) -> Result<Vec<Value>, Fault> {
+    let length = access.heap().table_length(table);
+    length
         .and_then(|length| {
+            access
+                .spend(usize::try_from(length).unwrap_or(usize::MAX))
+                .map(|()| length)
+        })
+        .and_then(|length| {
+            let heap = access.heap();
             (0..length)
                 .map(|key| heap.table_get(table, lunite_vm::Value::Integer(key)))
                 .collect::<Result<Vec<_>, _>>()
         })
         .map_err(Fault::Vm)
-        .and_then(|items| owned_all(shared, heap, items))
+        .and_then(|items| owned_all(shared, access, items))
 }
 
 impl<T: IntoLua> IntoLua for Vec<T> {
@@ -122,19 +138,21 @@ where
     fn from_lua<S: State>(value: Value, lua: &mut S) -> Result<Self, Error> {
         match value {
             Value::Set(set) => within(lua, |shared, access| {
-                let heap = access.heap();
                 set.0.handle_in(shared).and_then(|set| {
-                    walk(|member| {
-                        heap.set_next(set, member)
-                            .map(|next| next.map(|next| (next, next)))
-                    })
-                    .and_then(|members| {
-                        owned_all(
-                            shared,
-                            heap,
-                            members.into_iter().map(|(member, _)| member).collect(),
-                        )
-                    })
+                    let len = access.heap().set_len(set);
+                    len.and_then(|len| access.spend(len))
+                        .map_err(Fault::Vm)
+                        .and_then(|()| {
+                            let heap = access.heap();
+                            walk(|member| {
+                                heap.set_next(set, member)
+                                    .map(|next| next.map(|next| (next, next)))
+                            })
+                        })
+                        .and_then(|members| {
+                            let members = members.into_iter().map(|(member, _)| member);
+                            owned_all(shared, access, members.collect())
+                        })
                 })
             }),
             other => mismatch(&other, "HashSet"),
@@ -193,12 +211,19 @@ where
     fn from_lua<S: State>(value: Value, lua: &mut S) -> Result<Self, Error> {
         match value {
             Value::Table(table) => within(lua, |shared, access| {
-                let heap = access.heap();
                 table.0.handle_in(shared).and_then(|table| {
-                    walk(|key| heap.table_next(table, key)).and_then(|entries| {
-                        let flat = entries.into_iter().flat_map(|(key, value)| [key, value]);
-                        owned_all(shared, heap, flat.collect())
-                    })
+                    let entries = access.heap().table_entries(table);
+                    entries
+                        .and_then(|entries| access.spend(entries))
+                        .map_err(Fault::Vm)
+                        .and_then(|()| {
+                            let heap = access.heap();
+                            walk(|key| heap.table_next(table, key))
+                        })
+                        .and_then(|entries| {
+                            let flat = entries.into_iter().flat_map(|(key, value)| [key, value]);
+                            owned_all(shared, access, flat.collect())
+                        })
                 })
             }),
             other => mismatch(&other, "HashMap"),

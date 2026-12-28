@@ -423,6 +423,11 @@ impl<T: Object> Arena<T> {
         live(&self.slots, handle).is_ok()
     }
 
+    /// Returns the number of slots, live or free, which a walk over every live object looks at.
+    pub(crate) const fn slots(&self) -> usize {
+        self.slots.len()
+    }
+
     /// Returns every live object with its handle, in the order of their slots.
     pub(crate) fn live_objects(&self) -> impl Iterator<Item = (Handle, &T)> {
         // An arena holds fewer than `u32::MAX` slots, so each index fits.

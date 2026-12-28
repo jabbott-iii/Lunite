@@ -106,7 +106,7 @@ where
     let outcome = {
         let mut cx = Context::new(call, Rc::clone(shared));
         within(&mut cx, |shared, access| {
-            borrowed_all(shared, access.heap(), &arguments)
+            borrowed_all(shared, access, &arguments)
         })
         .map_err(Failure::Raise)
         .and_then(|arguments| {

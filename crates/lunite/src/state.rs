@@ -58,6 +58,11 @@ pub trait Access: fmt::Debug {
     /// Returns the state's heap.
     fn heap(&mut self) -> &mut Heap;
 
+    /// Counts `units` work units for values that the API is about to copy out of the state for a
+    /// Rust function, or refuses them, as [`NativeCall::spend`] does. What the host does itself,
+    /// outside a call, counts nothing (ADR-0107: one work unit for each 64 bytes in the VM).
+    fn spend(&mut self, units: usize) -> Result<(), ErrorKind>;
+
     /// Calls `function` with `arguments`, which the call borrows, and returns its results, as
     /// counted references that the caller owns.
     fn call(
@@ -81,6 +86,10 @@ impl Access for Vm {
         self.heap_mut()
     }
 
+    fn spend(&mut self, _units: usize) -> Result<(), ErrorKind> {
+        Ok(())
+    }
+
     fn call(
         &mut self,
         function: lunite_vm::Value,
@@ -101,6 +110,10 @@ impl Access for Vm {
 impl Access for NativeCall<'_> {
     fn heap(&mut self) -> &mut Heap {
         Self::heap(self)
+    }
+
+    fn spend(&mut self, units: usize) -> Result<(), ErrorKind> {
+        Self::spend(self, units)
     }
 
     fn call(

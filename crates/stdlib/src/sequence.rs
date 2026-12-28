@@ -63,7 +63,11 @@ pub fn open_tuple(vm: &mut Vm) -> Result<(), Error> {
 /// one when `c` is `nil` or absent.
 fn make_tuple(call: &mut NativeCall<'_>) -> Result<(), Error> {
     constructor_values(call, "tuple")
-        .and_then(|values| built(call.heap(), values, Heap::create_tuple))
+        .and_then(|values| {
+            built(call, values, |call, values| {
+                call.heap().create_tuple(values)
+            })
+        })
         .and_then(|tuple| call.push(tuple))
 }
 

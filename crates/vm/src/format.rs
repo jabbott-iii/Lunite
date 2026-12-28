@@ -94,10 +94,14 @@ fn count(bytes: &[u8]) -> u64 {
         .fold(0, u64::saturating_add)
 }
 
-/// Returns the first `n` characters of `bytes`, as [`characters`] reads them.
+/// Returns the first `n` characters of `bytes`, as [`characters`] reads them. It reads no more than
+/// the `4 * n` bytes that hold them, so a precision that keeps little of a long string costs little.
 fn first_characters(bytes: &[u8], n: u64) -> &[u8] {
+    let n = usize::try_from(n).unwrap_or(usize::MAX);
+    // A character that this cuts in two starts after `n` others, as none takes more than 4 bytes.
+    let bytes = &bytes[..bytes.len().min(n.saturating_mul(4))];
     let end = characters(bytes)
-        .take(usize::try_from(n).unwrap_or(usize::MAX))
+        .take(n)
         .map(|(_, character)| character.len())
         .sum();
     &bytes[..end]

@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use lunite_stdlib::{
     CrateModule, FileAccess, Resolver, Unresolved, add_module, add_source_module, host_modules,
-    open_base, open_package, open_require, set_resolver,
+    open_base, open_debug, open_package, open_require, set_resolver,
 };
 use lunite_vm::{Error, Hint, Limits, Owner, Value, Vm};
 
@@ -394,4 +394,18 @@ fn host_modules_are_listed_in_byte_order_loaded_or_not() {
     assert_eq!(vm.heap().bytes(), before);
     assert_eq!(run(&mut vm, "require('zeta')"), gives(&[]));
     assert_eq!(host_modules(&mut vm), Ok(names.to_vec()));
+}
+
+#[test]
+fn host_modules_leaves_out_a_key_that_is_not_a_name() {
+    let mut vm = Vm::with_seed(1).expect("a state");
+    open_base(&mut vm).expect("the base library opens");
+    open_debug(&mut vm).expect("the debug library opens");
+    add_module(&mut vm, b"answer", Value::Integer(42)).expect("a module");
+    // Only a script that the host gives the `debug` library reaches the table of its modules.
+    let changed = run(&mut vm, "debug.getregistry()._HOST_MODULES[1] = 'one'");
+    assert_eq!(changed, gives(&[]));
+    let before = vm.heap().bytes();
+    assert_eq!(host_modules(&mut vm), Ok(vec![b"answer".to_vec()]));
+    assert_eq!(vm.heap().bytes(), before);
 }

@@ -17,7 +17,13 @@ use super::{
 use crate::error::{Hint, Position, RuntimeError, Variable};
 use crate::meter;
 use crate::stack::MAX_SLOTS;
+use crate::work::value_units;
 use crate::{Arenas, Clock, Error, Handle, Heap, Owner, Value};
+
+/// The work units that the load of a source or a precompiled chunk counts besides one for each of
+/// its bytes, for what an empty one takes, so that a script that loads short ones over and over
+/// takes no longer for each unit than other scripts do (ADR-0107).
+const LOAD_UNITS: usize = 16;
 
 /// What a native function gets when a script or the host calls it: its arguments, the heap, the
 /// place for its results, the positions of the Lua functions that called it, and the state's loop,
@@ -137,6 +143,65 @@ impl NativeCall<'_> {
         self.vm.stack.slice(self.first, self.count)
     }
 
+    /// Counts `units` work units for work that the native function is about to do, or refuses it
+    /// when they would pass the instruction limit, as [`Heap::spend`] does. A task that pauses at
+    /// its instruction budget ([`OnLimit::Pause`]) is not refused, unless something other than its
+    /// own code called the native function: the units count, the work goes on, and the task pauses
+    /// once the function returns (ADR-0107). A function that has already gone more than a whole
+    /// budget past its own is refused there too, so that a loop in it ends.
+    ///
+    /// It is for work that grows only as fast as the data it is done on, such as writing a string.
+    /// Work that makes more than it is given, such as repeating a string, counts with
+    /// [`Heap::spend`], which refuses it in a task too.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, Limits, NativeCall, Value, Vm};
+    ///
+    /// /// Writes its first argument, a string, to the output.
+    /// fn write(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    ///     let text = match call.arguments() {
+    ///         &[Value::String(text), ..] => call.heap().string_bytes(text)?.to_vec(),
+    ///         _ => return Ok(()),
+    ///     };
+    ///     call.spend(text.len())?;
+    ///     call.write_output(&text)
+    /// }
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// let mut vm = Vm::with_seed(1)?;
+    /// let mut limits = Limits::default();
+    /// limits.instructions = Some(4);
+    /// vm.heap_mut().set_limits(limits);
+    /// let write = vm.heap_mut().create_native(write)?;
+    /// let text = vm.heap_mut().create_string(b"hello")?;
+    /// assert_eq!(vm.call(write, &[text]), Err(Error::InstructionLimit { limit: 4 }));
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InstructionLimit`], and counts nothing.
+    ///
+    /// [`OnLimit::Pause`]: crate::OnLimit::Pause
+    pub fn spend(&mut self, units: usize) -> Result<(), Error> {
+        self.vm.spend(units)
+    }
+
+    /// Returns whether `a` and `b` are equal without metamethods, as [`Heap::raw_equal`] finds it,
+    /// after counting the bytes of two strings that it compares, a work unit for each 64, as `is`
+    /// does (ADR-0107).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::StaleHandle`] when a string names no live object, and
+    /// [`Error::InstructionLimit`] when the work units would pass the instruction limit.
+    pub fn raw_equal(&mut self, a: Value, b: Value) -> Result<bool, Error> {
+        self.vm.raw_equal(a, b)
+    }
+
     /// Returns the clock the host gave the state, as [`Vm::clock`] does, or `None` when it gave
     /// none, as on `wasm32-unknown-unknown` without a clock of the host's (ADR-0028).
     #[must_use]
@@ -203,7 +268,8 @@ impl NativeCall<'_> {
     /// PUC-Rio Lua 5.5.1's `getfuncname` finds it for `luaL_argerror`: the variable a call read
     /// it from, such as `(global 'select')` or `(method 'rep')`, `for iterator` for a generic
     /// `for`'s iterator, or the event without `__` for a metamethod, such as `index`. Returns
-    /// `None` when the host, the VM, or a native function called it.
+    /// `None` when the host, the VM, or a native function called it. Finding the name counts work
+    /// units for the code it reads and for the name's length (ADR-0107).
     #[must_use]
     pub fn called_as(&self) -> Option<Variable> {
         self.vm.called_as(&self.caller)
@@ -259,38 +325,42 @@ impl NativeCall<'_> {
     /// Compiles `source`, a chunk of source text named `chunk`, and returns a Lua function of it,
     /// with `env` as its `_ENV`, or the table of globals for `None`, as [`Vm::load_text`] does. The
     /// chunk's functions belong to [`NativeCall::caller_owner`], as the code that loads them does,
-    /// unless [`Heap::set_owner`] says otherwise.
+    /// unless [`Heap::set_owner`] says otherwise. The source counts 16 work units and one for each of
+    /// its bytes before it is read, as [`NativeCall::spend`] counts them (ADR-0107).
     ///
     /// # Errors
     ///
-    /// Returns the errors of [`Vm::load_text`], [`Error::Syntax`] among them.
+    /// Returns the errors of [`Vm::load_text`], [`Error::Syntax`] among them, and
+    /// [`Error::InstructionLimit`] when the work units would pass the instruction limit.
     pub fn load_text(
         &mut self,
         source: &[u8],
         chunk: &[u8],
         env: Option<Value>,
     ) -> Result<Value, Error> {
-        self.vm
-            .load_text(source, chunk, env)
+        self.spend(LOAD_UNITS + source.len())
+            .and_then(|()| self.vm.load_text(source, chunk, env))
             .and_then(|function| self.inherit(function))
     }
 
     /// Reads `chunk`, a precompiled chunk named `name`, and returns a Lua function of it, with `env`
     /// as its `_ENV`, or the table of globals for `None`, as [`Vm::load_binary`] does, whatever
     /// [`NativeCall::binary_chunks`] says. The chunk's functions belong to the owner that
-    /// [`NativeCall::load_text`] gives a chunk's, never to one of the chunk's own choice.
+    /// [`NativeCall::load_text`] gives a chunk's, never to one of the chunk's own choice, and it
+    /// counts as a source does.
     ///
     /// # Errors
     ///
-    /// Returns the errors of [`Vm::load_binary`], [`Error::Syntax`] among them.
+    /// Returns the errors of [`Vm::load_binary`], [`Error::Syntax`] among them, and
+    /// [`Error::InstructionLimit`] when the work units would pass the instruction limit.
     pub fn load_binary(
         &mut self,
         chunk: &[u8],
         name: &[u8],
         env: Option<Value>,
     ) -> Result<Value, Error> {
-        self.vm
-            .load_binary(chunk, name, env)
+        self.spend(LOAD_UNITS + chunk.len())
+            .and_then(|()| self.vm.load_binary(chunk, name, env))
             .and_then(|function| self.inherit(function))
     }
 
@@ -378,7 +448,8 @@ impl NativeCall<'_> {
     /// an empty one, it is the first result of `value`'s `__format`, called by a plain call with
     /// `value` and the spec, which must be a string; for a number or a string, its text by Python's
     /// format specification mini-language, of which each byte counts as a work unit before it is
-    /// written; and for an empty spec on any other value, what [`NativeCall::tostring`] gives.
+    /// written, as each byte of the spec does before it is read; and for an empty spec on any other
+    /// value, what [`NativeCall::tostring`] gives.
     ///
     /// # Errors
     ///
@@ -508,7 +579,9 @@ impl NativeCall<'_> {
     /// as a nested call, and the 201st nested at once raises [`Error::CStackOverflow`]. A coroutine
     /// can't yield inside it: a yield raises [`Error::YieldAcrossBoundary`], as a yield inside
     /// `table.sort`'s comparator does in PUC-Rio Lua 5.5.1. The Lua function that called this native
-    /// function stays a level of [`NativeCall::position`] inside it.
+    /// function stays a level of [`NativeCall::position`] inside it. No instruction makes the call,
+    /// so it counts a work unit against the instruction limit, and one more for each four arguments
+    /// (ADR-0107).
     ///
     /// # Example
     ///
@@ -891,7 +964,8 @@ impl NativeCall<'_> {
     /// Lua 5.5.1's `luaL_where` finds them for `error` and the library's argument errors: level 1
     /// is the function that called this native function, level 2 the one that called that, and so
     /// on. Returns `None` for level 0, which is this function, for a level that is a native
-    /// function, such as `pcall` below the function it called, or the host, and past the last.
+    /// function, such as `pcall` below the function it called, or the host, and past the last. Each
+    /// level past the first counts a work unit, up to the levels of the stack.
     #[must_use]
     pub fn position(&self, level: usize) -> Option<Position> {
         // The frames of a plain call that failed are above this function's levels.
@@ -899,6 +973,9 @@ impl NativeCall<'_> {
             .failed
             .map_or(self.vm.frames.len(), |(_, frames)| frames);
         let below = self.vm.frames.get(..frames).unwrap_or(&[]);
+        // Each frame is a level, and so may be a native function above it.
+        let levels = below.len().saturating_mul(2).saturating_add(1);
+        self.vm.heap.work.add(level.saturating_sub(1).min(levels));
         position_at_level(&self.vm.heap, below, &self.caller, level)
     }
 
@@ -1063,7 +1140,9 @@ impl Vm {
     /// Calls `function` with `arguments` for a native function that the frame `caller` called, in a
     /// loop of the interpreter of its own, as [`NativeCall::call`] describes: the caller's frame
     /// waits in the list of suspended frames meanwhile, so that it stays a level of the positions
-    /// inside the call.
+    /// inside the call. It counts a work unit, as the instruction of a call does, because native
+    /// functions that call each other, such as a `tostring` that is its own `__tostring`, run none
+    /// (ADR-0107).
     pub(super) fn plain_call(
         &mut self,
         caller: &Frame,
@@ -1073,6 +1152,7 @@ impl Vm {
         if self.nested >= MAX_NESTED {
             return Err(Error::CStackOverflow);
         }
+        self.heap.work.add(1 + value_units(arguments.len()));
         let (func, frames, nested) = (self.stack.len(), self.frames.len(), self.nested);
         // A Lua function's frame waits below the call; the host's place has no frame.
         let (kind, waiting) = if caller.kind == Kind::Base {

@@ -28,6 +28,7 @@ use super::{
 };
 use crate::meter::{self, charge};
 use crate::stack::{MAX_SLOTS, Stack};
+use crate::work::byte_units;
 use crate::{Arenas, Error, Handle, Heap, Object, Owner, Value};
 
 /// The parts of a thread that run: what the state's own fields hold for the running thread, and
@@ -164,11 +165,21 @@ pub enum OnLimit {
     #[default]
     Stop,
     /// Pauses the coroutine between two instructions, so that the next resume goes on from the
-    /// instruction it stopped before, with that call's budget. The budget can run out only where a
-    /// pause can't fall: inside a native function's own work, such as a long `string.rep`, or in
-    /// a loop of the interpreter that a native function's plain call, a finalizer, a message
-    /// handler, or the `__close` calls of an error or a close started. That stops the coroutine
-    /// with the error, as [`OnLimit::Stop`] does, and so does the memory limit.
+    /// instruction it stopped before, with that call's budget.
+    ///
+    /// An instruction whose own work passes the budget, such as joining two long strings, finishes
+    /// first, and so does work that a native function counts with
+    /// [`NativeCall::spend`](crate::NativeCall::spend), while the call has taken no more than twice
+    /// its limit. A comparison of lists or tuples pauses in the middle. An operator that can make
+    /// far more than it is given, such as repeating a list, gets one whole budget of its own
+    /// (ADR-0107: one work unit for each 64 bytes in the VM).
+    ///
+    /// The budget can still run out where a pause can't fall: inside work that needs more than
+    /// that; inside work that a native function counts with [`Heap::spend`](crate::Heap::spend),
+    /// such as a long `string.rep`; or in a loop of the interpreter that a native function's plain
+    /// call, a finalizer, a message handler, or the `__close` calls of an error or a close started.
+    /// That stops the coroutine with the error, as [`OnLimit::Stop`] does, and so does the memory
+    /// limit.
     Pause,
 }
 
@@ -813,14 +824,17 @@ impl Vm {
         match (value, position) {
             (Value::String(handle), Some(position)) => {
                 let line = position.line.unwrap_or_default();
-                let text = self.heap.string_bytes(handle).map(|bytes| {
-                    [
-                        position.chunk(),
-                        format!(":{line}: ").into_bytes(),
-                        bytes.to_vec(),
-                    ]
-                    .concat()
-                });
+                let text = self
+                    .spend(byte_units(self.heap.string_len(handle)))
+                    .and_then(|()| self.heap.string_bytes(handle))
+                    .map(|bytes| {
+                        [
+                            position.chunk(),
+                            format!(":{line}: ").into_bytes(),
+                            bytes.to_vec(),
+                        ]
+                        .concat()
+                    });
                 let located = text.and_then(|text| self.heap.create_string(&text));
                 self.heap.release(value).and(located)
             }

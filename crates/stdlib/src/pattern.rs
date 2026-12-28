@@ -365,7 +365,6 @@ impl<'a> Matcher<'a> {
                 },
                 _ => {
                     let ep = self.class_end(p)?;
-                    self.take(ep - p)?;
                     let suffix = self.pattern_at(ep);
                     if !self.single(s, p, ep) {
                         if matches!(suffix, b'*' | b'?' | b'-') {
@@ -391,9 +390,19 @@ impl<'a> Matcher<'a> {
         Ok(end)
     }
 
+    /// Returns where the single-character class that starts at `p` ends, as
+    /// [`Matcher::find_class_end`] finds it, after counting a step for each of its bytes, or for
+    /// each byte to the pattern's end, all of which the search read, for a class that never ends.
+    fn class_end(&mut self, p: usize) -> Result<usize, Stop> {
+        let end = self.find_class_end(p);
+        let read = end.as_ref().map_or(self.pattern.len(), |&end| end);
+        self.take(read - p)?;
+        end
+    }
+
     /// Returns where the single-character class that starts at `p` ends, as PUC-Rio's `classend`
     /// finds it: after the escaped byte of `%x`, after the `]` of a set, or after the byte itself.
-    fn class_end(&self, p: usize) -> Result<usize, Stop> {
+    fn find_class_end(&self, p: usize) -> Result<usize, Stop> {
         let mut at = p + 1;
         match self.pattern[p] {
             ESCAPE if at == self.pattern.len() => Err(Stop::EndsWithEscape),
@@ -497,7 +506,6 @@ impl<'a> Matcher<'a> {
             return Err(Stop::MissingFrontierSet);
         }
         let ep = self.class_end(p)?;
-        self.take(ep - p)?;
         let previous = s.checked_sub(1).map_or(0, |at| self.subject[at]);
         let found = !self.in_set(previous, p, ep - 1) && self.in_set(self.subject_at(s), p, ep - 1);
         Ok(found.then_some(ep))

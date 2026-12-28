@@ -11,13 +11,13 @@ word for word, except for the intended differences in [`memory.md`](memory.md) (
 and [`sandbox.md`](sandbox.md) (granted libraries, `os.exit`, and file access), `os.clock`'s
 standard clock, which counts the wall time since the state was made ([Libraries](#libraries);
 ADR-0067), and object IDs where PUC-Rio prints addresses
-([Object IDs in output](#object-ids-in-output)). Most functions that can run long count their work
-against the instruction limit, and M18.6 adds the rest. M2.13 built the base library, M3.3 to
-M3.5 the string library apart from `dump` and `join`, M3.6 the table library, M3.7 the `math` and
-`utf8` libraries, M3.8 the `coroutine` library, and M3.15 the `list`, `tuple`, and `set` libraries
-and `string.join`, M3.9 the `io` and `os` libraries, `dofile`, and `loadfile`, M3.10 the
-`package` library and `require`, M3.11 the `debug` library, and M3.12 `string.dump` and the
-reading of precompiled chunks.
+([Object IDs in output](#object-ids-in-output)). Every function whose work grows with its arguments
+counts it against the instruction limit ([Work units](#work-units)). M2.13 built the base library,
+M3.3 to M3.5 the string library apart from `dump` and `join`, M3.6 the table library, M3.7 the
+`math` and `utf8` libraries, M3.8 the `coroutine` library, and M3.15 the `list`, `tuple`, and `set`
+libraries and `string.join`, M3.9 the `io` and `os` libraries, `dofile`, and `loadfile`, M3.10 the
+`package` library and `require`, M3.11 the `debug` library, and M3.12 `string.dump` and the reading
+of precompiled chunks.
 
 ## Why port behavior and never code
 
@@ -76,6 +76,26 @@ is named by its key in a table of the registry's `_LOADED`, after that table's o
 PUC-Rio's `pushglobalfuncname` finds it, without the `_G.` of the table of globals, or `?` when no
 table holds it. Lunite doesn't yet count the object that a `__call` metamethod adds before the
 arguments, which PUC-Rio's message calls `bad extra argument #1`.
+
+## Work units
+
+A function whose work grows with its arguments counts that work against the instruction limit,
+before it starts wherever it knows the work's size first. [`sandbox.md`](sandbox.md#work-units)
+lists the units of each library, and [Libraries](#libraries) below gives the rules of each function.
+M3.3 to M3.15 built the counts of the functions that go through bytes or elements, and M18.6 those
+of the rest (ADR-0107: one work unit for each 64 bytes in the VM, and one for each byte in the
+library). Four rules hold in every library:
+
+- A function that copies a string, or reads a whole one, counts a work unit for each of its bytes: a
+  name, a mode, a list of options, a message, or a command, even where it needs only the start. Text
+  that Lunite itself writes, such as the words of an error, counts nothing.
+- What a function leaves to the VM counts at the VM's rates: the values that its call moves, a
+  lookup, a comparison, and a collection. Each call that it makes counts one unit.
+- An argument error whose function no call names searches the loaded libraries for one, and counts a
+  unit for each key it looks at.
+- In a task made to pause, the functions that began to count in M18.6 finish near the end of a
+  slice, because they count with `NativeCall::spend`. Those that counted before count with
+  `Heap::spend`, which ends the task ([`sandbox.md`](sandbox.md#tasks-that-pause)).
 
 ## Positions and ranges
 
@@ -221,11 +241,12 @@ converts to a number (ADR-0023). The code settled what the design left open:
   costs the length of the class's text in the pattern, so 1 for `x`, 2 for `%a`, and the whole of
   `[...]`; a byte that `%b` reads or a back reference compares; a byte that a plain search
   compares; and a byte of the pattern that `find` reads to see whether it holds a special byte.
-  `pack`, `packsize`, and `unpack` count the units that
-  [Packing binary data](#packing-binary-data) lists.
-  The matcher stops when its steps would pass the work units left, so a backtracking pattern
-  stops at the instruction limit. A function that builds a result in a buffer of its own makes
-  room for the buffer under the memory limit first, as the heap's own allocations do
+  Since M18.6, a `[...]` that never closes counts each byte to the pattern's end, and `gsub` one
+  unit for each `%` of a replacement string at each match, which may add no byte (ADR-0107). `pack`,
+  `packsize`, and `unpack` count the units that [Packing binary data](#packing-binary-data) lists.
+  The matcher stops when its steps would pass the work units left, so a backtracking pattern stops
+  at the instruction limit. A function that builds a result in a buffer of its own makes room for
+  the buffer under the memory limit first, as the heap's own allocations do
   ([`memory.md`](memory.md#schedule)).
 
 Built in M3.6 as `lunite_stdlib::open_table`, which puts the table library in a state, with
@@ -373,9 +394,9 @@ registry's `_LOADED`, as PUC-Rio's `luaopen_coroutine` does. Each function is a 
   `__close` calls, as PUC-Rio's `auxwrap` does. A string gets the position of the function's caller
   before it, none when `pcall` or the host calls the function, and none for a memory error, as
   PUC-Rio raises `LUA_ERRMEM`.
-- No function counts work units of its own: each passes values that the instructions that made
-  them already counted, as `select` and `pcall` pass theirs. A coroutine's instructions count
-  against the limits of the host's call that resumed it, as the main thread's do
+- No function counts work units of its own. The VM counts one for each four values that a resume or
+  a yield passes, each time it moves them (ADR-0107). A coroutine's instructions count against the
+  limits of the host's call that resumed it, as the main thread's do
   ([`sandbox.md`](sandbox.md#limits)).
 
 Built in M3.9 as `lunite_stdlib::open_io` and `open_os` (ADR-0068: interim options that grant
@@ -487,7 +508,11 @@ code settled what the design left open:
 - Each function counts a work unit for each byte it reads, skips, or writes, and makes room under
   the memory limit for a result before it grows, as ADR-0060 (every string function counts the work
   it does) has the string functions do. A read that waits on a pipe or on the host's input source
-  isn't counted while it waits, so the instruction limit can't stop it (ADR-0068).
+  isn't counted while it waits, so the instruction limit can't stop it (ADR-0068). Since M18.6, each
+  byte of a file's name, a mode, or a command counts one too, as do the bytes of a variable's name
+  and value in `os.getenv`. `os.date` counts one for each byte it writes, or for each two bytes of
+  its format when those are more, because a conversion that writes nothing takes two bytes
+  (ADR-0107).
 
 Built in M3.10 as `lunite_stdlib::open_package`, which takes a `Loader` and puts the `package`
 library and the global `require` in a state (ADR-0070: the host's loader, the default path, and two
@@ -544,7 +569,9 @@ differences below. The code settled what the design left open:
 - `require` and `package.searchpath` count a work unit for each byte they compare or make while
   they build the names of the files and the message of the files they tried, and make room under
   the memory limit before each name grows; `require` counts one for each searcher it tries, and
-  the Lua searcher one for each byte it reads, as `loadfile` does (ADR-0060).
+  the Lua searcher one for each byte it reads, as `loadfile` does (ADR-0060). Since M18.6, each byte
+  of the name and the path, and of what a searcher says, counts one too, and a module's source
+  counts once more when it is compiled (ADR-0107).
 
 The host's modules, which `require` finds before any other, were built in M3.23 as
 `lunite_stdlib::add_module`, `add_source_module`, and `open_require`, which `Lua::add_module` and
@@ -664,8 +691,11 @@ the main thread's last level):
   named `=(debug command)`.
 - Reading a stack's levels counts a work unit for each frame and native call it looks at, and
   makes room for them under the memory limit first, and `traceback` counts a unit for each byte it
-  writes and makes room for its text before it grows. The other functions count none of their own,
-  apart from the table reads that name functions in a traceback, which count as table reads do.
+  writes and makes room for its text before it grows. Since M18.6, so does each byte of a string
+  that a function reads, copies, or makes, such as the options of `getinfo`, the mask of `sethook`,
+  the name of a local or an upvalue, and an error that `debug.debug` writes, and each line that
+  `getinfo` puts in `activelines`. To name a function, `traceback` searches the loaded libraries as
+  an argument error does, and counts each key it looks at (ADR-0107).
 
 ## Lists, tuples, and sets
 
@@ -771,7 +801,9 @@ Python's sort, errors without the missing value, and `ipairs` to a list's length
   moves, or compares, and `string.join` one for each value it reads and each byte it makes, before
   it starts the work wherever it knows the work's size first, as the table functions do (ADR-0062).
   `sort` counts one for each element, then one for each comparison as it makes it, and makes room
-  under the memory limit for its buffers of the list's length before it starts.
+  under the memory limit for its buffers of the list's length before it starts. Since M18.6, `set`
+  checks the limit before each value it adds, because values that share one large tuple compare it
+  once each (ADR-0107).
 
 ## Formatted strings
 
@@ -793,7 +825,8 @@ spec ::= [[fill]align][sign]['z']['#']['0'][width][grouping]['.' precision][type
   return a string (ADR-0026). A spec on any other value that isn't a number or a string
   raises an error, and so does a type that doesn't fit the value, such as `d` with a float.
 - Each byte a field produces counts as one work unit against the instruction limit, as
-  `string.format`'s output does ([`sandbox.md`](sandbox.md#limits)).
+  `string.format`'s output does ([`sandbox.md`](sandbox.md#limits)), and so does each byte of the
+  spec since M18.6.
 
 Built in M3.4 as described here, in `crates/vm/src/format.rs`, which follows CPython 3.12's
 `formatter_unicode.c` rule by rule, with the base function `format(value [, spec])` in the base
@@ -875,7 +908,8 @@ PUC-Rio Lua 5.5.1's `str_format`, with floats written by `lunite_vm::format_floa
   `%+f` gives `+nan` whatever the NaN's sign.
 - `string.format` counts a work unit for each byte it writes, of the format's text and of each
   conversion, and makes room for its buffer under the memory limit before each piece it adds
-  (ADR-0060).
+  (ADR-0060). A `%s` with a flag, a width, or a precision first searches the whole text for a zero
+  byte, so since M18.6 each byte of the text counts one more (ADR-0107).
 
 ## Packing binary data
 
@@ -927,7 +961,9 @@ read a format. The code settled what the design left open:
   with its size, such as `i4`, `c10`, or `<`, or an `X` with the option after it. `string.pack`
   counts one more for each byte it writes, padding included, and `string.unpack` one for each byte
   of each string it returns; each is counted, and room is made for the bytes under the memory
-  limit, before they are made (ADR-0060).
+  limit, before they are made (ADR-0060). Since M18.6, an item longer than 64 bytes, whose size
+  starts with zeros, counts one for each 64 bytes, and a string whose search for a zero byte ends in
+  an error one for each byte (ADR-0107).
 
 ## Object IDs in output
 
@@ -957,7 +993,7 @@ The `#` keeps an ID from reading as a number or as an address.
 
 1. Every standard library function returns and raises what PUC-Rio Lua 5.5.1 does for the same
    arguments, once each position is moved to count from 0 and each range to stop before its end.
-2. Every function that can run long stops at the instruction limit.
+2. Every function whose work grows with its arguments stops at the instruction limit.
 3. A library the host didn't grant has no function in the state.
 4. Formatting any finite float with `%.17g` and reading it back with `tonumber` gives the same
    float. The infinities and NaN format as `inf`, `-inf`, and `nan`, as in PUC-Rio, and `tonumber`
@@ -1107,7 +1143,10 @@ The `#` keeps an ID from reading as a number or as an address.
   `crates/stdlib/tests/debug.rs` checks that a traceback, `getinfo` of levels and of a function,
   the reads and changes of locals, upvalues, hooks, and metatables, and the frame that a coroutine
   an error ended keeps stop with the limit's error at every instruction limit and every memory
-  limit below the ones they need.
+  limit below the ones they need. Since M18.6, `crates/lunite/tests/work_units.rs` runs every
+  library function whose work grows with its arguments on large data under a small limit, lists the
+  functions whose work doesn't grow, and fails when a function of any library is in neither group;
+  and the tests above check the units that M18.6 added.
 - Invariant 3: the allowlist test in `hostile_sandbox.rs`.
 - Invariant 4: a property test on generated bit patterns, including every class of special value.
   Built in M3.4 as `crates/stdlib/tests/format.rs`: 20,000 floats made from random bits, subnormal

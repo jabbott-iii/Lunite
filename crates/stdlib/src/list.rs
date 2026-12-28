@@ -84,7 +84,7 @@ pub fn open_list(vm: &mut Vm) -> Result<(), Error> {
 /// one when `c` is `nil` or absent.
 fn make_list(call: &mut NativeCall<'_>) -> Result<(), Error> {
     constructor_values(call, "list")
-        .and_then(|values| built(call.heap(), values, list_of))
+        .and_then(|values| built(call, values, |call, values| list_of(call.heap(), values)))
         .and_then(|list| call.push(list))
 }
 

@@ -12,8 +12,10 @@ use lunite_bytecode::LocalVar;
 use super::metamethods::MAX_NESTED;
 use super::{FRAME_CHARGE, Frame, Kind, NATIVE_CHARGE, Vm};
 use crate::error::{Variable, VariableKind, chunk_id};
+use crate::function::Proto;
 use crate::meter;
 use crate::stack::{MAX_SLOTS, Stack};
+use crate::work::code_units;
 use crate::{Arenas, Error, Handle, Heap, Value};
 
 /// The bit of a hook's events for each call.
@@ -569,7 +571,7 @@ impl Vm {
                     }
                     let pc = frame.pc.saturating_sub(1);
                     let (mut count, mut top) = (0, 0);
-                    for local in active_locals(&proto.debug.locals, pc) {
+                    for local in self.heap.active_locals(proto, pc) {
                         if count == index {
                             return Some((
                                 local.name.clone(),
@@ -602,7 +604,7 @@ impl Vm {
             .get(frame.proto)
             .map_or(register, |proto| {
                 let (mut count, mut top) = (0, 0);
-                for local in active_locals(&proto.debug.locals, pc) {
+                for local in self.heap.active_locals(proto, pc) {
                     if usize::from(local.register) == register {
                         return count;
                     }
@@ -767,7 +769,7 @@ impl Vm {
     /// stack, and `transfer` gives the values a call or a return passes, for `debug.getinfo`. The
     /// hook runs as a plain call that can't yield, with hooks off, and the 201st nested call raises
     /// `C stack overflow`. An error leaves its frames for the protected call that catches it, as a
-    /// plain call's does.
+    /// plain call's does. Each call counts a work unit, since no instruction makes it (ADR-0107).
     fn call_hook(
         &mut self,
         running: &Frame,
@@ -808,6 +810,7 @@ impl Vm {
         self.hook.blocked = true;
         self.hook.transfer = transfer;
         self.nested += 1;
+        self.heap.work.step();
         let ran = waits
             .and_then(|()| self.heap.increment(function))
             .and_then(|()| self.stack.push(function, &mut self.heap))
@@ -955,15 +958,18 @@ impl Vm {
     }
 }
 
-/// Returns the locals of `locals` that are active at instruction `pc`, in their order.
-fn active_locals(locals: &[LocalVar], pc: usize) -> impl Iterator<Item = &LocalVar> {
-    locals.iter().filter(move |local| {
-        usize::try_from(local.start).is_ok_and(|start| start <= pc)
-            && usize::try_from(local.end).is_ok_and(|end| pc < end)
-    })
-}
-
 impl Heap {
+    /// Returns the locals of `proto` that are active at instruction `pc`, in their order, after
+    /// counting the work of looking at every local it has (ADR-0107).
+    fn active_locals<'a>(&self, proto: &'a Proto, pc: usize) -> impl Iterator<Item = &'a LocalVar> {
+        let locals = &proto.debug.locals;
+        self.work.add(code_units(locals.len()));
+        locals.iter().filter(move |local| {
+            usize::try_from(local.start).is_ok_and(|start| start <= pc)
+                && usize::try_from(local.end).is_ok_and(|end| pc < end)
+        })
+    }
+
     /// Returns the name of the chunk that defined `function`, as `load` was given it, such as
     /// `@main.lit`, or `=[C]` for any other value, as `debug.getinfo` gives it as `source`.
     ///
@@ -1062,6 +1068,7 @@ impl Heap {
             .and_then(|closure| self.prototypes.get(closure.proto))
             .ok()
             .map(|proto| {
+                self.work.add(code_units(proto.debug.lines.len()));
                 let mut lines = proto.debug.lines.clone();
                 lines.sort_unstable();
                 lines.dedup();
@@ -1084,7 +1091,7 @@ impl Heap {
             .and_then(|closure| self.prototypes.get(closure.proto))
             .ok()
             .and_then(|proto| {
-                active_locals(&proto.debug.locals, 0)
+                self.active_locals(proto, 0)
                     .take(usize::from(proto.params))
                     .nth(n)
                     .map(|local| &*local.name)

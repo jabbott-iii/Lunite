@@ -12,8 +12,8 @@
 //! where `coroutine.resume` returns `false`, after closing a coroutine that an error ended, with the
 //! position of the function's caller before a string, as PUC-Rio's `auxwrap` raises it.
 //!
-//! No function counts work units of its own: each passes the values it gets, which the instructions
-//! that made them already counted, as `select` and `pcall` pass theirs.
+//! No function counts work units of its own. The values that a resume or a yield passes count in
+//! the VM, which moves them, a work unit for each four (ADR-0107).
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 

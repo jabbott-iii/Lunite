@@ -501,7 +501,8 @@ const WORK: [(&str, u64); 25] = [
     ("local s = ... return s:format()", 1),
     ("local s = ... return ('%s'):format(s)", 1),
     ("local s = ... return ('%q'):format(s)", 1),
-    ("local s = ... return ('%s|%5.2s'):format(s, s)", 1),
+    // A flag, a width, or a precision makes `%s` look for a zero byte in the whole string first.
+    ("local s = ... return ('%s|%5.2s'):format(s, s)", 2),
     ("local s = ... return s:upper()", 1),
     ("local s = ... return s:lower()", 1),
     ("local s = ... return s:reverse()", 1),

@@ -748,12 +748,14 @@ fn a_crates_modules_load_within_the_states_limits() {
             .eval::<bool>()
     };
     assert_eq!(run(Limits::default()), Ok(true));
-    // Each byte of the source is a work unit.
-    assert_eq!(
-        run(Limits::default().instructions(100_000)),
-        Err(Error::Limit(Limit::Instructions(100_000)))
-    );
-    assert_eq!(run(Limits::default().instructions(200_000)), Ok(true));
+    // Each byte of the source is a work unit as it is read, and one more as it is compiled.
+    for limit in [100_000, 200_000] {
+        assert_eq!(
+            run(Limits::default().instructions(limit)),
+            Err(Error::Limit(Limit::Instructions(limit)))
+        );
+    }
+    assert_eq!(run(Limits::default().instructions(201_000)), Ok(true));
     // The source's own length, and one byte less.
     assert_eq!(run(Limits::default().source_len(100_000)), Ok(true));
     let refused = run(Limits::default().source_len(99_999)).expect_err("the source is too long");
@@ -774,7 +776,7 @@ fn a_name_counts_a_work_unit_for_each_byte_that_the_graph_reads() {
     let run = |crates: &[&'static Package]| {
         let options = Options::default()
             .hash_seed(SEED)
-            .limits(Limits::default().instructions(1_000));
+            .limits(Limits::default().instructions(1_500));
         let mut lua = Lua::new(options).expect("a state");
         if !crates.is_empty() {
             lua.add_packages(ModuleGraph::of(crates).expect("a graph"))
@@ -786,8 +788,9 @@ fn a_name_counts_a_work_unit_for_each_byte_that_the_graph_reads() {
             .expect("a store");
         lua.load("return (pcall(require, name))").eval::<bool>()
     };
+    // `require` copies the name, a unit for each of its 1,000 bytes, before the graph reads it.
     assert_eq!(run(&[]), Ok(false));
-    assert_eq!(run(&[&GAME]), Err(Error::Limit(Limit::Instructions(1_000))));
+    assert_eq!(run(&[&GAME]), Err(Error::Limit(Limit::Instructions(1_500))));
 }
 
 #[test]

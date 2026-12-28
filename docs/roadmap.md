@@ -2503,6 +2503,7 @@ scripts within limits, and gets every standard library it grants.
     limit is 10,000. No task counts this work yet.
   - Note: 2026-12-26, M18.6 will count the work of these joins, and M18.7 will check their buffers
     against the memory limit.
+  - Note: 2026-12-27, M18.6 counts their work, so the target's limit is 40,000 instructions now.
   - Note: a function can count more work units in a later call than in its first, because the
     probe steps of the intern table depend on the strings made and freed before:
     `fuzz/corpus/interpreter/errors.lua` needs 3,692 instructions and work units in its first call
@@ -4572,12 +4573,33 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
       wins and chooses how the plan goes on.
   - Verify: the owner reads the results
 
-- [ ] **M18.6 — vm: count the work of every operation against the instruction limit**
+- [x] **M18.6 — vm: count the work of every operation against the instruction limit**
   - Note: added on 2026-12-26, the owner's choice. A note on M3.25 describes one gap: joining
     strings with `+` copies their bytes and counts no work. The agent found on 2026-12-26 that other
     operations whose work grows with their data don't count it either.
   - Note (from M3.25): the `interpreter` fuzz target stops at 10,000 instructions because of those
     joins, so its limit can rise once they count.
+  - Note: 2026-12-27, the owner chose one unit for each 64 bytes, from 64 bytes, 1 byte, and 256
+    bytes. ADR-0107 records it, with what every other kind of work counts and what a task that may
+    pause does when its budget runs out inside an instruction.
+  - Note: 2026-12-27, no limit stopped a comparison of tuples whose levels each hold the level below
+    twice, or a lookup with one as the key, although the pairs to compare double with each level.
+    Both are fixed.
+  - Note: 2026-12-27, the test is `crates/lunite/tests/work_units.rs`. The counts that are the same
+    on every target are in `crates/testkit/src/units.rs`, and a change to a unit changes them. They
+    hold for the scripts as they are written there: even an indentation is a byte that compiling
+    counts.
+  - Note: 2026-12-28, 268 scripts that each repeat one kind of work took at most about 350 ns for
+    each unit in a release build, and a plain loop 12 ns. The `interpreter` fuzz target now stops at
+    40,000 instructions, at which its slowest input takes about 0.28 s of its limit of 1 s.
+  - Note: 2026-12-28, the 14 counted scripts took the same units in a debug and a release build on
+    x86-64 Linux, and in Chrome 159, where the module is a 32-bit target. On the other targets, CI's
+    platform jobs run the same test.
+  - Note: 2026-12-28, a run that removed each of the 124 counts in turn found 24 that no test
+    noticed. Each has a test now, and fails it when the count is gone.
+  - Note: 2026-12-27, left as it was: a library function that counted before this task, such as
+    `string.rep`, still ends a task made to pause when a slice has too few units left for it. A host
+    that gives its tasks small slices will meet that first.
   - Depends: M3.25
   - Decide first: how many bytes one work unit stands for when an operator copies or compares them.
     The library's functions count one unit for each byte. The agent recommends one for each 64 bytes
@@ -4608,6 +4630,13 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     objects are freed.
   - Note: ADR-0021 asks to look at that decision again when a state's real memory is more than twice
     its counted bytes. The agent measured such a state on 2026-12-26.
+  - Note (from M18.6): 2026-12-27, these buffers have a size that a script decides, and no
+    `Heap::make_room` before them. In `crates/vm/src/`: the text of `+`, `JOIN`, and `REPR`; the
+    table with which `in` searches a string; the bytes of a tuple that is hashed; the parts that a
+    comparison of tuple keys remembers; the members that a set operator collects; and the characters
+    of a format's spec. In `crates/stdlib/src/`: the copy of a string that `arguments::copied`
+    makes, as `print` does; the pieces that `load` gets from its reader; the parts of `gsub`'s
+    replacement string; and the message of `warn`.
   - Depends: M3.25
   - Decide first: what happens with the slots that an arena keeps. The limit can count them, the
     arena can give them back to the system, or the documents can say how much more memory than its
@@ -5148,6 +5177,9 @@ M17.13 wait for this milestone, the owner's choice.
   - Note: 2026-11-24, the owner accepted ADR-0032 (strings and lists grown in place).
   - Note (from M18.6): 2026-12-26, an operator will count work units for the bytes it copies, so a
     string grown in place should count only the bytes it appends.
+  - Note (from M18.6): 2026-12-27, `+` on strings counts a unit for each 64 bytes of its result
+    (ADR-0107), so a loop that appends one byte at a time stops near 357,000 bytes under the default
+    limit until this task is done.
   - Depends: M17.5, M2.18
   - Do:
     - Build the rule of ADR-0032 in the VM, and add a benchmark to `benches/lua/`, with its Lua 5.5

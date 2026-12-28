@@ -1,14 +1,15 @@
 //! Tests of Rust functions through the public API: `Lua::create_function` and
-//! `Context::create_function`, the conversion of their arguments and results, the errors they
-//! raise and the ones scripts get, and the calls they make back into the state through their
-//! `Context`.
+//! `Context::create_function`, the conversion of their arguments and results, the work units that
+//! the values they get count (ADR-0107), the errors they raise and the ones scripts get, and the
+//! calls they make back into the state through their `Context`.
 
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use lunite::{
-    Context, Error, ErrorKind, FromLua, Function, Lua, Options, State, Table, Type, TypeInfo,
-    Value, Variadic,
+    Context, Error, ErrorKind, FromLua, Function, Limit, Limits, Lua, Options, State, Table, Type,
+    TypeInfo, UserData, UserDataRef, Value, Variadic,
 };
 
 /// Returns a state with seed 0.
@@ -403,4 +404,187 @@ fn a_handle_a_rust_function_drops_is_released_when_it_returns() {
                   print('after')";
     assert_eq!(lua.load(source).exec(), Ok(()));
     assert_eq!(*printed.borrow(), b"gc\nafter\n");
+}
+
+/// Makes a Rust function of a state that takes one value.
+type Make = fn(&mut Lua) -> Function;
+
+/// A userdata type with nothing but a place for a user value.
+struct Holder;
+
+impl UserData for Holder {
+    const NAME: &'static str = "Holder";
+    const USER_VALUES: u16 = 1;
+}
+
+/// Returns a new state without limits whose global `take` is the function that `make` makes, and a
+/// function of its scripts that calls `take` with the global `data`, the value of the expression
+/// `data`.
+fn taking(make: Make, data: &str) -> (Lua, Function) {
+    let mut lua = state();
+    lua.set_limits(Limits::none());
+    let take = make(&mut lua);
+    set(&mut lua, "take", take);
+    let holder = lua.create_userdata(Holder).expect("a userdata");
+    let globals = lua.globals().expect("the globals");
+    globals
+        .raw_set(&mut lua, "holder", holder)
+        .expect("a store");
+    let source = format!("global data = {data} return function() take(data) end");
+    let call = lua.load(&source).eval().expect("the data");
+    (lua, call)
+}
+
+/// Returns the least instruction limit under which `function` ends when the host calls it in `lua`.
+fn least_limit(lua: &mut Lua, function: &Function) -> u64 {
+    let (mut low, mut high) = (0, 1 << 20);
+    while high - low > 1 {
+        let middle = low + (high - low) / 2;
+        lua.set_limits(Limits::none().instructions(middle));
+        match function.call::<_, _, ()>(lua, ()) {
+            Ok(()) => high = middle,
+            Err(error) => {
+                assert_eq!(error, Error::Limit(Limit::Instructions(middle)));
+                low = middle;
+            }
+        }
+    }
+    lua.set_limits(Limits::none());
+    high
+}
+
+/// Makes a function that takes one argument of type `T`, and does nothing with it.
+fn one<T: FromLua + TypeInfo>(lua: &mut Lua) -> Function {
+    lua.create_function(|_, _: T| Ok(())).expect("a function")
+}
+
+/// Makes a function that reads the field `text` of the table it takes.
+fn field(lua: &mut Lua) -> Function {
+    lua.create_function(|context, table: Table| {
+        table.raw_get::<_, _, String>(context, "text").map(drop)
+    })
+    .expect("a function")
+}
+
+/// Makes a function that calls the function it takes.
+fn result(lua: &mut Lua) -> Function {
+    lua.create_function(|context, function: Function| {
+        function.call::<_, _, String>(context, ()).map(drop)
+    })
+    .expect("a function")
+}
+
+/// Makes a function that reads the user value of the userdata it takes.
+fn user_value(lua: &mut Lua) -> Function {
+    lua.create_function(|context, holder: UserDataRef| {
+        holder.user_value::<_, String>(context, 0).map(drop)
+    })
+    .expect("a function")
+}
+
+#[test]
+fn what_a_rust_function_gets_from_the_state_counts_a_unit_for_each_64_bytes_and_each_element() {
+    let text = "('x'):rep(N * 64)";
+    let dictionary = "(function() local t = {} for i = 0, N do t[i] = i end return t end)()";
+    let members = "(function() local s = set() for i = 0, N do s:add(i) end return s end)()";
+    let cases: [(&str, Make, &str, u64); 9] = [
+        ("a string", one::<String>, text, 1),
+        ("any value", one::<Value>, text, 1),
+        ("a list of integers", one::<Vec<i64>>, "[1] * N", 1),
+        // Each of its strings takes ten units more, one for each 64 bytes.
+        (
+            "a list of strings",
+            one::<Vec<String>>,
+            "[('x'):rep(640)] * N",
+            11,
+        ),
+        ("a table's keys from 0", one::<Vec<i64>>, dictionary, 1),
+        ("a table's entries", one::<HashMap<i64, i64>>, dictionary, 1),
+        ("a set's members", one::<HashSet<i64>>, members, 1),
+        ("a table's field", field, "{text = ('x'):rep(N * 64)}", 1),
+        (
+            "a call's result",
+            result,
+            "(function() local s = ('x'):rep(N * 64) return function() return s end end)()",
+            1,
+        ),
+    ];
+    // Tables of these sizes have no empty slot, which `next` would count too.
+    let counts = [64, 1_024];
+    for (name, make, data, units) in cases {
+        let [few, many] = counts.map(|count| {
+            let (mut lua, call) = taking(make, &data.replace('N', &count.to_string()));
+            least_limit(&mut lua, &call)
+        });
+        assert_eq!(many - few, 960 * units, "{name}");
+    }
+    let [few, many] = counts.map(|count| {
+        let (mut lua, call) = taking(user_value, "holder");
+        let globals = lua.globals().expect("the globals");
+        let holder: UserDataRef = globals.raw_get(&mut lua, "holder").expect("the holder");
+        let text = "x".repeat(count * 64);
+        assert_eq!(holder.set_user_value(&mut lua, 0, text), Ok(true));
+        least_limit(&mut lua, &call)
+    });
+    assert_eq!(many - few, 960, "a userdata's user value");
+}
+
+#[test]
+fn a_value_that_the_limit_refuses_to_a_rust_function_is_released() {
+    let cases: [(Make, &str); 4] = [
+        (one::<String>, "('x'):rep(100000)"),
+        (one::<Vec<String>>, "[('x'):rep(100000)]"),
+        (one::<HashSet<String>>, "set([('x'):rep(100000)])"),
+        (one::<HashMap<String, i64>>, "{[('x'):rep(100000)] = 1}"),
+    ];
+    for (make, data) in cases {
+        let (mut lua, call) = taking(make, data);
+        lua.record_collections();
+        let bytes_left = |lua: &mut Lua| {
+            lua.set_limits(Limits::none());
+            lua.collect().expect("a collection");
+            lua.collections().last().expect("an entry").after
+        };
+        let before = bytes_left(&mut lua);
+        for _ in 0..3 {
+            lua.set_limits(Limits::none().instructions(500));
+            assert_eq!(
+                call.call::<_, _, ()>(&mut lua, ()),
+                Err(Error::Limit(Limit::Instructions(500))),
+                "{data}"
+            );
+        }
+        assert_eq!(bytes_left(&mut lua), before, "{data}");
+        // The string goes with the global, since nothing else counts it.
+        set(&mut lua, "data", call);
+        assert!(bytes_left(&mut lua) < before - 100_000, "{data}");
+    }
+}
+
+#[test]
+fn what_the_host_converts_itself_counts_nothing() {
+    let mut lua = state();
+    lua.set_limits(Limits::none());
+    lua.load(
+        "global text, items, entries = ('x'):rep(100000), [1] * 10000, {}
+         for i = 0, 10000 do entries[i] = i end
+         global function same(...) return ... end",
+    )
+    .exec()
+    .expect("the data");
+    lua.set_limits(Limits::none().instructions(100));
+    let globals = lua.globals().expect("the globals");
+    let text: String = globals.raw_get(&mut lua, "text").expect("a string");
+    let items: Vec<i64> = globals.raw_get(&mut lua, "items").expect("a list");
+    let entries: HashMap<i64, i64> = globals.raw_get(&mut lua, "entries").expect("a table");
+    assert_eq!(
+        [text.len(), items.len(), entries.len()],
+        [100_000, 10_000, 10_000]
+    );
+    // Nor do the values that it passes to a function and gets back.
+    let same: Function = globals.raw_get(&mut lua, "same").expect("a function");
+    let (text, items): (String, Vec<i64>) = same.call(&mut lua, (text, items)).expect("a call");
+    assert_eq!([text.len(), items.len()], [100_000, 10_000]);
+    let evaluated: String = lua.load("return text").eval().expect("a string");
+    assert_eq!(evaluated.len(), 100_000);
 }

@@ -301,7 +301,7 @@ The [programs and the script that times them](https://github.com/jabbott-iii/Lun
 
 - To try it out: **Yes.** Run scripts, type at a prompt, or embed it in an experiment.
 - For code you want to keep: **Not yet.** The syntax will change before the first release, and scripts in today’s syntax will then stop running.
-- For scripts you don’t trust: **Not yet.** The limits don’t count every kind of work, memory, and stack yet, and the security review is still to come.
+- For scripts you don’t trust: **Not yet.** The limits don’t count all memory and stack use yet, and the security review is still to come.
 - Where speed matters: **Not yet.** The interpreter is several times slower than Python’s.
 
 ### Works today
@@ -400,9 +400,9 @@ names, so take Lunite from its repository.
 
 ## Can Lunite run code that I don't trust?
 
-Not yet. An embedded script gets no files and no shell until its host grants them, and it has
-limits on its memory, its instructions, and its source. But the limits don't count every kind of
-work, memory, and stack yet, and the security review is still to come.
+Not yet. An embedded script gets no files and no shell until its host grants them, and it has limits
+on its memory, its instructions, and its source. But the limits don't count all memory and stack use
+yet, and the security review is still to come.
 
 ## How fast is Lunite?
 

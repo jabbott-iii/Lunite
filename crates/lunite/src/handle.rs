@@ -8,7 +8,7 @@ use std::rc::{Rc, Weak};
 use lunite_vm::{Arenas, Handle, Heap};
 
 use crate::error::Fault;
-use crate::multi::call;
+use crate::multi::{call, owned};
 use crate::state::{Shared, State, within};
 use crate::{Error, FromLua, FromLuaMulti, IntoLua, IntoLuaMulti, Type, TypeInfo, Value, Values};
 
@@ -222,15 +222,15 @@ impl Table {
             .and_then(|key| {
                 within(lua, |shared, access| {
                     let heap = access.heap();
-                    self.0.handle_in(shared).and_then(|table| {
-                        key.to_counted(shared, heap).and_then(|key| {
-                            let value = heap.table_get(table, key);
-                            heap.release(key)
-                                .and(value)
-                                .and_then(|value| Value::from_owned(shared, heap, value))
-                                .map_err(Fault::Vm)
+                    self.0
+                        .handle_in(shared)
+                        .and_then(|table| {
+                            key.to_counted(shared, heap).and_then(|key| {
+                                let value = heap.table_get(table, key);
+                                heap.release(key).and(value).map_err(Fault::Vm)
+                            })
                         })
-                    })
+                        .and_then(|value| owned(shared, access, value))
                 })
             })
             .and_then(|value| V::from_lua(value, lua))

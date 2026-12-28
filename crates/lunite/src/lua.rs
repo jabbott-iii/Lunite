@@ -570,6 +570,11 @@ impl Lua {
     /// was called: a [`RuntimeError`](crate::RuntimeError) with its value, as `error` raises one,
     /// so a script's `pcall` catches it, and [`Error::runtime`] makes one from a message.
     ///
+    /// What the function gets from the state counts against the instruction limit: a work unit for
+    /// each 64 bytes of a string, and one for each element of a list, a tuple, a set, or a table
+    /// that it converts. The function's own work counts nothing (ADR-0107: one work unit for each
+    /// 64 bytes in the VM).
+    ///
     /// The function lives in the state as long as a script, a value, or a handle refers to it;
     /// what its closure captures is freed with it. Handles it captures keep their objects alive
     /// meanwhile, and the loop collector can't see through them: a function that captures a
@@ -1092,7 +1097,7 @@ impl<'lua> Chunk<'lua> {
     /// length is an [`Error::Syntax`]. Returns [`Error::UnknownPackage`] when the state has no
     /// script crate with the ID that [`Chunk::package`] gave.
     pub fn exec(self) -> Result<(), Error> {
-        self.run(|_, heap, results| release_all(heap, results).map_err(Fault::Vm))
+        self.run(|_, vm, results| release_all(vm.heap_mut(), results).map_err(Fault::Vm))
             .1
     }
 
@@ -1184,7 +1189,7 @@ impl<'lua> Chunk<'lua> {
     /// that stopped it.
     fn run<T>(
         self,
-        keep: impl FnOnce(&Rc<Shared>, &mut Heap, Vec<lunite_vm::Value>) -> Result<T, Fault>,
+        keep: impl FnOnce(&Rc<Shared>, &mut Vm, Vec<lunite_vm::Value>) -> Result<T, Fault>,
     ) -> (&'lua mut Lua, Result<T, Error>) {
         let name = self.chunk_name();
         let owner = match self.owner() {
@@ -1213,7 +1218,7 @@ impl<'lua> Chunk<'lua> {
                         .map_err(Fault::Vm)
                         .and(results)
                 })
-                .and_then(|results| keep(shared, vm.heap_mut(), results))
+                .and_then(|results| keep(shared, vm, results))
         });
         (self.lua, kept)
     }

@@ -11,6 +11,7 @@
 
 use crate::meter;
 use crate::table::{Meta, Mode};
+use crate::work::byte_units;
 use crate::{Arenas, Error, Handle, Heap, Value};
 
 /// The number of events in [`Event`].
@@ -275,7 +276,7 @@ impl Heap {
 
     /// Gives the table `table` the metatable `metatable`, whose counted reference the caller has
     /// made, with the weak mode its `__mode` gives, and marks the table for finalization when the
-    /// metatable has `__gc`.
+    /// metatable has `__gc`. The search of the `__mode` string counts work units.
     fn set_table_metatable(
         &mut self,
         table: Handle,
@@ -284,7 +285,10 @@ impl Heap {
         let fields = metatable.map_or(Ok((Mode::Strong, false)), |metatable| {
             self.field(metatable, Event::Mode).and_then(|mode| {
                 let mode = match mode {
-                    Value::String(handle) => self.string_bytes(handle).map(Mode::of),
+                    Value::String(handle) => self
+                        .string_bytes(handle)
+                        .inspect(|bytes| self.work.add(byte_units(bytes.len())))
+                        .map(Mode::of),
                     _ => Ok(Mode::Strong),
                 };
                 mode.and_then(|mode| self.has_gc(metatable).map(|gc| (mode, gc)))

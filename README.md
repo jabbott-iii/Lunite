@@ -9,8 +9,8 @@ each script may reach and how much it may use.
 them. A new, shorter syntax will replace today's before that release. In December 2026, seven AI
 models did eight tasks in it and in Python, and [each one cost less in
 Python](experiments/tasks/README.md). The project's owner chose to go on with the new syntax all the
-same. The next step in the [roadmap](docs/roadmap.md) is its task M18.6: counting every kind of work
-that a script does against its limit.
+same. The next step in the [roadmap](docs/roadmap.md) is its task M18.7: making a script's memory
+limit cover all the memory that the script takes.
 
 ## What it looks like
 
@@ -56,8 +56,7 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
 - **For code you want to keep: not yet.** The syntax will change before the first release, and
   scripts in today's syntax will then stop running.
 - **For scripts you don't trust: not yet.** The sandbox stops an endless loop or a growing table,
-  but its limits don't count every kind of work, memory, and stack yet, and its security review is
-  still to come.
+  but its limits don't count all memory and stack use yet, and its security review is still to come.
 - **Where speed matters: not yet.** In December 2026, five small programs took about 5 times as long
   as in Python 3.12, and about 11 times as long as in PUC-Rio Lua 5.5.1, the standard Lua
   interpreter. Both were measured on an x86-64 Linux machine with other programs running.

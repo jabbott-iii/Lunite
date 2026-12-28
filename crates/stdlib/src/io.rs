@@ -16,11 +16,13 @@
 //!
 //! A file handle is a userdata whose value is a [`FileHandle`], with the registry's metatable
 //! `FILE*`. Each byte read, skipped, or written counts a work unit, and a result needs room under
-//! the memory limit before it grows (ADR-0060).
+//! the memory limit before it grows (ADR-0060). So does each byte of a file's name, a command, or a
+//! mode (ADR-0107).
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
 use std::cell::RefCell;
+use std::convert::identity;
 use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{self, SeekFrom};
@@ -31,14 +33,15 @@ use std::rc::{Rc, Weak};
 use lunite_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{
-    argument, argument_error, check_any, check_option, check_string, get, has_integer_value,
-    opt_integer, opt_string, raise, table_handle, type_error, type_name, userdata_at, value,
+    argument, argument_error, check_any, check_option, check_string, copied, copied_name, get,
+    has_integer_value, opt_integer, opt_string, raise, table_handle, type_error, type_name,
+    userdata_at, value,
 };
 use crate::base::{self, bytes_of, open_library, push_copy, push_loaded, set};
 use crate::files::{Access, FileAccess, c_string, system_error};
 use crate::os::{add, exec_result, file_result, refused, shell, temporary};
 use crate::stream::{Buffering, Closed, Device, Failure, FileHandle, Stream};
-use crate::string::{push_bytes, text};
+use crate::string::push_bytes;
 
 /// The registry's key for the metatable of file handles, PUC-Rio's `LUA_FILEHANDLE`, which is
 /// also its `__name`.
@@ -369,17 +372,18 @@ fn default_file(
         .map(|file| (file, file_at(call.heap(), file)))
 }
 
-/// Returns the bytes of the string argument `n`, up to their first zero byte, as C reads them, or
-/// raises `string expected`.
+/// Returns the bytes of the string argument `n`, up to their first zero byte, as [`copied_name`]
+/// copies them, or raises `string expected`.
 fn check_bytes(call: &mut NativeCall<'_>, n: usize) -> Result<Vec<u8>, Error> {
-    check_string(call, n).map(|handle| c_string(text(call.heap(), handle)).to_vec())
+    check_string(call, n).and_then(|handle| copied_name(call, handle))
 }
 
-/// Returns the bytes of the string argument `n`, up to their first zero byte, or `None` when it is
-/// `nil` or absent.
+/// Returns the bytes of the string argument `n`, up to their first zero byte, as [`copied_name`]
+/// copies them, or `None` when it is `nil` or absent.
 fn opt_bytes(call: &mut NativeCall<'_>, n: usize) -> Result<Option<Vec<u8>>, Error> {
-    opt_string(call, n)
-        .map(|handle| handle.map(|handle| c_string(text(call.heap(), handle)).to_vec()))
+    opt_string(call, n)?
+        .map(|handle| copied_name(call, handle))
+        .transpose()
 }
 
 /// Runs `run` with the stream of `file`, or raises `closed` when it is closed or missing.
@@ -758,9 +762,11 @@ fn read_one(
             return Err(Failure::Vm(argument_error(call, n, message)));
         }
         Some(other) => {
-            let got = type_name(call.heap(), other);
-            let message = [&b"string expected, got "[..], &got].concat();
-            return Err(Failure::Vm(argument_error(call, n, &message)));
+            let refused = type_name(call, other).map_or_else(identity, |got| {
+                let message = [&b"string expected, got "[..], &got].concat();
+                argument_error(call, n, &message)
+            });
+            return Err(Failure::Vm(refused));
         }
     };
     bytes.and_then(|(bytes, ok)| {
@@ -824,16 +830,12 @@ fn written_bytes(call: &mut NativeCall<'_>, written: Value, n: usize) -> Result<
         _ => Err(type_error(call, n, "string")),
     };
     shown.and_then(|shown| {
-        let bytes = bytes_of(call.heap(), shown);
-        let len = bytes.len();
-        call.heap()
-            .release(shown)
-            .and_then(|()| call.heap().spend(len))
-            .and_then(|()| {
-                call.heap()
-                    .make_room(u64::try_from(len).unwrap_or(u64::MAX))
-            })
-            .map(|()| bytes)
+        let bytes = bytes_of(call, shown);
+        call.heap().release(shown).and(bytes).and_then(|bytes| {
+            call.heap()
+                .make_room(u64::try_from(bytes.len()).unwrap_or(u64::MAX))
+                .map(|()| bytes)
+        })
     })
 }
 
@@ -1025,10 +1027,9 @@ fn choose(
 ) -> Result<(), Error> {
     let chosen = match argument(call, 1) {
         None | Some(Value::Nil) => Ok(None),
-        Some(Value::String(name)) => {
-            let name = text(call.heap(), name).to_vec();
-            open_checked(call, files, &name, mode).map(Some)
-        }
+        Some(Value::String(name)) => copied(call, name)
+            .and_then(|name| open_checked(call, files, &name, mode))
+            .map(Some),
         Some(file) => with_open(call, 1, |_, _| Ok(()))
             .and_then(|()| call.heap().increment(file))
             .map(|()| Some(file)),

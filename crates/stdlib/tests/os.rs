@@ -1,10 +1,10 @@
 //! Tests of the os library that its conformance script can't make: the clock a host gives, with a
 //! time zone of its own, takes away, or that gives the time -1 (ADR-0067, ADR-0068); the work
-//! units and the memory `os.date` counts under the limits a host sets (ADR-0059, ADR-0060); and
-//! `os.remove` on folders, which the conformance runner's scripts can't make; and the functions
-//! each part of the library holds (ADR-0074). Each runs Lunite source through `Vm::load_text` in
-//! a state with the base, string, and os libraries, under `FileAccess::ReadWrite` of a folder of
-//! the test's own.
+//! units and the memory `os.date` counts under the limits a host sets (ADR-0059, ADR-0060), and
+//! the work units of `os.getenv` (ADR-0107); `os.remove` on folders, which the conformance
+//! runner's scripts can't make; and the functions each part of the library holds (ADR-0074). Each
+//! runs Lunite source through `Vm::load_text` in a state with the base, string, and os libraries,
+//! under `FileAccess::ReadWrite` of a folder of the test's own.
 
 use std::cell::{Cell, RefCell};
 use std::fs;
@@ -43,6 +43,24 @@ impl Clock for Mountain {
         } else {
             Zone::new(-7 * 3600, false, "MST")
         }
+    }
+}
+
+/// A clock that stays at the Unix epoch, in a zone without a name, so that `%Z` writes nothing.
+#[derive(Debug)]
+struct Nameless;
+
+impl Clock for Nameless {
+    fn time(&self) -> i64 {
+        0
+    }
+
+    fn processor_time(&self) -> Duration {
+        Duration::ZERO
+    }
+
+    fn zone(&self, _: i64) -> Zone {
+        Zone::new(0, false, "")
     }
 }
 
@@ -265,6 +283,30 @@ fn date_counts_a_work_unit_for_each_byte_it_writes() {
 }
 
 #[test]
+fn date_counts_a_work_unit_for_each_two_bytes_of_a_format_that_writes_less() {
+    let mut state = State::new("less", 0);
+    state.vm.set_clock(Some(Rc::new(Nameless)));
+    // Ten thousand bytes of conversions, which write nothing or a byte each.
+    for (conversion, written) in [("%Z", 0), ("%%", 5000)] {
+        let source = format!("return #os.date('{}', 0)", conversion.repeat(5000));
+        assert_eq!(
+            state.run(&format!("print((function() {source} end)())")),
+            Ok(format!("{written}\n"))
+        );
+        assert_eq!(
+            state.run_under(&source, |_| Limits::default().instructions(4990)),
+            Err(Error::InstructionLimit { limit: 4990 }),
+            "{conversion}"
+        );
+        assert_eq!(
+            state.run_under(&source, |_| Limits::default().instructions(5100)),
+            Ok(String::new()),
+            "{conversion}"
+        );
+    }
+}
+
+#[test]
 fn date_makes_room_for_what_it_writes_under_the_memory_limit() {
     let mut state = State::new("memory", 0);
     // 2,400,000 bytes of dates from a format of 200,000.
@@ -279,6 +321,31 @@ fn date_makes_room_for_what_it_writes_under_the_memory_limit() {
         state.run_under(source, |bytes| Limits::default().memory(bytes + (8 << 20))),
         Ok(String::new())
     );
+}
+
+#[test]
+fn getenv_counts_a_work_unit_for_each_byte_of_the_name_and_of_the_value() {
+    let mut state = State::new("getenv", 0);
+    let path = std::env::var_os("PATH").expect("the environment has a PATH");
+    let units = u64::try_from("PATH".len() + path.len()).expect("the length fits");
+    let chunk = state
+        .vm
+        .load_text(b"return os.getenv, 'PATH'", b"=test", None)
+        .expect("the source compiles");
+    let values = state.vm.call(chunk, &[]).expect("the values");
+    // The host calls the function itself, so no instruction counts besides its units.
+    let mut ends = |limit: u64| {
+        let limits = Limits::none().instructions(limit);
+        state.vm.heap_mut().set_limits(limits);
+        state
+            .vm
+            .call(values[0], &values[1..])
+            .map(|results| results.len())
+    };
+    let limit = units - 1;
+    assert_eq!(ends(limit), Err(Error::InstructionLimit { limit }));
+    // A value of up to 40 bytes can take a few probe steps more as it becomes a string.
+    assert_eq!(ends(units + 100), Ok(1));
 }
 
 /// The system's number for a folder that isn't empty, C's `ENOTEMPTY`, which the stdlib gives on

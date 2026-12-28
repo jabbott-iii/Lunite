@@ -14,6 +14,7 @@ use lunite_vm::{Arenas, Event};
 use crate::error::Fault;
 use crate::function::{Raw, create_raw, raw};
 use crate::handle::Ref;
+use crate::multi::owned;
 use crate::state::{State, create_table, within};
 use crate::{
     Context, Error, FromLua, FromLuaMulti, Function, IntoLua, IntoLuaMulti, Table, Type, TypeInfo,
@@ -512,13 +513,15 @@ impl UserDataRef {
     pub fn user_value<S: State, V: FromLua>(&self, lua: &mut S, n: u16) -> Result<V, Error> {
         within(lua, |shared, access| {
             let heap = access.heap();
-            self.reference.handle_in(shared).and_then(|userdata| {
-                heap.user_value(userdata, n)
-                    .map(|value| value.unwrap_or(lunite_vm::Value::Nil))
-                    .and_then(|value| heap.increment(value).map(|()| value))
-                    .and_then(|value| Value::from_owned(shared, heap, value))
-                    .map_err(Fault::Vm)
-            })
+            self.reference
+                .handle_in(shared)
+                .and_then(|userdata| {
+                    heap.user_value(userdata, n)
+                        .map(|value| value.unwrap_or(lunite_vm::Value::Nil))
+                        .and_then(|value| heap.increment(value).map(|()| value))
+                        .map_err(Fault::Vm)
+                })
+                .and_then(|value| owned(shared, access, value))
         })
         .and_then(|value| V::from_lua(value, lua))
     }

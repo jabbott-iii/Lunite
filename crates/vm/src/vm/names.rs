@@ -20,12 +20,15 @@ use crate::error::{Position, RuntimeError, Variable, VariableKind};
 use crate::function::Proto;
 use crate::meta::Event;
 use crate::number;
+use crate::work::{byte_units, code_units};
 use crate::{Error, Heap, Value};
 
 /// The name of the upvalue or local that holds a chunk's globals.
 const ENV: &str = "_ENV";
 
-/// One function's code and the heap its constants are in, read to name a register.
+/// One function's code and the heap its constants are in, read to name a register. Each search
+/// through the code or its locals counts its work, since a script can catch errors in a loop
+/// (ADR-0107).
 pub(super) struct Code<'a> {
     heap: &'a Heap,
     pub(super) proto: &'a Proto,
@@ -44,9 +47,9 @@ impl Code<'_> {
     /// `luaF_getlocalname` finds it.
     fn local(&self, register: u8, pc: usize) -> Option<Box<str>> {
         let pc = u32::try_from(pc).unwrap_or(u32::MAX);
-        self.proto
-            .debug
-            .locals
+        let locals = &self.proto.debug.locals;
+        self.heap.work.add(code_units(locals.len()));
+        locals
             .iter()
             .find(|local| local.register == register && local.start <= pc && pc < local.end)
             .map(|local| local.name.clone())
@@ -83,6 +86,7 @@ impl Code<'_> {
     /// `findsetreg` finds it, or `None` when none does or when the one that does is inside a jump
     /// that may not have run.
     fn setter(&self, last: usize, register: u8) -> Option<usize> {
+        self.heap.work.add(code_units(last));
         let mut found = None;
         let mut target = 0;
         for pc in 0..last {
@@ -107,6 +111,7 @@ impl Code<'_> {
     /// Returns whether no instruction after `from` and before `to` may set `register`, so that it
     /// holds at `to` what it held after `from`.
     pub(super) fn kept(&self, from: usize, to: usize, register: u8) -> bool {
+        self.heap.work.add(code_units(to.saturating_sub(from)));
         !(from + 1..to).any(|pc| {
             self.at(pc)
                 .is_some_and(|instruction| changes(instruction, register))
@@ -418,7 +423,8 @@ impl Vm {
     /// Returns the name that the instruction `frame` runs, a Lua function's, gives the function it
     /// calls, as PUC-Rio Lua 5.5.1's `funcnamefromcode` finds it: the variable a call or a tail
     /// call reads the function from, `for iterator` for `TFORCALL`, or a metamethod's event for an
-    /// instruction that calls one. A frame of no function gives none.
+    /// instruction that calls one. A frame of no function gives none. It counts the work of the
+    /// name's bytes, since a script's names may be of any length.
     pub(super) fn called_as(&self, frame: &Frame) -> Option<Variable> {
         let pc = frame.pc.saturating_sub(1);
         self.heap
@@ -440,6 +446,7 @@ impl Vm {
                     other => event(other).map(metamethod),
                 })
             })
+            .inspect(|variable| self.heap.work.add(byte_units(variable.name.len())))
     }
 
     /// Returns `error` with the context PUC-Rio Lua 5.5.1's message gives it, when the running
@@ -479,6 +486,8 @@ impl Vm {
                     let at = at.filter(|_| variable.is_some()).unwrap_or(pc);
                     let line = proto.debug.lines.get(pc).copied();
                     let span = proto.debug.spans.get(at).copied();
+                    // The position copies the chunk's name, which may be its whole source.
+                    self.heap.work.add(byte_units(proto.debug.source.len()));
                     let position = Position::new(&proto.debug.source, line).with_span(span);
                     let hint = leaves
                         .then(|| self.hint(frame, &code, pc, register, &error, variable.as_ref()))
@@ -675,9 +684,39 @@ fn culprit(error: &Error, registers: [Option<u8>; 2], values: [Value; 2]) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use lunite_bytecode::{Instruction, Prototype};
+    use lunite_bytecode::{Instruction, LocalVar, Prototype};
 
     use super::*;
+
+    #[test]
+    fn a_search_through_code_or_locals_counts_a_unit_for_each_16_of_them() {
+        let mut heap = Heap::new();
+        let mut prototype = Prototype::default();
+        // 64 instructions that set register 1, and 32 locals that no instruction is in the scope
+        // of.
+        prototype.code = vec![Instruction::LoadI { dst: 1, value: 7 }.encode(); 64];
+        prototype.debug.locals = vec![
+            LocalVar {
+                name: "x".into(),
+                register: 0,
+                start: 0,
+                end: 0,
+            };
+            32
+        ];
+        let handle = heap.load(prototype).unwrap();
+        let code = Code {
+            heap: &heap,
+            proto: heap.prototypes.get(handle).unwrap(),
+        };
+        let start = heap.work_units();
+        assert_eq!(code.local(0, 63), None);
+        assert_eq!(heap.work_units() - start, 2);
+        assert_eq!(code.setter(64, 0), None);
+        assert_eq!(heap.work_units() - start, 2 + 4);
+        assert!(code.kept(8, 56, 0));
+        assert_eq!(heap.work_units() - start, 2 + 4 + 3);
+    }
 
     #[test]
     fn a_register_is_kept_only_while_no_instruction_may_set_it() {

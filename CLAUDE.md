@@ -125,9 +125,13 @@ counts, which belong to a thread and run as plain calls within the call's limits
 `-1` (M3.12), and `Vm::load_text_with`, which compiles source text with a `TopLevel` (M3.19), and
 `Owner`, a number of the host's that `Heap::set_owner` gives a chunk's functions, and
 `NativeCall::caller_owner`, which gives a native function that of the code that called it, and
-`Hint::Text`, a hint that a native function words itself (M14.5);
-`lunite-stdlib`, which holds the base library: every base function of Lua 5.5 but `dofile` and
-`loadfile`, which M3.9 built with `io`, with PUC-Rio's results and argument errors, `select` and
+`Hint::Text`, a hint that a native function words itself (M14.5), and work units for every other
+operation whose work grows with its data: one for each 64 bytes that an operator copies, compares,
+or reads, and others for calls, compiling, loop collections, finalizers, and the naming of errors,
+with comparisons of lists and tuples that a task pauses in the middle of, and `NativeCall::spend`
+and `NativeCall::raw_equal`, with which a native function counts its work as an operator does
+(M18.6); `lunite-stdlib`, which holds the base library: every base function of Lua 5.5 but `dofile`
+and `loadfile`, which M3.9 built with `io`, with PUC-Rio's results and argument errors, `select` and
 `ipairs` counting from 0, and no argument converted between strings and numbers (M2.13), and `set`,
 built ahead of M3.15 (M2.14), which M3.15 moved to the `set` library, and `argument_error`, public
 for any native function (M3.1), and `load`, which stops a reader at the source length (M3.2), and
@@ -146,78 +150,76 @@ that build a collection when called and hold Python's methods, which each type's
 makes methods of its values, with positions from 0, a stable merge sort, errors that don't write the
 missing value, and a work unit for each element each function touches, and `string.join`, and
 `ipairs`, `pairs`, and `rawlen` of a list or a tuple (M3.15), and the `math` library, with its float
-functions from `lunite-math`, PUC-Rio's xoshiro256** with its first seed from the state's seed,
-and `random`'s ranges from 0 that stop before their end, and the `utf8` library, with Lua 5.5's
-`lax`, byte positions from 0, `offset`'s characters counted from 0, and a work unit for each byte
-each function touches (M3.7), and the `coroutine` library: every function of §6.2 on the VM's
-threads, with the main thread as a thread value of its own, and `wrap`'s errors raised with its
-caller's position once the coroutine is closed (M3.8), and the `io` library under the file access
-policies of `FileAccess`, with the standard files through the host's sinks and input source, file
-handles shown by their IDs, and `dofile` and `loadfile`, and the `os` library, with its time
-functions for `Os::Time`, local time from the clock's zone, and the rest of §6.9 for `Os::All`,
-whose files follow the same policy and whose `os.exit` raises the VM's exit error (M3.9), and
-`Os::System`, the rest of §6.9 without the time functions (M3.13), and
-the `package` library and `require`, with the preload searcher and a Lua searcher that opens files
-through the host's `Loader`, which `FileAccess` implements under its policy, the path
-`./?.lit;./?/init.lit`, `package.searchpath`, and `package.loadlib`, which loads no library
-(M3.10), and the host's modules, which `add_module` and `add_source_module` add and `require`
-finds first, in a cache no script reaches, and `open_require`, which gives a state without
-`package` a `require` that finds them alone (M3.23), and the `debug` library: every function of
-§6.10, with locals, upvalues, and user values from 0, `debug.upvalueid`'s integer IDs,
-`debug.debug`'s commands read from the input source, PUC-Rio's `getinfo` tables, and PUC-Rio's
-tracebacks, which count a work unit for each level they read and each byte they write (M3.11),
-and `string.dump`, and the precompiled chunks that `load`, `loadfile`, `dofile`, and `require`
-read, only when the host grants them (M3.12), and `Resolver`, the trait that `require` asks for the
-modules of script crates, after the host's modules and before `package`'s, by the owner of the
-code that calls it, `set_resolver`, a cache of those modules that no script reaches, and
-`host_modules`, the names of the modules a host added (M14.5);
-`lunite`, which holds the embedding API: the minimal API, `Lua`, whose states have the base,
-string, table, `list`, `tuple`, `set`, `math`, `utf8`, and `coroutine` libraries and the time
-functions of `os`, its options,
-output and warning sinks, and collection log, chunks of source text that `exec` runs and `eval`
-converts the result of through `FromLua`, and its errors, and the conformance runner in its tests,
-which runs every conformance and extension script through it, and the numeric `for` property test
-(M2.14), a runtime error's location and hint in `RuntimeError` (M2.20) and its `traceback` (M15.4),
-`Chunk::args`, the values a
-chunk gets as `...` (M2.15), and handles to tables, functions, lists, tuples, sets, and threads,
-checked against their state, `IntoLua` and `FromLua`, with `Vec`, `HashSet`, and `HashMap`, Rust
-functions and their `Context`, the globals and the registry, `Lua::collect` and the loop collector's
-options, and errors with their kinds (M3.1), and `UserData`, which makes a Rust type a userdata type
-with methods, fields, and metamethods, and `UserDataRef`, which borrows a userdata's Rust value and
-reads and writes its user values (M3.26), and `Api`, which describes the functions, constants,
-modules, and userdata types a host gives scripts, with their docs, parameter names, and types,
-`Lua::install`, which installs one in a state, and `TypeInfo` and `TypeInfoMulti`, supertraits of
-the conversion traits, which give each Rust type its Lunite type (M3.21), and `Limits`,
-`Options::limits`, `Lua::set_limits`, and `Error::Limit`, with the hostile sandbox tests (M3.2),
-and `Yield`, which a Rust function returns to suspend the coroutine that called it, and
-`Lua::spawn`, which makes a `Task` that the host runs with `Task::resume` until it yields, returns,
-or fails, each resume ending with a `Poll`, and that `Task::pause_on_limit` makes pause at its
-instruction budget and go on in the next resume, and closes when it is dropped (M3.22), and
-`Options::clock` and `Lua::clock`, with a `SystemClock`, made as the state is, for a state whose
+functions from `lunite-math`, PUC-Rio's xoshiro256** with its first seed from the state's seed, and
+`random`'s ranges from 0 that stop before their end, and the `utf8` library, with Lua 5.5's `lax`,
+byte positions from 0, `offset`'s characters counted from 0, and a work unit for each byte each
+function touches (M3.7), and the `coroutine` library: every function of §6.2 on the VM's threads,
+with the main thread as a thread value of its own, and `wrap`'s errors raised with its caller's
+position once the coroutine is closed (M3.8), and the `io` library under the file access policies of
+`FileAccess`, with the standard files through the host's sinks and input source, file handles shown
+by their IDs, and `dofile` and `loadfile`, and the `os` library, with its time functions for
+`Os::Time`, local time from the clock's zone, and the rest of §6.9 for `Os::All`, whose files follow
+the same policy and whose `os.exit` raises the VM's exit error (M3.9), and `Os::System`, the rest of
+§6.9 without the time functions (M3.13), and the `package` library and `require`, with the preload
+searcher and a Lua searcher that opens files through the host's `Loader`, which `FileAccess`
+implements under its policy, the path `./?.lit;./?/init.lit`, `package.searchpath`, and
+`package.loadlib`, which loads no library (M3.10), and the host's modules, which `add_module` and
+`add_source_module` add and `require` finds first, in a cache no script reaches, and `open_require`,
+which gives a state without `package` a `require` that finds them alone (M3.23), and the `debug`
+library: every function of §6.10, with locals, upvalues, and user values from 0, `debug.upvalueid`'s
+integer IDs, `debug.debug`'s commands read from the input source, PUC-Rio's `getinfo` tables, and
+PUC-Rio's tracebacks, which count a work unit for each level they read and each byte they write
+(M3.11), and `string.dump`, and the precompiled chunks that `load`, `loadfile`, `dofile`, and
+`require` read, only when the host grants them (M3.12), and `Resolver`, the trait that `require`
+asks for the modules of script crates, after the host's modules and before `package`'s, by the owner
+of the code that calls it, `set_resolver`, a cache of those modules that no script reaches, and
+`host_modules`, the names of the modules a host added (M14.5), and a work unit for each byte in the
+functions that counted none, such as `print` and `error` (M18.6); `lunite`, which holds the
+embedding API: the minimal API, `Lua`, whose states have the base, string, table, `list`, `tuple`,
+`set`, `math`, `utf8`, and `coroutine` libraries and the time functions of `os`, its options, output
+and warning sinks, and collection log, chunks of source text that `exec` runs and `eval` converts
+the result of through `FromLua`, and its errors, and the conformance runner in its tests, which runs
+every conformance and extension script through it, and the numeric `for` property test (M2.14), a
+runtime error's location and hint in `RuntimeError` (M2.20) and its `traceback` (M15.4),
+`Chunk::args`, the values a chunk gets as `...` (M2.15), and handles to tables, functions, lists,
+tuples, sets, and threads, checked against their state, `IntoLua` and `FromLua`, with `Vec`,
+`HashSet`, and `HashMap`, Rust functions and their `Context`, the globals and the registry,
+`Lua::collect` and the loop collector's options, and errors with their kinds (M3.1), and `UserData`,
+which makes a Rust type a userdata type with methods, fields, and metamethods, and `UserDataRef`,
+which borrows a userdata's Rust value and reads and writes its user values (M3.26), and `Api`, which
+describes the functions, constants, modules, and userdata types a host gives scripts, with their
+docs, parameter names, and types, `Lua::install`, which installs one in a state, and `TypeInfo` and
+`TypeInfoMulti`, supertraits of the conversion traits, which give each Rust type its Lunite type
+(M3.21), and `Limits`, `Options::limits`, `Lua::set_limits`, and `Error::Limit`, with the hostile
+sandbox tests (M3.2), and `Yield`, which a Rust function returns to suspend the coroutine that
+called it, and `Lua::spawn`, which makes a `Task` that the host runs with `Task::resume` until it
+yields, returns, or fails, each resume ending with a `Poll`, and that `Task::pause_on_limit` makes
+pause at its instruction budget and go on in the next resume, and closes when it is dropped (M3.22),
+and `Options::clock` and `Lua::clock`, with a `SystemClock`, made as the state is, for a state whose
 host gives no clock, except on `wasm32-unknown-unknown`, where it has none (M3.16), and
-`Options::file_access`, the policy of every function that names a file,
-`Lua::set_error_sink` and `Lua::set_input_source`, `Error::Exit`, and the hostile tests of
-paths that leave a directory and of `os.exit` (M3.9), and `Loader`, which opens the files of
-`package` and `require`, with the hostile tests of modules outside a directory (M3.10),
-and `Lua::add_module` and `Lua::add_source_module`, which add modules that the `require` of every
-state finds, and whose `module 'x' not found` reaches the host with the kind `ModuleNotFound` and
-a hint (M3.23), and the `debug` library a host grants (M3.11), and `ChunkMode`, which lets
-`Chunk::mode` read a host's chunk as binary (M3.12), and `Libraries`, the set of flags with which a
-host grants each library, `SAFE` by default and `ALL` for every library, `Options::libraries`, and
-`Options::loader`, which gives `package` a loader of its own, with the hostile tests of the names a
-`SAFE` state and each flag give, of two states that share nothing, and of output that holds no
-address (M3.13), and `Options::default()`'s finite limits, `Options::trusted()`, which grants
-every library and every file and sets no limits, and `Limits::none()`, with the hostile tests of a
-default state that stops an endless loop and a growing table and of a trusted state that runs past
-each default limit (M3.20), and `Chunk::env`, which gives a chunk a table of the host's as its
-`_ENV`, and `Chunk::top_level`, which makes the names a chunk's main function assigns globals
-(M3.19), and `Lua::add_packages`, which installs a `ModuleGraph` in a state, so that `require` gives
-each script crate the modules of its own names, each loaded once per state for each version of its
-crate, `Chunk::package`, which makes a host's chunk belong to a crate, and `Error::Packages`,
-`Error::PackagesInstalled`, and `Error::UnknownPackage`, with the hostile tests of a crate that
-tries to reach another's modules (M14.5), and `Lua::add_packages_for_tests`, which installs the
-graph for a state that runs a test of one crate, whose scripts see the crate as a dependent does,
-with its dev-dependencies (M15.8);
+`Options::file_access`, the policy of every function that names a file, `Lua::set_error_sink` and
+`Lua::set_input_source`, `Error::Exit`, and the hostile tests of paths that leave a directory and of
+`os.exit` (M3.9), and `Loader`, which opens the files of `package` and `require`, with the hostile
+tests of modules outside a directory (M3.10), and `Lua::add_module` and `Lua::add_source_module`,
+which add modules that the `require` of every state finds, and whose `module 'x' not found` reaches
+the host with the kind `ModuleNotFound` and a hint (M3.23), and the `debug` library a host grants
+(M3.11), and `ChunkMode`, which lets `Chunk::mode` read a host's chunk as binary (M3.12), and
+`Libraries`, the set of flags with which a host grants each library, `SAFE` by default and `ALL` for
+every library, `Options::libraries`, and `Options::loader`, which gives `package` a loader of its
+own, with the hostile tests of the names a `SAFE` state and each flag give, of two states that share
+nothing, and of output that holds no address (M3.13), and `Options::default()`'s finite limits,
+`Options::trusted()`, which grants every library and every file and sets no limits, and
+`Limits::none()`, with the hostile tests of a default state that stops an endless loop and a growing
+table and of a trusted state that runs past each default limit (M3.20), and `Chunk::env`, which
+gives a chunk a table of the host's as its `_ENV`, and `Chunk::top_level`, which makes the names a
+chunk's main function assigns globals (M3.19), and `Lua::add_packages`, which installs a
+`ModuleGraph` in a state, so that `require` gives each script crate the modules of its own names,
+each loaded once per state for each version of its crate, `Chunk::package`, which makes a host's
+chunk belong to a crate, and `Error::Packages`, `Error::PackagesInstalled`, and
+`Error::UnknownPackage`, with the hostile tests of a crate that tries to reach another's modules
+(M14.5), and `Lua::add_packages_for_tests`, which installs the graph for a state that runs a test of
+one crate, whose scripts see the crate as a dependent does, with its dev-dependencies (M15.8), and
+work units for the strings and collections that a Rust function gets from the state (M18.6);
 `lunite-compiler`, which holds name resolution: each name as a local, an upvalue, a global, a
 constant, or the running function, function-wide locals with the reads that must check them,
 `global` and `nonlocal` declarations, upvalues in PUC-Rio's order, and self-recursion without an
@@ -227,48 +229,47 @@ expression and the statements that store values, registers allocated in PUC-Rio'
 folding, and PUC-Rio's errors for the limits on registers, local variables, returns, and multiple
 results (M2.6), and the statements that control flow, `goto`, labels, `break`, and `<close>`
 variables, with PUC-Rio's errors for labels and `goto` statements (M2.7), and the span of each
-instruction (M2.20), and a `JOIN` after each f-string field that another field follows, so that
-each field is written when it is evaluated (M3.4), and the lines each function starts and ends on
-and the name of a running closure that `SELF` loads, which `debug.getinfo` gives (M3.11), and
-`resolve_with` and `compile_with`, whose `TopLevel::Globals` makes the names that a chunk's main
-function assigns globals, for the interactive prompt (M3.19);
-`lunite-cli`, which holds the `lunite` binary and its `parse` command, which reports a file's
-syntax errors with the source line and carets and prints its lossless tree with `--tree` (M1.10),
-and its `run` command, which runs a script as PUC-Rio's `lua` runs one, with `arg` and `...` set
-the same way and warnings on with `-W`, with the conformance runner's binary pass in its tests
-(M2.15), and prints a runtime error with its source line, carets under the expression at fault,
-and its hint (M2.21), and gives a script every file, the whole `os` library, and the process's
-standard streams, and exits with the status of `os.exit` (M3.9), and gives it `package` and
-`require` with every file as its loader (M3.10), and `debug` (M3.11), and precompiled chunks,
-and runs a script that is one (M3.12), and makes its state with `Options::trusted()` (M3.20),
-and runs the code of `LUNITE_INIT`, `-e`, and the modules of `-l` before the script, in
-`lua`'s order, reads the script's `...` back from `arg`, and with `--sandbox` makes its state with
-`Options::default()` and reads every chunk as text (M3.14), and without a command, the interactive
-prompt, on a terminal or with `-i`, which writes the value of each expression as `!r` writes it,
-continues a chunk after `...`, keeps the names each chunk's top level assigns in a table of the
-session, and shows each error with the line of the chunk it points into, and otherwise standard
-input run as a script (M3.19), and shows a syntax error that keeps a chunk from compiling with its
-source line, carets, and hint, as it shows a runtime error (M15.1), and its commands for script
-crates: `new`, which creates one, `init`, which makes the current folder one and keeps the layout of
-its `Cargo.toml`, `sync`, which writes `src/scripts.rs`, and `run` without a script, which does what
-`sync` does and runs `src/main.lit`, with the graph it makes from `cargo metadata`, whose files it
-reads under limits and only inside their crate, with `--locked` and `--offline` (M14.6), and the
-flags `--seed`, `--memory`, and `--instructions`, which set the hash seed and one limit each, with
-or without `--sandbox`, for `run` and without a command (M15.3), and `--format json`, with which
-`run` and `parse` write each syntax diagnostic, runtime error, or limit error as one JSON object per
-line on standard error, with the seed, which `run` draws itself when `--seed` isn't given (M15.5),
-and `explain`, which prints the page of a diagnostic code, one of the Markdown files in
-`crates/cli/pages/codes/`, which are built into the binary, one for each code in the registry, and
-whose examples the tests run (M15.6), and `primer`, which prints `crates/cli/pages/primer.md`, one
-page of at most 12 KB on how Lunite differs from Lua and from Python, whose examples the tests run
-too (M15.7), and `test`, which runs each `.lit` file directly in `tests/`, or each path given, as a
-test in a state of its own, with the crate that the current folder is in, shows what a test wrote
-only when it failed, and with `--format json` writes one object for each test (M15.8);
-`lunite-toml`, which holds TOML 1.0.0's values, each with its span, and `Datetime`; `parse`,
-which refuses each document TOML 1.0.0 forbids with an `ErrorKind` and its line and column, under
-`Limits` of 1 MiB and `MAX_DEPTH`, 128 levels, by default; `Document`, which keeps a document's text
-and sets, adds, and removes keys by splicing it, so every byte an edit doesn't touch stays; and
-`write`, which writes a table in one fixed layout (M14.9);
+instruction (M2.20), and a `JOIN` after each f-string field that another field follows, so that each
+field is written when it is evaluated (M3.4), and the lines each function starts and ends on and the
+name of a running closure that `SELF` loads, which `debug.getinfo` gives (M3.11), and `resolve_with`
+and `compile_with`, whose `TopLevel::Globals` makes the names that a chunk's main function assigns
+globals, for the interactive prompt (M3.19); `lunite-cli`, which holds the `lunite` binary and its
+`parse` command, which reports a file's syntax errors with the source line and carets and prints its
+lossless tree with `--tree` (M1.10), and its `run` command, which runs a script as PUC-Rio's `lua`
+runs one, with `arg` and `...` set the same way and warnings on with `-W`, with the conformance
+runner's binary pass in its tests (M2.15), and prints a runtime error with its source line, carets
+under the expression at fault, and its hint (M2.21), and gives a script every file, the whole `os`
+library, and the process's standard streams, and exits with the status of `os.exit` (M3.9), and
+gives it `package` and `require` with every file as its loader (M3.10), and `debug` (M3.11), and
+precompiled chunks, and runs a script that is one (M3.12), and makes its state with
+`Options::trusted()` (M3.20), and runs the code of `LUNITE_INIT`, `-e`, and the modules of `-l`
+before the script, in `lua`'s order, reads the script's `...` back from `arg`, and with `--sandbox`
+makes its state with `Options::default()` and reads every chunk as text (M3.14), and without a
+command, the interactive prompt, on a terminal or with `-i`, which writes the value of each
+expression as `!r` writes it, continues a chunk after `...`, keeps the names each chunk's top level
+assigns in a table of the session, and shows each error with the line of the chunk it points into,
+and otherwise standard input run as a script (M3.19), and shows a syntax error that keeps a chunk
+from compiling with its source line, carets, and hint, as it shows a runtime error (M15.1), and its
+commands for script crates: `new`, which creates one, `init`, which makes the current folder one and
+keeps the layout of its `Cargo.toml`, `sync`, which writes `src/scripts.rs`, and `run` without a
+script, which does what `sync` does and runs `src/main.lit`, with the graph it makes from
+`cargo metadata`, whose files it reads under limits and only inside their crate, with `--locked` and
+`--offline` (M14.6), and the flags `--seed`, `--memory`, and `--instructions`, which set the hash
+seed and one limit each, with or without `--sandbox`, for `run` and without a command (M15.3), and
+`--format json`, with which `run` and `parse` write each syntax diagnostic, runtime error, or limit
+error as one JSON object per line on standard error, with the seed, which `run` draws itself when
+`--seed` isn't given (M15.5), and `explain`, which prints the page of a diagnostic code, one of the
+Markdown files in `crates/cli/pages/codes/`, which are built into the binary, one for each code in
+the registry, and whose examples the tests run (M15.6), and `primer`, which prints
+`crates/cli/pages/primer.md`, one page of at most 12 KB on how Lunite differs from Lua and from
+Python, whose examples the tests run too (M15.7), and `test`, which runs each `.lit` file directly
+in `tests/`, or each path given, as a test in a state of its own, with the crate that the current
+folder is in, shows what a test wrote only when it failed, and with `--format json` writes one
+object for each test (M15.8); `lunite-toml`, which holds TOML 1.0.0's values, each with its span,
+and `Datetime`; `parse`, which refuses each document TOML 1.0.0 forbids with an `ErrorKind` and its
+line and column, under `Limits` of 1 MiB and `MAX_DEPTH`, 128 levels, by default; `Document`, which
+keeps a document's text and sets, adds, and removes keys by splicing it, so every byte an edit
+doesn't touch stays; and `write`, which writes a table in one fixed layout (M14.9);
 `lunite-package`, which holds the type with which a script crate, a Rust crate that also holds
 Lunite modules, exposes them: `Package`, with each `Module` and each `Dependency`, whose
 constructors are `const`, so that a crate exposes one as a `static`; `module_name`, which gives the
@@ -284,75 +285,70 @@ the trait `Files`, with a `MetadataError`, whose `ManifestError` gives an `M` co
 path of keys in the crate's `Cargo.toml`, and `ModuleGraph::resolve_in_tests`, which finds a crate's
 dev-dependencies too (M14.10), and `ModuleGraph::scripts_file`, which gives the text of a crate's
 `src/scripts.rs`, `scripts_file`, which gives that of a new crate, and `ModuleGraph::package_in`,
-which finds a crate by its folder (M14.6);
-`lunite-json`, which holds JSON's values as RFC 8259 defines them, with an object's keys in order;
-`parse`, which refuses each document the RFC forbids, an object with the same key twice, half of a
-surrogate pair, and a number too large for an `f64`, with an `ErrorKind` and its byte offset, under
-`Limits` of 64 MB and `MAX_DEPTH`, 128 levels, by default; and `write`, which writes a value on one
-line (M6.9), and `Json::get`, `as_str`, and `as_array`, which read a value of a known shape
-(M14.10);
-`lunite-testkit`, which holds the seeded random generator and the property-test runner (M0.2)
-and the generators of valid programs (M1.9), of valid TOML documents (M14.9), and of valid JSON
-documents (M6.9), and
-`expected_from_twin`, which gives what a conformance script must print from its twin's recorded
-output (ADR-0092); `lunite-fuzz`,
-the fuzzer, with its two fixture
-targets (M0.4), the `lexer` and `parser` targets, which also run generated programs (M1.9), of
-which `parser` also resolves the names of each valid input (M2.5) and compiles it (M2.6), and the
-`compiler` target, which checks the code of each input that compiles by the verifier's rules, and
-that the VM loads exactly the inputs that compile (M2.16), and runs the verifier on it (M3.12), and the `interpreter` target, which
-runs each input with the base, string, table, `list`, `tuple`, `set`, `math`, `utf8`, `coroutine`,
-and `debug` libraries, the time functions of `os`, and `io` and `package` with no file access,
-under a memory limit and an instruction limit (M3.25, M3.3, M3.6, M3.15, M3.7, M3.8, M3.9,
-M3.10, M3.11), and the `chunk` target, which reads mutated precompiled chunks, checks their round
-trip, and runs each that the verifier accepts (M3.12), and the `toml` target, which checks that
-`parse` and `Document` agree, that each document prints back, that the writer's form reads back
-as the same table, and that edits change only what they should (M14.9), and the `json` target, which
-checks that each document it reads writes on one line and reads back as the same value (M6.9), and
-the `metadata` target, which makes the module graph of each input read as the output of
-`cargo metadata`, and checks what names mean in it (M14.10); and
-`xtask`, which holds `cargo xtask coverage` (M0.3), `cargo xtask fuzz` (M0.4),
-`cargo xtask record` (M0.5), and `cargo xtask test --target <triple>`, which runs the tests
+which finds a crate by its folder (M14.6); `lunite-json`, which holds JSON's values as RFC 8259
+defines them, with an object's keys in order; `parse`, which refuses each document the RFC forbids,
+an object with the same key twice, half of a surrogate pair, and a number too large for an `f64`,
+with an `ErrorKind` and its byte offset, under `Limits` of 64 MB and `MAX_DEPTH`, 128 levels, by
+default; and `write`, which writes a value on one line (M6.9), and `Json::get`, `as_str`, and
+`as_array`, which read a value of a known shape (M14.10); `lunite-testkit`, which holds the seeded
+random generator and the property-test runner (M0.2) and the generators of valid programs (M1.9), of
+valid TOML documents (M14.9), and of valid JSON documents (M6.9), and `expected_from_twin`, which
+gives what a conformance script must print from its twin's recorded output (ADR-0092), and
+`wrong_counts`, which checks the instructions and work units that each script of a fixed list takes
+(M18.6); `lunite-fuzz`, the fuzzer, with its two fixture targets (M0.4), the `lexer` and `parser`
+targets, which also run generated programs (M1.9), of which `parser` also resolves the names of each
+valid input (M2.5) and compiles it (M2.6), and the `compiler` target, which checks the code of each
+input that compiles by the verifier's rules, and that the VM loads exactly the inputs that compile
+(M2.16), and runs the verifier on it (M3.12), and the `interpreter` target, which runs each input
+with the base, string, table, `list`, `tuple`, `set`, `math`, `utf8`, `coroutine`, and `debug`
+libraries, the time functions of `os`, and `io` and `package` with no file access, under a memory
+limit and an instruction limit (M3.25, M3.3, M3.6, M3.15, M3.7, M3.8, M3.9, M3.10, M3.11), and the
+`chunk` target, which reads mutated precompiled chunks, checks their round trip, and runs each that
+the verifier accepts (M3.12), and the `toml` target, which checks that `parse` and `Document` agree,
+that each document prints back, that the writer's form reads back as the same table, and that edits
+change only what they should (M14.9), and the `json` target, which checks that each document it
+reads writes on one line and reads back as the same value (M6.9), and the `metadata` target, which
+makes the module graph of each input read as the output of `cargo metadata`, and checks what names
+mean in it (M14.10); and `xtask`, which holds `cargo xtask coverage` (M0.3), `cargo xtask fuzz`
+(M0.4), `cargo xtask record` (M0.5), and `cargo xtask test --target <triple>`, which runs the tests
 natively, on Android through `adb`, in the iOS simulator through `xcrun simctl spawn`, and in a
-headless browser through `lunite-webtest`, the web harness's module, which runs the conformance
-and extension scripts but the three that open files, the saved fuzz inputs, the stored
-collection logs, and `lunite-fixture`, a script crate compiled into it (M14.8), and reports through
-repeated calls of its `main` (M3.17; CI runs its iOS runner in a booted iPhone simulator on a Mac,
-M3.18).
-`tests/conformance/` holds 22 scripts, `hello.lit`, `lexer.lit`, `syntax_errors.lit`,
-`length.lit`, `arithmetic.lit`, `tostring.lit`, `metamethods.lit`, `gc.lit`, `errors.lit`,
-`base.lit`, `string.lit`, `patterns.lit`, `string_format.lit`, `pack.lit`, `table.lit`, `math.lit`,
-`utf8.lit`, `coroutine.lit`, `io.lit`, `os.lit`, `require.lit`, and `debug.lit`, with the modules
-of `require.lit` in `require/`, and their Lua 5.5 twins, whose names end in `.lua` (ADR-0092:
-Lunite's files end in `.lit`), with the twins' recorded `.out` files and a copy of `require/`, and
-the stored collection logs of all 22 in `tests/conformance/logs/`, and `tests/extensions/` holds
-`operators.lit`, `truth.lit`, `metamethods.lit`, `collections.lit`,
+headless browser through `lunite-webtest`, the web harness's module, which runs the conformance and
+extension scripts but the three that open files, the saved fuzz inputs, the stored collection logs,
+the scripts of `wrong_counts` (M18.6), and `lunite-fixture`, a script crate compiled into it
+(M14.8), and reports through repeated calls of its `main` (M3.17; CI runs its iOS runner in a booted
+iPhone simulator on a Mac, M3.18). `tests/conformance/` holds 22 scripts, `hello.lit`, `lexer.lit`,
+`syntax_errors.lit`, `length.lit`, `arithmetic.lit`, `tostring.lit`, `metamethods.lit`, `gc.lit`,
+`errors.lit`, `base.lit`, `string.lit`, `patterns.lit`, `string_format.lit`, `pack.lit`,
+`table.lit`, `math.lit`, `utf8.lit`, `coroutine.lit`, `io.lit`, `os.lit`, `require.lit`, and
+`debug.lit`, with the modules of `require.lit` in `require/`, and their Lua 5.5 twins, whose names
+end in `.lua` (ADR-0092: Lunite's files end in `.lit`), with the twins' recorded `.out` files and a
+copy of `require/`, and the stored collection logs of all 22 in `tests/conformance/logs/`, and
+`tests/extensions/` holds `operators.lit`, `truth.lit`, `metamethods.lit`, `collections.lit`,
 `object_ids.lit`, `positions.lit`, `format.lit`, `files.lit`, `package.lit`, `debug.lit`,
-`chunks.lit`, `gc/finalizers.lit`,
-`gc/weak.lit`, `gc/order.lit`, and `gc/resurrected.lit` with their written `.out` files.
-`.github/workflows/ci.yml` runs a CI job for each automated check and a fuzz job on every pull
-request (M0.6), and, for each target of `docs/03-platforms.md` besides x86-64 Linux, a job that runs
-the tests there with `cargo xtask test`, or for `aarch64-linux-android` only builds them (ADR-0077),
-and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must pass before a merge to
-`main`. `.github/workflows/release.yml` publishes the 19 crates that the crate map marks for
-crates.io when a tag `v<version>` is pushed, and `make release VERSION=v<version>` pushes the tag;
-version 0.1.0 only reserves their names (ADR-0052), and the tag `v0.1.0` published them on
-2026-12-22 from commit `4ff4f46`, which renamed the project (ADR-0080), so crates.io holds older
-code than this repository. `site/` holds the website, `lunite-lang.org`, which
-`.github/workflows/pages.yml` publishes on each push to `main` that changes it: a test runs its
-examples, and `cargo xtask site` writes its FAQ and primer pages and its text for AI models.
-`skills/lunite/` holds an Agent Skill, instructions that coding agents install to write Lunite in
-other projects, with a page that lists the library and one on embedding, and
-`.claude-plugin/marketplace.json` lets Claude Code install it; the tests run its examples and its
-tables of habits (M15.9). `docs/specs/dense.md` holds the grammar of the denser syntax and the
+`chunks.lit`, `gc/finalizers.lit`, `gc/weak.lit`, `gc/order.lit`, and `gc/resurrected.lit` with
+their written `.out` files. `.github/workflows/ci.yml` runs a CI job for each automated check and a
+fuzz job on every pull request (M0.6), and, for each target of `docs/03-platforms.md` besides x86-64
+Linux, a job that runs the tests there with `cargo xtask test`, or for `aarch64-linux-android` only
+builds them (ADR-0077), and coverage jobs on Windows and macOS (M3.18); each of its 18 jobs must
+pass before a merge to `main`. `.github/workflows/release.yml` publishes the 19 crates that the
+crate map marks for crates.io when a tag `v<version>` is pushed, and
+`make release VERSION=v<version>` pushes the tag; version 0.1.0 only reserves their names
+(ADR-0052), and the tag `v0.1.0` published them on 2026-12-22 from commit `4ff4f46`, which renamed
+the project (ADR-0080), so crates.io holds older code than this repository. `site/` holds the
+website, `lunite-lang.org`, which `.github/workflows/pages.yml` publishes on each push to `main`
+that changes it: a test runs its examples, and `cargo xtask site` writes its FAQ and primer pages
+and its text for AI models. `skills/lunite/` holds an Agent Skill, instructions that coding agents
+install to write Lunite in other projects, with a page that lists the library and one on embedding,
+and `.claude-plugin/marketplace.json` lets Claude Code install it; the tests run its examples and
+its tables of habits (M15.9). `docs/specs/dense.md` holds the grammar of the denser syntax and the
 design of its library, and `experiments/reference.md` the page of at most 1,500 tokens from which
-M17.3's test taught it to real models (M17.1); no crate reads that syntax yet.
-`experiments/dense/` holds a translator from the denser syntax and its variants to today's, with
-the denser library as a script, a package outside the workspace whose tests CI doesn't run (M17.2).
-`experiments/tasks/` holds M17.3's test: eight tasks with hidden checks, in eight forms, among them
-Python and Lua 5.5, every answer of seven models, and the tables of what each one cost. ADR-0106
-settles the denser syntax from those results. The next task is M18.6, which counts the work of every
-operation against the instruction limit.
+M17.3's test taught it to real models (M17.1); no crate reads that syntax yet. `experiments/dense/`
+holds a translator from the denser syntax and its variants to today's, with the denser library as a
+script, a package outside the workspace whose tests CI doesn't run (M17.2). `experiments/tasks/`
+holds M17.3's test: eight tasks with hidden checks, in eight forms, among them Python and Lua 5.5,
+every answer of seven models, and the tables of what each one cost. ADR-0106 settles the denser
+syntax from those results. The next task is M18.7, which bounds the memory that a state's process
+takes.
 
 ## Read before working
 
