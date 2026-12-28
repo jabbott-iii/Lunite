@@ -1,0 +1,167 @@
+LEVELS = [
+  {
+    ["<"] = function(a, b) return 1 if a < b else 0 end,
+    [">"] = function(a, b) return 1 if a > b else 0 end,
+    ["=="] = function(a, b) return 1 if a == b else 0 end,
+  },
+  {
+    ["+"] = function(a, b) return a + b end,
+    ["-"] = function(a, b) return a - b end,
+  },
+  {
+    ["*"] = function(a, b) return a * b end,
+    ["/"] = function(a, b) return a // b end,
+    ["%"] = function(a, b) return a % b end,
+  },
+]
+
+function run(source)
+  lines, functions, printed, frames = [], {}, [], [{}]
+  for line in (source + "\n"):gmatch("([^\n]*)\n") do
+    lines:append(line:match("^%s*(.-)%s*$"))
+  end
+
+  function bad(line)
+    error(f"syntax error in line {line + 1}")
+  end
+
+  function evaluate(text, line)
+    tokens, at, position = [], 0, 0
+    while position < #text do
+      token = text:match("^%d+", position) or text:match("^%l+", position)
+        or text:match("^==", position) or text:sub(position, position + 1)
+      if token:match("%S") then tokens:append(token) end
+      position = position + #token
+    end
+
+    function peek()
+      return tokens[at] if at < #tokens else ""
+    end
+
+    function take()
+      nonlocal at
+      token = peek()
+      at = at + 1
+      return token
+    end
+
+    function arguments()
+      values = []
+      take()
+      if peek() == ")" then
+        take()
+        return values
+      end
+      while true do
+        values:append(level(0))
+        token = take()
+        if token == ")" then return values end
+        if token != "," then bad(line) end
+      end
+    end
+
+    function value()
+      token = take()
+      if token == "-" then return -value() end
+      if token == "(" then
+        result = level(0)
+        if take() != ")" then bad(line) end
+        return result
+      end
+      if token:match("^%d") then return tonumber(token) end
+      if not token:match("^%l") then bad(line) end
+      if peek() == "(" then return call(token, arguments()) end
+      for names in [frames[-1], frames[0]] do
+        if token in names then return names[token] end
+      end
+      error(f"unknown name: {token}")
+    end
+
+    function level(n)
+      if n == #LEVELS then return value() end
+      left = level(n + 1)
+      while peek() in LEVELS[n] do
+        sign = take()
+        right = level(n + 1)
+        if sign in ("/", "%") and right == 0 then error("division by zero") end
+        left = LEVELS[n][sign](left, right)
+      end
+      return left
+    end
+
+    result = level(0)
+    if at < #tokens then bad(line) end
+    return result
+  end
+
+  function call(name, values)
+    if name not in functions then error(f"unknown function: {name}") end
+    known = functions[name]
+    if #values != #known.parameters then
+      error(f"{name} takes {#known.parameters} values, not {#values}")
+    end
+    frame = {}
+    for i, parameter in ipairs(known.parameters) do frame[parameter] = values[i] end
+    frames:append(frame)
+    result = execute(known.start, known.stop)
+    frames:pop()
+    return result or 0
+  end
+
+  function block_end(at)
+    depth = 0
+    while at < #lines do
+      if lines[at]:sub(0, 1) == "}" then
+        if depth == 0 then return at end
+        depth = depth - 1
+      end
+      if lines[at]:sub(-1) == "{" then depth = depth + 1 end
+      at = at + 1
+    end
+    error("missing }")
+  end
+
+  -- Runs the lines up to `stop`, and returns the value of a `return` among them, or nil.
+  function execute(at, stop)
+    while at < stop do
+      line, result = lines[at], nil
+      word, rest = line:match("^(%l+)%f[%W](.*)$")
+      block = line:match("^%l+%f[%W](.*){$")
+      name, parameters = line:match("^def%s+(%l+)%s*%(([%l,%s]*)%)%s*{$")
+      given = line:match("^%l+%s*=([^=].*)$")
+      if block is not nil and word in ("while", "if") then
+        last = block_end(at + 1)
+        if word == "while" then
+          while result is nil and evaluate(block, at) do result = execute(at + 1, last) end
+        else
+          chosen = evaluate(block, at)
+          if chosen then result = execute(at + 1, last) end
+          if lines[last]:match("^}%s*else%s*{$") then
+            start, last = last + 1, block_end(last + 1)
+            if not chosen then result = execute(start, last) end
+          end
+        end
+        if lines[last] != "}" then bad(last) end
+        at = last
+      elseif name then
+        last, names = block_end(at + 1), []
+        for parameter in parameters:gmatch("%l+") do names:append(parameter) end
+        functions[name] = {parameters = names, start = at + 1, stop = last}
+        at = last
+      elseif word == "print" then
+        printed:append(evaluate(rest, at))
+      elseif word == "return" then
+        return evaluate(rest, at)
+      elseif given then
+        frames[-1][word] = evaluate(given, at)
+      elseif line != "" then
+        bad(at)
+      end
+      if result is not nil then return result end
+      at = at + 1
+    end
+  end
+
+  execute(0, #lines)
+  return printed
+end

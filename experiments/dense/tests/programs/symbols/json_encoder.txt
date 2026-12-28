@@ -1,0 +1,1 @@
+print(json({name: "Ada", tags: ["x", "y"], age: 36, ok: true}, 0, true))

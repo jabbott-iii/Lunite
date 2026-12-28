@@ -1,6 +1,6 @@
 type Entity(name, x, y, health, vx = 0, vy = 0) {
 fn update(dt) { x += vx * dt; y += vy * dt }
-fn hit(damage) { health = math.max(0, health - damage); health == 0 }
+fn hit(damage) { health = max(0, health - damage); health == 0 }
 fn distance(other) math.sqrt((x - other.x) ** 2 + (y - other.y) ** 2)
 }
 fn step(entities, dt) {

@@ -1,0 +1,76 @@
+removed = {}
+type Store(layers = [{}]) {
+fn get(path) {
+for i in range(#layers - 1, -1, -1) {
+value = layers[i][path]
+if value is removed { return nil }
+if value != nil { return value }
+}
+}
+fn put(path, value) { layers[-1][path] = value }
+fn paths(start) {
+found = set()
+for layer in layers {
+for path in layer {
+if path[:#start] == start { found.add(path) }
+}
+}
+found.sort()
+}
+fn remove(start) {
+for path in paths(start) { put(path, removed) }
+}
+fn copy(start, target) {
+for path in paths(start) { put(target + path[#start:], get(path)) }
+}
+fn count(value) {
+total = 0
+for layer in layers {
+for held in layer.values() {
+if held == value { total += 1 }
+}
+}
+total
+}
+fn begin() layers.append({})
+fn end() {
+if #layers == 1 { error("no transaction") }
+layers.pop()
+}
+fn commit() {
+for path, value in end() {
+if value is removed { layers[-1].pop(path) } else { put(path, value) }
+}
+}
+fn changes() {
+if #layers == 1 { error("no transaction") }
+result = []
+for path in layers[-1].keys().sort() {
+before = layers[-2][path]
+after = get(path)
+if before != after { result.append([path, before, after]) }
+}
+result
+}
+}
+fn run(text) {
+store = Store()
+results = []
+for line in text.split("\n") {
+words = line.split(" ")
+match words[0] {
+"set" => store.put(words[1], " ".join(words[2:]))
+"get" => results.append(store.get(words[1]))
+"paths" => results.append(store.paths(words[1]))
+"count" => results.append(store.count(" ".join(words[1:])))
+"changes" => results.append(store.changes())
+"remove" => store.remove(words[1])
+"copy" => store.copy(words[1], words[2])
+"begin" => store.begin()
+"commit" => store.commit()
+"rollback" => store.end()
+command => error("unknown command: {command}")
+}
+}
+results
+}

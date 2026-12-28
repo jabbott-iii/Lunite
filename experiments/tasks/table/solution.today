@@ -1,0 +1,64 @@
+function read_fields(line)
+  line = line + ","
+  fields, at = [], 0
+  while at < #line do
+    if line:sub(at, at + 1) == '"' then
+      parts = []
+      repeat
+        part, at = line:match('^"([^"]*)"()', at)
+        parts:append(part)
+      until line:sub(at, at + 1) != '"'
+      field, at = ('"'):join(parts), at + 1
+    else
+      field, at = line:match("^([^,]*),()", at)
+    end
+    fields:append(field)
+  end
+  return fields
+end
+
+function read_rows(text)
+  rows = []
+  for line in text:gmatch("[^\n]+") do rows:append(read_fields(line)) end
+  return rows
+end
+
+function column_widths(rows)
+  widths = [0] * #rows[0]
+  for row in rows do
+    for i, field in ipairs(row) do widths[i] = math.max(widths[i], #field) end
+  end
+  return widths
+end
+
+function is_number(field)
+  return field:match("^%-?%d+$") or field:match("^%-?%d+%.%d+$")
+end
+
+function make_table(text, total)
+  rows = read_rows(text)
+  right = [#rows > 1] * #rows[0]
+  for row in rows:slice(1) do
+    for i, field in ipairs(row) do right[i] = right[i] and is_number(field) end
+  end
+  if total is not nil then
+    at, sum, last = rows[0]:index(total), 0, [""] * #rows[0]
+    for row in rows:slice(1) do sum = sum + tonumber(row[at]) end
+    last[0] = "total"
+    last[at] = f"{sum:.2f}"
+    rows:append(last)
+  end
+  widths = column_widths(rows)
+  lines, dashes = [], []
+  for row in rows do
+    cells = []
+    for i, field in ipairs(row) do
+      cells:append(f"{field:{">" if right[i] else "<"}{widths[i]}}")
+    end
+    lines:append((" | "):join(cells):match("^(.-)%s*$"))
+  end
+  for width in widths do dashes:append(("-"):rep(width)) end
+  lines:insert(1, ("-+-"):join(dashes))
+  if total is not nil then lines:insert(-1, ("-+-"):join(dashes)) end
+  return ("\n"):join(lines)
+end

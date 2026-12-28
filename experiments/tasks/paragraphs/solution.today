@@ -1,0 +1,36 @@
+function split(s, separator)
+  parts, position = [], 0
+  while true do
+    first, last = s:find(separator, position, true)
+    if first is nil then
+      parts:append(s:sub(position))
+      return parts
+    end
+    parts:append(s:sub(position, first))
+    position = last
+  end
+end
+
+function paragraphs(text, width)
+  result = []
+  for paragraph in split(text, "\n\n") do
+    block = paragraph:match("^\n*(.-)\n*$")
+    if block == "" then goto continue end
+    indent = "  " if block:sub(0, 2) == "- " else ""
+    lines, line = [], ""
+    for word in block:gmatch("%S+") do
+      if line == "" then
+        line = word
+      elseif #line + 1 + #word <= width then
+        line = line + " " + word
+      else
+        lines:append(line)
+        line = indent + word
+      end
+    end
+    lines:append(line)
+    result:append(("\n"):join(lines))
+    ::continue::
+  end
+  return ("\n\n"):join(result)
+end

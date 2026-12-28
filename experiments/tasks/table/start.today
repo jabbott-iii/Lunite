@@ -1,0 +1,35 @@
+function split(s, separator)
+  parts = []
+  for part in (s + separator):gmatch("([^" + separator + "]*)" + separator) do parts:append(part) end
+  return parts
+end
+
+function read_rows(text)
+  rows = []
+  for line in split(text, "\n") do
+    if line != "" then rows:append(split(line, ",")) end
+  end
+  return rows
+end
+
+function column_widths(rows)
+  widths = [0] * #rows[0]
+  for row in rows do
+    for i, field in ipairs(row) do widths[i] = math.max(widths[i], #field) end
+  end
+  return widths
+end
+
+function make_table(text)
+  rows = read_rows(text)
+  widths = column_widths(rows)
+  lines, dashes = [], []
+  for row in rows do
+    cells = []
+    for i, field in ipairs(row) do cells:append(f"{field:<{widths[i]}}") end
+    lines:append((" | "):join(cells):match("^(.-)%s*$"))
+  end
+  for width in widths do dashes:append(("-"):rep(width)) end
+  lines:insert(1, ("-+-"):join(dashes))
+  return ("\n"):join(lines)
+end

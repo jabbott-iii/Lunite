@@ -1,0 +1,15 @@
+[
+  {"function": "paragraphs", "args": ["one two three", 20], "want": "one two three"},
+  {"function": "paragraphs", "args": ["one two three four", 9], "want": "one two\nthree\nfour"},
+  {"function": "paragraphs", "args": ["aa bb cc dd ee", 5], "want": "aa bb\ncc dd\nee"},
+  {"function": "paragraphs", "args": ["aa bb\ncc\n\ndd   ee ff", 6], "want": "aa bb\ncc\n\ndd ee\nff"},
+  {"function": "paragraphs", "args": ["a\n\n\nb\n\n\n\n\nc", 5], "want": "a\n\nb\n\nc"},
+  {"function": "paragraphs", "args": ["\n\na b\n\n", 1], "want": "a\nb"},
+  {"function": "paragraphs", "args": ["", 10], "want": ""},
+  {"function": "paragraphs", "args": ["- one two three\n\n- four", 9], "want": "- one two\n  three\n\n- four"},
+  {"function": "paragraphs", "args": ["- one two three\nfour", 10], "want": "- one two\n  three\n  four"},
+  {"function": "paragraphs", "args": ["a extraordinary b", 6], "want": "a\nextraordinary\nb"},
+  {"function": "paragraphs", "args": ["extraordinary ab cd", 5], "want": "extraordinary\nab cd"},
+  {"function": "paragraphs", "args": ["- ab cdefghi jk", 6], "want": "- ab\n  cdefghi\n  jk"},
+  {"function": "paragraphs", "args": ["a - b c\n\n-d e f", 5], "want": "a - b\nc\n\n-d e\nf"}
+]

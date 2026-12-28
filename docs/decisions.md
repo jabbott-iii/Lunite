@@ -205,7 +205,7 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0007 — Add classes as a declaration with a fixed field layout
 
 - **Status:** Superseded in part by ADR-0094, before it was accepted: `type` declares a type, not
-  `class`. M17.1 and M17.3 settle its fixed field layout and its inheritance, and M17.6 builds them
+  `class`. ADR-0106 keeps its fixed field layout, without inheritance, and M17.6 builds it
 - **Date:** 2026-11-24
 - **Context:** Lua has no classes. Programs build them from tables and metatables, usually with
   `Class.__index = Class`, a table that refers to itself, which reference counting alone can't free,
@@ -5909,7 +5909,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0094 — Replace the syntax with a dense one made of constructs that models know
 
-- **Status:** Accepted; the test with real models settles its details
+- **Status:** Accepted; ADR-0106 keeps it after the test with real models, and settles its details
 - **Date:** 2026-12-25
 - **Context:**
   - ADR-0093 makes agents the language's users. An agent's cost for a task has three parts: what it
@@ -5992,7 +5992,8 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0095 — Teach the language to any model from the binary, in as few tokens as possible
 
-- **Status:** Accepted; ADR-0104 adds the server of tools that this record left for later
+- **Status:** Accepted; ADR-0104 adds the server of tools that this record left for later, and
+  ADR-0106 sets the limit on its reference at 4,200 bytes
 - **Date:** 2026-12-25
 - **Context:**
   - No model has seen the new syntax in its training, so each session must read about it first.
@@ -6457,3 +6458,129 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** a test with models finds that agents with the skill spend as many tokens and
   retries as those that have only the binary, or an agent that people use for Lunite stops reading
   the format.
+
+## ADR-0106 — Go on with the dense syntax, though each model tested costs less in Python
+
+- **Status:** Accepted
+- **Date:** 2026-12-27
+- **Context:**
+  - ADR-0093 makes AI coding agents the language's users, and judges it by what a finished, correct
+    task costs one. ADR-0094 accepted a denser syntax to lower that cost. It asks for a test with
+    real models before the parser changes, and for a new look if a model spends more tokens on a
+    finished task in that syntax than in Python.
+  - M17.3 ran the test on 2026-12-27. Seven models of five makers did eight tasks, each with a
+    hidden check, in eight forms: Python, a Python without the parts that Lunite would lack (the
+    Python subset), Lua 5.5, today's syntax, the dense syntax, and three variants of it. The compact
+    variant drops optional spaces, the indented one has indentation in place of braces, and the
+    third has symbols for common words. Two of the models skipped the variants.
+    [`experiments/tasks/`](../experiments/tasks/README.md) holds the method, every answer, and every
+    count.
+  - This table gives the tokens for each finished task, with the page that teaches a form read once
+    for each task, and how many tasks were finished:
+
+    | Model | Python | Python subset | Lua 5.5 | Today's syntax | Dense | Compact | Indented | Symbols |
+    | :- | -: | -: | -: | -: | -: | -: | -: | -: |
+    | Claude Opus 5.6 | 2,291 (16 of 16) | 2,493 (16 of 16) | 2,933 (16 of 16) | 5,094 (16 of 16) | 5,301 (16 of 16) | 5,691 (16 of 16) | 5,494 (16 of 16) | 5,681 (16 of 16) |
+    | Claude Haiku 5.5 | 6,983 (24 of 24) | 10,871 (24 of 24) | 16,274 (23 of 24) | 19,351 (24 of 24) | 22,921 (24 of 24) | 26,240 (24 of 24) | 25,579 (23 of 24) | 24,800 (24 of 24) |
+    | GPT-6.2 Sol | 1,380 (16 of 16) | 1,533 (16 of 16) | 2,537 (16 of 16) | 3,141 (16 of 16) | 3,445 (16 of 16) | 2,957 (16 of 16) | 3,032 (16 of 16) | 3,944 (16 of 16) |
+    | GPT-6 Luna | 2,716 (24 of 24) | 3,879 (22 of 24) | 6,451 (20 of 24) | 16,831 (13 of 24) | 9,675 (17 of 24) | 10,161 (15 of 24) | 14,430 (12 of 24) | 10,885 (16 of 24) |
+    | Gemini 4 Hydrogen | 9,608 (16 of 16) | 9,670 (16 of 16) | 12,792 (16 of 16) | 16,389 (16 of 16) | 15,755 (16 of 16) | 15,700 (16 of 16) | 15,746 (16 of 16) | 16,361 (16 of 16) |
+    | Kimi K3.1 Pro | 3,112 (16 of 16) | 3,568 (16 of 16) | 6,464 (16 of 16) | 8,198 (16 of 16) | 8,543 (16 of 16) | — | — | — |
+    | MAI Code 2 | 2,853 (16 of 16) | 2,458 (16 of 16) | 6,592 (16 of 16) | 7,208 (16 of 16) | 6,428 (16 of 16) | — | — | — |
+
+  - The owner decides by the count for one session of all eight tasks, in which a model reads the
+    page once. This table gives the price of such a session, against the same one in Python:
+
+    | Model | Python | Python subset | Lua 5.5 | Today's syntax | Dense | Compact | Indented | Symbols |
+    | :- | -: | -: | -: | -: | -: | -: | -: | -: |
+    | Claude Opus 5.6 | 1.00 | 1.06 | 1.30 | 1.49 | 1.65 | 1.67 | 1.74 | 1.78 |
+    | Claude Haiku 5.5 | 1.00 | 1.27 | 1.73 | 2.44 | 2.60 | 2.90 | 2.62 | 2.79 |
+    | GPT-6.2 Sol | 1.00 | 1.09 | 1.73 | 1.31 | 1.45 | 1.20 | 1.20 | 1.63 |
+    | GPT-6 Luna | 1.00 | 1.29 | 2.04 | 2.90 | 2.03 | 1.84 | 2.15 | 2.14 |
+    | Gemini 4 Hydrogen | 1.00 | 1.00 | 1.32 | 1.55 | 1.50 | 1.49 | 1.49 | 1.56 |
+    | Kimi K3.1 Pro | 1.00 | 1.15 | 1.90 | 2.10 | 2.19 | — | — | — |
+    | MAI Code 2 | 1.00 | 0.87 | 2.17 | 2.06 | 1.77 | — | — | — |
+    | Median | 1.00 | 1.09 | 1.73 | 2.06 | 1.77 | 1.67 | 1.74 | 1.78 |
+
+  - **Python beat the dense syntax, for every model.** A session costs 1.45 to 2.60 times as much in
+    the dense syntax. Counted in tokens, it takes 1.50 to 3.04 times as many. No variant changes the
+    result, and neither does a lower effort or a real session of all eight tasks in one
+    conversation. For each model, at least 95% of 2,000 sessions drawn at random from the tasks cost
+    more in the dense syntax than in Python. Each task ran only two or three times for each model
+    and form, so a difference of 10% between two forms means little.
+  - **Shorter programs hardly lowered the price.** The dense solutions are 32% shorter than those in
+    today's syntax, but a session costs 0.70 to 1.10 times as much, with a median of 1.04. A model
+    thinks longer before it writes a language that it has never seen: for five models, that is more
+    than half of the difference from Python. The two smallest models also fail more. Luna finished
+    17 of 24 tasks in the dense syntax, 13 in today's, and all 24 in Python. A better page wouldn't
+    be enough: if every first answer had passed, the dense syntax would still have cost 1.14 to 1.65
+    times as much as Python for the six models whose answers can be counted one by one.
+  - **Python without the parts that Lunite would lack came closest,** at 0.87 to 1.29 times the
+    price of Python.
+  - On 2026-12-27 the agent gave the owner four ways to go on: a limited Python, which it
+    recommended, today's syntax, Lua 5.5, and the dense syntax.
+- **Decision** (the owner chose the last of the four on 2026-12-27):
+  - **Lunite goes on with the dense syntax of ADR-0094.** M17.4 to M17.13, and every task that
+    depends on one of them, stay as planned and in the same order. The overview's goals stay too.
+  - **It keeps its braces, its words, and its optional spaces,** because no variant was better for
+    every model. ADR-0094 has `lunite fmt` leave out the optional spaces if the test shows that
+    models handle that form as reliably. It doesn't show that: Luna finished 15 of 24 tasks in it,
+    against 17 with the spaces. So `lunite fmt` writes them.
+  - **`max`, `min`, and `sum` are functions, and no longer methods,** because 25 of the 416 first
+    answers in the dense forms called them so. Each takes a collection, and `max` and `min` also
+    take two or more values. Of the saved answers, 10 that had failed pass with these functions, and
+    none that had passed fails.
+  - **Named arguments, `{a, b}` as a map, and `def` stay errors.** Apart from 17 answers that were
+    whole programs in Python, the first answers held no named argument, no such map, and one `def`.
+  - **Two more mistakes get an error that says what to write:** a function with more parameters than
+    `sort` gives it, and a field that a type's first line doesn't name.
+  - **Six details that the grammar left open are settled as M17.2's translator has them,** and
+    [`specs/dense.md`](specs/dense.md) now states them. No answer depends on one:
+    - `type` gives `"type"` for a type, and `"null"` for `json.null`.
+    - A type prints as `type Vec`.
+    - `list`, `tuple`, `set`, and `join` refuse a map.
+    - An empty map with a metatable is true, unless the metatable's `__bool` says otherwise.
+    - `setmetatable` reads the metatable once, so a later change to it has no effect.
+    - An operator asks only the type on its left, apart from `==` and `in`.
+  - **The 1,500 tokens of ADR-0095 stand for 4,200 bytes,** which a check in CI can count. The page
+    that the models read has 1,483 tokens in 4,149 bytes.
+- **Consequences:**
+  - Good: the grammar, the library's design, and a translator with tests for both exist, and M17.4
+    to M17.7 build from them.
+  - Good: programs get shorter. This test's solutions are 32% shorter than in today's syntax, and 8%
+    shorter than in Python. That is worth more in a large project than in these tasks of one file,
+    because an agent reads more code there than it writes.
+  - Good: the median price of a session falls from 2.06 times Python's, in today's syntax, to 1.77.
+    It falls for three of the seven models: Luna, Gemini, and MAI Code 2.
+  - Bad: goal 12 of the overview, fewer tokens for a task than in Python, isn't met by any model of
+    the test.
+  - Bad: for the other four models, a session costs up to 10% more than in today's syntax, and
+    M17.4 to M17.8 change the parser, the library, and every script.
+  - Bad: the smallest models fail more often than in Python, so an agent that runs on one needs more
+    tries, or doesn't finish.
+  - Bad: a better page and better errors can take away only a part of the difference. For five of
+    the seven models, more than half of it is what the model thinks before it writes a language that
+    it has never seen.
+  - Follow-up: M17.4 to M17.8 build the syntax and its library with the details above. M17.9 keeps
+    its page within the limit, and M17.10 gives the mistakes that the test recorded an error that
+    corrects them. M17.11 repeats the test with the finished binary, and the owner decides from it
+    whether the first release goes ahead.
+- **Alternatives considered:**
+  - **A limited Python,** which the agent recommended: a subset of Python 3.12 with Python's
+    meaning, as the test used it. Every model already writes it, and needs one paragraph on what is
+    missing. It is the most work of the four options: strings of characters and not bytes,
+    exceptions as classes, named arguments, and a matcher for `re`. Python's own price is then the
+    best that Lunite can reach, so goal 12 would have to go.
+    [Monty](https://pydantic.dev/docs/monty/), by Pydantic, already runs more of Python in Rust, for
+    the same users.
+  - **Today's syntax:** it costs 1.31 to 2.90 times as much as Python, and Luna finished only 13 of
+    24 tasks. It needs no new parser, and nothing that is built has to change.
+  - **Lua 5.5, as PUC-Rio runs it:** it costs 1.30 to 2.17 times as much as Python, and less than
+    today's syntax for five of the seven models. The manual is its spec, and the 22 twins of the
+    conformance scripts are its first tests. But it undoes much of M2 and M3, such as Python's
+    operators, indexes from 0, f-strings, and the rule for truth.
+  - **Starlark,** the smaller Python of build tools: by its
+    [specification](https://github.com/bazelbuild/starlark/blob/master/spec.md), it has no classes,
+    exceptions, or `while`. Of the 128 answers that passed in Python, 80 use one of them.
+- **Revisit when:** M17.11 finds that a session costs a median of more than 1.77 times Python's
+  price, this test's result, although the models then have the finished errors and page.

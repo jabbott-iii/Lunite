@@ -1,0 +1,21 @@
+type Stock(counts = {}, changes = []) {
+\add(item, n) {
+? n < 1 { error("bad amount: {n}") }
+counts.add(item, n)
+changes.append((item, n))
+}
+\take(item, n) {
+? n < 1 { error("bad amount: {n}") }
+? count(item) < n { error("only {count(item)} of {item} left") }
+changes.append((item, -n))
+counts.add(item, -n)
+}
+\count(item) counts[item] ?? 0
+\undo() {
+? !changes { $ false }
+item, n = changes.pop()
+counts.add(item, -n)
+true
+}
+\report() "\n".join(["{item}: {n}" for item, n in counts.sort() if n > 0])
+}

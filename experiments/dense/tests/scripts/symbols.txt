@@ -1,0 +1,43 @@
+-- The words that the variant of symbols replaces, and its four operators.
+\check(name, got, want) { ? str(got) != want { print("{name}: got {got}, want {want}") } }
+\count(xs, limit) {
+  total = 0
+  @ x : xs {
+    ? x > limit { !> }
+    total += x
+  }
+  total
+}
+check("count", count([1, 9, 2], 5), "3")
+double = \(x) x * 2
+big = \(x) x > 1
+xs = [1, 2, 3]
+check("each", double'xs, "[2, 4, 6]")
+check("each2", (\(x) x * 2)'xs, "[2, 4, 6]")
+check("keep", big?'xs, "[2, 3]")
+check("sum", +/xs, "6")
+check("sum2", +/double'xs + 1, "13")
+check("min", (</xs, >/xs), "(1, 3)")
+check("if", ? 1 > 2 { "a" } : ? 2 > 1 { "b" } : { "c" }, "b")
+check("words", (!true, !(1 == 2) && 5, nil || 7), "(false, 5, 7)")
+i = 0
+@@ i < 10 { i += 1; ? i == 5 { !< } }
+check("while", i, "5")
+\kind(v) %% v {
+  0 => "zero"
+  (a, _) => $ a
+  n if n > 5 => "big"
+  _ => "other"
+}
+check("match", (kind(0), kind(9), kind((3, 4)), kind(1)), "(\"zero\", \"big\", 3, \"other\")")
+\sign(n) ? n < 0 { -1 } : { 1 }
+\total(ys) +/ys
+check("body", (sign(-5), (\(n) ? n { "yes" } : { "no" })(0), total(xs)), "(-1, \"no\", 6)")
+\first(u) { t = u.tags?; t[0] }
+check("propagate", (first({}), first({tags: [4]})), "(nil, 4)")
+check("comp", [x * y for x in 1..3 for y in xs if x != y], "[2, 3, 2, 6]")
+type P(x) { \get() x; \set(v) { x = v; self } }
+check("type", P(1).set(5).get(), "5")
+check("try", try { error("e", 0) } catch e { e }, "e")
+check("neg", (-+/xs, 10 - 3, "{? true { 1 } }"), "(-6, 7, \"1\")")
+print("done")

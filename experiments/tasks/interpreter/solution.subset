@@ -1,0 +1,141 @@
+import re
+
+LEVELS = [
+    {"<": lambda a, b: a < b, ">": lambda a, b: a > b, "==": lambda a, b: a == b},
+    {"+": lambda a, b: a + b, "-": lambda a, b: a - b},
+    {"*": lambda a, b: a * b, "/": lambda a, b: a // b, "%": lambda a, b: a % b},
+]
+
+def run(source):
+    lines = [line.strip() for line in source.split("\n")]
+    functions, printed = {}, []
+    frames = [{}]
+
+    def bad(line):
+        raise ValueError(f"syntax error in line {line + 1}")
+
+    def evaluate(text, line):
+        tokens = re.findall(r"\d+|[a-z]+|==|\S", text)
+        at = 0
+
+        def take():
+            nonlocal at
+            at += 1
+            return tokens[at - 1] if at <= len(tokens) else ""
+
+        def next_is(token):
+            return at < len(tokens) and tokens[at] == token
+
+        def arguments():
+            values = []
+            take()
+            if next_is(")"):
+                take()
+                return values
+            while True:
+                values.append(level(0))
+                end = take()
+                if end == ")":
+                    return values
+                if end != ",":
+                    bad(line)
+
+        def value():
+            token = take()
+            if token == "-":
+                return -value()
+            if token == "(":
+                result = level(0)
+                if take() != ")":
+                    bad(line)
+                return result
+            if token.isdigit():
+                return int(token)
+            if not token.isalpha():
+                bad(line)
+            if next_is("("):
+                return call(token, arguments())
+            for names in frames[-1], frames[0]:
+                if token in names:
+                    return names[token]
+            raise ValueError(f"unknown name: {token}")
+
+        def level(n):
+            if n == len(LEVELS):
+                return value()
+            left = level(n + 1)
+            while at < len(tokens) and tokens[at] in LEVELS[n]:
+                sign = take()
+                right = level(n + 1)
+                if sign in "/%" and right == 0:
+                    raise ValueError("division by zero")
+                left = int(LEVELS[n][sign](left, right))
+            return left
+
+        result = level(0)
+        if at < len(tokens):
+            bad(line)
+        return result
+
+    def call(name, values):
+        if name not in functions:
+            raise ValueError(f"unknown function: {name}")
+        parameters, start, end = functions[name]
+        if len(values) != len(parameters):
+            raise ValueError(f"{name} takes {len(parameters)} values, not {len(values)}")
+        frames.append(dict(zip(parameters, values)))
+        result = execute(start, end)
+        frames.pop()
+        return result or 0
+
+    def block_end(at):
+        depth = 0
+        while at < len(lines):
+            if lines[at].startswith("}"):
+                if depth == 0:
+                    return at
+                depth -= 1
+            if lines[at].endswith("{"):
+                depth += 1
+            at += 1
+        raise ValueError("missing }")
+
+    def execute(at, stop):
+        """Runs the lines up to `stop`, and returns the value of a `return` among them, or None."""
+        while at < stop:
+            line = lines[at]
+            result = None
+            if header := re.fullmatch(r"(while|if)\b(.*)\{", line):
+                end = block_end(at + 1)
+                if header[1] == "while":
+                    while result is None and evaluate(header[2], at):
+                        result = execute(at + 1, end)
+                else:
+                    chosen = evaluate(header[2], at)
+                    if chosen:
+                        result = execute(at + 1, end)
+                    if re.fullmatch(r"\}\s*else\s*\{", lines[end]):
+                        start, end = end + 1, block_end(end + 1)
+                        if not chosen:
+                            result = execute(start, end)
+                if lines[end] != "}":
+                    bad(end)
+                at = end
+            elif header := re.fullmatch(r"def\s+([a-z]+)\s*\(([a-z,\s]*)\)\s*\{", line):
+                end = block_end(at + 1)
+                functions[header[1]] = re.findall("[a-z]+", header[2]), at + 1, end
+                at = end
+            elif shown := re.fullmatch(r"print\b(.*)", line):
+                printed.append(evaluate(shown[1], at))
+            elif given := re.fullmatch(r"return\b(.*)", line):
+                return evaluate(given[1], at)
+            elif given := re.fullmatch(r"([a-z]+)\s*=(?!=)(.*)", line):
+                frames[-1][given[1]] = evaluate(given[2], at)
+            elif line:
+                bad(at)
+            if result is not None:
+                return result
+            at += 1
+
+    execute(0, len(lines))
+    return printed

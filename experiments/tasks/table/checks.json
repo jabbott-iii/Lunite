@@ -1,0 +1,13 @@
+[
+  {"function": "table", "args": ["name,note\nann,ok\nbartholomew,fine"], "want": "name        | note\n------------+-----\nann         | ok\nbartholomew | fine"},
+  {"function": "table", "args": ["name,cups\nann,2\nbartholomew,10"], "want": "name        | cups\n------------+-----\nann         |    2\nbartholomew |   10"},
+  {"function": "table", "args": ["name,n\n\"Smith, \"\"Al\"\"\",3"], "want": "name        | n\n------------+--\nSmith, \"Al\" | 3"},
+  {"function": "table", "args": ["a,b,c\n\"\",\"x\",\"1,5\"\n,\"\"\"\",-2"], "want": "a | b | c\n--+---+----\n  | x | 1,5\n  | \" | -2"},
+  {"function": "table", "args": ["id,name\n7,ann\n-12,bo\n2.50,cy"], "want": "  id | name\n-----+-----\n   7 | ann\n -12 | bo\n2.50 | cy"},
+  {"function": "table", "args": ["item,price\nx,1.\ny,2"], "want": "item | price\n-----+------\nx    | 1.\ny    | 2"},
+  {"function": "table", "args": ["item,price\nx,\ny,2"], "want": "item | price\n-----+------\nx    |\ny    | 2"},
+  {"function": "table", "args": ["item,price"], "want": "item | price\n-----+------"},
+  {"function": "table", "args": ["item,n,price\npen,3,1.5\ndesk,1,150", "price"], "want": "item  | n |  price\n------+---+-------\npen   | 3 |    1.5\ndesk  | 1 |    150\n------+---+-------\ntotal |   | 151.50"},
+  {"function": "table", "args": ["item,n,note\na,-3,x\nb,1,\"y, z\"", "n"], "want": "item  |     n | note\n------+-------+-----\na     |    -3 | x\nb     |     1 | y, z\n------+-------+-----\ntotal | -2.00 |"},
+  {"function": "table", "args": ["year,n\n2025,0.1\n2026,0.2", "n"], "want": " year |    n\n------+-----\n 2025 |  0.1\n 2026 |  0.2\n------+-----\ntotal | 0.30"}
+]

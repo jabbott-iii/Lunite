@@ -1,0 +1,38 @@
+\read_fields(line) {
+fields = []; field = ""; quoted = false; i = 0
+@@ i < #line {
+c = line[i]
+? c == "\"" && quoted && line?[i + 1] == "\"" { field += c; i += 1 }
+: ? c == "\"" { quoted = !quoted }
+: ? c == "," && !quoted { fields.append(field); field = "" }
+: { field += c }
+i += 1
+}
+fields.append(field)
+fields
+}
+\read_rows(text) [read_fields(line) for line in text.split("\n") if line != ""]
+\column_widths(rows) [[#row[i] for row in rows].max() for i in 0..#rows[0]]
+\is_number(field) field.match("^%-?%d+$") || field.match("^%-?%d+%.%d+$")
+\table(text, total = nil) {
+rows = read_rows(text)
+right = [#rows > 1 && ![1 for row in rows[1:] if !is_number(row[i])] for i in 0..#rows[0]]
+? total != nil {
+at = rows[0].index(total)
+last = [""] * #rows[0]
+last[0] = "total"
+amount = rows[1:].sum(\(row) tonumber(row[at]))
+last[at] = "{amount:.2f}"
+rows.append(last)
+}
+widths = column_widths(rows)
+dashes = "-+-".join(["-".rep(width) for width in widths])
+lines = []
+@ row : rows {
+cells = [? right[i] { "{field:>{widths[i]}}" } : { "{field:<{widths[i]}}" } for i, field in row.enum()]
+lines.append(" | ".join(cells).gsub(" +$", ""))
+}
+lines.insert(1, dashes)
+? total != nil { lines.insert(-1, dashes) }
+"\n".join(lines)
+}

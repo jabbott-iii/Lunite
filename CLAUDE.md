@@ -12,8 +12,11 @@ The language is changing. The code still has Lua 5.5's statements with Python's 
 `docs/specs/language.md` describes that. On 2026-12-25 the owner made coding agents the language's
 users (ADR-0093) and accepted a denser syntax (ADR-0094) and a shorter way to teach it (ADR-0095).
 Judge a choice about the language or its tools by the tokens and retries it costs an agent, not by
-likeness to Lua or Python. M17 builds all three, and the parser changes only after M17.3's test with
-real models.
+likeness to Lua or Python. M17 builds all three. In M17.3's test on 2026-12-27, seven models each
+did the tasks for less in Python than in the denser syntax, and the owner chose to go on with that
+syntax all the same (ADR-0106). M17.4 to M17.7 build it after M18, and M17.8 converts every script.
+Until M17.4 starts, write Lunite in today's syntax everywhere but in `experiments/` and
+`docs/specs/dense.md`.
 
 The rules in `.claude/rules/` govern all work here: code, tests, dependencies, documents, prose, and
 commits. Read the rule for each kind of file you touch.
@@ -343,8 +346,13 @@ other projects, with a page that lists the library and one on embedding, and
 `.claude-plugin/marketplace.json` lets Claude Code install it; the tests run its examples and its
 tables of habits (M15.9). `docs/specs/dense.md` holds the grammar of the denser syntax and the
 design of its library, and `experiments/reference.md` the page of at most 1,500 tokens from which
-M17.3's test teaches it to real models (M17.1); no crate reads that syntax yet. The next task is
-M17.2, a translator from the denser syntax to today's, which runs the programs of that test.
+M17.3's test taught it to real models (M17.1); no crate reads that syntax yet.
+`experiments/dense/` holds a translator from the denser syntax and its variants to today's, with
+the denser library as a script, a package outside the workspace whose tests CI doesn't run (M17.2).
+`experiments/tasks/` holds M17.3's test: eight tasks with hidden checks, in eight forms, among them
+Python and Lua 5.5, every answer of seven models, and the tables of what each one cost. ADR-0106
+settles the denser syntax from those results. The next task is M18.6, which counts the work of every
+operation against the instruction limit.
 
 ## Read before working
 
@@ -357,7 +365,7 @@ M17.2, a translator from the denser syntax to today's, which runs the programs o
 | Tests, fuzzing, coverage, CI | [`docs/04-quality.md`](docs/04-quality.md) and `.claude/rules/testing.md` |
 | Releases, versions, the `Makefile`, and `.github/workflows/release.yml` | [`docs/05-release.md`](docs/05-release.md), and ADR-0052 in [`docs/decisions.md`](docs/decisions.md) |
 | The language: syntax, semantics, operators, indexes, and extensions | [`docs/specs/language.md`](docs/specs/language.md), which says where it differs from the [Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/), and ADR-0093 to ADR-0095 in [`docs/decisions.md`](docs/decisions.md), which replace its syntax |
-| The dense syntax that M17 builds, its library, and `experiments/` | [`docs/specs/dense.md`](docs/specs/dense.md), and ADR-0094 in [`docs/decisions.md`](docs/decisions.md) |
+| The dense syntax that M17 builds, its library, and `experiments/` | [`docs/specs/dense.md`](docs/specs/dense.md), [`experiments/tasks/README.md`](experiments/tasks/README.md), and ADR-0094 and ADR-0106 in [`docs/decisions.md`](docs/decisions.md) |
 | Memory, reference counting, the loop collector, `__gc`, weak tables | [`docs/specs/memory.md`](docs/specs/memory.md) |
 | Libraries a host grants, limits, untrusted input | [`docs/specs/sandbox.md`](docs/specs/sandbox.md) |
 | Diagnostics, codes, and `[lints]` and `[tools]` in `Lunite.toml` | [`docs/specs/diagnostics.md`](docs/specs/diagnostics.md) |

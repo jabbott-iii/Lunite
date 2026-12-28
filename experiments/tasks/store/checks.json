@@ -1,0 +1,16 @@
+[
+  {"function": "run", "args": ["set a 1\nget a\nget b\nset a.b two words\nget a.b\npaths a\nremove a\npaths a\nget a.b"], "want": ["1", null, "two words", ["a", "a.b"], [], null]},
+  {"function": "run", "args": ["set user.name ann\nset username bob\nset user x\npaths user\nremove user\npaths user\nget username\npaths username"], "want": [["user", "user.name"], [], "bob", ["username"]]},
+  {"function": "run", "args": ["set a 1\nbegin\nremove a\npaths a\nget a\nrollback\npaths a"], "want": [[], null, ["a"]]},
+  {"function": "run", "args": ["set a 1\nset b 1\nbegin\nset a 1\ncount 1\nset a 2\ncount 1\ncount 2\nrollback\ncount 1"], "want": [2, 1, 1, 2]},
+  {"function": "run", "args": ["set a 1\nbegin\nbegin\nremove a\ncommit\nget a\ncount 1\ncommit\nget a\npaths a"], "want": [null, 0, null, []]},
+  {"function": "run", "args": ["set a 1\nbegin\nbegin\nset a 2\ncommit\nget a\nrollback\nget a"], "want": ["2", "1"]},
+  {"function": "run", "args": ["set a 1\nset b 2\nbegin\nset a 3\nbegin\nset a 1\nset b 2\nset c 4\nremove b\nchanges\ncommit\nchanges\ncommit\nget c"], "want": [[["a", "3", "1"], ["b", "2", null], ["c", null, "4"]], [["b", "2", null], ["c", null, "4"]], "4"]},
+  {"function": "run", "args": ["set b 5\nbegin\nbegin\nset b 5\nchanges\nset b 6\nset a 7\nchanges\nrollback\nchanges"], "want": [[], [["a", null, "7"], ["b", "5", "6"]], []]},
+  {"function": "run", "args": ["set a.x 1\nset a.y 2\nset ab 3\ncopy a b\npaths b\nget b.y\nget bb"], "want": [["b.x", "b.y"], "2", null]},
+  {"function": "run", "args": ["set a.x 1\nset a.y 2\nbegin\nremove a.x\ncopy a b\npaths b\ncount 2\ncommit\npaths a"], "want": [["b.y"], 2, ["a.y"]]},
+  {"function": "run", "args": ["set a 1\ncommit"], "error": "no transaction"},
+  {"function": "run", "args": ["begin\ncommit\nrollback"], "error": "no transaction"},
+  {"function": "run", "args": ["begin\nrollback\nchanges"], "error": "no transaction"},
+  {"function": "run", "args": ["set a 1\ndelete a"], "error": "unknown command: delete"}
+]

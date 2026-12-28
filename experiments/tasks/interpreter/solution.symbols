@@ -1,0 +1,115 @@
+ops = [
+{"<": \(a, b) ? a < b { 1 } : { 0 }, ">": \(a, b) ? a > b { 1 } : { 0 }, "==": \(a, b) ? a == b { 1 } : { 0 }},
+{"+": \(a, b) a + b, "-": \(a, b) a - b},
+{"*": \(a, b) a * b, "/": \(a, b) a // b, "%": \(a, b) a % b},
+]
+\run(source) {
+lines = [line.trim() for line in source.split("\n")]
+functions = {}; printed = []; frames = [{}]
+\bad(line) error("syntax error in line {line + 1}")
+\evaluate(text, line) {
+tokens = []; at = 0
+@@ text != "" {
+text = text.trim()
+token = text.match("^%d+") || text.match("^%l+") || text.match("^==") || text[:1]
+? token != "" { tokens.append(token) }
+text = text[#token:]
+}
+\take() { nonlocal at; at += 1; tokens?[at - 1] ?? "" }
+\arguments() {
+values = []
+take()
+? tokens?[at] == ")" { take(); $ values }
+@@ true {
+values.append(level(0))
+%% take() { ")" => $ values; "," => !>; _ => bad(line) }
+}
+}
+\value() {
+token = take()
+? token == "-" { $ -value() }
+? token == "(" {
+result = level(0)
+? take() != ")" { bad(line) }
+$ result
+}
+? token.match("^%d") { $ tonumber(token) }
+? !token.match("^%l") { bad(line) }
+? tokens?[at] == "(" { $ call(token, arguments()) }
+frames[-1][token] ?? frames[0][token] ?? error("unknown name: {token}")
+}
+\level(n) {
+? n == #ops { $ value() }
+left = level(n + 1)
+@@ at < #tokens && ops[n][tokens[at]] != nil {
+sign = take()
+right = level(n + 1)
+? right == 0 && sign in ["/", "%"] { error("division by zero") }
+left = ops[n][sign](left, right)
+}
+left
+}
+result = level(0)
+? at < #tokens { bad(line) }
+result
+}
+\call(name, values) {
+params, start, stop = functions[name] ?? error("unknown function: {name}")
+? #values != #params { error("{name} takes {#params} values, not {#values}") }
+frames.append({[p]: values[i] for i, p in params.enum()})
+result = execute(start, stop)
+frames.pop()
+result ?? 0
+}
+\block_end(at) {
+depth = 0
+@@ at < #lines {
+? lines[at][:1] == "}" {
+? depth == 0 { $ at }
+depth -= 1
+}
+? lines[at][-1:] == "\{" { depth += 1 }
+at += 1
+}
+error("missing }")
+}
+\execute(at, stop) {
+@@ at < stop {
+line = lines[at]; result = nil
+word, rest = line.match("^(%l+)(.*)$")
+? word in ["while", "if"] && rest[-1:] == "\{" {
+rest = rest[:-1]
+stop_at = block_end(at + 1)
+? word == "while" {
+@@ result == nil && evaluate(rest, at) != 0 { result = execute(at + 1, stop_at) }
+} : {
+chosen = evaluate(rest, at) != 0
+? chosen { result = execute(at + 1, stop_at) }
+? lines[stop_at].match("^}%s*else%s*\{$") {
+start = stop_at + 1
+stop_at = block_end(start)
+? !chosen { result = execute(start, stop_at) }
+}
+}
+? lines[stop_at] != "}" { bad(stop_at) }
+at = stop_at
+} : ? word == "def" {
+stop_at = block_end(at + 1)
+name, params = rest.match("^%s+(%l+)%s*%((.*)%)%s*\{$")
+? name == nil { bad(at) }
+functions[name] = (params.find_all("%l+"), at + 1, stop_at)
+at = stop_at
+} : ? word == "print" {
+printed.append(evaluate(rest, at))
+} : ? word == "return" {
+$ evaluate(rest, at)
+} : ? word != nil && rest.match("^%s*=[^=]") {
+frames[-1][word] = evaluate(rest.match("=(.*)"), at)
+} : ? line != "" { bad(at) }
+? result != nil { $ result }
+at += 1
+}
+}
+execute(0, #lines)
+printed
+}

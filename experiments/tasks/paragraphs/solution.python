@@ -1,0 +1,20 @@
+def paragraphs(text, width):
+    result = []
+    for paragraph in text.split("\n\n"):
+        paragraph = paragraph.strip("\n")
+        if paragraph == "":
+            continue
+        indent = "  " if paragraph.startswith("- ") else ""
+        lines = []
+        line = ""
+        for word in paragraph.split():
+            if line == "":
+                line = word
+            elif len(line) + 1 + len(word) <= width:
+                line += " " + word
+            else:
+                lines.append(line)
+                line = indent + word
+        lines.append(line)
+        result.append("\n".join(lines))
+    return "\n\n".join(result)

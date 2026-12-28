@@ -1,0 +1,16 @@
+\paragraphs(text, width) {
+result = []
+@ paragraph : text.split("\n\n") {
+indent = ? paragraph[:1] == "-" { "  " } : { "" }
+lines = []
+line = ""
+@ word : paragraph.split() {
+? line == "" { line = word }
+: ? #line + #word <= width { line += " " + word }
+: { lines.append(line); line = indent + word }
+}
+lines.append(line)
+result.append("\n".join(lines))
+}
+"\n\n".join(result)
+}

@@ -1,0 +1,105 @@
+ops = [
+    {"<": fn(a, b) 1 if a < b else 0, ">": fn(a, b) 1 if a > b else 0, "==": fn(a, b) 1 if a == b else 0},
+    {"+": fn(a, b) a + b, "-": fn(a, b) a - b},
+    {"*": fn(a, b) a * b, "/": fn(a, b) a // b, "%": fn(a, b) a % b},
+]
+fn run(source):
+    lines = [line.trim() for line in source.split("\n")]
+    functions = {}
+    printed = []
+    frames = [{}]
+    fn bad(line): error("syntax error in line {line + 1}")
+    fn evaluate(text, line):
+        tokens = []
+        at = 0
+        while text != "":
+            text = text.trim()
+            token = text.match("^%d+") or text.match("^%l+") or text.match("^==") or text[:1]
+            if token != "": tokens.append(token)
+            text = text[#token:]
+        fn take(): nonlocal at; at += 1; tokens?[at - 1] ?? ""
+        fn arguments():
+            values = []
+            take()
+            if tokens?[at] == ")": take(); return values
+            while true:
+                values.append(level(0))
+                match take():
+                    ")" => return values
+                    "," => continue
+                    _ => bad(line)
+        fn value():
+            token = take()
+            if token == "-": return -value()
+            if token == "(":
+                result = level(0)
+                if take() != ")": bad(line)
+                return result
+            if token.match("^%d"): return tonumber(token)
+            if not token.match("^%l"): bad(line)
+            if tokens?[at] == "(": return call(token, arguments())
+            frames[-1][token] ?? frames[0][token] ?? error("unknown name: {token}")
+        fn level(n):
+            if n == #ops: return value()
+            left = level(n + 1)
+            while at < #tokens and ops[n][tokens[at]] != nil:
+                sign = take()
+                right = level(n + 1)
+                if right == 0 and sign in ["/", "%"]: error("division by zero")
+                left = ops[n][sign](left, right)
+            left
+        result = level(0)
+        if at < #tokens: bad(line)
+        result
+    fn call(name, values):
+        params, start, stop = functions[name] ?? error("unknown function: {name}")
+        if #values != #params: error("{name} takes {#params} values, not {#values}")
+        frames.append({[p]: values[i] for i, p in params.enum()})
+        result = execute(start, stop)
+        frames.pop()
+        result ?? 0
+    fn block_end(at):
+        depth = 0
+        while at < #lines:
+            if lines[at][:1] == "}":
+                if depth == 0: return at
+                depth -= 1
+            if lines[at][-1:] == "\{": depth += 1
+            at += 1
+        error("missing }")
+    fn execute(at, stop):
+        while at < stop:
+            line = lines[at]
+            result = nil
+            word, rest = line.match("^(%l+)(.*)$")
+            if word in ["while", "if"] and rest[-1:] == "\{":
+                rest = rest[:-1]
+                stop_at = block_end(at + 1)
+                if word == "while":
+                    while result == nil and evaluate(rest, at) != 0: result = execute(at + 1, stop_at)
+                else:
+                    chosen = evaluate(rest, at) != 0
+                    if chosen: result = execute(at + 1, stop_at)
+                    if lines[stop_at].match("^}%s*else%s*\{$"):
+                        start = stop_at + 1
+                        stop_at = block_end(start)
+                        if not chosen: result = execute(start, stop_at)
+                if lines[stop_at] != "}": bad(stop_at)
+                at = stop_at
+            else if word == "def":
+                stop_at = block_end(at + 1)
+                name, params = rest.match("^%s+(%l+)%s*%((.*)%)%s*\{$")
+                if name == nil: bad(at)
+                functions[name] = (params.find_all("%l+"), at + 1, stop_at)
+                at = stop_at
+            else if word == "print":
+                printed.append(evaluate(rest, at))
+            else if word == "return":
+                return evaluate(rest, at)
+            else if word != nil and rest.match("^%s*=[^=]"):
+                frames[-1][word] = evaluate(rest.match("=(.*)"), at)
+            else if line != "": bad(at)
+            if result != nil: return result
+            at += 1
+    execute(0, #lines)
+    printed

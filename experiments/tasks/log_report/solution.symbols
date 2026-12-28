@@ -1,0 +1,11 @@
+\log_report(text, top) {
+levels = {}; messages = {}; invalid = 0
+@ line : text.split("\n") {
+? line == "" { !> }
+level, message = line.match("^%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d (%u+) (.+)$")
+? level == nil { invalid += 1; !> }
+levels.add(level, 1)
+messages.add(message, 1)
+}
+{levels: levels, top: messages.sort(\(m, n) (-n, m))[:top], invalid: invalid}
+}

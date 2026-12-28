@@ -6,9 +6,11 @@ tokens (the pieces of text that a model reads and writes). The program that embe
 each script may reach and how much it may use.
 
 **Status:** in development, before the first release. Scripts run today, and Rust programs can embed
-them. A new syntax will replace today's if it passes a test with AI models. The next task in the
-[roadmap](docs/roadmap.md) is M17.2, which runs programs in the new syntax by translating them to
-today's, so that the models' answers in that test can run.
+them. A new, shorter syntax will replace today's before that release. In December 2026, seven AI
+models did eight tasks in it and in Python, and [each one cost less in
+Python](experiments/tasks/README.md). The project's owner chose to go on with the new syntax all the
+same. The next step in the [roadmap](docs/roadmap.md) is its task M18.6: counting every kind of work
+that a script does against its limit.
 
 ## What it looks like
 
@@ -51,8 +53,8 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
 ## Can I use it today?
 
 - **To try it out: yes.** Run scripts, type at a prompt, or embed it in an experiment.
-- **For code you want to keep: not yet.** If the new syntax passes its test, it arrives before the
-  first release, and scripts in today's syntax stop running then.
+- **For code you want to keep: not yet.** The syntax will change before the first release, and
+  scripts in today's syntax will then stop running.
 - **For scripts you don't trust: not yet.** The sandbox stops an endless loop or a growing table,
   but its limits don't count every kind of work, memory, and stack yet, and its security review is
   still to come.
@@ -60,8 +62,9 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
   as in Python 3.12, and about 11 times as long as in PUC-Rio Lua 5.5.1, the standard Lua
   interpreter. Both were measured on an x86-64 Linux machine with other programs running.
 - **To save tokens: not yet.** In December 2026, six small programs took about 45% more tokens in
-  today's syntax than in Python, counted as OpenAI's models split text. The new syntax is meant to
-  change that.
+  today's syntax than in Python, counted as OpenAI's models split text. For eight whole tasks in
+  today's syntax, [seven AI models](experiments/tasks/README.md) cost 1.31 to 2.90 times as much as
+  in Python. In the new syntax, they cost 1.45 to 2.60 times as much.
 
 ### What works
 
@@ -90,7 +93,7 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
 
 ### What isn't built yet
 
-- the new syntax, and the short reference that teaches it to a model
+- the new, shorter syntax with its library, and the short reference that teaches it to a model
 - optional types, and errors for undeclared variables and wrong argument counts
 - limits on output and on running time
 - the type checker, the linter, the formatter, the security scanner, the language server, and the
@@ -210,16 +213,14 @@ The [embedding spec](docs/specs/lunite.md) describes the rest of the API, and th
 
 ## What comes next
 
-1. **A test of the new syntax.** Several AI models will do the same tasks in it and in Python. The
-   result decides whether Lunite adopts it (milestone M17).
-2. **A safer and faster interpreter.** Limits will cover what they miss today, and `lunite run` will
-   give a script files or the shell only when you say so (M18).
-3. **The new syntax,** if it wins the test, and errors for undeclared variables and wrong argument
-   counts (M17 and M4).
-4. **The first release on crates.io,** after a security review (M12).
-5. **The tools:** the type checker, linter, formatter, security scanner, language server, and
+1. **A safer and faster interpreter.** Limits will cover what they miss today, and `lunite run` will
+   give a script files or the shell only when you say so (milestone M18).
+2. **The new syntax,** then optional types, and errors for undeclared variables and wrong argument
+   counts (M17 and M4). A second test with AI models follows, on the finished command.
+3. **The first release on crates.io,** after a security review (M12).
+4. **The tools:** the type checker, linter, formatter, security scanner, language server, and
    debugger (M6 to M10).
-6. **The JIT compiler** (M5, M13, and M11).
+5. **The JIT compiler** (M5, M13, and M11).
 
 The [roadmap](docs/roadmap.md) lists every task, and how each one is checked.
 

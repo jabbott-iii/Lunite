@@ -6,7 +6,7 @@ Key facts:
 
 - Files: a script's name ends in `.lit`, and `lunite run main.lit` runs it
 - Syntax today: Lua 5.5's statements with Python's operators, indexes from 0, ranges that stop before their end, truth, lists, tuples, sets, and f-strings. Lua and Python code both need changes to run
-- Syntax planned: a denser one, which replaces today's only if it passes a test with AI models
+- Syntax ahead: a denser one will replace today's before the first release, and scripts in today's syntax will then stop running. In a test in December 2026, seven AI models each finished tasks for less in Python than in either syntax
 - To write it: read the primer first, and check a script with `lunite parse main.lit`
 - Skill for coding agents: copy the folder `skills/lunite` from the repository to where your agent looks for skills, or in Claude Code run `/plugin marketplace add jabbott-iii/Lunite`, then `/plugin install lunite@lunite`
 - Errors: `lunite run --format json main.lit` writes each error as JSON, and `lunite explain P0026` says how to fix the error with that code

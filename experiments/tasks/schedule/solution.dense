@@ -1,0 +1,44 @@
+type Job(name, minutes, priority, needs) {}
+fn read_job(line) {
+head, needs = line.split(":")
+words = head.split()
+Job(words[0], tonumber(words[1]), tonumber(words?[2] ?? "0"), needs.split())
+}
+fn read_jobs(text) [read_job(line) for line in text.split("\n") if line != ""]
+fn path(needs, name, goal, seen) { -- the jobs from `name` to `goal`, each followed by one that it needs
+seen.add(name)
+for other in needs[name] {
+if other == goal { return [name, goal] }
+if other not in seen {
+rest = path(needs, other, goal, seen)
+if rest { return [name] + rest }
+}
+}
+}
+fn check(jobs) {
+needs = {[job.name]: job.needs for job in jobs}
+for job in jobs {
+for name in job.needs {
+if name not in needs { error("{job.name} needs {name}, which is not a job") }
+}
+}
+for name in needs {
+circle = path(needs, name, name, set())
+if circle { error("circle: " + " > ".join(circle)) }
+}
+}
+fn schedule(text, workers = 1) {
+jobs = read_jobs(text)
+check(jobs)
+ends = {}; plan = []; time = 0
+while #plan < #jobs {
+busy = [end for _, end in ends if end > time]
+ready = [job for job in jobs if job.name not in ends and not [1 for name in job.needs if (ends[name] ?? time + 1) > time]]
+if ready and #busy < workers {
+job = ready.max(fn(job) job.priority)
+ends[job.name] = time + job.minutes
+plan.append([job.name, time, ends[job.name]])
+} else { time = busy.min() }
+}
+plan
+}

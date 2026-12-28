@@ -1,0 +1,16 @@
+function minutes(time)
+  return tonumber(time:sub(0, 2)) * 60 + tonumber(time:sub(3))
+end
+
+function free_slots(busy, start, stop, length)
+  times = busy:copy()
+  times:sort()
+  times:append([stop, stop])
+  slots, free = [], start
+  for time in times do
+    begin = time[0] if time[0] < stop else stop
+    if minutes(begin) - minutes(free) >= length then slots:append([free, begin]) end
+    if time[1] > free then free = time[1] end
+  end
+  return slots
+end

@@ -1,0 +1,13 @@
+fn minutes(time){
+h,m=time.split(":")
+tonumber(h)*60+tonumber(m)
+}
+fn free_slots(busy,start,stop,length){
+slots=[];free=start
+for begin,end in set([(a,b)for a,b in busy]).sort()+[(stop,stop)]{
+if begin>stop{begin=stop}
+if minutes(begin)-minutes(free)>=length{slots.append([free,begin])}
+if end>free{free=end}
+}
+slots
+}

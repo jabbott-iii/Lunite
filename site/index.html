@@ -151,7 +151,7 @@
   <section class="first" aria-labelledby="first">
     <h2 id="first">What Lunite puts first</h2>
     <ul>
-      <li><h3>Few tokens per finished task</h3><p>The design is judged by what an agent spends to learn the language, write the code, and retry. <a href="#tokens">Today’s syntax isn’t there yet.</a></p></li>
+      <li><h3>Few tokens per finished task</h3><p>The design is judged by what an agent spends to learn the language, write the code, and retry. <a href="#tokens">Lunite isn’t there yet.</a></p></li>
       <li><h3>A host in control</h3><p>The host picks each script’s libraries and files, and limits its memory and its work.</p></li>
       <li><h3>Runs that repeat</h3><p>With the same input and seed, a script does the same thing in the same order.</p></li>
       <li><h3>Errors that help</h3><p>Most point at the code at fault, and many say what to write instead.</p></li>
@@ -177,7 +177,7 @@
 <section class="night" aria-labelledby="examples">
   <div class="wrap">
     <h2 id="examples">Code, and what it prints</h2>
-    <p class="intro">Today’s language has Lua’s statements with Python’s operators, collections, and f-strings. A denser syntax will replace it if it passes a test with AI models. A test runs every <code>lunite</code> command below and compares its output with this page.</p>
+    <p class="intro">Today’s language has Lua’s statements with Python’s operators, collections, and f-strings. <a href="#tokens">A shorter syntax will replace this one.</a> A test runs every <code>lunite</code> command below and compares its output with this page.</p>
 
     <article class="example wide">
       <header><h3>Count words</h3><p>A table maps keys to values. An f-string writes the values in its braces, and lines them up.</p></header>
@@ -359,7 +359,7 @@ stopped: instruction limit of 1000000 reached in one call (Limits::instructions)
         <div class="bars" data-chart="time" aria-live="polite"></div>
       </figure>
       <figure class="wide" id="tokens">
-        <figcaption><h3>Tokens to write six programs</h3><p>Tokens are the pieces of text that a model reads and writes. Fewer is better. Counted with OpenAI’s <code>o200k_base</code> vocabulary in December 2026. Nothing runs the planned syntax yet, so its count is an estimate of what it will save.</p></figcaption>
+        <figcaption><h3>Tokens to write six programs</h3><p>Tokens are the pieces of text that a model reads and writes. Counted with OpenAI’s <code>o200k_base</code> vocabulary in December 2026. Fewer tokens in a program didn’t make a task cheaper, though. Seven AI models did eight tasks in the planned syntax and in Python, and <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">each one cost less in Python</a>, which it knows. The project’s owner chose to go on with the planned syntax all the same.</p></figcaption>
         <div class="bars">
           <div class="row planned"><span class="name">Lunite, planned syntax and library</span><span class="track"><i style="width:55.1%"></i></span><span class="value">847</span></div>
           <div class="row"><span class="name">Python</span><span class="track"><i style="width:68.9%"></i></span><span class="value">1,060</span></div>
@@ -393,7 +393,7 @@ stopped: instruction limit of 1000000 reached in one call (Limits::instructions)
     <h2 id="status">Can you use it today?</h2>
     <dl class="verdicts">
       <div><dt>To try it out</dt><dd><b>Yes.</b> Run scripts, type at a prompt, or embed it in an experiment.</dd></div>
-      <div><dt>For code you want to keep</dt><dd><b>Not yet.</b> If the denser syntax passes its test, scripts in today’s syntax stop running before the first release.</dd></div>
+      <div><dt>For code you want to keep</dt><dd><b>Not yet.</b> The syntax will change before the first release, and scripts in today’s syntax will then stop running.</dd></div>
       <div><dt>For scripts you don’t trust</dt><dd><b>Not yet.</b> The limits don’t count every kind of work, memory, and stack yet, and the security review is still to come.</dd></div>
       <div><dt>Where speed matters</dt><dd><b>Not yet.</b> The interpreter is several times slower than Python’s.</dd></div>
     </dl>
@@ -411,7 +411,7 @@ stopped: instruction limit of 1000000 reached in one call (Limits::instructions)
       <div>
         <h3>Not built yet</h3>
         <ul>
-          <li>The denser syntax, and the short reference that teaches it to a model</li>
+          <li>The new, shorter syntax, and the short reference that teaches it to a model</li>
           <li>Optional types, and errors for undeclared variables</li>
           <li>Limits on output and on running time</li>
           <li>A type checker, linter, formatter, security scanner, language server, and debugger</li>

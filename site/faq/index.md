@@ -59,9 +59,12 @@ before the first release, and a just-in-time (JIT) compiler after it.
 ## Does Lunite code take fewer tokens than Python?
 
 Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with
-OpenAI's `o200k_base` vocabulary. A denser syntax and library are planned, with an estimate of 847
-tokens for the same programs. The syntax will replace today's only if it passes a test with AI
-models.
+OpenAI's `o200k_base` vocabulary. In the denser syntax and library that will replace today's before
+the first release, the same programs take 847. But fewer tokens in a program didn't make a task
+cheaper. In December 2026, seven AI models did eight tasks in that syntax and in Python, and [each
+one cost less in Python](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks), which
+it knows. The project's owner chose to go on with the denser syntax all the same. The test will run
+again on the finished `lunite` command.
 
 ## How does an AI agent learn Lunite?
 

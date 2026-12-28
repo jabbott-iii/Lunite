@@ -1,0 +1,26 @@
+# The translator from the dense syntax to today's Lunite (M17.2). M17.8 deletes this folder.
+#
+# It is an experiment, so it stays out of the workspace, whose checks and coverage leave it out. The
+# empty `[workspace]` table tells Cargo that the root `Cargo.toml` doesn't hold it.
+[package]
+name = "lunite-dense"
+version = "0.0.0"
+description = "Translates the dense syntax that Lunite tests on AI models to today's Lunite"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[workspace]
+
+# The workspace's lints, repeated because this package can't inherit them.
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+missing_debug_implementations = "warn"
+unreachable_pub = "warn"
+
+[lints.clippy]
+allow_attributes = "warn"
+allow_attributes_without_reason = "warn"
+unwrap_used = "warn"

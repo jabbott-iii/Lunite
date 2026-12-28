@@ -1,0 +1,328 @@
+-- Scripts that the translator refuses, each with the line of its mistake, the message, and the hint.
+---
+f"x"
+error: 1: a string needs no `f` before it
+hint: every string holds fields, so write the string alone
+---
+x = "{}"
+error: 1: a field in a string is empty
+hint: write a brace of the text as `\{`
+---
+x = '{"a":5}'
+error: 1: a field in a string holds only a string
+hint: write a brace of the text as `\{`, or a raw string, `r"…"`
+---
+if x = 5 { print(1) }
+error: 1: '{' expected near '='
+hint: compare with `==`: an assignment has no value
+---
+a = b = 0
+error: 1: unexpected '='
+hint: an assignment has no value
+---
+x = 1
+x + 1
+print(x)
+error: 2: this value is never used
+---
+fn f() { return 1; print(2) }
+error: 1: code after 'return' never runs
+---
+x = {a, b}
+error: 1: a map gives each key a value
+hint: write `{a: a, b: b}` for a map, or `set([a, b])` for a set
+---
+x = {k: v for k, v in {a: 1}}
+error: 1: every pass would give this map the same key
+hint: write `[k]` for the value of `k`
+---
+x = 1..2..3
+error: 1: a range has two ends
+hint: write `range(a, b, step)` for a step, and `+` to join strings
+---
+x = {}
+x?
+error: 2: `?` after a value works only in a function
+---
+x = {}
+x?.a = 1
+error: 2: cannot assign to a place that `?` may skip
+hint: test for nil with an `if` first
+---
+fn f(a = 1, b) a
+error: 1: a parameter without a default follows one with a default
+---
+f(x = 1)
+error: 1: there are no named arguments
+hint: pass the value by its position
+---
+print "x"
+error: 1: unexpected '"'
+---
+function f() end
+error: 1: unexpected 'f'
+hint: write `fn name(x) { … }`
+---
+local x = 5
+error: 1: unexpected 'x'
+hint: write `x = 1` alone: an assignment makes a local
+---
+x = 5
+if x == 5 then print(x) end
+error: 2: '{' expected near 'then'
+---
+x = 5
+x:foo()
+error: 2: '=' expected near '('
+---
+x = .5
+error: 1: unexpected '.'
+---
+x = +1
+error: 1: there is no unary `+`
+hint: leave the `+` out
+---
+match 5 { x => 1, 2 => 3 }
+error: 1: no value reaches this arm, because the one before it matches anything
+hint: a name in a pattern takes any value: compare with a variable in an `if`
+---
+match 5 { x, 2 => 1 }
+error: 1: an arm with several patterns cannot name values
+---
+break
+error: 1: 'break' outside a loop
+---
+while true { fn() { break } }
+error: 1: 'break' outside a loop
+---
+type A(x) { fn x() 1 }
+error: 1: 'x' is both a field and a method of 'A'
+---
+type A(x) { fn m() { m = 5 } }
+error: 1: 'm' is a method, so it cannot be assigned
+---
+type A(x) { fn __foo() 1 }
+error: 1: a type cannot have the metamethod '__foo'
+---
+type A() {
+  fn __init__() { self.items = [] }
+}
+error: 1: a type cannot have the metamethod '__init__'
+hint: name the fields in the first line, as in `type Stack(items = [])`
+---
+type A(x, x)
+error: 1: the type 'A' has two fields 'x'
+---
+nonlocal x
+error: 1: no enclosing variable for nonlocal 'x'
+---
+fn f() { nonlocal zz; zz = 1 }
+error: 1: no enclosing variable for nonlocal 'zz'
+---
+x = "abc
+error: 1: unfinished string
+---
+x = [1, 2
+error: 2: ']' expected near the end
+---
+if true { print(1)
+error: 2: '}' expected near the end
+---
+x = 5 }
+error: 1: unexpected '}'
+---
+x = 0x
+error: 1: a number after `0x` needs a digit
+---
+x = "\q"
+error: 1: invalid escape sequence '\q'
+---
+x = 'it''s'
+error: 1: unexpected '"'
+---
+while x < 5 { x++ }
+error: 1: there is no unary `+`
+hint: leave the `+` out
+---
+x = y ? 1 : 2
+error: 1: `?` after a value works only in a function
+---
+x = a && b
+error: 1: unexpected '&'
+---
+x = !a
+error: 1: unexpected symbol '!'
+hint: write `not x` for `!x`
+---
+x = !true
+error: 1: unexpected symbol '!'
+hint: write `not x` for `!x`
+---
+import json
+error: 1: unexpected 'json'
+hint: write `m = require("name")`; `json` and `math` are always there
+---
+def f(x): return x
+error: 1: unexpected 'f'
+hint: write `fn name(x) { … }`
+---
+for i in range(3): print(i)
+error: 1: '{' expected near ':'
+hint: a body stands between `{` and `}`
+---
+let x = 5
+error: 1: unexpected 'x'
+hint: write `x = 1` alone: an assignment makes a local
+---
+const x = 5
+error: 1: unexpected 'x'
+hint: write `x = 1` alone: an assignment makes a local
+---
+x = lambda a: a
+error: 1: unexpected 'a'
+hint: write `fn(x) x + 1`
+---
+x = (a) => a
+error: 1: unexpected '=>'
+---
+return 5
+print(1)
+error: 1: code after 'return' never runs
+---
+raise "x"
+error: 1: unexpected '"'
+hint: write `error("…")`, which raises any value
+---
+throw "x"
+error: 1: unexpected '"'
+hint: write `error("…")`, which raises any value
+---
+fn f(x) -> number { x }
+error: 1: unexpected '>'
+---
+x: number
+error: 2: '=' expected near the end
+---
+x = {"a": 1,, "b": 2}
+error: 1: name expected near ','
+---
+xs = [1]
+xs[0:1] = [2]
+error: 2: cannot assign to a slice
+---
+a.b, c = 1, 2
+error: 1: variable 'a' not declared
+---
+if 1 { } elif 2 { }
+error: 1: unexpected 'elif'
+hint: write `else if`
+---
+x = 5 ~= 6
+error: 1: unexpected '~'
+---
+self.x = 5
+error: 1: variable 'self' not declared
+hint: `self` is there in the methods of a type only
+---
+x = nil or
+error: 2: unexpected the end
+---
+x = len([1])
+error: 1: variable 'len' not declared
+hint: write `#x`
+---
+for a, b in "ab" { print(x) }
+error: 1: variable 'x' not declared
+---
+for a, b in 0..3 { print(x) }
+error: 1: expected 2 values, got 1: a range gives one integer a pass
+---
+a, b = 1, 2, 3
+error: 1: expected 2 values, got 3
+---
+x = undefined_name
+error: 1: variable 'undefined_name' not declared
+---
+print(tostring(5))
+error: 1: variable 'tostring' not declared
+hint: write `str(x)`
+---
+match "x" { Circle(r) => r }
+error: 1: variable 'Circle' not declared
+---
+x = 5
+
+  .foo
+error: 3: unexpected '.'
+---
+x = "\xg1"
+error: 1: invalid escape sequence '\x'
+---
+x = "\u{ 41}"
+error: 1: invalid escape sequence '\u'
+---
+x = "\u{80000000}"
+error: 1: invalid escape sequence '\u'
+---
+x = "\256"
+error: 1: invalid escape sequence '\2'
+---
+x = "\u{+41}"
+error: 1: invalid escape sequence '\u'
+---
+if s == "{" { print(1) }
+error: 1: unfinished string
+hint: a `{` in a string starts a field: write a brace of the text as `\{`
+---
+if s == "} else {" { print(1) }
+error: 1: unfinished string
+hint: a `{` in a string starts a field: write a brace of the text as `\{`
+---
+x = "{" + "a" + "}"
+error: 1: unexpected 'a'
+hint: a `{` in a string starts a field: write a brace of the text as `\{`
+---
+x = "{name: 1}"
+error: 1: variable 'name' not declared
+---
+x = "^} else {$"
+error: 1: unexpected symbol '$'
+hint: a `{` in a string starts a field: write a brace of the text as `\{`
+---
+xs = [1]
+y = sorted(xs)
+error: 2: variable 'sorted' not declared
+hint: write `xs[:].sort()`, or `xs.sort()` to sort the list itself
+---
+x = isinstance(1, 2)
+error: 1: variable 'isinstance' not declared
+hint: write `x is T` for a type, or `type(x) == "string"`
+---
+class Point { }
+error: 1: unexpected 'Point'
+hint: write `type Name(field, other = 0) { … }`
+---
+x = 1
+switch x { }
+error: 2: unexpected 'x'
+hint: write `match x { 1 => …, other => … }`
+---
+raise ValueError("no")
+error: 1: unexpected 'ValueError'
+hint: write `error("…")`, which raises any value
+---
+fn f() { return ValueError("no") }
+error: 1: variable 'ValueError' not declared
+hint: write `error("…")`, which raises any value
+---
+import re
+error: 1: unexpected 're'
+hint: write `m = require("name")`; `json` and `math` are always there
+---
+x = round(2.5)
+error: 1: variable 'round' not declared
+hint: write `math.floor(x + 0.5)`, or `"{x:.2f}"` for text
+---
+x = all([1])
+error: 1: variable 'all' not declared
+hint: write `not [x for x in xs if not …]`

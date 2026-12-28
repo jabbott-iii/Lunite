@@ -11,10 +11,11 @@ write code, and to try again after a mistake (ADR-0093: a language for AI coding
 
 The language began as a branch of Lua 5.5 (ADR-0001) with Python's operators, collections, and rule
 for which values are false (ADR-0023, ADR-0025). ADR-0094 replaces its syntax with a denser one,
-made of constructs that models already write in other languages, once a test with several models has
-settled the details. ADR-0095 teaches it to any model from the `lunite` binary, through a reference
-of at most 1,500 tokens. Indexes that start at 0, ranges that stop before their end, optional types,
-and the strict checks that catch wrong argument counts and undeclared variables (ADR-0086) stay.
+made of constructs that models already write in other languages. ADR-0106 keeps that choice after a
+test in which each of seven models did its tasks for less in Python. ADR-0095 teaches the language
+to any model from the `lunite` binary, through a reference of at most 1,500 tokens. Indexes that
+start at 0, ranges that stop before their end, optional types, and the strict checks that catch
+wrong argument counts and undeclared variables (ADR-0086) stay.
 
 Lunite also ships the tools that keep its code consistent, fast, and secure, in one command: a type
 checker, a linter, a formatter, a static application security testing (SAST) tool, a language server
@@ -123,8 +124,8 @@ Revisit these if any turns out to be wrong.
 - PUC-Rio Lua 5.5.1 is the reference for what Lunite keeps from Lua 5.5, and Lua 5.5 bug-fix
   releases won't change output that conformance scripts depend on (ADR-0001).
 - Coding agents, not people, write and read most Lunite code (ADR-0093).
-- A model that has read a short reference writes the dense syntax about as reliably as it writes
-  Python, which it knows from its training. The test of M17.3 checks this before the parser changes.
+- A model that has read a short reference can write the dense syntax, though it thinks longer than
+  in Python, and the smallest models fail more often (M17.3's test of seven models).
 - Hosts are Rust programs. A C or C++ host would need the C API that ADR-0017 rules out.
 - Each Lua state runs on one thread at a time. A host that needs parallel scripts runs one state
   per thread.
@@ -185,7 +186,7 @@ weeks, L is one to three months, and XL is more than three months.
 | Counting references makes the interpreter slower than PUC-Rio's | Benchmarks from M5.1 measure the cost; the optimizing JIT removes redundant counts (M11.2); ADR-0018 names the threshold that reopens the decision |
 | A platform behaves differently: math results, a NaN's sign, stack sizes, or executable memory | `lunite-math` gives the same bits everywhere; every NaN prints as `nan`; nesting tests run on a 256 KB stack; the JIT falls back to the interpreter when a system refuses executable memory (ADR-0028); CI runs every target from M3.18 on |
 | The plan is large for its team | Milestones deliver usable parts in order: a parser, an interpreter, embedding, script crates, and the rest of the language, then a first release, then the tools, and the optional JIT last (ADR-0091: release once the language is complete) |
-| Models make more mistakes in Lunite than in Python, so retries cost more tokens than the syntax saves (ADR-0094) | Every construct comes from a widely used language; a test with several models comes before the parser (M17.3), and ADR-0094 is reopened if Lunite loses to Python; the reference stays within 1,500 tokens, and each error says what to write instead (ADR-0095) |
+| Models spend more on a task in Lunite than in Python, because they think longer and make more mistakes in a language that they haven't seen. M17.3's test found this for each of its seven models, at a median of 1.77 times the price in the dense syntax | Every construct comes from a widely used language (ADR-0094); the reference stays within 4,200 bytes, about 1,500 tokens (ADR-0095); each mistake that the test recorded gets an error that says what to write instead (M17.10); M17.11 repeats the test before the first release, and a median above 1.77 reopens ADR-0106, in which the owner kept the dense syntax |
 | A script does work, or uses memory or stack, in a way that no limit counts, and slows or ends its host | M18.6, M18.7, and M18.8 look for each such way and close it before the default of `lunite run` relies on the limits; a security review comes before the first release (M12.5) |
 | An agent runs code that nobody has read, and it reads secrets or deletes files | `lunite run` grants no files, no shell, and no environment without a flag (ADR-0099, M18.4), and limits output as well as memory and work (ADR-0100, M18.3) |
 | A script crate turns hostile in an update | It gets only the permissions that it declares and its host approves (ADR-0101, M19), and it can't change the library for other code (ADR-0098, M18.2) |

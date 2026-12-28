@@ -1,0 +1,15 @@
+[
+  {"function": "schedule", "args": ["bake 30: mix\nmix 5:\nwash 10: mix"], "want": [["mix", 0, 5], ["bake", 5, 35], ["wash", 35, 45]]},
+  {"function": "schedule", "args": [""], "want": []},
+  {"function": "schedule", "args": ["bake 30: mix\nmix 5:\nwash 10: mix", 2], "want": [["mix", 0, 5], ["bake", 5, 35], ["wash", 5, 15]]},
+  {"function": "schedule", "args": ["a 3:\nb 2:\nc 4:\nd 1: b", 2], "want": [["a", 0, 3], ["b", 0, 2], ["c", 2, 6], ["d", 3, 4]]},
+  {"function": "schedule", "args": ["a 5 1:\nb 5 3:\nc 5 3:\nd 5 -2:\ne 5:"], "want": [["b", 0, 5], ["c", 5, 10], ["a", 10, 15], ["e", 15, 20], ["d", 20, 25]]},
+  {"function": "schedule", "args": ["low 4: root\nhigh 4 9: root\nroot 1:\nother 2 5:", 2], "want": [["other", 0, 2], ["root", 0, 1], ["high", 1, 5], ["low", 2, 6]]},
+  {"function": "schedule", "args": ["end 1: left right\nleft 5: top\nright 3: top\ntop 2:\n", 3], "want": [["top", 0, 2], ["left", 2, 7], ["right", 2, 5], ["end", 7, 8]]},
+  {"function": "schedule", "args": ["a 2:\nb 2:\nc 1 7: a b\nd 1: a", 2], "want": [["a", 0, 2], ["b", 0, 2], ["c", 2, 3], ["d", 2, 3]]},
+  {"function": "schedule", "args": ["one 10:\ntwo 1: one", 5], "want": [["one", 0, 10], ["two", 10, 11]]},
+  {"function": "schedule", "args": ["mix 5:\nbake 30: mix heat"], "error": "bake needs heat, which is not a job"},
+  {"function": "schedule", "args": ["a 1: b\nb 1: a"], "error": "circle: a > b > a"},
+  {"function": "schedule", "args": ["start 1:\nx 1: z start\ny 1: x\nz 1: start y\nend 1: z", 2], "error": "circle: x > z > y > x"},
+  {"function": "schedule", "args": ["a 1:\nb 1: a b"], "error": "circle: b > b"}
+]

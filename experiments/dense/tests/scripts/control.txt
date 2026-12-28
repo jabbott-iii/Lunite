@@ -1,0 +1,74 @@
+-- Loops, `try`, functions, and types.
+fn check(name, got, want) {
+  if str(got) != want { print("{name}: got {got}, want {want}") }
+}
+
+fn skips() {
+  out = []
+  for i in 0..10 {
+    if i == 2 { continue }
+    v = try { if i == 4 { break }; if i == 1 { continue }; i * 2 } catch { -1 }
+    out.append(v)
+  }
+  out
+}
+check("break and continue in a try", skips(), "[0, 6]")
+fn from_catch() {
+  for i in 0..10 { try { error("e") } catch { if i == 3 { return i } } }
+}
+check("return in a catch", from_catch(), "3")
+fn nested() { try { try { return 5 } catch { 6 } } catch { 7 } }
+check("return in two tries", nested(), "5")
+fn assigns() {
+  try { inner = 5; error("x") } catch { 0 }
+  inner
+}
+check("a variable of a try", assigns(), "5")
+check("an error's value", try { error({a: 1}) } catch e { e.a }, "1")
+
+fns = []
+for k in 0..3 { fns.append(fn() k) }
+check("each pass has its variables", [f() for f in fns], "[0, 1, 2]")
+seen = []
+for k in 0..3 { k += 10; seen.append(k) }
+check("a loop's variable", seen, "[10, 11, 12]")
+w = 0
+while (if w < 3 { true } else { false }) { w += 1; if w == 2 { continue } }
+while [v for v in 0..5 if v > w] { w += 1 }
+check("a condition with statements", w, "4")
+for (a, b), c in [((1, 2), 3)] { check("a pattern in a loop", a + b + c, "6") }
+for {name, n} in [{name: "a", n: 1}] { check("fields in a loop", "{name}{n}", "a1") }
+fn count_to(n) { i = 0; fn() { nonlocal i; i += 1; if i <= n { i } } }
+check("a loop over a function", [x for x in count_to(3)], "[1, 2, 3]")
+steps = coroutine.wrap(fn() { for i in 0..3 { coroutine.yield(i) } })
+check("a loop over a coroutine", [x for x in steps], "[0, 1, 2]")
+
+fn rest(a, b = a * 2, ...c) (a, b, c)
+check("defaults and the rest", (rest(1), rest(1, nil, 3)), "((1, 2, []), (1, 2, [3]))")
+check("spread", rest(...[1, 2], 5, ...(6, 7)), "(1, 2, [5, 6, 7])")
+
+type P(x, y = x + 1, tags = []) {
+  fn sum() x + y
+  fn bump(n) { x += n; tags.append(n); self }
+  fn as_function() sum
+  fn after_error() { try { x = 99; error("no") } catch { x } }
+  fn near() [x + k for k in 0..2]
+  fn in_function() { f = fn() x; x = 3; f() }
+  fn __lt(other) sum() < other.sum()
+  fn __eq(other) other is P and x == other.x
+  fn __call(n) x * n
+  fn __index(i) (x, y)[i]
+  fn __len() 2
+}
+u = P(1)
+check("methods", (u.sum(), u.bump(2).bump(3), u.as_function()()), "(3, P(6, 2, [2, 3]), 8)")
+check("fields in a method", (u.after_error(), u.x, u.near(), u.in_function(), u.x), "(99, 99, [99, 100], 3, 3)")
+check("metamethods", (P(4)(2), P(4)[0], P(4)[1], #u), "(8, 4, 5, 2)")
+check("comparisons", (P(1) < P(2), P(2) > P(1), P(1) == P(1, 5), P(1) == 3, P(1) in [P(1)]), "(true, true, true, false, true)")
+check("sorted instances", [P(3), P(1)].sort()[0].x, "1")
+check("a type's method", [P(3), P(1)].min(P.sum).x, "1")
+type Node(v, next = nil)
+node = Node(1)
+node.next = node
+check("an instance in itself", node, "Node(1, Node(...))")
+print("done")

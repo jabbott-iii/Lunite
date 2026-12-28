@@ -1,0 +1,11 @@
+fn log_report(text,top){
+levels={};messages={};invalid=0
+for line in text.split("\n"){
+if line==""{continue}
+level,message=line.match("^%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d (%u+) (.+)$")
+if level==nil{invalid+=1;continue}
+levels.add(level,1)
+messages.add(message,1)
+}
+{levels:levels,top:messages.sort(fn(m,n)(-n,m))[:top],invalid:invalid}
+}

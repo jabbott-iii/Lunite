@@ -1,0 +1,16 @@
+fn paragraphs(text,width){
+result=[]
+for paragraph in text.split("\n\n"){
+indent="  "if paragraph[:1]=="-"else""
+lines=[]
+line=""
+for word in paragraph.split(){
+if line==""{line=word}
+else if#line+#word<=width{line+=" "+word}
+else{lines.append(line);line=indent+word}
+}
+lines.append(line)
+result.append("\n".join(lines))
+}
+"\n\n".join(result)
+}

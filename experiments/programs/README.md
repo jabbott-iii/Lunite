@@ -3,7 +3,7 @@
 ADR-0094 replaces the syntax with a dense one made of constructs that models know. It counts the
 tokens of six small programs; a token is a piece of text that a model reads or writes as one unit.
 This folder holds the programs for the [roadmap](../../docs/roadmap.md)'s M17.1, which checked the
-grammar against them, and M17.2, which runs them.
+grammar against them, and M17.2, whose [translator](../dense/README.md) runs them.
 
 | Folder | What it holds |
 | :- | :- |
@@ -14,12 +14,14 @@ grammar against them, and M17.2, which runs them.
 
 - The dense forms follow the grammar in [`docs/specs/dense.md`](../../docs/specs/dense.md), and call
   only functions that today's library has or that the document designs.
-- They end in `.txt`, because a `.lit` file holds today's syntax and nothing in this repository
-  parses the dense one yet.
+- They end in `.txt`, because a `.lit` file holds today's syntax and no crate parses the dense one
+  yet.
 - `lunite run` and Python print the same values in different ways. Lunite puts a tab between two
   values where Python puts a space, and it writes `nil` for `None` and `false` for `False`. In
   `order_summary`, Lunite's error message also starts with the script's name and line.
-- No check of the project runs these files, so building and testing Lunite needs no Python.
+- The tests of [`experiments/dense/`](../dense/README.md) run the Lunite and the dense forms, and
+  compare what they print. No check of the project runs the Python ones, so building and testing
+  Lunite needs no Python.
 
 ## Mistakes corrected in the dense forms
 
@@ -42,17 +44,26 @@ Two of the first findings became part of the design instead. A map keeps the ord
 were added, and `#` gives its number of keys, as `dense-library/cache.txt` needs. A `for` loop's
 variable can be assigned, as both copies of `path_search.txt` do.
 
+On 2026-12-27, after the [test on AI models](../tasks/README.md), ADR-0106 kept the dense syntax and
+made `sum`, `min`, and `max` functions in place of methods. So `dense-library/order_summary.txt` now
+calls `sum(items, …)`, which takes one token more, and `dense-library/game_loop.txt` calls `max` in
+place of `math.max`, which takes one fewer.
+
 ## The counts
 
 These are the counts of the files as they are now, with OpenAI's `o200k_base` vocabulary. The
-corrections made both dense forms longer, by 16 and 38 tokens.
+changes made both dense forms longer, by 16 and 38 tokens.
 
 | Version | Tokens | With no optional spaces | In ADR-0094 |
 | :- | -: | -: | -: |
 | `today/` | 1,538 | | 1,538 |
 | `dense/` | 1,085 | 949 | 1,069 |
-| `dense-library/` | 847 | 739 | 809 |
+| `dense-library/` | 847 | 737 | 809 |
 | `python/` | 1,060 | | 1,060 |
+
+M17.2 also wrote the programs of `dense-library/` in the two variants that change the grammar, in
+`experiments/dense/tests/programs/`, where they still call `sum` as a method. Neither saves a token
+on these six: indentation takes 855, and symbols take 851.
 
 The [decision log](../../docs/decisions.md) gives the counts of other forms under ADR-0094. They
 come from the files as they were then, with indentation added or taken out, with optional spaces

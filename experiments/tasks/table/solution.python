@@ -1,0 +1,35 @@
+import re
+
+def read_fields(line):
+    fields = re.findall(r'(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))', line)
+    return [quoted.replace('""', '"') or plain for quoted, plain in fields]
+
+def read_rows(text):
+    return [read_fields(line) for line in text.split("\n") if line != ""]
+
+def column_widths(rows):
+    return [max(len(row[i]) for row in rows) for i in range(len(rows[0]))]
+
+def is_number(field):
+    return re.fullmatch(r"-?\d+(\.\d+)?", field) is not None
+
+def table(text, total=None):
+    rows = read_rows(text)
+    columns = range(len(rows[0]))
+    right = [len(rows) > 1 and all(is_number(row[i]) for row in rows[1:]) for i in columns]
+    if total is not None:
+        at = rows[0].index(total)
+        last = [""] * len(columns)
+        last[0] = "total"
+        last[at] = f"{sum(float(row[at]) for row in rows[1:]):.2f}"
+        rows.append(last)
+    widths = column_widths(rows)
+    dashes = "-+-".join("-" * width for width in widths)
+    lines = []
+    for row in rows:
+        cells = [f"{field:{'>' if right[i] else '<'}{widths[i]}}" for i, field in enumerate(row)]
+        lines.append(" | ".join(cells).rstrip())
+    lines.insert(1, dashes)
+    if total is not None:
+        lines.insert(-1, dashes)
+    return "\n".join(lines)

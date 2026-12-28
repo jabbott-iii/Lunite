@@ -1,0 +1,11 @@
+fn read_rows(text): [line.split(",") for line in text.split("\n") if line != ""]
+fn column_widths(rows): [[#row[i] for row in rows].max() for i in 0..#rows[0]]
+fn table(text):
+    rows = read_rows(text)
+    widths = column_widths(rows)
+    lines = []
+    for row in rows:
+        cells = ["{field:<{widths[i]}}" for i, field in row.enum()]
+        lines.append(" | ".join(cells).gsub(" +$", ""))
+    lines.insert(1, "-+-".join(["-".rep(width) for width in widths]))
+    "\n".join(lines)

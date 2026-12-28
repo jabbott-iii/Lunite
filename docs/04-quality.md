@@ -546,7 +546,8 @@ Pages source, "GitHub Actions", are in the repository's settings, under **Pages*
   languages, and stops when two languages give different answers. It needs those languages on the
   machine, so no check runs it. After a run, compare the text that quotes the numbers with them:
   around the charts, in `site/faq/index.md`, and in `site/llms.txt`.
-- **Tokens:** the counts are the ones that ADR-0094 (the dense syntax) gives.
+- **Tokens:** the counts are the ones that
+  [`experiments/programs/README.md`](../experiments/programs/README.md#the-counts) gives.
 - **Pages made from others:** `cargo xtask site` writes `faq/index.html` from `faq/index.md`,
   `primer/index.html` from the page that `lunite primer` prints, `404.html`, and `llms-full.txt`,
   which holds the text of every page in Markdown. Run it after a change to the front page, the FAQ,

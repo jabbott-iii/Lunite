@@ -1,0 +1,85 @@
+-- The denser library, and today's functions on the maps and sets of the dense syntax.
+fn check(name, got, want) {
+  if str(got) != want { print("{name}: got {got}, want {want}") }
+}
+
+g = {a: 1, b: 2, c: 3}
+for k in g { if k == "a" { g.d = 4 }; if k == "b" { g.b = nil } }
+check("a map that changes in a loop", g, r"{a: 1, c: 3, d: 4}")
+big, passes = {}, 0
+for i in 0..100 { big[i] = i }
+for k in big {
+  passes += 1
+  if k % 2 == 0 { big[k] = nil }
+  if k == 98 { for z in 0..90 { big[z] = nil } }
+}
+check("a map that shrinks in a loop", (passes, big), r"(100, {91: 91, 93: 93, 95: 95, 97: 97, 99: 99})")
+big[91.0] = 0
+check("a float as a key", (#big, big[91], {0.0: 3}), r"(5, 0, {0: 3})")
+list_in_itself = [1]
+list_in_itself.append(list_in_itself)
+map_in_itself = {a: list_in_itself}
+map_in_itself.me = map_in_itself
+check("values in themselves", map_in_itself, r"{a: [1, [...]], me: {...}}")
+check("map.keys", map.keys({keys: 5}), r'["keys"]')
+check("max of a map", ({a: 3, b: 9}.max(), {a: 3, b: 9}.min(fn(k, v) -v)), r'(("b", 9), ("b", 9))')
+check("the larger of values", (max(4, 9, 2), min(4, 9, 2), max("a", "b"), max(2, 2.0), min(-1, 2)), '(9, 2, "b", 2, -1)')
+check("the largest of a collection", (max([1, 5, 3]), min((2, 1)), max(set([4, 6])), max([]), max([7], nil)), "(5, 1, 6, nil, 7)")
+check("the largest by a function", (max([3, -5], math.abs), min([3, 1, 2], fn(x) -x), max({a: 1, b: 9}, fn(k, v) v)), '(-5, 3, ("b", 9))')
+check("the first of equals", (max([(1, "a"), (1, "b")], fn(p) p[0]), min((0, 0.0), (0, 1))), '((1, "a"), (0, 0.0))')
+check("sum", (sum([1, 2]), sum((1, 2.5)), sum(set([1, 2])), sum([]), sum(["a", "bc"], fn(s) #s), sum({a: 1, b: 9}, fn(k, v) v)), "(3, 3.5, 3, 0, 3, 10)")
+fn total(xs) {
+  sum = 0
+  for x in xs { sum += x }
+  sum
+}
+check("a variable named sum", total([1, 2]), "3")
+check("a function of fewer parameters", ({b: 1, a: 2}.sort(fn(k) k), {b: 1, a: 2}.sum(fn() 1)), r'([("a", 2), ("b", 1)], 2)')
+check("a queue of keys", [{a: 1, b: 2}.pop_first(), {}.pop_first()], r'[("a", 1), nil]')
+
+s = set([3, 1, 3, 2])
+s.add(1); s.add(9); s.discard(3)
+check("a set's order", (s, 9 in s, #s, [x for x in s]), "(set([1, 2, 9]), true, 3, [1, 2, 9])")
+check("set operators", (s | set([0]), s & set([1, 9]), s - set([1]), s ^ set([1, 0])), "(set([1, 2, 9, 0]), set([1, 9]), set([2, 9]), set([2, 9, 0]))")
+check("sets compared", (s == set([9, 2, 1]), set([1]) < s, set([5]) <= s), "(true, true, false)")
+check("set methods", (s.union([5]), s.issuperset((1, 2)), s.isdisjoint([4]), s.copy().pop()), "(set([1, 2, 9, 5]), true, true, 1)")
+check("other collections of a set", (list(s), tuple(s), s.sum(), ",".join(set(["a"]))), r'([1, 2, 9], (1, 2, 9), 12, "a")')
+
+mod = math
+whole, part = mod.modf(3.5)
+check("a library as a value", (mod.max(4, 5), whole, part), "(5, 3, 0.5)")
+ok, e = pcall(fn() error({code: 5}))
+check("pcall", (ok, e), r"(false, {code: 5})")
+check("gsub", ("a1b2".gsub("%d", fn(d) "<{d}>"), "a1b2".gsub("%d", fn() "z"), "ab".gsub("%w", {a: "x"})), r'("a<1>b<2>", "azbz", "xb")')
+check("find_all", ("x=1, y=2".find_all("(%w)=(%w)"), "aXbX".find_all("%l")), r'([("x", "1"), ("y", "2")], ["a", "b"])')
+check("find_all from the start", ("-12".find_all("^-?%d+$"), "12a".find_all("^%d+$"), "aab".find_all("^a"), "a^b".find_all("%^b"), "x=1".find_all("^(%w)=(%w)")), r'(["-12"], [], ["a"], ["^b"], [("x", "1")])')
+check("string.format", string.format("%5.1f|%s|%q|%d%%", 2.5, {a: 1}, r"x{y", 3), r'  2.5|{a: 1}|"x\{y"|3%')
+check("pairs", [(k, v) for k, v in pairs({b: 1, a: 2})], r'[("b", 1), ("a", 2)]')
+check("ipairs", [(i, v) for i, v in ipairs([5, 6])], "[(0, 5), (1, 6)]")
+check("rawget, rawlen", (rawget({a: 1}, "a"), rawlen([1])), "(1, 1)")
+shrunk = {0: "a", 1: "b"}
+table.remove(shrunk)
+check("table.remove", (shrunk, #shrunk), r'({0: "a"}, 1)')
+check("a table of the library", os.date("!*t", 0).year, "1970")
+
+weak = setmetatable({}, {__mode: "k"})
+weak[{}] = 1
+collectgarbage()
+check("weak keys", (weak, #weak), r"({}, 0)")
+silent = setmetatable({n: 5}, {__index: fn(m, k) "no {k}"})
+check("a metatable", (silent.foo, silent.n, getmetatable({}) == nil), r'("no foo", 5, true)')
+greeter = setmetatable({n: 5}, {__index: {hi: fn(self) "hi {self.n}"}})
+check("a method of a metatable", greeter.hi(), "hi 5")
+
+type P(x, y = 2)
+check("json", json({a: [1, {b: nil}], c: P(1), d: 0.1}), r'{"a":[1,{}],"c":{"x":1,"y":2},"d":0.1}')
+check("json on several lines", json({a: [1], b: {}}, 1), "\{\n \"a\": [\n  1\n ],\n \"b\": \{}\n}")
+check("json.parse", json.parse(r'[1, 2.5, "a\u00e9\ud83d\ude00", {"x": {}}, true, null, 1e3]'), "[1, 2.5, \"a\u{e9}\u{1f600}\", \{x: \{}}, true, nil, 1000.0]")
+check("json.null", ("t" if json.null else "f", json.null is json.parse("null", json.null)), r'("f", true)')
+global counter
+counter = 5
+fn add() { global counter; counter += 1 }
+add()
+check("a global", counter, "6")
+check("args", args, "[]")
+print("done")

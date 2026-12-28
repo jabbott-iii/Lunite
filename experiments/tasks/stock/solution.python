@@ -1,0 +1,35 @@
+class Stock:
+    def __init__(self):
+        self.counts = {}
+        self.changes = []
+
+    def change(self, item, n):
+        self.counts[item] = self.count(item) + n
+
+    def add(self, item, n):
+        if n < 1:
+            raise ValueError(f"bad amount: {n}")
+        self.change(item, n)
+        self.changes.append((item, n))
+
+    def take(self, item, n):
+        if n < 1:
+            raise ValueError(f"bad amount: {n}")
+        if self.count(item) < n:
+            raise ValueError(f"only {self.count(item)} of {item} left")
+        self.change(item, -n)
+        self.changes.append((item, -n))
+        return self.count(item)
+
+    def count(self, item):
+        return self.counts.get(item, 0)
+
+    def undo(self):
+        if not self.changes:
+            return False
+        item, n = self.changes.pop()
+        self.change(item, -n)
+        return True
+
+    def report(self):
+        return "\n".join(f"{item}: {n}" for item, n in sorted(self.counts.items()) if n > 0)

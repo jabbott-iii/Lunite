@@ -1,0 +1,106 @@
+REMOVED = {}
+
+Store = {}
+Store.__index = Store
+setmetatable(Store, {__call = function() return setmetatable({layers = [{}]}, Store) end})
+
+function Store:get(path)
+  for i = #self.layers - 1, -1, -1 do
+    value = self.layers[i][path]
+    if value is not nil then return nil if value is REMOVED else value end
+  end
+  return nil
+end
+
+function Store:put(path, value)
+  self.layers[-1][path] = value
+end
+
+function Store:paths(start)
+  found = set()
+  for layer in self.layers do
+    for path in pairs(layer) do
+      if path:sub(0, #start) == start then found:add(path) end
+    end
+  end
+  paths = list(found)
+  paths:sort()
+  return paths
+end
+
+function Store:remove(start)
+  for path in self:paths(start) do self:put(path, REMOVED) end
+end
+
+function Store:copy(start, target)
+  for path in self:paths(start) do self:put(target + path:sub(#start), self:get(path)) end
+end
+
+function Store:count(value)
+  total = 0
+  for layer in self.layers do
+    for _, held in pairs(layer) do
+      if held == value then total = total + 1 end
+    end
+  end
+  return total
+end
+
+function Store:begin()
+  self.layers:append({})
+end
+
+function Store:finish()
+  if #self.layers == 1 then error("no transaction") end
+  return self.layers:pop()
+end
+
+function Store:commit()
+  for path, value in pairs(self:finish()) do
+    if value is REMOVED then self.layers[-1][path] = nil else self:put(path, value) end
+  end
+end
+
+function Store:changes()
+  if #self.layers == 1 then error("no transaction") end
+  paths, result = [], []
+  for path in pairs(self.layers[-1]) do paths:append(path) end
+  paths:sort()
+  for path in paths do
+    before, after = self.layers[-2][path], self:get(path)
+    if before != after then result:append([path, before, after]) end
+  end
+  return result
+end
+
+function run(text)
+  store, results = Store(), []
+  for line in (text + "\n"):gmatch("([^\n]*)\n") do
+    command, words = line:match("^(%S*) ?(.*)$")
+    first, rest = words:match("^(%S*) ?(.*)$")
+    if command == "set" then
+      store:put(first, rest)
+    elseif command == "get" then
+      results:append(store:get(first))
+    elseif command == "paths" then
+      results:append(store:paths(first))
+    elseif command == "count" then
+      results:append(store:count(words))
+    elseif command == "changes" then
+      results:append(store:changes())
+    elseif command == "remove" then
+      store:remove(first)
+    elseif command == "copy" then
+      store:copy(first, rest)
+    elseif command == "begin" then
+      store:begin()
+    elseif command == "commit" then
+      store:commit()
+    elseif command == "rollback" then
+      store:finish()
+    else
+      error(f"unknown command: {command}")
+    end
+  end
+  return results
+end

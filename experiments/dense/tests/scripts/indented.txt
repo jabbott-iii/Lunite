@@ -1,0 +1,77 @@
+-- Bodies that indentation holds, in every place that has one.
+fn check(name, got, want): if str(got) != want: print("{name}: got {got}, want {want}")
+fn count(xs, limit):
+    total = 0
+    for x in xs:
+        if x > limit: continue
+        total += x
+    total
+
+check("count", count([1, 9, 2], 5), "3")
+fn sign(n):
+    if n < 0: "-"
+    else if n > 0: "+"
+    else: "0"
+check("sign", (sign(-1), sign(0), sign(1)), r'("-", "0", "+")')
+fn describe(v): match v:
+    0 => "zero"
+    1, 2 => "small"
+    (a, b) =>
+        c = a + b
+        c * 2
+    {kind} => kind
+    n if n > 50 => return "big"
+    _ => "other"
+check("match", [describe(v) for v in [0, 2, (1, 2), {kind: 5}, 99, 7]], r'["zero", "small", 6, 5, "big", "other"]')
+x = if 1 > 2: "a"
+else: "b"
+check("if value", x, "b")
+y = try:
+    error("bad", 0)
+catch e:
+    e + "!"
+check("try", y, "bad!")
+type Vec(x, y = 0):
+    fn len(): (x ** 2 + y ** 2) ** 0.5
+    fn scale(k):
+        x *= k
+        y *= k
+        self
+
+    fn __add(o): Vec(x + o.x, y + o.y)
+type Empty(a)
+v = Vec(3, 4)
+check("type", (v.len(), v.scale(2), v + v, Empty(1)), "(5.0, Vec(6, 8), Vec(12, 16), Empty(1))")
+add = fn(a, b) a + b
+check("fn", [1, 2].sum(fn(n) add(n, 1)), "5")
+m = {
+    a: 1,
+  b: 2,
+}
+check("map", m, "\{a: 1, b: 2}")
+total = 10
+  + 5
+  - 3
+check("continue", total, "12")
+i = 0
+while true:
+    i += 1
+    -- a comment at another depth
+  -- and one more
+    if i > 3: break
+check("while", i, "4")
+fn outer():
+    n = 0
+    fn inner():
+        nonlocal n
+        n += 1
+    inner(); inner()
+    n
+check("nested", outer(), "2")
+fn early(u):
+    if u == nil: return "none"
+    for t in u:
+        if t == 2: return t
+    -1
+check("early", (early(nil), early([1, 2]), early([])), r'("none", 2, -1)')
+print("done")

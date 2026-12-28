@@ -34,7 +34,7 @@ the logic lives.
 | `lunite init` | Makes the current folder a script crate, leaving its files as they are; in a folder with a `Cargo.toml`, adds the `[package.metadata.lunite]` table and the dependency on `lunite-package`, keeping its comments and layout | M14.6 |
 | `lunite sync` | Writes the crate's `src/scripts.rs` from its `Cargo.toml` and its modules | M14.6 |
 | `lunite explain <code>` | Prints the page of a diagnostic code | M15.6 |
-| `lunite primer` | Prints one page on how Lunite differs from Lua and from Python; from M17.9 on, a reference of at most 1,500 tokens | M15.7 |
+| `lunite primer` | Prints one page on how Lunite differs from Lua and from Python; from M17.9 on, a reference of at most 4,200 bytes, about 1,500 tokens | M15.7 |
 | `lunite api [name]` | Lists the library's modules, or prints one function's signature and an example (ADR-0095) | M17.9 |
 | `lunite outline <file>` | Prints a file's signatures without its bodies (ADR-0095) | M17.9 |
 | `lunite mcp` | Serves three tools to an AI application on standard input and output (ADR-0104) | M17.13 |
@@ -689,7 +689,8 @@ The page names each Lua habit in the table of [`lint.md`](lint.md#library-positi
 Python habit that gets a hint: the names in [`vm.md`](vm.md#errors), and the syntax in
 [`syntax.md`](syntax.md#pythons-syntax-adr-0083). It describes the binary it is part of, so a task
 that changes what the page says changes the page too. M17.9 rewrites it as a reference that compares
-Lunite with no other language (ADR-0095).
+Lunite with no other language (ADR-0095). That reference holds at most 4,200 bytes, which ADR-0106
+sets to stand for 1,500 tokens.
 
 ## `lunite mcp` (ADR-0104)
 

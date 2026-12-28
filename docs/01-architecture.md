@@ -179,6 +179,8 @@ benches/python/       the same programs in Python, which ADR-0097 timed; no chec
 benches/ruby/         the same programs in Ruby, with others in perl/ and javascript/
 benches/compare.py    times the programs in every language, for the website's charts
 experiments/          the reference and the programs for the test of the dense syntax (M17.1–M17.3)
+  dense/              the translator that runs them, a package outside the workspace
+  tasks/              the test on AI models: its tasks, its checks, and every answer
 docs/                 these documents
   assets/             the logo and the README's banner, as SVG
 site/                 the website: static files that load nothing from another site

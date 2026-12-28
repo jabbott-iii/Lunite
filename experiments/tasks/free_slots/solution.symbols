@@ -1,0 +1,13 @@
+\minutes(time) {
+h, m = time.split(":")
+tonumber(h) * 60 + tonumber(m)
+}
+\free_slots(busy, start, stop, length) {
+slots = []; free = start
+@ begin, end : set([(a, b) for a, b in busy]).sort() + [(stop, stop)] {
+? begin > stop { begin = stop }
+? minutes(begin) - minutes(free) >= length { slots.append([free, begin]) }
+? end > free { free = end }
+}
+slots
+}

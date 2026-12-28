@@ -1,0 +1,366 @@
+-- Scripts that fail as they run, each with the line of the error and its message.
+---
+print([1, "a"].sort())
+error: 1: attempt to compare string with number
+---
+print([[1]].tally())
+error: 1: unhashable type: 'list'
+---
+x = "a" + 5
+error: 1: attempt to add a 'string' with a 'number'
+---
+x = "a" .. "b"
+print(x)
+error: 1: the ends of a range must be integers, got string
+---
+print(xs)
+xs = 5
+error: 1: local 'xs' read before assignment
+---
+fn f() {
+  print(y)
+  y = 5
+}
+f()
+error: 2: local 'y' read before assignment
+---
+xs = [1]
+print(xs.lenght)
+error: 2: a list has no field 'lenght'
+---
+xs = [1]
+
+xs.push(2)
+error: 3: a list has no method 'push'
+---
+m = {a: 1}
+print(m.b.c)
+error: 2: attempt to index a nil value (field 'b')
+---
+m = {a: 1}
+print(m.a.c.d)
+error: 2: a number has no field 'c'
+---
+fn f(a, b) a + b
+f(1)
+error: 2: bad argument count to 'f' (expected 2, got 1)
+---
+fn f(a, b) a + b
+
+f(1, 2, 3)
+error: 3: bad argument count to 'f' (expected 2, got 3)
+---
+type V(x, y = 1)
+v = V()
+error: 2: bad argument count to 'V' (expected 1 to 2, got 0)
+---
+type V(x, y = 1)
+v = V(1, 2, 3)
+error: 2: bad argument count to 'V' (expected 1 to 2, got 3)
+---
+type V(x, y = 1) { fn m(a) a }
+v = V(1)
+v.m()
+error: 3: bad argument count to 'm' (expected 1, got 0)
+---
+type V(x)
+v = V(1)
+v.z = 5
+error: 3: a V has no field 'z'
+---
+type V(x)
+v = V(1)
+print(v + 1)
+error: 3: attempt to perform arithmetic on a V value
+---
+type V(x)
+print(V(1) < V(2))
+error: 2: attempt to compare two V values
+---
+type V(x)
+for a in V(1) { print(a) }
+error: 2: attempt to loop over a V value
+---
+type V(x)
+print(#V(1))
+error: 2: attempt to get length of a V value
+---
+type V(x)
+print(3 in V(1))
+error: 2: attempt to test membership in a V value
+---
+type V(x)
+print(V(1)[0], 1)
+error: 2: attempt to index a V value
+---
+type V(x)
+V(1)()
+error: 2: attempt to call a V value
+---
+type V(x) { fn __add(o) x + o }
+print(V(1) + 2)
+print(2 + V(1))
+error: 3: attempt to perform arithmetic on a V value
+---
+print({} + 1)
+error: 1: attempt to perform arithmetic on a map value
+---
+print({a: 1} < 5)
+error: 1: attempt to compare map with number
+---
+print([1] < {})
+error: 1: attempt to compare list with map
+---
+"abc".x
+error: 1: a string has no field 'x'
+---
+s = "abc"
+s.x
+error: 2: a string has no field 'x'
+---
+s = "abc"
+print(s.x)
+error: 2: a string has no field 'x'
+---
+s = "abc"
+print(s[9])
+error: 2: string index out of range
+---
+xs = [1, 2]
+xs[2] = 5
+error: 2: list index out of range
+---
+t = (1, 2)
+t[0] = 5
+error: 2: a tuple cannot be changed
+---
+xs = [1, 2]
+print(xs["a"])
+error: 2: a list index must be an integer, got string
+---
+xs = [1, 2]
+print(xs[1.5])
+error: 2: a list index must be an integer, got 1.5
+---
+n = 5
+print(n.x)
+error: 2: a number has no field 'x'
+---
+n = nil
+print(n[0])
+error: 2: attempt to index a nil value (local 'n')
+---
+n = nil
+n.x = 5
+error: 2: attempt to index a nil value (local 'n')
+---
+n = nil
+for x in n { print(x) }
+error: 2: attempt to loop over a nil value
+---
+for x in 5 { print(x) }
+error: 1: attempt to loop over a number value
+---
+for a, b in [(1, 2), (1, 2, 3)] { print(a) }
+error: 1: expected 2 values, got 3
+---
+for a, b, c in {x: 1} { print(a) }
+error: 1: expected 3 values, got 2
+---
+a, b = [1]
+error: 1: expected 2 values, got 1
+---
+for i in 0..nil { print(i) }
+error: 1: the ends of a range must be integers, got nil
+---
+for i in 0.."a" { print(i) }
+error: 1: the ends of a range must be integers, got string
+---
+x = 0..2.5
+error: 1: the ends of a range must be integers, got 2.5
+---
+print([1, 2].sum(fn(a, b) a))
+error: 1: bad argument #1 to 'sum' (function of 1 parameter expected, got one of 2)
+---
+xs = [3, 1]
+xs.sort(fn(a, b) a < b)
+error: 2: bad argument #1 to 'sort' (function of 1 parameter expected, got one of 2)
+---
+print(max([3, 1], fn(a, b) a < b))
+error: 1: bad argument #2 to 'max' (function of 1 parameter expected, got one of 2)
+---
+print({a: 1}.sort(fn(a, b, c) c))
+error: 1: bad argument #1 to 'sort' (function of 2 parameters expected, got one of 3)
+---
+fn both(a, b) a + b
+print([1].sort(fn(x) both(x)))
+error: 2: bad argument count to 'both' (expected 2, got 1)
+---
+print(max(5))
+error: 1: bad argument #1 to 'max' (list, tuple, or set expected, got number)
+---
+print(min(1, "a"))
+error: 1: attempt to compare string with number
+---
+m = {a: 1}
+
+print(sum(m))
+error: 3: bad argument #1 to 'sum' (list, tuple, or set expected, got map)
+---
+print(sum([1], 5))
+error: 1: bad argument #2 to 'sum' (function expected, got number)
+---
+print([1, "a"].sum())
+error: 1: attempt to add a 'number' with a 'string'
+---
+print([1, 2].sort(5))
+error: 1: bad argument #1 to 'sort' (function expected, got number)
+---
+print([1, 2].max(fn(x) x.y))
+error: 1: a number has no field 'y'
+---
+fn k(x) {
+  error("inside {x}")
+}
+xs = [1, 2]
+print(xs.max(k))
+error: 2: inside 1
+---
+print("a".split(""))
+error: 1: bad argument #1 to 'split' (empty separator)
+---
+print("a".replace("", "b"))
+error: 1: bad argument #1 to 'replace' (empty string to replace)
+---
+print("a".rep("x"))
+error: 1: bad argument #2 to 'string.rep' (number expected, got string)
+---
+print("a".find("["))
+error: 1: malformed pattern (missing ']')
+---
+print([1].join(","))
+error: 1: a list has no method 'join'
+---
+print(",".join([1]))
+error: 1: sequence item 0: expected string instance, number found
+---
+print(",".join({a: 1}))
+error: 1: bad argument #1 to 'join' (list, tuple, or set expected, got map)
+---
+print(list({a: 1}))
+error: 1: bad argument #1 to 'list' (list, tuple, or set expected, got map)
+---
+print(list("abc"))
+error: 1: bad argument #1 to 'list' (list, tuple, or set expected, got string)
+---
+print(set(5))
+error: 1: bad argument #1 to 'set' (list, tuple, or set expected, got number)
+---
+m = {[[1]]: 2}
+error: 1: unhashable type: 'list'
+---
+m = {}
+m[[1]] = 2
+error: 2: unhashable type: 'list'
+---
+m = {}
+m[nil] = 2
+error: 2: map key is nil
+---
+m = {}
+print(m[[1]])
+error: 2: unhashable type: 'list'
+---
+print(map([1]))
+error: 1: element 0 is not a pair
+---
+print(range(1, 5, 0))
+error: 1: bad argument #3 to 'range' (step is zero)
+---
+print(range("a"))
+error: 1: bad argument #1 to 'range' (integer expected, got string)
+---
+print([1, 2][::0])
+error: 1: slice step is zero
+---
+print(json({[1]: 2}))
+error: 1: JSON key must be a string, got integer
+---
+print(json(0.0 / 0 if false else set([1])))
+error: 1: cannot write a set as JSON
+---
+print(json.parse("[1,"))
+error: 1: invalid JSON at byte 3: expected a value, found the end of the document
+---
+print(json.parse(r'{"a": 1, "a": 2}'))
+error: 1: invalid JSON at byte 9: the key "a" is in the object twice
+---
+x = match 5 {
+  1 => 2
+  3 => 4
+}
+error: 1: no arm matches 5
+---
+math.maxx(1, 2)
+error: 1: attempt to call a nil value (field 'maxx')
+---
+m = math
+m.maxx(1, 2)
+error: 2: a map has no method 'maxx'
+---
+m = math
+m.max("a", 2)
+error: 2: attempt to compare string with number
+---
+math.floor("a")
+error: 1: bad argument #1 to 'floor' (number expected, got string)
+---
+api = {n: 5}
+api.n()
+error: 2: attempt to call a number value (field 'n')
+---
+api = {n: 5}
+api.zip()
+error: 2: a map has no method 'zip'
+---
+assert(1 == 2, "no")
+error: 1: no
+---
+fn f() {
+  error("deep", 2)
+}
+f()
+error: 4: deep
+---
+f = 5
+f(1)
+error: 2: attempt to call a number value (local 'f')
+---
+r = [1, 2]
+  .sort()
+  .bad()
+error: 3: a list has no method 'bad'
+---
+r = [1, 2]
+  .sort()
+  .sum(fn(x)
+    x.y)
+error: 4: a number has no field 'y'
+---
+fn f() {
+  a = 1
+
+  a + nil
+}
+f()
+error: 4: attempt to perform arithmetic on a nil value
+---
+print(1 +
+  nil)
+error: 1: attempt to perform arithmetic on a nil value
+---
+x = {
+  a: 1,
+  b: nil + 1,
+}
+error: 3: attempt to perform arithmetic on a nil value

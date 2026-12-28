@@ -1,0 +1,24 @@
+\shortest_path(grid, start, goal) {
+queue = [start]
+previous = {[start]: start}
+@ cell : queue {
+? cell == goal {
+path = []
+@@ cell != start { path.append(cell); cell = previous[cell] }
+path.append(start)
+path.reverse()
+$ path
+}
+x, y = cell
+@ dx, dy : [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+nx, ny = x + dx, y + dy
+? nx >= 0 && ny >= 0 && grid?[ny]?[nx] ?? "#" != "#" && (nx, ny) not in previous {
+previous[(nx, ny)] = cell
+queue.append((nx, ny))
+}
+}
+}
+}
+grid = [[".", "#", "."], [".", "#", "."], [".", ".", "."]]
+path = shortest_path(grid, (0, 0), (2, 0))
+print(#path, path[2])

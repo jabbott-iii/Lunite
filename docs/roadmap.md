@@ -4407,12 +4407,10 @@ On 2026-12-26 the owner approved a new order and three more tasks: M18.6, M18.7,
 make the limits cover the work, the memory, and the stack that they miss today. They come before
 M18's other tasks, because the default that M18.4 builds is only as safe as those limits.
 
-M17.1, M17.2, and M17.3, which test the dense syntax on real models, are listed here before M18's
-own tasks, because their answer decides whether the rest of M17 goes on. They keep their IDs, and
-M17's goal and exit criteria cover them. No task of M18 depends on them, so the work goes on while
-the models run: start the tasks listed after M17.3 in the order they are listed, M18.6 first, by
-giving each one's ID to `/next-task`, the instructions for a coding agent in
-`.claude/skills/next-task/`.
+M17.1, M17.2, and M17.3, which tested the dense syntax on real models, are listed here before M18's
+own tasks, because their answer decided whether the rest of M17 goes on. On 2026-12-27 the owner
+decided that it does (ADR-0106: Lunite keeps the dense syntax). The three tasks keep their IDs, and
+M17's goal and exit criteria cover them. M18's own tasks come next, in the order they are listed.
 
 - [x] **M17.1 — docs: the grammar and the reference that the test uses**
   - Note: 2026-12-26, [`specs/dense.md`](specs/dense.md) holds the grammar, the library's design,
@@ -4465,7 +4463,19 @@ giving each one's ID to `/next-task`, the instructions for a coding agent in
       rule has an example.
   - Verify: read the rendered document
 
-- [ ] **M17.2 — experiment: run the dense syntax by translating it**
+- [x] **M17.2 — experiment: run the dense syntax by translating it**
+  - Note: 2026-12-27, `experiments/dense/` holds the translator and `library.lit`, and its
+    `README.md` says how to run a program, and where a translated one differs. Its tests run the six
+    programs in both forms, in both without optional spaces, and in copies written with indentation
+    and with symbols. They also run every example of [`specs/dense.md`](specs/dense.md) and of the
+    reference.
+  - Note: 2026-12-27, neither indentation nor symbols saves tokens on the six programs with the
+    denser library: they take 855 and 851 tokens, and the syntax itself 847.
+  - Note: 2026-12-27, a throwaway script changed a few tokens of the programs at random, 97,860
+    times. The translator crashed on none, and today's compiler accepted each of the 15,505 that it
+    translated. An earlier run found two mistakes, which now have tests.
+  - Note: 2026-12-27, CI doesn't run the package's tests, because the package is outside the
+    workspace and M17.8 deletes it.
   - Note (from M17.1): today's tables can't stand for the maps of
     [`specs/dense.md`](specs/dense.md#maps), which keep their order, count their keys with `#`, and
     print their contents. The library script needs a map of its own, and `type` must give `"map"`
@@ -4485,11 +4495,46 @@ giving each one's ID to `/next-task`, the instructions for a coding agent in
       name and line in an error.
   - Verify: `cargo test --manifest-path experiments/dense/Cargo.toml --locked`
 
-- [ ] **M17.3 — experiment: test the syntax on real models, and settle it**
+- [x] **M17.3 — experiment: test the syntax on real models, and settle it**
   - Note: 2026-12-26, M18 changes the interpreter while the models run, so every run uses one saved
     release build.
+  - Note: 2026-12-27, the owner chose to run the models on the owner's own subscriptions, through
+    their makers' command-line tools: `claude`, `codex`, and Google's `agy`. The models are Claude
+    Opus 5.6, GPT-6.2 Sol, Gemini 4 Hydrogen, Claude Haiku 5.5, and GPT-6 Luna. DeepSeek V4.1 Flash,
+    which the agent had also suggested, is in none of the subscriptions. The rest of the agent's
+    proposal stands: at most $100, counted at the prices of the makers' APIs, with a pilot first;
+    tasks from about 200 to 2,000 tokens long in Python; and a decision by the count for one session
+    of all eight tasks.
+  - Note: 2026-12-27, the owner then added a subscription to GitHub Copilot. Of the models that only
+    it offers, Kimi K3.1 Pro and MAI Code 2 joined the test, in Python, the dense syntax, and the
+    forms that the next note adds. Grok 4.7 was tried and left out: it thought for five minutes on
+    an answer, for about $0.15, and then stopped to look for tools that the test doesn't give it.
+  - Note: 2026-12-27, the agent added three forms after the pilot, which pointed to Python: Python
+    without the parts that Lunite would lack, today's syntax, and Lua 5.5. They show what else
+    Lunite could read, and at what price. The agent also added whole sessions, all eight tasks in
+    one conversation, because the owner decides by the count for one session. A small run at a low
+    effort checks that the result doesn't depend on how long a model thinks.
+  - Note: 2026-12-27, [`experiments/tasks/`](../experiments/tasks/README.md) holds the results, with
+    every answer. Every model cost less in Python than in the dense syntax, which cost 1.45 to
+    2.60 times as much, and no variant changed that. Python without the missing parts came closest,
+    at 0.87 to 1.29 times. The runs used a release build of commit `c382f2c`.
+  - Note: 2026-12-27, the agent gave the owner four ways to go on: that limited Python, which it
+    recommended, today's syntax, Lua 5.5, and the dense syntax. The owner chose the dense syntax, so
+    every task goes on as planned. ADR-0106 records the choice, the changes to the syntax and its
+    library, and the limit that stands for 1,500 tokens: 4,200 bytes. The owner also changed an
+    assumption of the [overview](00-overview.md#assumptions), that models write the dense syntax
+    about as reliably as Python, to what the test found.
   - Note (from M17.1): each prompt in the dense syntax holds `experiments/reference.md` whole. A
     variant needs a copy of it with its examples in that variant's form.
+  - Note (from M17.2): run each answer as `experiments/dense/README.md` says, with a release build
+    of the translator. An error that `lunite run` shows holds the translated line, and its hint is
+    for today's syntax. Give the model the message, and the line of its own program that the message
+    names.
+  - Note (from M17.2): the translator settled six details that the grammar left open, such as the
+    type of a type. ADR-0106 keeps them, and [`specs/dense.md`](specs/dense.md) states them.
+  - Note (from M17.2): a translated program is slower than the final syntax will be, so the time an
+    answer takes says nothing about the design. Lunite code can drop the extra arguments that a
+    library function passes only with the `debug` library, so run the answers without `--sandbox`.
   - Note (from M17.1): the grammar refuses forms that a model may write from habit, such as named
     arguments, `f"…"`, `{a, b}` as a map, and `def`. Count how often each appears, because each is a
     choice in [`specs/dense.md`](specs/dense.md#choices-for-the-owner) that can still change.
@@ -4862,6 +4907,9 @@ On 2026-12-26 the owner approved a new order, in three parts:
     lists what the syntax needs from the VM besides the instruction for `.`: one that takes a value
     apart, a `try` whose body can return or leave a loop, and an error for a field that a value
     lacks.
+  - Note (from M17.3): the answers in `experiments/tasks/results/` that pass are programs to test
+    with: 329 in the forms `dense` and `compact`. Of those, 73 call `sum`, `min`, or `max` as a
+    method, as the test had them. ADR-0106 made the three functions, so convert these calls first.
   - Depends: M17.4
   - Do:
     - Compile it: a body's last expression as its result, defaults for parameters, maps, `??`, `?.`,
@@ -4877,6 +4925,12 @@ On 2026-12-26 the owner approved a new order, in three parts:
     reaching a field by its slot come with the task that builds them, from byte 93 on.
   - Note (from M17.5): run the programs of M17.3 that this task makes possible, and check that they
     print what they print through the translator.
+  - Note (from M17.3): 2026-12-27, for an instance `v`, `2 + v` is an error, because an operator
+    asks only the type on its left (ADR-0106, and [`specs/dense.md`](specs/dense.md#types)). Today's
+    VM asks either side, and still does so for a table with a metatable.
+  - Note (from M17.3): the most common mistake of the test was a type used like a class of Python,
+    in 56 failed tries. So an `__init__`, and a field that the type's first line doesn't name, each
+    get an error whose hint says where fields go (ADR-0106).
   - Depends: M17.5
   - Do:
     - Build `type`, its instances, its methods, and its metamethods, as M17.3 settled them.
@@ -4888,9 +4942,12 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Note (from M17.5): run the programs of M17.3 that this task makes possible, and check that they
     print what they print through the translator.
   - Note (from M17.1): [`specs/dense.md`](specs/dense.md#the-denser-library) gives each function's
-    arguments, result, errors, and work. If M17.3 keeps maps that hold their order, every table gets
-    a new layout, which needs a decision record and new charges in
+    arguments, result, errors, and work. ADR-0106 keeps maps that hold their order, so every table
+    gets a new layout, which needs a decision record and new charges in
     [`specs/memory.md`](specs/memory.md). Ask the owner whether that is a task of its own.
+  - Note (from M17.3): 2026-12-27, ADR-0106 makes `sum`, `min`, and `max` functions in place of
+    methods, and gives `sort` an error for a function with too many parameters. The test's answers
+    hold that mistake 28 times.
   - Note (from M17.1): `lunite-json` holds every number as an `f64`, so it needs a value for
     integers before `json.parse` can keep those above 2^53. The functions of `table` read a table's
     length with `#`, so check each of them if `#` counts a map's keys.
@@ -4921,10 +4978,13 @@ On 2026-12-26 the owner approved a new order, in three parts:
     `crates/cli/tests/site.rs` runs, and `site/site.js` colors that syntax's keywords. Convert both.
   - Note (from M15.9): `skills/lunite/` holds today's syntax too, in its examples and its tables of
     habits. `crates/cli/tests/skill.rs` runs them, so it fails until they are converted.
-  - Note (from M17.1): if M17.3 keeps the maps of [`specs/dense.md`](specs/dense.md#maps), a table's
-    length, order, type name, and text change too. The conformance scripts compare these with what
-    PUC-Rio's Lua prints, so the list under `Accept` of what may change needs the owner's agreement
-    again.
+  - Note (from M17.1): ADR-0106 keeps the maps of [`specs/dense.md`](specs/dense.md#maps), so a
+    table's length, order, type name, and text change too. The conformance scripts compare these
+    with what PUC-Rio's Lua prints, so the list under `Accept` of what may change needs the owner's
+    agreement again.
+  - Note (from M17.3): 2026-12-27, by ADR-0106, `setmetatable` reads a metatable once.
+    `tests/extensions/gc/finalizers.lit` takes `__gc` out of one that is in use, so its output
+    changes, and the same list must name it.
   - Depends: M17.6, M17.7, M15.8
   - Do:
     - Write a converter from today's lossless tree to the new syntax, and run it on the scripts in
@@ -4943,6 +5003,8 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Note: 2026-12-26, this task now waits for M4.8, the owner's choice, so that the reference covers
     type annotations and the strict checks from the start.
   - Note (from M17.1): start from `experiments/reference.md`, which M17.3 tests on real models.
+  - Note (from M17.3): 2026-12-27, the limit is 4,200 bytes (ADR-0106). The page that the test used
+    takes 4,149 of them. It still calls `sum`, `min`, and `max` methods, so change that line.
   - Depends: M17.8, M4.8
   - Do:
     - Rewrite the primer as the reference of ADR-0095, and build `api` and `outline`, which
@@ -4961,6 +5023,9 @@ On 2026-12-26 the owner approved a new order, in three parts:
     `--fix` to the skill's steps.
   - Note: 2026-12-26, this task now waits for M4.8, the owner's choice, so that it covers the errors
     of the strict checks too.
+  - Note (from M17.3): 2026-12-27, a [table of
+    mistakes](../experiments/tasks/README.md#what-went-wrong-in-the-dense-forms) counts what models
+    wrote from habit, and `experiments/tasks/results/` holds every answer.
   - Depends: M17.8, M4.8
   - Do:
     - Give each syntax error, and each construct of another language that M17.3 saw models write,
@@ -5041,6 +5106,12 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Note: 2026-12-26, this task no longer needs Lunite to win before its box is ticked, the owner's
     choice, because a loss would have held up the release for good. Goal 12 of
     [`00-overview.md`](00-overview.md#goals), fewer tokens than in Python, stays as it is.
+  - Note (from M17.3): 2026-12-27, the first test is what this one is compared with. A session cost
+    a median of 1.77 times Python's price in the dense syntax, and no model cost less in it than in
+    Python. A median above 1.77 reopens ADR-0106.
+  - Note (from M17.3): `experiments/tasks/tasks.py` runs the dense forms through the translator,
+    which M17.8 deletes, so make it run the finished binary. The tasks and every answer are public,
+    so a model that came out after December 2026 may have seen them in its training.
   - Depends: M17.9, M17.10, M17.12, M17.13
   - Decide first: which models run it, and the most it may cost.
   - Do:
@@ -5568,6 +5639,8 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
 - [ ] **M6.8 — types: classes and strict arity**
   - Note: 2026-12-25, M17.6 builds types with methods in place of M4.5's classes, so this task
     checks those, with the inheritance that M17.3 settles, if any.
+  - Note (from M17.3): 2026-12-27, there is no inheritance: ADR-0106 keeps the types of
+    [`specs/dense.md`](specs/dense.md#types) as they are.
   - Depends: M17.6, M4.7, M6.5
   - Note: 2026-12-22, the owner's choice (ADR-0086): Lunite is strict only, so argument counts are
     checked in every checked file. A function that takes fewer arguments than a library passes it is
@@ -5685,6 +5758,8 @@ never started (ADR-0096). Its ID isn't used again.
 - [ ] **M7.4 — fmt: layout and comments**
   - Note: 2026-12-25, the formatter prints the one form of the dense syntax, without optional spaces
     if M17.3 shows that models handle it as reliably (ADR-0094), so this task depends on M17.8.
+  - Note (from M17.3): 2026-12-27, the test didn't show that, so the formatter writes the optional
+    spaces (ADR-0106).
   - Depends: M1.7, M17.8
   - Do:
     - Build the document layout and the printer of [`specs/fmt.md`](specs/fmt.md#layout).

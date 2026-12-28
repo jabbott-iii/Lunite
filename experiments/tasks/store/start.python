@@ -1,0 +1,93 @@
+REMOVED = object()
+
+class Store:
+    def __init__(self):
+        self.layers = [{}]
+
+    def get(self, path):
+        for layer in reversed(self.layers):
+            if path in layer:
+                return None if layer[path] is REMOVED else layer[path]
+        return None
+
+    def put(self, path, value):
+        self.layers[-1][path] = value
+
+    def paths(self, start):
+        found = set()
+        for layer in self.layers:
+            for path in layer:
+                if path.startswith(start):
+                    found.add(path)
+        return sorted(found)
+
+    def remove(self, start):
+        for path in self.paths(start):
+            self.put(path, REMOVED)
+
+    def copy(self, start, target):
+        for path in self.paths(start):
+            self.put(target + path[len(start):], self.get(path))
+
+    def count(self, value):
+        total = 0
+        for layer in self.layers:
+            for held in layer.values():
+                if held == value:
+                    total += 1
+        return total
+
+    def begin(self):
+        self.layers.append({})
+
+    def end(self):
+        if len(self.layers) == 1:
+            raise ValueError("no transaction")
+        return self.layers.pop()
+
+    def commit(self):
+        for path, value in self.end().items():
+            if value is REMOVED:
+                self.layers[-1].pop(path, None)
+            else:
+                self.put(path, value)
+
+    def changes(self):
+        if len(self.layers) == 1:
+            raise ValueError("no transaction")
+        result = []
+        for path in sorted(self.layers[-1]):
+            before = self.layers[-2].get(path)
+            after = self.get(path)
+            if before != after:
+                result.append([path, before, after])
+        return result
+
+def run(text):
+    store = Store()
+    results = []
+    for line in text.split("\n"):
+        command, *words = line.split(" ")
+        if command == "set":
+            store.put(words[0], " ".join(words[1:]))
+        elif command == "get":
+            results.append(store.get(words[0]))
+        elif command == "paths":
+            results.append(store.paths(words[0]))
+        elif command == "count":
+            results.append(store.count(" ".join(words)))
+        elif command == "changes":
+            results.append(store.changes())
+        elif command == "remove":
+            store.remove(words[0])
+        elif command == "copy":
+            store.copy(words[0], words[1])
+        elif command == "begin":
+            store.begin()
+        elif command == "commit":
+            store.commit()
+        elif command == "rollback":
+            store.end()
+        else:
+            raise ValueError(f"unknown command: {command}")
+    return results

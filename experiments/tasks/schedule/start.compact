@@ -1,0 +1,25 @@
+type Job(name,minutes,needs){}
+fn read_job(line){
+head,needs=line.split(":")
+name,minutes=head.split()
+Job(name,tonumber(minutes),needs.split())
+}
+fn read_jobs(text)[read_job(line)for line in text.split("\n")if line!=""]
+fn is_ready(job,done){
+if job.name in done{return false}
+for name in job.needs{if name not in done{return false}}
+true
+}
+fn schedule(text){
+jobs=read_jobs(text)
+done=set()
+plan=[]
+time=0
+while#plan<#jobs{
+job=[job for job in jobs if is_ready(job,done)][0]
+plan.append([job.name,time])
+time+=job.minutes
+done.add(job.name)
+}
+plan
+}

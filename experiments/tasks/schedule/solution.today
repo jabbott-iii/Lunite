@@ -1,0 +1,67 @@
+function read_job(line)
+  name, minutes, priority, needs = line:match("^(%S+)%s+(%d+)%s*([+-]?%d*)%s*:(.*)$")
+  names = []
+  for need in needs:gmatch("%S+") do names:append(need) end
+  return {name = name, minutes = tonumber(minutes), priority = tonumber(priority) or 0, needs = names}
+end
+
+function read_jobs(text)
+  jobs = []
+  for line in text:gmatch("[^\n]+") do jobs:append(read_job(line)) end
+  return jobs
+end
+
+-- The jobs from `name` to `goal`, each followed by one that it needs, or nil.
+function path(needs, name, goal, seen)
+  seen:add(name)
+  for other in needs[name] do
+    if other == goal then return [name, goal] end
+    if other not in seen then
+      rest = path(needs, other, goal, seen)
+      if rest then return [name] + rest end
+    end
+  end
+end
+
+function check(jobs)
+  needs = {}
+  for job in jobs do needs[job.name] = job.needs end
+  for job in jobs do
+    for name in job.needs do
+      if name not in needs then error(f"{job.name} needs {name}, which is not a job") end
+    end
+  end
+  for job in jobs do
+    circle = path(needs, job.name, job.name, set())
+    if circle then error("circle: " + (" > "):join(circle)) end
+  end
+end
+
+function next_job(jobs, started, done)
+  best = nil
+  for job in jobs do
+    ready = job.name not in started and set(job.needs) <= done
+    if ready and (best is nil or job.priority > best.priority) then best = job end
+  end
+  return best
+end
+
+function schedule(text, workers)
+  workers = 1 if workers is nil else workers
+  jobs, ends, plan, time = read_jobs(text), {}, [], 0
+  check(jobs)
+  while #plan < #jobs do
+    done, running = set(), []
+    for name, stop in pairs(ends) do
+      if stop <= time then done:add(name) else running:append(stop) end
+    end
+    job = next_job(jobs, ends, done) if #running < workers else nil
+    if job then
+      ends[job.name] = time + job.minutes
+      plan:append([job.name, time, ends[job.name]])
+    else
+      time = math.min(running:unpack())
+    end
+  end
+  return plan
+end

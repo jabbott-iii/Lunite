@@ -1,0 +1,17 @@
+function log_report(text, top)
+  levels, counts, messages, invalid = {}, {}, [], 0
+  for line in (text + "\n"):gmatch("([^\n]*)\n") do
+    level, message = line:match("^%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d (%u+) (.+)$")
+    if level then
+      levels[level] = (levels[level] or 0) + 1
+      if message not in counts then messages:append(message) end
+      counts[message] = (counts[message] or 0) + 1
+    elseif line != "" then
+      invalid = invalid + 1
+    end
+  end
+  messages:sort(function(message) return (-counts[message], message) end)
+  ranked = []
+  for message in messages:slice(0, top) do ranked:append([message, counts[message]]) end
+  return {levels = levels, top = ranked, invalid = invalid}
+end

@@ -1,0 +1,2 @@
+\top_words(text, n) text.lower().find_all("%a+").tally().sort(\(w, c) (-c, w))[:n]
+@ w, c : top_words("the cat and the dog and the bird", 2) { print("{w}: {c}") }

@@ -13,9 +13,10 @@ the strict checks in M4. ADR-0006 (types), ADR-0007 (classes, replaced in part b
 ADR-0024 (the details Python's operators and 0-based indexes leave open), ADR-0026 (the details of
 ADR-0025's features), and ADR-0086 (strict only) shaped it.
 
-A denser syntax will replace the one this spec describes (ADR-0094). [`dense.md`](dense.md) holds
-its grammar, M17.3 settles it with a test on real models, and M17.8 moves it here. Until then, this
-spec describes what Lunite runs.
+ADR-0094 replaces the syntax that this spec describes with a denser one, and [`dense.md`](dense.md)
+holds its grammar. ADR-0106 keeps that choice after a test in which every model cost less in Python.
+M17.4 to M17.7 build the new syntax, and M17.8 moves it into this spec. Until then, this spec
+describes what Lunite runs.
 
 [One page](../../crates/cli/pages/primer.md), which `lunite primer` prints, shows the differences
 that a reader who knows Lua or Python meets first, with the exact output or error of each example.
@@ -642,7 +643,7 @@ end
 
 This section was never built. ADR-0094 replaces its syntax: `type Point(x, y) { … }` declares a
 type, whose methods name its fields directly. [`dense.md`](dense.md#types) starts from the behavior
-below and says what changes, M17.3 settles it, and M17.6 builds it.
+below and says what changes, and M17.6 builds it.
 
 ```text
 stat      ::= ['local' | 'global'] 'class' Name ['extends' Name {'.' Name}] {member} 'end'

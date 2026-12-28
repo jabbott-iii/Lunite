@@ -1,0 +1,51 @@
+class Job:
+    def __init__(self, name, minutes, priority, needs):
+        self.name = name
+        self.minutes = minutes
+        self.priority = priority
+        self.needs = needs
+
+def read_job(line):
+    head, needs = line.split(":")
+    name, minutes, *priority = head.split()
+    return Job(name, int(minutes), int(priority[0]) if priority else 0, needs.split())
+
+def read_jobs(text):
+    return [read_job(line) for line in text.split("\n") if line != ""]
+
+def path(needs, name, goal, seen):
+    """The jobs from `name` to `goal`, each followed by one that it needs."""
+    seen.add(name)
+    for other in needs[name]:
+        if other == goal:
+            return [name, goal]
+        if other not in seen and (rest := path(needs, other, goal, seen)):
+            return [name] + rest
+    return None
+
+def check(jobs):
+    needs = {job.name: job.needs for job in jobs}
+    for job in jobs:
+        for name in job.needs:
+            if name not in needs:
+                raise ValueError(f"{job.name} needs {name}, which is not a job")
+    for name in needs:
+        if circle := path(needs, name, name, set()):
+            raise ValueError("circle: " + " > ".join(circle))
+
+def schedule(text, workers=1):
+    jobs = read_jobs(text)
+    check(jobs)
+    ends = {}
+    plan = []
+    time = 0
+    while len(plan) < len(jobs):
+        done = {name for name, end in ends.items() if end <= time}
+        ready = [job for job in jobs if job.name not in ends and done.issuperset(job.needs)]
+        if ready and len(ends) - len(done) < workers:
+            job = max(ready, key=lambda job: job.priority)
+            ends[job.name] = time + job.minutes
+            plan.append([job.name, time, ends[job.name]])
+        else:
+            time = min(end for end in ends.values() if end > time)
+    return plan

@@ -1,0 +1,28 @@
+class Job:
+    def __init__(self, name, minutes, needs):
+        self.name = name
+        self.minutes = minutes
+        self.needs = needs
+
+def read_job(line):
+    head, needs = line.split(":")
+    name, minutes = head.split()
+    return Job(name, int(minutes), needs.split())
+
+def read_jobs(text):
+    return [read_job(line) for line in text.split("\n") if line != ""]
+
+def is_ready(job, done):
+    return job.name not in done and all(name in done for name in job.needs)
+
+def schedule(text):
+    jobs = read_jobs(text)
+    done = set()
+    plan = []
+    time = 0
+    while len(plan) < len(jobs):
+        job = [job for job in jobs if is_ready(job, done)][0]
+        plan.append([job.name, time])
+        time += job.minutes
+        done.add(job.name)
+    return plan

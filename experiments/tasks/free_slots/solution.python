@@ -1,0 +1,13 @@
+def minutes(time):
+    hours, rest = time.split(":")
+    return int(hours) * 60 + int(rest)
+
+def free_slots(busy, start, stop, length):
+    slots = []
+    free = start
+    for begin, end in sorted(busy) + [[stop, stop]]:
+        begin = min(begin, stop)
+        if minutes(begin) - minutes(free) >= length:
+            slots.append([free, begin])
+        free = max(free, end)
+    return slots

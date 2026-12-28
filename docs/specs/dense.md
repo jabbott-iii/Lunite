@@ -1,15 +1,20 @@
 # Subsystem: the dense syntax
 
-This is the grammar of the syntax that will replace the one in [`language.md`](language.md)
-(ADR-0094: a dense syntax made of constructs that models know), and the design of the library that
-goes with it. Coding agents are its readers and writers (ADR-0093: Lunite is a language for AI
-coding agents), so each choice is judged by the tokens it costs and the mistakes it causes. A token
-is a piece of text that a language model reads or writes as one unit.
+This is the grammar of the syntax that ADR-0094 plans in place of the one in
+[`language.md`](language.md), a dense one made of constructs that models know, and the design of the
+library that goes with it. Coding agents are its readers and writers (ADR-0093: Lunite is a language
+for AI coding agents), so each choice is judged by the tokens it costs and the mistakes it causes. A
+token is a piece of text that a language model reads or writes as one unit.
 
-**Nothing here is built.** M17.1 wrote this document. M17.2 runs the syntax by translating it, M17.3
-tests it on real models and settles it, M17.4 to M17.7 build it, and M17.8 moves it into
-`language.md` and deletes this document. The text describes the language in the present tense, as it
-will be once those tasks are done.
+**No crate reads this syntax yet.** M17.4 to M17.7 build it, and M17.8 moves it into `language.md`
+and deletes this document. Until then, a [translator to today's
+syntax](../../experiments/dense/README.md) runs programs in it. The text describes the language in
+the present tense, as it will be after those tasks.
+
+In M17.3's [test on seven models](../../experiments/tasks/README.md), each one did the tasks for
+less in Python than in this syntax. On 2026-12-27 the owner chose to go on with it all the same
+(ADR-0106: Lunite keeps the dense syntax). That record also settles the details that were still
+open, and this document holds them.
 
 - What this document doesn't mention stays as [`language.md`](language.md) says: the values, truth,
   the meaning of each operator, positions from 0, ranges that stop before their end, scoping, and
@@ -17,7 +22,8 @@ will be once those tasks are done.
 - ADR-0094 left many details open. [Choices for the owner](#choices-for-the-owner) numbers each one
   and says how it is settled here, and what else it could be.
 - A model learns the language from [`experiments/reference.md`](../../experiments/reference.md), a
-  page of at most 1,500 tokens, and not from this document.
+  page of at most 1,500 tokens, and not from this document. That page is the one that the models of
+  the test read, so it still calls `sum`, `min`, and `max` methods. M17.9 writes the final one.
 
 ## Why this design
 
@@ -33,8 +39,9 @@ write. Four rules settled the rest, in this order:
 4. **When in doubt, refuse.** A form refused today can be allowed later without changing any
    program. A form allowed today can't be taken back.
 
-The cost is that a model's first guess is sometimes refused. M17.3 records each such guess, and
-M17.10 then allows it or gives it an error that says what to write.
+The cost is that a model's first guess is sometimes refused. The [answers of M17.3's
+test](../../experiments/tasks/README.md) hold each such guess, and M17.10 then allows it or gives it
+an error that says what to write.
 
 ## Reading the grammar
 
@@ -406,10 +413,10 @@ print(xs[4])                                 -- error: list index out of range
 ```text
 stack = [1, 2]
 stack.append(3)                          -- a list's method, which gets `stack`
-api = {get: fn(k) "got {k}", sum: 7}
+api = {get: fn(k) "got {k}", keys: 7}
 print(api.get("a"), stack, math.max(1, 2))   --> got a  [1, 2, 3]  2
-print(api.sum, {a: 1, b: 2}.sum(), list.pop(stack))   --> 7  3  3
-print({a: 1, sum: 2}.sum())              --> 3
+print(api.keys, {a: 1}.keys(), list.pop(stack))   --> 7  ["a"]  3
+print({a: 1, keys: 2}.keys())            --> ["a", "keys"]
 print(stack.length)                      -- error: a list has no field 'length'
 ```
 
@@ -669,6 +676,8 @@ print("id" in m, m.missing, {} == {})    --> true  nil  false
   Today it prints as `table: #7`.
 - `==` is true only for the same map, as today, where two lists are equal when their elements are.
 - What may be a key doesn't change: not `nil`, NaN, a list, or a set.
+- `list`, `tuple`, `set`, and `join` refuse a map, because its elements could be its keys or its
+  pairs. `m.keys()` and `m.values()` say which.
 
 ## Types
 
@@ -687,6 +696,7 @@ type Vec(x, y = 0) {
   fn longer(other) len() > other.len()   -- `len()` calls the instance's own method
   fn __add(other) Vec(x + other.x, y + other.y)
 }
+print(Vec, type(Vec))                             --> type Vec  type
 v = Vec(3, 4)
 print(v.len(), v.longer(Vec(1)), v + Vec(1, 1))   --> 5.0  true  Vec(4, 5)
 v.scale(2)
@@ -694,14 +704,18 @@ v.x += 1
 print(v, v is Vec, type(v), v == Vec(7, 8))       --> Vec(7, 8)  true  Vec  false
 print([Vec(3, 4), Vec(1)].sort(Vec.len)[0])       --> Vec(1, 0)
 print(v.z)                                        -- error: a Vec has no field 'z'
+print(2 + v)                                  -- error: attempt to perform arithmetic on a Vec value
 ```
 
 - `type Vec(x, y) { … }` makes the local `Vec`. Calling it makes an instance, with one argument for
   each field, under the rules for parameters, defaults included. A field that the caller doesn't
   pass gets a default, which may use the fields before it, as in
   `type Grid(w, h, cells = [0] * (w * h))`.
+- **A type is a value too.** `type(Vec)` is `"type"`, and it prints as `type Vec`.
 - **An instance has exactly the fields of its type,** at fixed places. Reading or assigning any
-  other is an error, so a misspelled field never passes as `nil`.
+  other is an error, so a misspelled field never passes as `nil`. The error's hint says to name the
+  field in the type's first line, as in `type Stack(items = [])`. Models that know Python assign
+  `self.items` in an `__init__` instead, and `fn __init__` is an error with the same hint.
 - **In a method, a field's name is the field and a method's name is the method,** to read, assign,
   and call. A parameter of the same name hides it, and `self.x` still reaches it. `self` is the
   instance. A field and a method can't have the same name.
@@ -718,6 +732,10 @@ print(v.z)                                        -- error: a Vec has no field '
 - `v in x`, `#x`, `x[k]`, and `x(…)` are errors on an instance `x`, unless its type has
   `__contains`, `__len`, `__index`, or `__call`. A `for` over one is always an error: loop over one
   of its fields.
+- **An operator asks only the type on its left,** so that `self` is always the instance: `v + 2`
+  calls `__add`, and `2 + v` is an error. As today, `a > b` is `b < a`, so `v > 2` is an error too.
+  `x in v` asks `v`. `==` asks the type on its left and then the one on its right, each with its own
+  instance as `self`. A map's own metatable still answers from either side, as today.
 - The metamethods a type can have are `__add`, `__sub`, `__mul`, `__div`, `__idiv`, `__mod`,
   `__pow`, `__unm`, `__band`, `__bor`, `__bxor`, `__bnot`, `__shl`, `__shr`, `__eq`, `__lt`, `__le`,
   `__len`, `__contains`, `__bool`, `__call`, `__index`, `__newindex`, `__tostring`, `__format`, and
@@ -730,7 +748,7 @@ print(v.z)                                        -- error: a Vec has no field '
 
 ## Type annotations
 
-M4.3 builds annotations after this syntax, so M17.3's test doesn't use them. The types mean what
+M4.3 builds annotations after this syntax, so M17.3's test didn't use them. The types mean what
 [`types.md`](types.md) says.
 
 ```text
@@ -752,7 +770,7 @@ type Pair<A, B>(left: A, right: B) {
 total: number = 0
 half = fn(x: number): number x / 2
 fn best<T>(xs: list<T>, key: fn(T): number, least: number = 0): T? {
-  xs.max(key)
+  max(xs, key)
 }
 fn names(rows: list<Row>): list<string> [r.name for r in rows]
 fn sizes(m: map<string, list<Row>>): list<number> [#rows for rows in m.values()]
@@ -793,19 +811,25 @@ print(Pair(1, "a").swap(), Pair(1, 2).with(half(3)))     --> Pair("a", 1)  Pair(
 `getmetatable` stay as library functions, for a map with weak keys and for a host's needs. A map's
 own metatable is asked before the methods that every map has.
 
+- `setmetatable(m, meta)` reads `meta` once, so a later change to `meta` has no effect on `m`.
+  `getmetatable(m)` still gives `meta` itself.
+- An empty map with a metatable of its own counts as true, as today, unless `__bool` says otherwise.
+
 ## The denser library
 
-Each function is a method of the type that its row names, so `xs.sum()` is `list.sum(xs)`. What
-isn't listed stays as [`stdlib.md`](stdlib.md) says, such as `append`, `join`, `upper`, and `math`.
-M17.7 builds these functions. `dense/`, the first of the two dense forms of the [saved
-programs](../../experiments/programs/README.md), uses only `str` and `enum` of them.
+A row that starts with a value and a `.` is a method of that value's type, so `xs.tally()` is
+`list.tally(xs)`. The others are functions. What isn't listed stays as [`stdlib.md`](stdlib.md)
+says, such as `append`, `join`, `upper`, and `math`. M17.7 builds these functions. `dense/`, the
+first of the two dense forms of the [saved programs](../../experiments/programs/README.md), uses
+only `str` and `enum` of them.
 
 ADR-0094 names `sum`, `tally`, `sort`, slices, `enum`, and JSON. Another function is here only when
 a saved program needs it, or when a common job would otherwise take a loop or a Lua pattern.
 
-`k` is a function of one element, or of a key and its value for a map. The work is what each
-function counts against the instruction limit, before it starts wherever it knows the size, and
-beside what the functions it calls count.
+`k` is a function of one element, or of a key and its value for a map. It may take fewer parameters
+than that, as any function that the library calls may (ADR-0087: the extra arguments are dropped).
+The work is what each function counts against the instruction limit, before it starts wherever it
+knows the size, and beside what the functions it calls count.
 
 | Function | Result | Its own errors | Work |
 | :- | :- | :- | :- |
@@ -813,8 +837,9 @@ beside what the functions it calls count.
 | `map(c = nil)` | A new map of the pairs in a list or a tuple, or a copy of a map. A key given twice keeps its first place and its last value | `element 2 is not a pair` | 1 for each pair |
 | `range(a, b = nil, step = 1)` | The list of integers from `a` up to and not including `b`, or down to it for a negative step. With `a` alone, from 0 to `a` | `step is zero` | 1 for each integer |
 | `xs.enum(start = 0)` | A list of the tuples `(position, element)`, counted from `start`, for a list or a tuple | | 1 for each element |
-| `c.sum(k = nil)` | 0, plus each element of a list, a tuple, or a set, or each value of a map, or what `k` gives for each | Those of `+` | 1 for each element |
-| `c.min(k = nil)`, `c.max(k = nil)` | The element for which `k`, or the element itself, is least or greatest, and the first of equals. For a map, the tuple `(key, value)`, compared by its value without `k`. `nil` when `c` is empty | Those of `<` | 1 for each element |
+| `sum(c, k = nil)` | 0, plus each element of a list, a tuple, or a set, or what `k` gives for each | Those of `+` | 1 for each element |
+| `min(c, k = nil)`, `max(c, k = nil)` | The element of `c` that is least or greatest, or for which `k` is, and the first of equals. For a map, the tuple `(key, value)`. `nil` when `c` is empty | Those of `<` | 1 for each element |
+| `min(a, b, …)`, `max(a, b, …)` | The least or the greatest of two or more values, and the first of equals | Those of `<` | 1 for each value |
 | `xs.tally()` | A map from each distinct element of a list or a tuple to how often it occurs, in the order each is first met | Those of a map's key, such as `unhashable type: 'list'` | 1 for each element |
 | `xs.sort(k = nil, reverse = false)` | Sorts a list in place, and returns that list. Equal elements keep their order | Those of `<`, and `list modified during sort` | 1 for each element and each comparison |
 | `c.sort(k = nil, reverse = false)` | For a tuple or a set, a new sorted list. For a map, a new list of the tuples `(key, value)`, sorted by `k(key, value)`, or by key | The same | The same |
@@ -827,21 +852,32 @@ beside what the functions it calls count.
 | `m.copy()` | A new map of the same keys and values | | 1 for each key |
 | `s.split(sep = nil)` | A list of the parts of `s` between each `sep`, which is plain text and not a pattern. Without `sep`, the words between runs of white space, and no empty ones | `empty separator` | 1 for each byte |
 | `s.trim()` | `s` without the white space at both ends | | 1 for each byte |
-| `s.find_all(p)` | A list of every match of the pattern `p`: the match, or its capture, or a tuple of its captures when it has several. It is what `gmatch` gives, as a list | Those of `gmatch` | 1 for each byte, and what `gmatch` counts |
+| `s.find_all(p)` | A list of every match of the pattern `p`: the match, or its capture, or a tuple of its captures when it has several. It is what `gmatch` gives, as a list, but a `^` that starts `p` holds it to the start of `s`, where `gmatch` reads a character | Those of `gmatch` | 1 for each byte, and what `gmatch` counts |
 | `s.replace(old, new)` | `s` with each `old`, as plain text, replaced by `new` | `empty string to replace` | 1 for each byte read and made |
 
-Each function checks its arguments as every library function does, with messages such as
-`bad argument #1 to 'sum' (function expected, got string)`. A function that knows how large its
-result will be also makes room for it under the memory limit before it starts. White space is what
-the pattern `%s` matches. The "first" of several elements is the one that comes first in the
-collection's order.
+- **Each function checks its arguments** as every library function does, with messages such as
+  `bad argument #2 to 'sum' (function expected, got string)`.
+- **`sum`, `min`, and `max` are functions** because models call them so (ADR-0106). In the test,
+  they were methods. A second argument that is a function is `k`, because functions can't be
+  compared.
+- **`sum`, `min`, and `max` need a `k` for a map,** because `sum(m)` could mean its keys or its
+  values. `sum(m.values())` says which.
+- **A `k` with more parameters than it gets is an error,** such as
+  `bad argument #1 to 'sort' (function of 1 parameter expected, got one of 2)`. Models that know
+  other languages give `sort` a function that compares two elements, such as `fn(a, b) a < b`. The
+  error's hint says that `k` gives the value to sort by, as in `xs.sort(fn(x) x.age)`.
+- **A function that knows how large its result will be** also makes room for it under the memory
+  limit before it starts.
+- White space is what the pattern `%s` matches. The "first" of several elements is the one that
+  comes first in the collection's order.
 
 ```text
 words = "the cat and the dog and the bird".split()
 counts = words.tally()
 print(counts)              --> {the: 3, cat: 1, and: 2, dog: 1, bird: 1}
-print(counts.sort(fn(w, n) (-n, w))[:2], counts.max())   --> [("the", 3), ("and", 2)]  ("the", 3)
-print(counts.sum(), [3, -5].max(math.abs), [].max())     --> 8  -5  nil
+print(counts.sort(fn(w, n) (-n, w))[:2])                 --> [("the", 3), ("and", 2)]
+print(max(counts, fn(w, n) n), sum(counts.values()))     --> ("the", 3)  8
+print(max(4, 9, 2), max([3, -5], math.abs), min([]))     --> 9  -5  nil
 print(map([("a", 1), ("b", 2)]), counts.pop("cat"), counts.pop("cow", 0))   --> {a: 1, b: 2}  1  0
 stock = {pen: 1}
 stock.add("pen", 4)
@@ -858,7 +894,7 @@ print([4, 2, 9].sort(), (3, 1).sort(nil, true), range(3))     --> [2, 4, 9]  [3,
 | :- | :- | :- | :- |
 | `json(v, indent = 0, sort = false)` | The JSON text of `v`. With an `indent` above 0, each item on a line of its own, indented by that many spaces for each level. With `sort`, each object's keys in the order of their bytes | Those under **Writing** | 1 for each value and each byte written |
 | `json.parse(s, null = nil)` | The value that the text `s` holds, with `null` for each JSON `null` | `invalid JSON at byte 7: `, then what is wrong | 1 for each value and each byte read |
-| `json.null` | A value that `json` writes as `null` and a test takes as false | | |
+| `json.null` | A value that `json` writes as `null` and a test takes as false. Its type is `"null"` | | |
 
 ```text
 print(json({b: [1, 2.0, nil], a: "x\n"}))           --> {"b":[1,2.0,null],"a":"x\n"}
@@ -891,10 +927,12 @@ print(json({a: fn() 1}))                            -- error: cannot write a fun
   list or a map that holds itself.
 - **Order.** Both directions keep the order of an object's keys.
 
-## The variants to test
+## The variants that were tested
 
-M17.3 gives each task to the models in Python, in this syntax, and in three variants of it. M17.2's
-translator reads them all. ADR-0094 has the first counts of such forms.
+M17.3 gave each task to the models in Python and in this syntax, and to five of the seven in three
+variants of it. No variant was better than this syntax for every model, so no task builds one
+(ADR-0106). The translator reads them all, and M17.2 settled the details below as it was written.
+ADR-0094 has the first counts of such forms.
 
 ### Indentation in place of braces
 
@@ -910,17 +948,24 @@ fn count(xs, limit):
     total
 ```
 
-- The arms of a `match` and the methods of a `type` are such indented lines too.
-- An `if`, a `match`, or a `try` inside a larger expression isn't possible. `x if c else y` is.
-- An `fn` used as a value holds one expression. A longer one gets a name first, with an `fn`
-  statement.
+- The arms of a `match` and the methods of a `type` are such indented lines too. An arm's body
+  follows its `=>`, on the same line or on deeper ones.
+- An `if`, a `match`, or a `try` can be a whole statement, the whole right side of an assignment or
+  a `return`, or the whole body of an `fn` statement. Inside a larger expression it isn't possible.
+  `x if c else y` is.
+- An `else` or a `catch` that starts a line stands in the column of the statement that it goes on
+  from.
+- An `fn` used as a value holds one expression, with or without the `:`. A longer one gets a name
+  first, with an `fn` statement.
+- A function has no annotation for its result, because the `:` after its parameters starts its body.
+  M17.3 tested no annotations.
 
 ### No optional spaces
 
 The same grammar, with no indentation, and without each space whose two neighbors stay separate
-tokens when it is removed. So a space stays between two words, and after a `-` that starts a line
-and goes on from the one before. Strings keep theirs. The reference for this variant writes its
-examples this way too.
+tokens when it is removed. So a space stays between two words, between a number and a word, as in
+`0 and`, and after a `-` that starts a line and goes on from the one before. Strings keep theirs.
+The reference for this variant writes its examples this way too.
 
 ```text
 fn count(xs,limit){
@@ -950,12 +995,16 @@ are rare or already one short token.
 | `a and b`, `a or b`, `not a` | `a && b`, `a \|\| b`, `!a` |
 | `[f(x) for x in xs]` | `f'xs` |
 | `[x for x in xs if f(x)]` | `f?'xs` |
-| `xs.sum()` | `+/xs` |
-| `xs.min()`, `xs.max()` | `</xs`, `>/xs` |
+| `sum(xs)` | `+/xs` |
+| `min(xs)`, `max(xs)` | `</xs`, `>/xs` |
 
 - The four operators bind as tightly as unary `-`. A function written in place of `f` goes in
   parentheses, as in `(\(x) x * 2)'xs`.
 - `?` starts an `if` only where an expression can start. After a value it is still `e?`.
+- A word that a symbol replaces is an error, so that each program has one form. These stay words:
+  `not in`, `is not`, the `for`, `in`, and `if` of a comprehension, and the `if` of a match arm.
+- In a string's field, `? c { x } : { y }` goes in parentheses, because a `:` there starts the
+  format spec.
 
 ## What this asks of the VM and the library
 
@@ -981,7 +1030,8 @@ measurements of the interpreter, which come before it in the roadmap.
 
 ADR-0094 left these open, or the saved programs use them and the record doesn't list them. Each is
 settled above in the way the third column says. On 2026-12-26 the owner agreed to test all 40 as
-they stand. M17.3's record holds the final answers, so that test can still change one.
+they stood, and on 2026-12-27 to keep them after the test (ADR-0106). That record changed one of
+them, 36: `sum`, `min`, and `max` are functions, because models called them so.
 
 | # | Question | Settled as | The other way, and why not |
 | -: | :- | :- | :- |
@@ -1020,10 +1070,10 @@ they stand. M17.3's record holds the final answers, so that test can still chang
 | 33 | The type of `{}` | `"map"` | `"table"`, as today: the reference would then need both words |
 | 34 | Assigning a loop's variable | Allowed, for that pass | An error, as today: `path_search.txt` does it, and Python allows it |
 | 35 | No arm of `match` fits | An error | `nil`: a forgotten case would then pass in silence |
-| 36 | Functions that ADR-0094 doesn't name | `str`, `map`, `range`, `min`, `max`, `keys`, `values`, `pop`, `pop_first`, `add`, `copy`, `split`, `trim`, `find_all`, and `replace` | Leave them out: a loop or a pattern each time |
+| 36 | Functions that ADR-0094 doesn't name, and which are methods | `str`, `map`, `range`, `min`, and `max` are functions, as ADR-0094's `sum` is. `keys`, `values`, `pop`, `pop_first`, `add`, `copy`, `split`, `trim`, `find_all`, and `replace` are methods | Leave them out: a loop or a pattern each time. `xs.max()`, as in the test: 25 first answers wrote `max(…)` |
 | 37 | What `xs.sort()` and `xs.reverse()` return | The list they changed | `nil`, as today and in Python: `xs = xs.sort()` then loses the list |
 | 38 | Are two maps with equal contents equal? | No, only a map and itself, as today | Compare the contents, as Python does: a map could then not be a key, because `==` and a lookup would disagree |
-| 39 | Named arguments, as in `f(x, n = 2)` | None. A parameter such as `{n, m}` takes a map apart | Add them: each call would check names as it runs. M17.3 shows how often a model writes one |
+| 39 | Named arguments, as in `f(x, n = 2)` | None. A parameter such as `{n, m}` takes a map apart | Add them: each call would check names as it runs. In M17.3's test, a model named one only where its answer was a whole program in Python |
 | 40 | JSON | Exact 64-bit integers, `null` as `nil`, an error for a key given twice, 128 levels, and the map's order | See [JSON](#json) |
 
 ## Invariants
@@ -1045,8 +1095,11 @@ they stand. M17.3's record holds the final answers, so that test can still chang
   example of indentation, which this grammar doesn't cover. It also ran them, and compared what each
   example printed with its comments, and each program with its version in today's syntax. Then it
   took out every optional space, and each example still had the same reading. The program isn't in
-  the repository. M17.2's tests do the same with the translator, and M17.4's parser tests replace
-  them.
+  the repository. The tests of [`experiments/dense/`](../../experiments/dense/README.md) now run
+  each example and each dense program through the translator, with and without optional spaces, and
+  compare what it prints in the same way. M17.4's parser tests replace them.
+- The variants: the same tests run the six programs in each one, and a script for each of the two
+  with a form of its own.
 - Invariant 4: M17.5 adds `{` and `}` to the strings that today's test of `%q` reads back.
 - Invariant 5: M17.7 adds a property test, with the documents that `generate_json` in
   `lunite-testkit` writes.

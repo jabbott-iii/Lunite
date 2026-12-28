@@ -12,7 +12,7 @@ In development, before the first release.
 
 ### Few tokens per finished task
 
-The design is judged by what an agent spends to learn the language, write the code, and retry. [Today’s syntax isn’t there yet.](https://lunite-lang.org/#tokens)
+The design is judged by what an agent spends to learn the language, write the code, and retry. [Lunite isn’t there yet.](https://lunite-lang.org/#tokens)
 
 ### A host in control
 
@@ -54,7 +54,7 @@ The build refuses `unsafe` code in every crate. Lunite uses only Rust’s standa
 
 ## Code, and what it prints
 
-Today’s language has Lua’s statements with Python’s operators, collections, and f-strings. A denser syntax will replace it if it passes a test with AI models. A test runs every `lunite` command below and compares its output with this page.
+Today’s language has Lua’s statements with Python’s operators, collections, and f-strings. [A shorter syntax will replace this one.](https://lunite-lang.org/#tokens) A test runs every `lunite` command below and compares its output with this page.
 
 ### Count words
 
@@ -275,7 +275,7 @@ In milliseconds, the start included. Shorter is better. LuaJIT and Node.js compi
 
 ### Tokens to write six programs
 
-Tokens are the pieces of text that a model reads and writes. Fewer is better. Counted with OpenAI’s `o200k_base` vocabulary in December 2026. Nothing runs the planned syntax yet, so its count is an estimate of what it will save.
+Tokens are the pieces of text that a model reads and writes. Counted with OpenAI’s `o200k_base` vocabulary in December 2026. Fewer tokens in a program didn’t make a task cheaper, though. Seven AI models did eight tasks in the planned syntax and in Python, and [each one cost less in Python](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks), which it knows. The project’s owner chose to go on with the planned syntax all the same.
 
 - Lunite, planned syntax and library: 847
 - Python: 1,060
@@ -300,7 +300,7 @@ The [programs and the script that times them](https://github.com/jabbott-iii/Lun
 ## Can you use it today?
 
 - To try it out: **Yes.** Run scripts, type at a prompt, or embed it in an experiment.
-- For code you want to keep: **Not yet.** If the denser syntax passes its test, scripts in today’s syntax stop running before the first release.
+- For code you want to keep: **Not yet.** The syntax will change before the first release, and scripts in today’s syntax will then stop running.
 - For scripts you don’t trust: **Not yet.** The limits don’t count every kind of work, memory, and stack yet, and the security review is still to come.
 - Where speed matters: **Not yet.** The interpreter is several times slower than Python’s.
 
@@ -314,7 +314,7 @@ The [programs and the script that times them](https://github.com/jabbott-iii/Lun
 
 ### Not built yet
 
-- The denser syntax, and the short reference that teaches it to a model
+- The new, shorter syntax, and the short reference that teaches it to a model
 - Optional types, and errors for undeclared variables
 - Limits on output and on running time
 - A type checker, linter, formatter, security scanner, language server, and debugger
@@ -415,9 +415,12 @@ before the first release, and a just-in-time (JIT) compiler after it.
 ## Does Lunite code take fewer tokens than Python?
 
 Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with
-OpenAI's `o200k_base` vocabulary. A denser syntax and library are planned, with an estimate of 847
-tokens for the same programs. The syntax will replace today's only if it passes a test with AI
-models.
+OpenAI's `o200k_base` vocabulary. In the denser syntax and library that will replace today's before
+the first release, the same programs take 847. But fewer tokens in a program didn't make a task
+cheaper. In December 2026, seven AI models did eight tasks in that syntax and in Python, and [each
+one cost less in Python](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks), which
+it knows. The project's owner chose to go on with the denser syntax all the same. The test will run
+again on the finished `lunite` command.
 
 ## How does an AI agent learn Lunite?
 

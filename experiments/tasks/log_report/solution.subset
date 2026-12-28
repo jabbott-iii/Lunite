@@ -1,0 +1,17 @@
+import re
+
+LINE = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d ([A-Z]+) (.+)")
+
+def log_report(text, top):
+    levels, messages, invalid = {}, {}, 0
+    for line in text.split("\n"):
+        if not line:
+            continue
+        match = LINE.fullmatch(line)
+        if match:
+            for counts, key in (levels, match[1]), (messages, match[2]):
+                counts[key] = counts.get(key, 0) + 1
+        else:
+            invalid += 1
+    ranked = sorted(messages.items(), key=lambda pair: (-pair[1], pair[0]))
+    return {"levels": levels, "top": ranked[:top], "invalid": invalid}

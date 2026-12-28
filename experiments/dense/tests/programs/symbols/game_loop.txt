@@ -1,0 +1,20 @@
+type Entity(name, x, y, health, vx = 0, vy = 0) {
+\update(dt) { x += vx * dt; y += vy * dt }
+\hit(damage) { health = math.max(0, health - damage); health == 0 }
+\distance(other) math.sqrt((x - other.x) ** 2 + (y - other.y) ** 2)
+}
+\step(entities, dt) {
+alive = []
+@ entity : entities {
+entity.update(dt)
+@ other : entities { ? other is not entity && entity.distance(other) < 1 { entity.hit(5) } }
+? entity.health > 0 { alive.append(entity) }
+}
+alive
+}
+player = Entity("player", 0, 0, 20)
+bat = Entity("bat", 3, 0, 5)
+player.vx = 1
+entities = [player, bat]
+@ _ : 0..4 { entities = step(entities, 1) }
+@ entity : entities { print(entity.name, entity.x, entity.health) }

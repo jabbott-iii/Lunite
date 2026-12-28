@@ -1,0 +1,63 @@
+-- Scripts that the translator refuses in the variant of symbols.
+---
+if x { print(1) }
+error: 1: unexpected 'if'
+hint: this language writes that word as a symbol
+---
+x = 1
+while x < 5 { x += 1 }
+error: 2: unexpected 'while'
+hint: this language writes that word as a symbol
+---
+for x in [1] { print(x) }
+error: 1: unexpected 'for'
+hint: this language writes that word as a symbol
+---
+fn f() 1
+error: 1: unexpected 'fn'
+hint: this language writes that word as a symbol
+---
+x = 1 and 2
+error: 1: unexpected 'and'
+hint: this language writes that word as a symbol
+---
+x = nil or 2
+error: 1: unexpected 'or'
+hint: this language writes that word as a symbol
+---
+x = not true
+error: 1: unexpected 'not'
+hint: this language writes that word as a symbol
+---
+match 5 { 1 => 2 }
+error: 1: unexpected 'match'
+hint: this language writes that word as a symbol
+---
+\f() { return 5 }
+error: 1: unexpected 'return'
+hint: this language writes that word as a symbol
+---
+@@ true { break }
+error: 1: unexpected 'break'
+hint: this language writes that word as a symbol
+---
+@@ true { continue }
+error: 1: unexpected 'continue'
+hint: this language writes that word as a symbol
+---
+\f(x) { $ x; print(x) }
+error: 1: code after 'return' never runs
+---
+? 1 { print(1) } else { print(2) }
+error: 1: unexpected 'else'
+---
+xs = [1]
+print(+/)
+error: 2: unexpected ')'
+---
+f = \(x) x
+f'
+error: 3: unexpected the end
+---
+x = 5 ~= 6
+error: 1: unexpected '~'

@@ -1,0 +1,38 @@
+-- Scripts that the translator refuses in the variant of indentation.
+---
+fn f(x):
+print(x)
+error: 2: a body expected after this line's header
+hint: indent the lines of a body deeper than its header
+---
+if true:
+    x = 1
+      y = 2
+error: 3: this line's indentation fits no line above it
+---
+if true:
+    x = 1
+  y = 2
+error: 3: this line's indentation fits no line above it
+---
+if true { print(1) }
+error: 1: ':' expected near '{'
+---
+x = 5
+    y = 6
+error: 2: this line's indentation fits no line above it
+---
+print(if true: 1)
+error: 1: 'if' inside a larger expression
+hint: write `x if c else y`, or give its value a name first
+---
+if true: x = 1
+    y = 2
+error: 2: this line's indentation fits no line above it
+---
+else: print(1)
+error: 1: unexpected 'else'
+---
+fn f(x): 
+error: 2: a body expected after this line's header
+hint: indent the lines of a body deeper than its header

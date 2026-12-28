@@ -1,0 +1,15 @@
+[
+  {"function": "log_report", "args": ["2026-12-27 10:32:05 ERROR disk full\n2026-12-27 10:32:06 INFO started\n2026-12-27 10:32:09 ERROR disk full", 5],
+   "want": {"levels": {"ERROR": 2, "INFO": 1}, "top": [["disk full", 2], ["started", 1]], "invalid": 0}},
+  {"function": "log_report", "args": ["", 3], "want": {"levels": {}, "top": [], "invalid": 0}},
+  {"function": "log_report", "args": ["2026-12-27 10:32:05 INFO b\n\n2026-12-27 10:32:05 INFO a\n2026-12-27 10:32:05 WARN c\n2026-12-27 10:32:05 INFO c\n\n", 2],
+   "want": {"levels": {"INFO": 3, "WARN": 1}, "top": [["c", 2], ["a", 1]], "invalid": 0}},
+  {"function": "log_report", "args": ["hello\n2026-12-27 10:32:05 INFO ok\n2026-12-27 10:32 INFO short time\n2026-12-27 10:32:05 Info mixed case\n2026-12-27 10:32:05 INFO\n2026-12-27 10:32:05 INFO \n26-12-27 10:32:05 INFO short year", 9],
+   "want": {"levels": {"INFO": 1}, "top": [["ok", 1]], "invalid": 6}},
+  {"function": "log_report", "args": ["2026-12-27  10:32:05 INFO two spaces\n 2026-12-27 10:32:05 INFO space before\n2026-12-27 10:32:05 INFO ERROR  a  b", 1],
+   "want": {"levels": {"INFO": 1}, "top": [["ERROR  a  b", 1]], "invalid": 2}},
+  {"function": "log_report", "args": ["2026-12-27 10:32:05 INFO x\n2026-12-27 10:32:05 INFO x", 0],
+   "want": {"levels": {"INFO": 2}, "top": [], "invalid": 0}},
+  {"function": "log_report", "args": ["2026-12-27 10:32:05 INFO zeta\n2026-12-27 10:32:05 INFO zeta\n2026-12-27 10:32:05 INFO beta\n2026-12-27 10:32:05 INFO beta\n2026-12-27 10:32:05 INFO alpha\n2026-12-27T10:32:05 INFO omega", 3],
+   "want": {"levels": {"INFO": 5}, "top": [["beta", 2], ["zeta", 2], ["alpha", 1]], "invalid": 1}}
+]

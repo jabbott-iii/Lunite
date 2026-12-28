@@ -1,0 +1,1772 @@
+-- What a script in the dense syntax needs beside today's libraries: the functions that its
+-- translation calls, whose names start with `__`, and the denser library of `docs/specs/dense.md`.
+-- Run it before the translated script, in the same state, as `README.md` shows.
+--
+-- A map is a table whose entries are stored as today, so that today's functions can read it. One
+-- more key, ORDER, holds the order in which its keys were added. A set is such a table too, with
+-- `true` for each member.
+
+global __at, __bind, __each, __gather, __get, __held, __hold, __in_range, __int, __is, __iterate
+global __keep, __made_by, __map, __maybe_at, __method, __method_of, __miscounted, __new, __no_arm
+global __nth, __pcall, __peek, __put, __range, __repr, __select, __set, __slice, __spread, __str
+global __take, __take_each, __type, __type_of
+global getmetatable, json, map, max, min, next, pairs, print, range, rawget, rawlen, rawset, set
+global setmetatable, str, sum, type
+
+local native_type, native_next, native_pairs = type, next, pairs
+local native_get, native_set, native_print = rawget, rawset, print
+local native_getmetatable, native_setmetatable = getmetatable, setmetatable
+local native_format, native_table_remove = string.format, table.remove
+local native_list = native_getmetatable(list).__call
+local native_tuple = native_getmetatable(tuple).__call
+local native_sort, native_reverse = list.sort, list.reverse
+local native_extend, native_join = list.extend, string.join
+local math_type, tointeger, getinfo = math.type, math.tointeger, debug and debug.getinfo
+
+local ORDER = {}        -- the key that holds the order of a map or a set
+local REMOVED = {}      -- what an order holds in place of a key that was removed
+-- The order of a map with weak keys or values, which must not hold its keys. It isn't empty,
+-- because an empty table counts as false.
+local UNORDERED = {unordered = true}
+
+-- Errors ------------------------------------------------------------------------------------------
+
+-- What comes before the line in an error of this file.
+local _, here = pcall(function() error("") end)
+local OWN_PREFIX = here:match("^(.*:)%d+: $")
+
+-- Raises the error of a call that failed, as if the script itself had raised it.
+local function relay(ok, ...)
+  if ok then return ... end
+  local value = ...
+  if native_type(value) == "string" then
+    if value:sub(0, #OWN_PREFIX) == OWN_PREFIX then
+      error(value:sub(value:find(": ", #OWN_PREFIX, true) + 2), 2)
+    end
+    -- Some of today's functions, such as a sort's comparisons, raise an error without a position.
+    if value:find("^[^\n]-:%d+: ") is nil then error(value, 2) end
+  end
+  error(value, 0)
+end
+
+-- A function whose errors name the line that called it.
+local function public(f)
+  return function(...) return relay(pcall(f, ...)) end
+end
+
+local function type_name(v)
+  local kind = native_type(v)
+  if kind != "table" then return kind end
+  local meta = native_getmetatable(v)
+  if meta is nil then return "map" end
+  if meta.__type then return meta.__type.name end
+  return meta.__kind or "map"
+end
+
+local function article(name)
+  return ("an " if name:find("^[aeiouAEIOU]") is not nil else "a ") + name
+end
+
+-- Raises an error at the line that called the function that calls this one.
+local function fail(message)
+  error(message, 3)
+end
+
+local function no_index(x, about)
+  error(f"attempt to index {article(type_name(x))} value{f" ({about})" if about else ""}", 3)
+end
+
+local function is_function(k)
+  local kind = native_type(k)
+  local meta = kind == "table" and native_getmetatable(k)
+  return kind == "function" or (meta and meta.__call and meta.__kind != "map")
+end
+
+-- Checks the argument at `at` of `name`, which gives the value to use for each element.
+local function check_function(k, at, name)
+  if k is nil or is_function(k) then return end
+  error(f"bad argument #{at} to '{name}' (function expected, got {type_name(k)})")
+end
+
+local function check_integer(n, at, name)
+  local integer = math_type(n) and tointeger(n)
+  if integer is nil then
+    local got = "a number without an integer value" if native_type(n) == "number" else type_name(n)
+    error(f"bad argument #{at} to '{name}' (integer expected, got {got})")
+  end
+  return integer
+end
+
+-- The order of a map or a set ---------------------------------------------------------------------
+
+local MAP, SET
+
+local function new_order()
+  return {keys = [], count = 0, first = 0}
+end
+
+-- Gives an order to a table that a function of today's libraries made. Its text keys are sorted, so
+-- that it doesn't change from run to run.
+local function adopt(m)
+  local numbers, texts, others = [], [], []
+  for key in native_next, m do
+    local kind = native_type(key)
+    if kind == "number" then numbers:append(key)
+    elseif kind == "string" then texts:append(key)
+    else others:append(key) end
+  end
+  native_sort(numbers); native_sort(texts)
+  local keys = numbers + texts + others
+  local order = {keys = keys, count = #keys, first = 0}
+  native_set(m, ORDER, order)
+  if native_getmetatable(m) is nil then native_setmetatable(m, MAP) end
+  return order
+end
+
+local function order_of(m)
+  return native_get(m, ORDER) or adopt(m)
+end
+
+-- The key that a table really holds, which is an integer for a float with an integer value.
+local function stored_key(key)
+  if math_type(key) != "float" then return key end
+  local integer = tointeger(key)
+  return key if integer is nil else integer
+end
+
+local function add_key(order, key)
+  key = stored_key(key)
+  local keys = order.keys
+  if order.at is not nil then order.at[key] = #keys end
+  keys:append(key)
+  order.count = order.count + 1
+end
+
+-- Leaves the removed keys out of an order. A loop that still reads the old one goes on in the new.
+local function compact(m, order)
+  local keys, moved = [], []
+  for key in order.keys do
+    moved:append(#keys)
+    if key is not REMOVED then keys:append(key) end
+  end
+  moved:append(#keys)
+  local new = {keys = keys, count = #keys, first = 0}
+  order.moved, order.next = moved, new
+  native_set(m, ORDER, new)
+end
+
+local function remove_key(m, order, key)
+  key = stored_key(key)
+  local keys = order.keys
+  if order.at is nil then
+    order.at = {}
+    for i, each in ipairs(keys) do order.at[each] = i end
+    order.at[REMOVED] = nil
+  end
+  keys[order.at[key]] = REMOVED
+  order.at[key] = nil
+  order.count = order.count - 1
+  if #keys > 16 and order.count * 2 < #keys then compact(m, order) end
+end
+
+-- Raises an error for a value that can't be a key.
+local function check_key(key, level, kind)
+  local name = native_type(key)
+  if name == "list" or type_name(key) == "set" then
+    error(f"unhashable type: '{type_name(key)}'", level + 1)
+  end
+  if name == "tuple" then
+    for part in key do
+      if part is not nil and native_type(part) != "string" then check_key(part, level + 1) end
+    end
+  end
+  if kind and key is nil then error(f"{kind} is nil", level + 1) end
+  if kind and key != key then error(f"{kind} is NaN", level + 1) end
+end
+
+-- Stores a value in a map, or removes its key. `level` is the one of the code to blame.
+local function store(m, key, value, level)
+  if native_type(key) != "string" then check_key(key, level + 1, "map key") end
+  local order = native_get(m, ORDER) or adopt(m)
+  if order is not UNORDERED then
+    local held = native_get(m, key)
+    if value is nil then
+      if held is not nil then remove_key(m, order, key) end
+    elseif held is nil then
+      add_key(order, key)
+    end
+  end
+  native_set(m, key, value)
+end
+
+-- A function that gives each key at each call, those added in the meantime included.
+local function keys_of(m)
+  local order, i = order_of(m), 0
+  if order is UNORDERED then
+    local key
+    return function()
+      nonlocal key
+      key = native_next(m, key)
+      if key is ORDER then key = native_next(m, key) end
+      return key
+    end
+  end
+  return function()
+    nonlocal order, i
+    while order.next do i, order = order.moved[i], order.next end
+    local keys = order.keys
+    while i < #keys do
+      local key = keys[i]
+      i = i + 1
+      if key is not REMOVED then return key end
+    end
+  end
+end
+
+local function count_of(m)
+  local order = order_of(m)
+  if order is not UNORDERED then return order.count end
+  local count = 0
+  for _ in keys_of(m) do count = count + 1 end
+  return count
+end
+
+local function new_map()
+  return native_setmetatable({[ORDER] = new_order()}, MAP)
+end
+
+local function new_set(members)
+  local s = native_setmetatable({[ORDER] = new_order()}, SET)
+  for member in members do
+    if native_type(member) != "string" then check_key(member, 1, "set member") end
+    if native_get(s, member) is nil then
+      add_key(native_get(s, ORDER), member)
+      native_set(s, member, true)
+    end
+  end
+  return s
+end
+
+local function is_set(v)
+  return native_type(v) == "table" and native_getmetatable(v) is SET
+end
+
+-- The kind of a table that no type made, and `nil` for an instance, a type, and `json.null`.
+local function is_map(v)
+  if native_type(v) != "table" then return false end
+  local meta = native_getmetatable(v)
+  return meta is nil or meta.__kind is nil or meta.__kind == "map"
+end
+
+local function is_sequence(v)
+  local kind = native_type(v)
+  return kind == "list" or kind == "tuple"
+end
+
+-- The elements of a collection, as something that a `for` and today's functions take.
+local function elements(c, at, name)
+  if is_sequence(c) then return c end
+  if is_set(c) then
+    local members = []
+    for member in keys_of(c) do members:append(member) end
+    return members
+  end
+  error(f"bad argument #{at} to '{name}' (list, tuple, or set expected, got {type_name(c)})")
+end
+
+-- What an operator that a type lacks says ---------------------------------------------------------
+
+local function first_wrong(a, b)
+  return b if native_type(a) == "number" else a
+end
+
+local function no_arithmetic(a, b)
+  if native_type(a) == "string" or native_type(b) == "string" then
+    error(f"attempt to add a '{type_name(a)}' with a '{type_name(b)}'", 2)
+  end
+  error(f"attempt to perform arithmetic on {article(type_name(first_wrong(a, b)))} value", 2)
+end
+
+local function no_bits(a, b)
+  error(f"attempt to perform bitwise operation on {article(type_name(first_wrong(a, b)))} value", 2)
+end
+
+local function no_order(a, b)
+  local left, right = type_name(a), type_name(b)
+  if left == right then error(f"attempt to compare two {left} values", 2) end
+  error(f"attempt to compare {left} with {right}", 2)
+end
+
+-- Every metamethod of an operator, with the function that refuses it.
+local REFUSED = {
+  __add = no_arithmetic, __sub = no_arithmetic, __mul = no_arithmetic, __div = no_arithmetic,
+  __idiv = no_arithmetic, __mod = no_arithmetic, __pow = no_arithmetic, __unm = no_arithmetic,
+  __band = no_bits, __bor = no_bits, __bxor = no_bits, __shl = no_bits, __shr = no_bits,
+  __bnot = no_bits, __lt = no_order, __le = no_order,
+  __len = function(v) error(f"attempt to get length of {article(type_name(v))} value", 2) end,
+  __contains = function(v)
+    error(f"attempt to test membership in {article(type_name(v))} value", 2)
+  end,
+  __call = function(v) error(f"attempt to call {article(type_name(v))} value", 2) end,
+}
+
+local function refusing(meta)
+  for name, refuse in native_pairs(REFUSED) do
+    if meta[name] is nil then meta[name] = refuse end
+  end
+  return meta
+end
+
+-- The text of values ------------------------------------------------------------------------------
+
+local text
+
+local function quoted(s)
+  return ((f"{s!r}"):gsub("{", "\\{"))
+end
+
+-- A value as it stands inside the text of another. `around` is a chain of the values that hold it.
+local function part_text(v, around)
+  if native_type(v) == "string" then return quoted(v) end
+  return text(v, around)
+end
+
+local function map_text(m, around)
+  local parts = []
+  for key in keys_of(m) do
+    local value, name = native_get(m, key), nil
+    if value is not nil then
+      if native_type(key) == "string" then
+        name = key if key:find("^[%a_][%w_]*$") is not nil else quoted(key)
+      elseif native_type(key) == "number" and key >= 0 then
+        name = tostring(key)
+      else
+        name = "[" + part_text(key, around) + "]"
+      end
+      parts:append(name + ": " + part_text(value, around))
+    end
+  end
+  return "{" + native_join(", ", parts) + "}"
+end
+
+local function sequence_text(c, around)
+  local parts = []
+  for part in c do parts:append(part_text(part, around)) end
+  return native_join(", ", parts)
+end
+
+local function own_text(v, write)
+  local s = write(v)
+  if native_type(s) != "string" then error("'__tostring' must return a string") end
+  return s
+end
+
+local function instance_text(v, made_by, around)
+  local write = made_by.methods.__tostring
+  if write then return own_text(v, write) end
+  local parts = []
+  for name in made_by.fields do parts:append(part_text(v[name], around)) end
+  return made_by.name + "(" + native_join(", ", parts) + ")"
+end
+
+-- How each kind of value that holds others writes itself.
+local function holder_text(v, kind, meta, around)
+  if kind == "list" then return "[" + sequence_text(v, around) + "]" end
+  if kind == "tuple" then
+    return "(" + sequence_text(v, around) + ("," if #v == 1 else "") + ")"
+  end
+  if meta is SET then
+    if #v == 0 then return "set()" end
+    return "set([" + sequence_text(elements(v), around) + "])"
+  end
+  if meta and meta.__type then return instance_text(v, meta.__type, around) end
+  return map_text(v, around)
+end
+
+local WHEN_INSIDE = {list = "[...]", tuple = "(...)", set = "set(...)", map = "{...}"}
+
+function text(v, around)
+  local kind = native_type(v)
+  if kind == "string" then return v end
+  if kind != "table" and kind != "list" and kind != "tuple" then return tostring(v) end
+  local meta = kind == "table" and native_getmetatable(v)
+  if meta then
+    if meta.__kind == "type" then return "type " + native_get(v, "name") end
+    if meta.__kind == "null" then return "null" end
+    local write = meta.__own and meta.__own.__tostring
+    if write then return own_text(v, write) end
+  end
+  local holder = around
+  while holder do
+    if holder.value is v then return WHEN_INSIDE[type_name(v)] or type_name(v) + "(...)" end
+    holder = holder.around
+  end
+  return holder_text(v, kind, meta, {value = v, around = around})
+end
+
+local function no_such(x, what, name)
+  return f"{article(type_name(x))} has no {what} '{name}'"
+end
+
+-- What a translated script calls: reading and writing ---------------------------------------------
+
+-- Reads `x.name`.
+function __get(x, name, about)
+  local kind = native_type(x)
+  if kind == "table" then
+    local meta = native_getmetatable(x)
+    if meta is nil or meta is MAP then return native_get(x, name) end
+    local made_by = meta.__type
+    if made_by then
+      if made_by.has[name] then return native_get(x, name) end
+      fail(no_such(x, "field", name))
+    end
+    if meta.__kind == "type" then
+      local method = native_get(x, "methods")[name]
+      if method then return method end
+      fail(f"the type {native_get(x, "name")} has no method '{name}'")
+    end
+    if meta is SET or meta.__kind == "null" then fail(no_such(x, "field", name)) end
+    return x[name]
+  end
+  if kind == "userdata" then return x[name] end
+  if x is nil then no_index(x, about) end
+  fail(no_such(x, "field", name))
+end
+
+-- Reads `x.name` for a pattern: anything without such a field gives `nil`.
+function __peek(x, name)
+  if is_map(x) then return x[name] end
+  local meta = native_type(x) == "table" and native_getmetatable(x)
+  if meta and meta.__type and meta.__type.has[name] then return native_get(x, name) end
+end
+
+-- Stores a value in the `x.name` of a map or an instance.
+function __put(x, name, value, about)
+  local meta = native_type(x) == "table" and native_getmetatable(x)
+  if meta is MAP then
+    store(x, name, value, 2)
+  elseif meta and meta.__type then
+    if not meta.__type.has[name] then fail(no_such(x, "field", name)) end
+    native_set(x, name, value)
+  elseif is_map(x) then
+    x[name] = value
+  elseif native_type(x) == "userdata" then
+    x[name] = value
+  elseif x is nil then
+    no_index(x, about)
+  elseif meta and meta.__kind == "type" then
+    fail(f"the type {native_get(x, "name")} cannot be changed")
+  else
+    fail(no_such(x, "field", name))
+  end
+end
+
+-- The position that an index means, or `nil` when it is outside.
+local function position(length, i)
+  if i < 0 then i = i + length end
+  if 0 <= i < length then return i end
+end
+
+local function index_of(x, i)
+  local at = math_type(i) and tointeger(i)
+  if at is nil then
+    local got = f"{i}" if native_type(i) == "number" else type_name(i)
+    error(f"{article(type_name(x))} index must be an integer, got {got}", 3)
+  end
+  return position(#x, at)
+end
+
+-- Reads `x[i]`.
+function __at(x, i, about)
+  local kind = native_type(x)
+  if kind == "list" or kind == "tuple" then
+    local at = index_of(x, i)
+    if at is nil then fail(kind + " index out of range") end
+    return x[at]
+  elseif kind == "string" then
+    local at = index_of(x, i)
+    if at is nil then fail("string index out of range") end
+    return x:sub(at, at + 1)
+  elseif is_map(x) then
+    if native_type(i) != "string" then check_key(i, 2) end
+    return x[i]
+  elseif kind == "table" then
+    local made_by = native_getmetatable(x).__type
+    local read = made_by and made_by.methods.__index
+    if read then return (read(x, i)) end
+  elseif kind == "userdata" then
+    return x[i]
+  end
+  no_index(x, about)
+end
+
+-- Reads `x?[i]`, where `x` isn't `nil`.
+function __maybe_at(x, i, about)
+  local kind = native_type(x)
+  if kind == "list" or kind == "tuple" or kind == "string" then
+    local at = index_of(x, i)
+    if at is nil then return nil end
+    return x:sub(at, at + 1) if kind == "string" else x[at]
+  end
+  if is_map(x) then
+    if native_type(i) != "string" then check_key(i, 2) end
+    return x[i]
+  end
+  local made_by = kind == "table" and native_getmetatable(x).__type
+  local read = made_by and made_by.methods.__index
+  if read then return (read(x, i)) end
+  no_index(x, about)
+end
+
+-- Stores a value in `x[i]`.
+function __set(x, i, value, about)
+  local kind = native_type(x)
+  if kind == "list" then
+    local at = index_of(x, i)
+    if at is nil then fail("list index out of range") end
+    x[at] = value
+    return
+  elseif kind == "table" then
+    local meta = native_getmetatable(x)
+    if meta is MAP then
+      store(x, i, value, 2)
+      return
+    elseif is_map(x) then
+      if native_type(i) != "string" then check_key(i, 2, "map key") end
+      x[i] = value
+      return
+    end
+    local write = meta.__type and meta.__type.methods.__newindex
+    if write then
+      write(x, i, value)
+      return
+    end
+  elseif kind == "userdata" then
+    x[i] = value
+    return
+  elseif kind == "tuple" or kind == "string" then
+    fail(f"a {kind} cannot be changed")
+  end
+  no_index(x, about)
+end
+
+-- The first and the last position of a slice, as Python cuts them to fit.
+local function slice_ends(length, i, j, step)
+  local least, most = 0, length
+  if step < 0 then least, most = -1, length - 1 end
+  local function cut(at, otherwise)
+    if at is nil then return otherwise end
+    if at < 0 then at = at + length end
+    return math.max(least, math.min(at, most))
+  end
+  if step < 0 then return cut(i, most), cut(j, least) end
+  return cut(i, least), cut(j, most)
+end
+
+local function slice_part(part)
+  if part is nil then return nil end
+  local integer = math_type(part) and tointeger(part)
+  if integer is nil then
+    error(f"a slice's positions must be integers, got {type_name(part)}", 3)
+  end
+  return integer
+end
+
+-- Reads `x[i:j:step]`.
+function __slice(x, i, j, step, about)
+  local kind = native_type(x)
+  if kind != "list" and kind != "tuple" and kind != "string" then
+    if x is nil then no_index(x, about) end
+    fail(f"attempt to slice {article(type_name(x))} value")
+  end
+  i, j, step = slice_part(i), slice_part(j), slice_part(step) if step is not nil else 1
+  if step == 0 then fail("slice step is zero") end
+  if step == 1 then
+    if kind == "string" then return x:sub(i or 0, j if j is not nil else #x) end
+    return x:slice(i, j)
+  end
+  local first, last = slice_ends(#x, i, j, step)
+  local parts = []
+  for at = first, last, step do
+    parts:append(x:sub(at, at + 1) if kind == "string" else x[at])
+  end
+  if kind == "string" then return native_join("", parts) end
+  return parts if kind == "list" else tuple(parts)
+end
+
+-- Calls -------------------------------------------------------------------------------------------
+
+-- The library of each kind of value, which holds its methods.
+local METHODS = {string = string, list = list, tuple = tuple}
+
+-- Today's functions, whose errors take the position of their caller.
+local NATIVE = {}
+
+local function without_receiver(f)
+  if NATIVE[f] then
+    return function(_, ...) return relay(pcall(f, ...)) end
+  end
+  return function(_, ...) return f(...) end
+end
+
+local function can_call(v)
+  local kind = native_type(v)
+  if kind == "function" then return true end
+  local meta = kind == "table" and native_getmetatable(v)
+  return meta and meta.__call is not nil and meta.__call is not REFUSED.__call
+end
+
+-- The function that `x.name(…)` calls with `x` before the other arguments.
+function __method(x, name, about)
+  local kind = native_type(x)
+  local methods = METHODS[kind]
+  if methods then
+    local method = native_get(methods, name)
+    if method then return method end
+    fail(no_such(x, "method", name))
+  elseif kind == "table" then
+    local meta = native_getmetatable(x)
+    if meta and meta.__type then
+      local method = meta.__type.methods[name]
+      if method then return method end
+      if can_call(native_get(x, name)) then return without_receiver(native_get(x, name)) end
+      fail(no_such(x, "method", name))
+    elseif meta and meta.__kind == "type" then
+      local method = native_get(x, "methods")[name]
+      if method then return without_receiver(method) end
+      fail(f"the type {native_get(x, "name")} has no method '{name}'")
+    elseif meta is SET then
+      if set[name] then return set[name] end
+      fail(no_such(x, "method", name))
+    elseif meta and meta.__kind == "null" then
+      fail(no_such(x, "method", name))
+    end
+    local own = native_get(x, name)
+    if can_call(own) then return without_receiver(own) end
+    -- A map's own metatable comes before the methods that every map has.
+    if own is nil and x[name] then return x[name] end
+    if native_get(map, name) then return native_get(map, name) end
+    if own is not nil then
+      fail(f"attempt to call {article(type_name(own))} value (field '{name}')")
+    end
+    fail(no_such(x, "method", name))
+  elseif kind == "userdata" and x[name] then
+    return x[name]
+  elseif x is nil then
+    no_index(x, about)
+  end
+  fail(no_such(x, "method", name))
+end
+
+local held
+
+-- Keeps a value for the `__held()` that the code after it calls, and tells whether it is `nil`.
+function __hold(v)
+  nonlocal held
+  held = v
+  return v is not nil
+end
+
+function __held()
+  nonlocal held
+  local v = held
+  held = nil
+  return v
+end
+
+function __method_of(x, name, about)
+  nonlocal held
+  local kind = native_type(x)
+  local methods = METHODS[kind]
+  local method = methods and native_get(methods, name)
+  if method is nil then
+    -- The tail call leaves the script as the caller, so errors name its line.
+    held = x
+    return __method(x, name, about)
+  end
+  held = x
+  return method
+end
+
+-- A method as a value of its own, for its name in another method.
+function __bind(x, name)
+  local method = native_getmetatable(x).__type.methods[name]
+  return function(...) return method(x, ...) end
+end
+
+-- The elements of one list or tuple, or of several in turn, as arguments.
+function __spread(...)
+  local all = []
+  for each in [...] do
+    if not is_sequence(each) then
+      fail(f"cannot spread {article(type_name(each))}: it must be a list or a tuple")
+    end
+    native_extend(all, each)
+  end
+  return all:unpack()
+end
+
+-- The arguments after the first `count`, as a list.
+function __gather(count, ...)
+  if count >= select("#", ...) then return [] end
+  return [select(count, ...)]
+end
+
+__select = select
+__pcall = pcall
+
+-- Which argument of which function each call of a `k` is for, by the function that makes the call.
+local asked = native_setmetatable({}, {__mode = "k"})
+
+-- Raises the error of a call with a wrong number of arguments. An extra argument that no script
+-- wrote is dropped, when the state has the `debug` library to tell.
+function __miscounted(name, least, most, count)
+  if count > least and getinfo then
+    local by = getinfo(2, "n").namewhat
+    if by == "metamethod" or by == "for iterator" then return end
+    local caller = getinfo(3, "S")
+    local ours = caller is not nil and caller.short_src + ":" == OWN_PREFIX
+    if caller is nil or caller.what == "C" or ours then return end
+  end
+  if count < least and getinfo then
+    local at, asker = (asked[getinfo(3, "f").func] or ()):unpack()
+    if at is not nil then
+      local wanted = f"function of {count} parameter{"" if count == 1 else "s"} expected"
+      error(f"bad argument #{at} to '{asker}' ({wanted}, got one of {least})", 3)
+    end
+  end
+  local wanted = f"{least}"
+  if most is nil then
+    wanted = f"at least {least}"
+  elseif most != least then
+    wanted = f"{least} to {most}"
+  end
+  error(f"bad argument count to '{name}' (expected {wanted}, got {count})", 3)
+end
+
+-- Taking values apart, and loops ------------------------------------------------------------------
+
+-- One value for each of `count` names: the elements of a list or a tuple, or the several results of
+-- one of today's functions.
+function __take(count, value, ...)
+  if select("#", ...) > 0 or not is_sequence(value) then return value, ... end
+  if #value != count then fail(f"expected {count} values, got {#value}") end
+  return value:unpack()
+end
+
+-- An end of the range `a..b`.
+function __int(n)
+  local integer = math_type(n) and tointeger(n)
+  if integer is nil then
+    local got = f"{n}" if native_type(n) == "number" else type_name(n)
+    fail(f"the ends of a range must be integers, got {got}")
+  end
+  return integer
+end
+
+function __range(a, b)
+  local first, stop = math_type(a) and tointeger(a), math_type(b) and tointeger(b)
+  if first is nil or stop is nil then
+    local wrong = b if first is not nil else a
+    local got = f"{wrong}" if native_type(wrong) == "number" else type_name(wrong)
+    fail(f"the ends of a range must be integers, got {got}")
+  end
+  local all = []
+  for i = first, stop do all:append(i) end
+  return all
+end
+
+function __in_range(n, a, b)
+  return math_type(n) and tointeger(n) is not nil and a <= n < b
+end
+
+local function no_loop(v)
+  error(f"attempt to loop over {article(type_name(v))} value", 3)
+end
+
+-- What a `for` with one name goes over.
+function __iterate(v, ...)
+  local kind = native_type(v)
+  if kind == "list" or kind == "tuple" then return v end
+  if kind == "function" then
+    -- Several results are the function, its state, and so on, as a `for` of today takes them.
+    if select("#", ...) > 0 then return v, ... end
+    return function() return v() end
+  end
+  if kind == "string" then
+    local i = 0
+    return function()
+      nonlocal i
+      i = i + 1
+      if i <= #v then return v:sub(i - 1, i) end
+    end
+  end
+  if is_map(v) or is_set(v) then return keys_of(v) end
+  no_loop(v)
+end
+
+-- The values of one pass, after a first one that says that there is a pass.
+local function pass(count, value, ...)
+  if value is nil then return nil end
+  if select("#", ...) > 0 or not is_sequence(value) then return true, value, ... end
+  if #value != count then error(f"expected {count} values, got {#value}", 3) end
+  return true, value:unpack()
+end
+
+-- What a `for` with several names goes over.
+function __take_each(count, v, ...)
+  local kind = native_type(v)
+  if is_map(v) then
+    if count != 2 then fail(f"expected {count} values, got 2") end
+    local next_key = keys_of(v)
+    return function()
+      local key = next_key()
+      if key is not nil then return true, key, native_get(v, key) end
+    end
+  end
+  if kind == "function" then
+    local state, control = ...
+    if select("#", ...) == 0 then return function() return pass(count, v()) end end
+    return function()
+      nonlocal control
+      local results = [v(state, control)]
+      control = results[0] if #results > 0 else nil
+      return pass(count, results:unpack())
+    end
+  end
+  if kind == "string" then
+    fail(f"expected {count} values, got 1: a string gives one byte a pass")
+  end
+  if is_set(v) then v = elements(v) elseif not is_sequence(v) then no_loop(v) end
+  local i = -1
+  return function()
+    nonlocal i
+    i = i + 1
+    if i >= #v then return nil end
+    local value = v[i]
+    if not is_sequence(value) then return true, value end
+    if #value != count then error(f"expected {count} values, got {#value}", 2) end
+    return true, value:unpack()
+  end
+end
+
+-- The two operators that the variant of symbols has for lists.
+__each = public(function(f, xs)
+  local all = []
+  for x in __iterate(xs) do all:append((f(x))) end
+  return all
+end)
+
+__keep = public(function(f, xs)
+  local all = []
+  for x in __iterate(xs) do if f(x) then all:append(x) end end
+  return all
+end)
+
+-- Tests -------------------------------------------------------------------------------------------
+
+function __is(v, other)
+  local meta = native_type(other) == "table" and native_getmetatable(other)
+  if meta and meta.__kind == "type" then
+    local own = native_type(v) == "table" and native_getmetatable(v)
+    return own and own.__type is other or false
+  end
+  return v is other
+end
+
+-- Whether a pattern with `count` parts, such as `Circle(r)`, matches a value.
+function __made_by(v, kind, count)
+  local meta = native_type(kind) == "table" and native_getmetatable(kind)
+  if not meta or meta.__kind != "type" then
+    fail(f"a pattern with parentheses needs a type, got {article(type_name(kind))}")
+  end
+  local fields = native_get(kind, "fields")
+  if count > #fields then
+    fail(f"{article(native_get(kind, "name"))} has {#fields} fields, and the pattern {count}")
+  end
+  return __is(v, kind)
+end
+
+function __nth(v, at)
+  return native_get(v, native_getmetatable(v).__type.fields[at])
+end
+
+-- Raises the error of a `match` on `line` that no arm fits.
+function __no_arm(v, line)
+  local _, position = pcall(function() error("", 4) end)
+  local name = position:match("^(.*):%d+: $") or "?"
+  error(f"{name}:{line}: no arm matches {part_text(v)}", 0)
+end
+
+__type_of = type_name
+
+function __str(v)
+  if native_type(v) == "string" then return v end
+  return text(v)
+end
+
+__repr = part_text
+
+-- Maps, sets, and types ---------------------------------------------------------------------------
+
+-- A map of the keys and values that a list holds in turn.
+function __map(items)
+  local m = new_map()
+  if items then
+    for i = 0, #items, 2 do store(m, items[i], items[i + 1], 2) end
+  end
+  return m
+end
+
+MAP = refusing({
+  __kind = "map",
+  __len = count_of,
+  __bool = function(m) return count_of(m) > 0 end,
+  __newindex = function(m, key, value) store(m, key, value, 2) end,
+  __contains = function(m, key)
+    if native_type(key) != "string" then check_key(key, 2) end
+    return native_get(m, key) is not nil and key is not ORDER
+  end,
+  __tostring = function(m) return text(m) end,
+})
+
+local function holds_all(s, members)
+  for member in keys_of(members) do
+    if native_get(s, member) is nil then return false end
+  end
+  return true
+end
+
+-- An operator that needs a set on both sides. Called by `pcall`, `refuse` gives its message without
+-- a position.
+local function on_sets(refuse, f)
+  return function(a, b)
+    if not (is_set(a) and is_set(b)) then
+      local _, message = pcall(refuse, a, b)
+      error(message, 2)
+    end
+    return f(a, b)
+  end
+end
+
+local function union(a, b)
+  return new_set(elements(a) + elements(b))
+end
+
+local function kept(a, b, wanted)
+  local members = []
+  for member in keys_of(a) do
+    if (native_get(b, member) is not nil) == wanted then members:append(member) end
+  end
+  return members
+end
+
+local function intersection(a, b) return new_set(kept(a, b, true)) end
+local function difference(a, b) return new_set(kept(a, b, false)) end
+local function symmetric_difference(a, b) return new_set(kept(a, b, false) + kept(b, a, false)) end
+
+SET = refusing({
+  __kind = "set",
+  __len = count_of,
+  __bool = function(s) return count_of(s) > 0 end,
+  __contains = MAP.__contains,
+  __tostring = MAP.__tostring,
+  __eq = function(a, b)
+    return is_set(a) and is_set(b) and count_of(a) == count_of(b) and holds_all(b, a)
+  end,
+  __lt = on_sets(no_order, function(a, b) return count_of(a) < count_of(b) and holds_all(b, a) end),
+  __le = on_sets(no_order, function(a, b) return holds_all(b, a) end),
+  __bor = on_sets(no_bits, union),
+  __band = on_sets(no_bits, intersection),
+  __sub = on_sets(no_arithmetic, difference),
+  __bxor = on_sets(no_bits, symmetric_difference),
+})
+
+-- The metamethods that `x.name` never asks, which the functions above call themselves.
+local NOT_INSTALLED = {__index = true, __newindex = true}
+
+-- Makes a type: its name, the names of its fields, the function that makes an instance, and its
+-- methods.
+function __type(name, fields, make, methods)
+  local made = {name = name, fields = fields, methods = methods, has = {}}
+  for field in fields do made.has[field] = true end
+  local meta = {__kind = "instance", __type = made}
+  local function mine(v)
+    return native_type(v) == "table" and native_getmetatable(v) is meta
+  end
+  for key, method in native_pairs(methods) do
+    if key:sub(0, 2) == "__" and not NOT_INSTALLED[key] then
+      local refuse = REFUSED[key]
+      if key == "__eq" then
+        meta.__eq = function(a, b)
+          if mine(a) then return method(a, b) end
+          return method(b, a)
+        end
+      elseif key == "__call" or key == "__contains" or key == "__format" then
+        meta[key] = method
+      elseif refuse and key != "__len" and key != "__unm" and key != "__bnot" then
+        meta[key] = function(a, b)
+          if not mine(a) then
+            local _, message = pcall(refuse, a, b)
+            error(message, 2)
+          end
+          return method(a, b)
+        end
+      else
+        meta[key] = function(v) return method(v) end
+      end
+    end
+  end
+  made.meta = refusing(meta)
+  return native_setmetatable(made, {__kind = "type", __call = make})
+end
+
+function __new(made, values)
+  return native_setmetatable(values, native_get(made, "meta"))
+end
+
+-- The denser library ------------------------------------------------------------------------------
+
+str = public(function(v) return __str(v) end)
+
+-- Pairs of a key and its value, as tuples.
+local function pairs_of(m)
+  local all = []
+  for key in keys_of(m) do all:append((key, native_get(m, key))) end
+  return all
+end
+
+local function copy_of(m)
+  local copy = new_map()
+  for key in keys_of(m) do store(copy, key, native_get(m, key), 1) end
+  return copy
+end
+
+-- Checks the value whose method a function of `map` is.
+local function check_map(m, name)
+  if not is_map(m) then error(f"bad argument #1 to '{name}' (map expected, got {type_name(m)})") end
+end
+
+map = native_setmetatable({}, {__call = public(function(_, c)
+  if c is nil then return new_map() end
+  if is_map(c) then return copy_of(c) end
+  local m = new_map()
+  for i, pair in ipairs(elements(c, 1, "map")) do
+    if not is_sequence(pair) or #pair != 2 then error(f"element {i} is not a pair") end
+    store(m, pair[0], pair[1], 1)
+  end
+  return m
+end)})
+
+range = public(function(a, b, step)
+  a = check_integer(a, 1, "range")
+  if b is nil then a, b = 0, a else b = check_integer(b, 2, "range") end
+  step = check_integer(step, 3, "range") if step is not nil else 1
+  if step == 0 then error("bad argument #3 to 'range' (step is zero)") end
+  local all = []
+  for i = a, b, step do all:append(i) end
+  return all
+end)
+
+-- What `sum`, `min`, `max`, and `sort` go over, with a function that gives the value to use: the
+-- elements of a collection, or the pairs of a map. `k` is the argument at `at` of `name`.
+local function items_of(c, k, at, name, of_pair)
+  check_function(k, at, name)
+  local items = pairs_of(c) if is_map(c) else elements(c, 1, name)
+  if k is nil then return items, of_pair if is_map(c) else nil end
+  local value_of = function(x) return (k(x)) end
+  if is_map(c) then value_of = function(pair) return (k(pair[0], pair[1])) end end
+  asked[value_of] = (at, name)
+  return items, value_of
+end
+
+local function second(pair) return pair[1] end
+local function first(pair) return pair[0] end
+
+local function total(at)
+  return function(c, k)
+    local items, value_of = items_of(c, k, at, "sum", second)
+    local sum = 0
+    for x in items do sum = sum + (value_of(x) if value_of else x) end
+    return sum
+  end
+end
+
+-- `min`, or `max` when `greatest` is true.
+local function extreme(at, name, greatest)
+  return function(c, k)
+    local items, value_of = items_of(c, k, at, name, second)
+    local best, best_value
+    for i, x in ipairs(items) do
+      local value = value_of(x) if value_of else x
+      local better = i == 0 or (best_value < value if greatest else value < best_value)
+      if better then best, best_value = x, value end
+    end
+    return best
+  end
+end
+
+local function sort(c, k, reverse)
+  local items, value_of = items_of(c, k, 1, "sort", first)
+  if native_type(c) != "list" and items is c or is_set(c) then items = native_list(nil, items) end
+  native_sort(items, value_of, reverse)
+  return items
+end
+
+local function enum(xs, start)
+  if not is_sequence(xs) then
+    error(f"bad argument #1 to 'enum' (list or tuple expected, got {type_name(xs)})")
+  end
+  local at = check_integer(start, 1, "enum") if start is not nil else 0
+  local all = []
+  for x in xs do
+    all:append((at, x))
+    at = at + 1
+  end
+  return all
+end
+
+local function tally(xs)
+  if not is_sequence(xs) then
+    error(f"bad argument #1 to 'tally' (list or tuple expected, got {type_name(xs)})")
+  end
+  local counts = new_map()
+  for x in xs do store(counts, x, (native_get(counts, x) or 0) + 1, 1) end
+  return counts
+end
+
+-- `sum`, `min`, and `max` are functions in the design (ADR-0106). As a function, each needs a `k`
+-- for a map, because `sum(m)` could mean its keys or its values.
+local function as_function(of_collection, name)
+  return public(function(c, k)
+    if k is nil and is_map(c) then
+      error(f"bad argument #1 to '{name}' (list, tuple, or set expected, got map)")
+    end
+    return of_collection(c, k)
+  end)
+end
+
+-- `min` and `max` also take two or more values. A second argument that is a function is `k`.
+local function of_values_too(of_collection, name)
+  local of_one = as_function(of_collection, name)
+  return function(c, k, ...)
+    local of_values = select("#", ...) > 0 or (k is not nil and not is_function(k))
+    if of_values then return of_one([c, k, ...]) end
+    return of_one(c, k)
+  end
+end
+
+sum = as_function(total(2), "sum")
+min = of_values_too(extreme(2, "min", false), "min")
+max = of_values_too(extreme(2, "max", true), "max")
+
+-- They are methods too, as in M17.3's test, so that its answers still run.
+local COMMON = {sum = total(1), sort = sort}
+COMMON.min, COMMON.max = extreme(1, "min", false), extreme(1, "max", true)
+for name, f in native_pairs(COMMON) do
+  list[name], tuple[name], map[name] = public(f), public(f), public(f)
+end
+list.enum, tuple.enum = public(enum), public(enum)
+list.tally, tuple.tally = public(tally), public(tally)
+
+list.reverse = public(function(xs)
+  native_reverse(xs)
+  return xs
+end)
+
+list.extend = public(function(xs, c) native_extend(xs, elements(c, 1, "extend")) end)
+
+-- `list(c)` and `tuple(c)` take the sets of this file too.
+native_setmetatable(list, {__call = public(function(_, c)
+  return [] if c is nil else native_list(nil, elements(c, 1, "list"))
+end)})
+native_setmetatable(tuple, {__call = public(function(_, c)
+  return () if c is nil else native_tuple(nil, elements(c, 1, "tuple"))
+end)})
+
+function map.keys(m)
+  if not is_map(m) then fail(f"bad argument #1 to 'keys' (map expected, got {type_name(m)})") end
+  local all = []
+  for key in keys_of(m) do all:append(key) end
+  return all
+end
+
+function map.values(m)
+  if not is_map(m) then fail(f"bad argument #1 to 'values' (map expected, got {type_name(m)})") end
+  local all = []
+  for key in keys_of(m) do all:append(native_get(m, key)) end
+  return all
+end
+
+map.copy = public(function(m)
+  check_map(m, "copy")
+  return copy_of(m)
+end)
+
+map.pop = public(function(m, key, default)
+  check_map(m, "pop")
+  local value = native_get(m, key)
+  if value is nil then return default end
+  store(m, key, nil, 1)
+  return value
+end)
+
+map.pop_first = public(function(m)
+  check_map(m, "pop_first")
+  local order = order_of(m)
+  if order is UNORDERED then error("a map with weak keys or values has no first key") end
+  local keys = order.keys
+  while order.first < #keys do
+    local key = keys[order.first]
+    order.first = order.first + 1
+    if key is not REMOVED then
+      local value = native_get(m, key)
+      store(m, key, nil, 1)
+      return (key, value)
+    end
+  end
+end)
+
+map.add = public(function(m, key, n)
+  check_map(m, "add")
+  local held = native_get(m, key)
+  local total = (held if held is not nil else 0) + n
+  store(m, key, total, 1)
+  return total
+end)
+
+-- Sets that keep their order ----------------------------------------------------------------------
+
+set = native_setmetatable({}, {__call = public(function(_, c)
+  return new_set([] if c is nil else elements(c, 1, "set"))
+end)})
+
+-- A method of a set, whose other arguments are collections.
+local function set_method(name, f)
+  set[name] = public(function(s, ...)
+    if not is_set(s) then
+      error(f"bad argument #1 to '{name}' (set expected, got {type_name(s)})")
+    end
+    return f(s, ...)
+  end)
+end
+
+local function add_member(s, x)
+  if native_get(s, x) is nil then
+    if native_type(x) != "string" then check_key(x, 1, "set member") end
+    add_key(native_get(s, ORDER), x)
+    native_set(s, x, true)
+  end
+end
+
+local function drop_member(s, x)
+  if native_type(x) != "string" then check_key(x, 1) end
+  if native_get(s, x) is nil then return false end
+  remove_key(s, native_get(s, ORDER), x)
+  native_set(s, x, nil)
+  return true
+end
+
+-- Combines a set with each argument in turn.
+local function combining(name, combine)
+  set_method(name, function(s, ...)
+    local result = new_set(elements(s))
+    for i, c in ipairs([...]) do result = combine(result, new_set(elements(c, i + 1, name))) end
+    return result
+  end)
+end
+
+combining("union", union)
+combining("intersection", intersection)
+combining("difference", difference)
+combining("symmetric_difference", symmetric_difference)
+set_method("add", add_member)
+set_method("discard", function(s, x) drop_member(s, x) end)
+set_method("remove", function(s, x)
+  if not drop_member(s, x) then error("set.remove(x): x not in set") end
+end)
+set_method("pop", function(s)
+  for member in keys_of(s) do
+    drop_member(s, member)
+    return member
+  end
+  error("pop from an empty set")
+end)
+set_method("clear", function(s)
+  for member in elements(s) do drop_member(s, member) end
+end)
+set_method("copy", function(s) return new_set(elements(s)) end)
+set_method("issubset", function(s, c) return holds_all(new_set(elements(c, 2, "issubset")), s) end)
+set_method("issuperset", function(s, c)
+  return holds_all(s, new_set(elements(c, 2, "issuperset")))
+end)
+set_method("isdisjoint", function(s, c)
+  return count_of(intersection(s, new_set(elements(c, 2, "isdisjoint")))) == 0
+end)
+for name, f in native_pairs(COMMON) do set[name] = public(f) end
+METHODS.map, METHODS.set = map, set
+
+-- Strings -----------------------------------------------------------------------------------------
+
+local function check_string(s, at, name)
+  if native_type(s) != "string" then
+    error(f"bad argument #{at} to '{name}' (string expected, got {type_name(s)})")
+  end
+end
+
+local function split_words(s)
+  local words = []
+  for word in s:gmatch("%S+") do words:append(word) end
+  return words
+end
+
+string.split = public(function(s, separator)
+  check_string(s, 1, "split")
+  if separator is nil then return split_words(s) end
+  check_string(separator, 1, "split")
+  if separator == "" then error("bad argument #1 to 'split' (empty separator)") end
+  local parts, at = [], 0
+  local from, to = s:find(separator, at, true)
+  while from is not nil do
+    parts:append(s:sub(at, from))
+    at = to
+    from, to = s:find(separator, at, true)
+  end
+  parts:append(s:sub(at))
+  return parts
+end)
+
+string.trim = public(function(s)
+  check_string(s, 1, "trim")
+  return s:match("^%s*(.-)%s*$")
+end)
+
+string.find_all = public(function(s, pattern)
+  check_string(s, 1, "find_all")
+  -- `gmatch` reads `^` as a character, but here it holds the pattern at the start of `s`.
+  local at_start = type(pattern) == "string" and pattern:sub(0, 1) == "^"
+  local all, next_match = [], nil if at_start else s:gmatch(pattern)
+  local captures = [s:match(pattern)] if at_start else [next_match()]
+  while #captures > 0 and captures[0] is not nil do
+    all:append(captures[0] if #captures == 1 else native_tuple(nil, captures))
+    captures = [] if at_start else [next_match()]
+  end
+  return all
+end)
+
+string.replace = public(function(s, old, new)
+  check_string(s, 1, "replace")
+  check_string(old, 1, "replace")
+  check_string(new, 2, "replace")
+  if old == "" then error("bad argument #1 to 'replace' (empty string to replace)") end
+  return native_join(new, string.split(s, old))
+end)
+
+string.join = public(function(separator, c)
+  return native_join(separator, elements(c, 1, "join"))
+end)
+
+-- `string.format` writes the values of the dense syntax as `str` does, and `%q` writes `{` as `\{`.
+string.format = public(function(format, ...)
+  local values, at = [...], 0
+  if native_type(format) == "string" then
+    for conversion in format:gmatch("%%[-+ #0]*%d*%.?%d*(.)") do
+      if conversion != "%" then
+        if at < #values and conversion == "s" then values[at] = __str(values[at]) end
+        at = at + 1
+      end
+    end
+    if format:find("%%q") is not nil then
+      -- Each `%q` becomes the text of its value, which `%s` then writes.
+      at = -1
+      format = format:gsub("%%[-+ #0]*%d*%.?%d*(.)", function(conversion)
+        nonlocal at
+        if conversion == "%" then return nil end
+        at = at + 1
+        if conversion != "q" or at >= #values then return nil end
+        values[at] = native_format("%q", values[at]):gsub("{", "\\{")
+        return "%s"
+      end)
+    end
+  end
+  return native_format(format, values:unpack())
+end)
+
+-- Today's functions for tables, which must see maps as this file keeps them -----------------------
+
+type = public(function(...)
+  if select("#", ...) == 0 then error("bad argument #1 to 'type' (value expected)") end
+  return type_name((...))
+end)
+
+function print(...)
+  local texts = []
+  for v in [...] do texts:append(__str(v)) end
+  native_print(texts:unpack())
+end
+
+next = public(function(m, key)
+  check_map(m, "next")
+  local next_key = keys_of(m)
+  if key is not nil then
+    local each = next_key()
+    while each is not nil and each != key do each = next_key() end
+    if each is nil then error("invalid key to 'next'") end
+  end
+  local found = next_key()
+  if found is not nil then return found, native_get(m, found) end
+end)
+
+pairs = public(function(v)
+  if is_sequence(v) then return native_pairs(v) end
+  if not is_map(v) then
+    error(f"bad argument #1 to 'pairs' (map, list, or tuple expected, got {type_name(v)})")
+  end
+  local next_key = keys_of(v)
+  return function()
+    local key = next_key()
+    if key is not nil then return key, native_get(v, key) end
+  end, nil, nil
+end)
+
+rawget = public(function(m, key)
+  check_map(m, "rawget")
+  return native_get(m, key)
+end)
+
+rawset = public(function(m, key, value)
+  check_map(m, "rawset")
+  store(m, key, value, 1)
+  return m
+end)
+
+rawlen = public(function(v)
+  if native_type(v) == "table" then
+    check_map(v, "rawlen")
+    return count_of(v)
+  end
+  return #v
+end)
+
+function table.remove(m, ...)
+  local function finish(ok, ...)
+    if not ok then return relay(ok, ...) end
+    if is_map(m) then
+      local order = order_of(m)
+      -- Today's function takes the last position out without asking the map.
+      if order is not UNORDERED and #order.keys > 0 then
+        for key in keys_of(m) do
+          if native_get(m, key) is nil then remove_key(m, order_of(m), key) end
+        end
+      end
+    end
+    return ...
+  end
+  return finish(pcall(native_table_remove, m, ...))
+end
+
+setmetatable = public(function(m, meta)
+  check_map(m, "setmetatable")
+  if meta is nil then
+    native_setmetatable(m, MAP)
+    return m
+  end
+  if not is_map(meta) then
+    error(f"bad argument #2 to 'setmetatable' (nil or map expected, got {type_name(meta)})")
+  end
+  local installed = {}
+  for key in keys_of(meta) do installed[key] = native_get(meta, key) end
+  installed.__own, installed.__kind = meta, "map"
+  if installed.__mode then
+    native_set(m, ORDER, UNORDERED)
+  else
+    order_of(m)
+  end
+  for key, value in native_pairs(MAP) do
+    if installed[key] is nil then installed[key] = value end
+  end
+  -- A map with a metatable of its own acts as an object, which is true.
+  if native_get(meta, "__bool") is nil then installed.__bool = nil end
+  return native_setmetatable(m, installed)
+end)
+
+function getmetatable(v)
+  if native_type(v) != "table" then return native_getmetatable(v) end
+  local meta = native_getmetatable(v)
+  return meta and meta.__own
+end
+
+-- JSON --------------------------------------------------------------------------------------------
+
+local MAX_DEPTH = 128
+local TOO_DEEP = f"arrays and objects nest past the depth limit of {MAX_DEPTH}"
+
+local ESCAPES = {
+  ["\""] = "\\\"", ["\\"] = "\\\\", ["\b"] = "\\b", ["\t"] = "\\t", ["\n"] = "\\n",
+  ["\f"] = "\\f", ["\r"] = "\\r",
+}
+
+local function json_string(s)
+  if utf8.len(s) is nil then error("cannot write a string that is not UTF-8 as JSON") end
+  local escaped = s:gsub("[%z\1-\31\"\\]", function(c)
+    return ESCAPES[c] or native_format("\\u%04x", c:byte())
+  end)
+  return "\"" + escaped + "\""
+end
+
+local function json_number(n)
+  if math_type(n) == "integer" then return f"{n}" end
+  if n != n or n - n != 0 then error(f"cannot write {n} as JSON") end
+  local written
+  for digits = 15, 18 do
+    written = native_format(f"%.{digits}g", n)
+    if tonumber(written) == n then break end
+  end
+  return written if written:find("[.e]") is not nil else written + ".0"
+end
+
+local json_text
+
+-- An array or an object of texts, on one line, or each on its own when `indent` is above 0.
+local function json_group(open, close, texts, indent, depth)
+  if #texts == 0 then return open + close end
+  if indent <= 0 then return open + native_join(",", texts) + close end
+  local line = "\n" + (" "):rep(indent * depth)
+  local inner = line + (" "):rep(indent)
+  return open + inner + native_join("," + inner, texts) + line + close
+end
+
+local function json_object(entries, indent, sorted, depth)
+  if sorted then native_sort(entries, first) end
+  local texts = []
+  local colon = ": " if indent > 0 else ":"
+  for entry in entries do
+    texts:append(json_string(entry[0]) + colon + json_text(entry[1], indent, sorted, depth + 1))
+  end
+  return json_group("{", "}", texts, indent, depth)
+end
+
+function json_text(v, indent, sorted, depth)
+  local kind = native_type(v)
+  if kind == "string" then return json_string(v) end
+  if kind == "number" then return json_number(v) end
+  if v is nil or v is json.null then return "null" end
+  if kind == "boolean" then return "true" if v else "false" end
+  local made_by = kind == "table" and native_getmetatable(v) and native_getmetatable(v).__type
+  if not (is_sequence(v) or is_map(v) or made_by) then
+    error(f"cannot write {article(type_name(v))} as JSON")
+  end
+  if depth >= MAX_DEPTH then error(TOO_DEEP) end
+  if is_sequence(v) then
+    local texts = []
+    for each in v do texts:append(json_text(each, indent, sorted, depth + 1)) end
+    return json_group("[", "]", texts, indent, depth)
+  end
+  local entries = []
+  if made_by then
+    for name in made_by.fields do entries:append((name, native_get(v, name))) end
+  else
+    for key in keys_of(v) do
+      if native_type(key) != "string" then
+        local got = "integer" if math_type(key) == "integer" else type_name(key)
+        error(f"JSON key must be a string, got {got}")
+      end
+      entries:append((key, native_get(v, key)))
+    end
+  end
+  return json_object(entries, indent, sorted, depth)
+end
+
+-- Reads one document: its text, the position of the next byte, and what a `null` becomes.
+local json_value
+
+local function json_fail(at, message)
+  error(f"invalid JSON at byte {at}: {message}")
+end
+
+local function json_expected(state, wanted)
+  local found = state.text:match("^[%z\1-\127\194-\244][\128-\191]*", state.at)
+  local named = "the end of the document"
+  if found then
+    named = native_format("U+%04X", found:byte()) if found:find("%c") is not nil else f"`{found}`"
+  end
+  json_fail(state.at, f"expected {wanted}, found {named}")
+end
+
+-- Skips white space, and gives the byte after it, or "" at the end.
+local function json_peek(state)
+  local at = state.text:find("[^ \t\r\n]", state.at)
+  state.at = at if at is not nil else #state.text
+  return state.text:sub(state.at, state.at + 1)
+end
+
+local UNESCAPED = {
+  ["\""] = "\"", ["\\"] = "\\", ["/"] = "/", b = "\b", f = "\f", n = "\n", r = "\r", t = "\t",
+}
+
+local function json_unit(state, at)
+  local digits = state.text:match("^\\u(%x%x%x%x)", at)
+  return digits and tonumber(digits, 16)
+end
+
+-- Reads one escape sequence, which starts at `state.at`.
+local function json_escape(state)
+  local start = state.at
+  local plain = UNESCAPED[state.text:sub(start + 1, start + 2)]
+  if plain then
+    state.at = state.at + 2
+    return plain
+  end
+  local unit = json_unit(state, start)
+  if unit is nil then json_fail(start, "the escape sequence isn't valid") end
+  state.at = state.at + 6
+  if 0xD800 <= unit < 0xDC00 then
+    local low = json_unit(state, state.at)
+    if low is nil or not (0xDC00 <= low < 0xE000) then
+      json_fail(start, "the escape sequence is half of a surrogate pair")
+    end
+    state.at = state.at + 6
+    unit = 0x10000 + (unit - 0xD800) * 0x400 + low - 0xDC00
+  elseif 0xDC00 <= unit < 0xE000 then
+    json_fail(start, "the escape sequence is half of a surrogate pair")
+  end
+  return utf8.char(unit)
+end
+
+local function json_quoted(state)
+  local start, parts = state.at, []
+  state.at = state.at + 1
+  while true do
+    local plain = state.text:match("^[^\"\\%z\1-\31]+", state.at)
+    if plain then
+      parts:append(plain)
+      state.at = state.at + #plain
+    end
+    local c = state.text:sub(state.at, state.at + 1)
+    if c == "\"" then
+      state.at = state.at + 1
+      return native_join("", parts)
+    elseif c == "\\" then
+      parts:append(json_escape(state))
+    elseif c == "" then
+      json_fail(start, "the string isn't closed")
+    else
+      local name = native_format("U+%04X", c:byte())
+      json_fail(state.at, f"the control character {name} must be escaped in a string")
+    end
+  end
+end
+
+local function json_read_number(state)
+  local start, s = state.at, state.text
+  local digits = s:match("^-?(%d*)", start)
+  state.at = start + #s:match("^-?%d*", start)
+  if digits == "" then json_expected(state, "a digit") end
+  if #digits > 1 and digits:sub(0, 1) == "0" then
+    json_fail(start, "a number can't have a leading zero")
+  end
+  local is_integer = true
+  for pattern in ["^%.", "^[eE][+-]?"] do
+    local before = s:match(pattern, state.at)
+    if before then
+      is_integer = false
+      state.at = state.at + #before
+      local more = s:match("^%d+", state.at)
+      if more is nil then json_expected(state, "a digit") end
+      state.at = state.at + #more
+    end
+  end
+  local written = s:sub(start, state.at)
+  local value = tonumber(written)
+  if math_type(value) == "float" and value - value != 0 then
+    json_fail(start, "the number is too large for 64 bits")
+  end
+  return value
+end
+
+local function json_array(state, depth)
+  local items = []
+  state.at = state.at + 1
+  if json_peek(state) == "]" then
+    state.at = state.at + 1
+    return items
+  end
+  while true do
+    items:append(json_value(state, depth + 1))
+    local c = json_peek(state)
+    if c != "," and c != "]" then json_expected(state, "`,` or `]`") end
+    state.at = state.at + 1
+    if c == "]" then return items end
+  end
+end
+
+local function json_map(state, depth)
+  local m, seen = new_map(), {}
+  state.at = state.at + 1
+  if json_peek(state) == "}" then
+    state.at = state.at + 1
+    return m
+  end
+  while true do
+    if json_peek(state) != "\"" then json_expected(state, "a key in double quotes") end
+    local start = state.at
+    local key = json_quoted(state)
+    if seen[key] then json_fail(start, f"the key {quoted(key)} is in the object twice") end
+    seen[key] = true
+    if json_peek(state) != ":" then json_expected(state, "`:`") end
+    state.at = state.at + 1
+    store(m, key, json_value(state, depth + 1), 1)
+    local c = json_peek(state)
+    if c != "," and c != "}" then json_expected(state, "`,` or `}`") end
+    state.at = state.at + 1
+    if c == "}" then return m end
+  end
+end
+
+local WORDS = {["true"] = true, ["false"] = false}
+
+function json_value(state, depth)
+  local c = json_peek(state)
+  if c == "\"" then return json_quoted(state) end
+  if c == "[" or c == "{" then
+    if depth >= MAX_DEPTH then json_fail(state.at, TOO_DEEP) end
+    return json_array(state, depth) if c == "[" else json_map(state, depth)
+  end
+  if c == "-" or c:find("%d") is not nil then return json_read_number(state) end
+  local word = state.text:match("^%a+", state.at)
+  if word == "null" or WORDS[word or ""] is not nil then
+    state.at = state.at + #word
+    return state.null if word == "null" else WORDS[word]
+  end
+  json_expected(state, "a value")
+end
+
+json = native_setmetatable({}, {__call = public(function(_, v, indent, sorted)
+  indent = check_integer(indent, 2, "json") if indent is not nil else 0
+  return json_text(v, indent, sorted, 0)
+end)})
+
+json.null = native_setmetatable({}, refusing({
+  __kind = "null",
+  __bool = function() return false end,
+  __tostring = function() return "null" end,
+}))
+
+json.parse = public(function(s, null)
+  check_string(s, 1, "parse")
+  local valid, bad = utf8.len(s)
+  if valid is nil then json_fail(bad, "the document isn't valid UTF-8") end
+  local state = {text = s, at = 0, null = null}
+  local value = json_value(state, 0)
+  if json_peek(state) != "" then json_expected(state, "the end of the document") end
+  return value
+end)
+
+for library in [string, table, math, utf8, coroutine, os, io, debug, list, tuple] do
+  if library then
+    for _, f in native_pairs(library) do
+      if native_type(f) == "function" then NATIVE[f] = true end
+    end
+  end
+end

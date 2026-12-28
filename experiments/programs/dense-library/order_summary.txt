@@ -2,7 +2,7 @@ fn summarize(orders, prices) {
 totals = {}
 for i, {customer, items} in orders.enum() {
 if customer == nil { error("order {i} has no customer") }
-total = items.sum(fn(item, n) n * (prices[item] ?? error("order {i}: unknown item '{item}'")))
+total = sum(items, fn(item, n) n * (prices[item] ?? error("order {i}: unknown item '{item}'")))
 if total > 100 { total *= 0.9 }
 totals.add(customer, total)
 }

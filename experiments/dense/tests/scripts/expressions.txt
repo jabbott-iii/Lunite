@@ -1,0 +1,79 @@
+-- Expressions that today's Lunite writes as statements, and the order in which everything runs.
+fn check(name, got, want) {
+  if str(got) != want { print("{name}: got {got}, want {want}") }
+}
+
+log = []
+fn note(x) { log.append(x); x }
+
+-- What comes before a `match` or an `if` runs first, and what comes after it later.
+r = (note(1), match note(2) { 2 => note(3), _ => 0 }, note(4))
+check("order in a tuple", (r, log), "((1, 3, 4), [1, 2, 3, 4])")
+log.clear()
+x = note(1) + (if note(2) == 2 { note(3) } else { note(9) }) * note(4)
+check("order in a sum", (x, log), "(13, [1, 2, 3, 4])")
+check("in a list", [1, if true { 2 } else { 3 }, 4], "[1, 2, 4]")
+check("in a string", "{if true { "a" } else { "b" }}{note(1)}", "a1")
+
+-- The right side runs only when it must.
+log.clear()
+check("and, false", false and (if true { note(1) }), "false")
+check("and, true", 1 and (if true { 5 }), "5")
+check("or", (nil or (match 1 { 1 => 7 }), 3 or (match note(1) { _ => 7 })), "(7, 3)")
+check("??", (nil ?? (try { error("x") } catch { 8 }), 0 ?? (try { note(1) } catch { 8 })), "(8, 0)")
+check("choice", [z for z in 0..3 if z] if true else [note(9)], "[1, 2]")
+check("a chain that fails", 3 < 2 in [note(5)], "false")
+check("nothing else ran", log, "[]")
+check("a chain that holds", 1 < 2 in [2, 3], "true")
+
+-- `?.`, `?[ ]`, and `?` after a value.
+fn opt(m) m?.a?.b ?? "none"
+check("?.", (opt({a: {b: 5}}), opt({a: nil}), opt(nil)), r'(5, "none", "none")')
+calls = 0
+fn made() { nonlocal calls; calls += 1; {f: fn(n) n + calls} }
+nothing = nil
+check("?. calls once", (made()?.f(10), calls), "(11, 1)")
+check("?. skips arguments", (nothing?.f(made()), calls), "(nil, 1)")
+check("?[ ]", ([1, 2]?[-1], "ab"?[5], nothing?[made()], {a: 1}?["a"]), "(2, nil, nil, 1)")
+fn both(m) { [m.a?, m.b?].sum() }
+check("?", (both({a: 1, b: 2}), both({a: 1})), "(3, nil)")
+
+-- Assignments work out each place and each value once.
+i = 0
+fn next_i() { nonlocal i; i += 1; i - 1 }
+xs = [3, 2, 1]
+xs[next_i()] += 10
+check("+=", (xs, i), "([13, 2, 1], 1)")
+m = {}
+m.a ??= 1; m.a ??= note(2); m["b"] ??= []; m.b.append(3)
+m.c ??= if true { 5 } else { 6 }
+m.a += match 1 { 1 => 10, _ => 0 }
+check("??=", m, r"{a: 11, b: [3], c: 5}")
+a, b = 1, 2
+a, b = b, a
+xs[0], xs[1] = xs[1], xs[0]
+check("a swap", (a, b, xs), "(2, 1, [2, 13, 1])")
+(p, (q, s)), t = (1, [2, 3]), 4
+check("patterns", (p, q, s, t), "(1, 2, 3, 4)")
+
+check("a call of a value that can't be called", try { "a"(match 1 { 1 => 2 }) } catch e { e.find("attempt to call a string value") != nil }, "true")
+check("escapes", "\x41\u{42}\67\u{7fffffff}"[:3], "ABC")
+
+-- Operators, slices, strings, and truth.
+check("signs", (-2 ** 2, not 1 in [2], - -3, ~5, #"ab" + 1), "(-4, true, 3, -6, 3)")
+check("text slices", ("abcdef"[::2], "abcdef"[::-1], "abc"[5:], "abc"[-2:]), r'("ace", "fedcba", "", "bc")')
+check("slices", ([1, 2, 3, 4][-1:0:-2], (1, 2, 3)[1:], [1, 2][:-1]), "([4, 2], (2, 3), [1])")
+word, brace = "q", r"a{b}"
+check("strings", "{1 + 1}{word}{[1, "a"]}{nil}{word:>3}|{3.14159:.2f}|{5:{2 + 1}}|{brace!r}", r'2q[1, "a"]nil  q|3.14|  5|"a\{b}"')
+check("truth", ["t" if v else "f" for v in [{}, {a: 1}, set(), [], [0], 0, "", nil]], r'["f", "t", "f", "f", "t", "f", "f", "f"]')
+check("comprehensions", [[y for y in 0..x] for x in 1..3], "[[0], [0, 1]]")
+
+-- Names that today's Lunite reserves, and names of the library.
+end = 5; do = 6; function = fn(then) then + end
+check("reserved names", function(do), "11")
+words = {end: 1, then: 2, local: 3}
+words.end = 9
+check("reserved keys", (words, words.end + words.then), r"({end: 9, then: 2, local: 3}, 11)")
+fn shadow(select, type, str, print) select + type + str + print
+check("library names", shadow(1, 2, 3, 4), "10")
+print("done")

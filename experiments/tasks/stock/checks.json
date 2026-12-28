@@ -1,0 +1,12 @@
+[
+  {"before": ["my_stock = Stock()", "my_stock.add(\"pen\", 5)"], "call": "[my_stock.take(\"pen\", 2), my_stock.count(\"pen\"), my_stock.count(\"cup\")]", "want": [3, 3, 0]},
+  {"before": ["my_stock = Stock()"], "call": "[my_stock.undo(), my_stock.report()]", "want": [false, ""]},
+  {"before": ["my_stock = Stock()", "my_stock.add(\"pen\", 2)", "my_stock.add(\"cup\", 1)", "my_stock.add(\"ink\", 4)", "my_stock.take(\"ink\", 4)"], "call": "my_stock.report()", "want": "cup: 1\npen: 2"},
+  {"before": ["my_stock = Stock()", "my_stock.add(\"pen\", 2)"], "call": "my_stock.take(\"pen\", 3)", "error": "only 2 of pen left"},
+  {"before": ["my_stock = Stock()"], "call": "my_stock.take(\"cup\", 1)", "error": "only 0 of cup left"},
+  {"before": ["my_stock = Stock()"], "call": "my_stock.add(\"pen\", 0)", "error": "bad amount: 0"},
+  {"before": ["my_stock = Stock()", "my_stock.add(\"pen\", 1)"], "call": "my_stock.take(\"pen\", -2)", "error": "bad amount: -2"},
+  {"before": ["my_stock = Stock()", "my_stock.add(\"pen\", 5)", "my_stock.take(\"pen\", 2)", "attempt(=> my_stock.take(\"pen\", 9))", "attempt(=> my_stock.add(\"pen\", 0))"], "call": "[my_stock.count(\"pen\"), my_stock.undo(), my_stock.count(\"pen\"), my_stock.undo(), my_stock.count(\"pen\"), my_stock.undo()]", "want": [3, true, 5, true, 0, false]},
+  {"before": ["my_stock = Stock()", "my_stock.add(\"pen\", 5)", "my_stock.add(\"cup\", 1)", "my_stock.undo()", "my_stock.add(\"ink\", 2)", "my_stock.undo()", "my_stock.undo()"], "call": "[my_stock.report(), my_stock.undo()]", "want": ["", false]},
+  {"before": ["my_stock = Stock()", "my_other = Stock()", "my_stock.add(\"pen\", 5)"], "call": "[my_other.count(\"pen\"), my_other.undo(), my_stock.undo()]", "want": [0, false, true]}
+]
