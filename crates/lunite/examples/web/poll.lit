@@ -1,0 +1,31 @@
+-- A poll. A button sends one vote, and the page shows the count so far.
+local choices = ["The Moon", "Mars", "Europa", "Titan"]
+local votes = {}
+for choice in choices do votes[choice] = 0 end
+
+function get()
+  local total, rows = 0, []
+  for choice in choices do total = total + votes[choice] end
+  for choice in choices do
+    local count = votes[choice]
+    rows:append(f[[
+  <li><button name="vote" value="{choice}">{choice}</button>
+    <meter aria-label="{choice}" value="{count}" max="{total or 1}"></meter>
+    {count / (total or 1):.0%}</li>]])
+  end
+  return f[[
+<title>Where next?</title>
+<h1>Where next?</h1>
+<form method="post"><ul>
+{("\n"):join(rows)}
+</ul></form>
+<p>{total} {"vote" if total == 1 else "votes"}</p>
+]]
+end
+
+function post(form)
+  -- A browser can send any name, so only a choice counts.
+  if form.vote in votes then votes[form.vote] = votes[form.vote] + 1 end
+end
+
+return {get = get, post = post}

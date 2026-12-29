@@ -440,6 +440,11 @@ settles how it reports and what it leaves out:
 - Its own tests run natively with `cargo test`, and check that every case passes there, except the
   ones it leaves out.
 
+After the module's cases, the page uses the website's front page as a reader would (ADR-0108: the
+website's web apps run in its front page), through `xtask/webtest/reader.js`. Those cases are in
+JavaScript, because they check what a browser does. Each runs once in a frame 1200 px wide and once
+in one 375 px wide, and [the website](#web-apps-in-the-page) says what they check.
+
 ### `xtask`
 
 Build tasks run with `cargo xtask`, written with the standard library alone:
@@ -488,6 +493,11 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
     standard error.
   - It prints one line for each `.out` file, which says whether the file is `new`, `changed`, or
     `unchanged`, and leaves an unchanged file as it is.
+- `cargo xtask apps`: builds the WebAssembly module that runs the website's web apps in its front
+  page, puts it at `site/apps/lunite.wasm`, where Git ignores it, and prints whether the file is
+  new, changed, or unchanged, and its size. It builds in the profile `web` of the root
+  `Cargo.toml`, which makes the module small. [The website](#web-apps-in-the-page) says what the
+  module does.
 - `cargo xtask site`: writes the website's files that come from other files, as
   [the website](#the-website) lists, and prints one line for each, as `record` does. It takes no
   Markdown or HTML that those pages don't use.
@@ -524,8 +534,9 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
   - For iOS, it builds for `aarch64-apple-ios-sim` and runs each program with
     `xcrun simctl spawn`, in the simulator that is running, or the one that
     `LUNITE_IOS_SIMULATOR` names.
-  - For the web, it builds `lunite-webtest` in the release profile, serves the page and the
-    module from 127.0.0.1 on a port the system picks, and opens the page in the browser that
+  - For the web, it builds `lunite-webtest` in the release profile, and the module of the website's
+    web apps as `cargo xtask apps` does. It serves the harness's page, both modules, and the files
+    of `site/` from 127.0.0.1 on a port the system picks, and opens the page in the browser that
     `LUNITE_BROWSER` names, or the first it finds on the `PATH`, headless, with a new profile in
     `target/webtest/profile`. It prints each case's line, with the escapes of its reason written
     out, and the counts of cases passed, failed, and skipped. The run fails when a case fails, when
@@ -536,27 +547,47 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
 
 ## The website
 
-`site/` holds the website, `https://lunite-lang.org/`, as static files. It needs no build before it
-is published, and loads no font, script, or style from another site, as
-[`02-dependency-policy.md`](02-dependency-policy.md) asks. To see it, open `site/index.html` in a
-browser, and type `index.html` after a folder's address, such as `site/faq/`, because a browser
-lists a folder that it opens from the disk.
+`site/` holds the website, `https://lunite-lang.org/`, as static files. It loads no font, script, or
+style from another site, as [`02-dependency-policy.md`](02-dependency-policy.md) asks. One of its
+files needs a build and isn't in Git: `apps/lunite.wasm`, the WebAssembly module that runs the web
+apps in the front page. To see the website with those apps running, build the module and serve the
+folder, for example with Python, and then open `http://127.0.0.1:8000`:
+
+```bash
+cargo xtask apps
+python3 -m http.server --bind 127.0.0.1 --directory site
+```
+
+You can also open `site/index.html` from the disk. The apps then stay pictures, because a browser
+doesn't let such a page load the module. Type `index.html` after a folder's address there, such as
+`site/faq/`, because the browser lists a folder that it opens from the disk.
 
 The Pages workflow, `.github/workflows/pages.yml`, publishes the folder through GitHub Pages on each
-push to `main` that changes it. It first runs the site's tests, and publishes nothing when one
-fails. It doesn't wait for the CI workflow. To publish `main` again, run the workflow by hand: on
-GitHub, open the **Actions** tab, choose **Pages**, and then **Run workflow**. The domain and the
-Pages source, "GitHub Actions", are in the repository's settings, under **Pages**.
+push to `main` that changes it, or the program that runs its web apps. It first runs the site's
+tests and builds the module, and publishes nothing when either fails. It doesn't wait for the CI
+workflow. To publish `main` again, for example so that the apps run on a newer Lunite, run the
+workflow by hand: on GitHub, open the **Actions** tab, choose **Pages**, and then **Run workflow**.
+The domain and the Pages source, "GitHub Actions", are in the repository's settings, under
+**Pages**.
 
-- **Examples:** `crates/cli/tests/site.rs` writes each script on the page to a file, runs each
-  `lunite` command shown under it, and compares all of the output with the page's. No check runs the
-  Rust example, which is the one in `README.md`.
+- **Examples:** the front page shows three web apps whole, each beside a page that it serves, and
+  the part of a Rust program that runs them. They are the files in `crates/lunite/examples/web/`,
+  and `site/apps/` holds the pages. `crates/cli/tests/site.rs` checks that the code on the page is
+  the code in those files. It gives each app the forms in its window's `data-forms`, without a
+  network, and compares its answer with the page. When one differs, the test writes the real page to
+  a file and names it, so read that page before you copy it into `site/apps/`. The test also runs
+  the `lunite` command that the page shows, and compares all of its output. To run an app's server,
+  run `cargo run --release -p lunite --example web -- crates/lunite/examples/web/todo.lit`, and open
+  `http://127.0.0.1:8080`.
 - **Benchmarks:** the table on the front page holds every number, so a reader without JavaScript has
   them too, and `charts.js` draws the charts from it. `benches/compare.py` writes the table's rows.
-  It times the five programs of `benches/lua/`, and an empty script, in Lunite and in six other
-  languages, and stops when two languages give different answers. It needs those languages on the
-  machine, so no check runs it. After a run, compare the text that quotes the numbers with them:
-  around the charts, in `site/faq/index.md`, and in `site/llms.txt`.
+  It times the 15 programs of `benches/lua/`, and an empty script, in Lunite and in six other
+  languages, and stops when two languages give different answers. A run that other programs on the
+  machine disturbed doesn't count, and is done again. The script also runs
+  `cargo bench -p lunite --bench embed`, which times Lunite inside a Rust program, and writes its
+  figures into the page. It needs the other six languages on the machine, so no check runs it. After
+  a run, compare the text that quotes the numbers with them: in the page's lists and around its
+  charts, in `README.md`, in `site/faq/index.md`, and in `site/llms.txt`.
 - **Tokens:** the counts are the ones that
   [`experiments/programs/README.md`](../experiments/programs/README.md#the-counts) gives.
 - **Pages made from others:** `cargo xtask site` writes `faq/index.html` from `faq/index.md`,
@@ -576,6 +607,36 @@ Pages source, "GitHub Actions", are in the repository's settings, under **Pages*
 - **Pictures:** `logo.svg` is a copy of `docs/assets/logo.svg`, and `night.svg` holds the same moon.
   A browser drew the `icon-*.png` files from `logo.svg`, and `social-card.png`, 1200 × 630 px, from
   both.
+
+### Web apps in the page
+
+A reader can use the three web apps in the front page, where Lunite runs as WebAssembly (ADR-0108:
+the module is built at each publish, and talks to the page without `unsafe`). Two files do the work:
+
+- **`crates/lunite/examples/web/page.rs`** is the program in the module. It runs an app as the
+  server beside it does, with the same limits, and answers the same HTTP requests. `session.rs`
+  describes how the page and the program pass text to each other.
+- **`site/live.js`** loads the module once a reader comes within a screen of the examples, and
+  starts an instance of it for each app. For the app it is the browser and the network: it sends
+  what a form asks, goes where the answer says, and shows the page that comes back.
+
+What the page promises:
+
+1. Until the apps run, and in a browser without JavaScript or WebAssembly, each window shows the
+   app's saved page from `site/apps/` as a picture, and the text above the examples says so.
+2. An app starts with the page in its picture. The forms that lead to that page are in the window's
+   `data-forms`, and both the test and `live.js` read them from there.
+3. When an app fails or never ends, its window shows the error, as the server does, and **Reload**
+   asks for its page again. An app whose module crashes starts again from its first page.
+4. Nothing that an app writes can run a script or reach the website's page. The app's page shows in
+   a frame with an origin of its own, which may run only one small program from `live.js`.
+
+`crates/cli/tests/site.rs` runs the module's program natively, and compares its answers with the
+server's. `xtask/webtest/reader.js` checks all four promises in a browser. It adds an item, ticks
+one off, votes, and picks a day. It makes a request that is too long, an app that never ends, a
+crash, and an app that tries to run scripts in four ways. After a change to `live.js`, run
+`cargo xtask test --target wasm32-unknown-unknown` with Chrome, as CI does, and once more with
+`LUNITE_BROWSER=firefox`, because no job of CI runs Firefox.
 
 ## The agent skill
 
@@ -671,7 +732,7 @@ covers `x86_64-unknown-linux-gnu`:
 | Test (`x86_64-linux-android`) | `ubuntu-latest` | Each test program in the Android emulator |
 | Build (`aarch64-linux-android`) | `ubuntu-latest` | `cargo test --no-run`, with the NDK's linker and the packages a device gets |
 | Test (`aarch64-apple-ios-sim`) | `macos-latest` | A build of `lunite` for `aarch64-apple-ios`, then each test program in an iPhone simulator |
-| Test (`wasm32-unknown-unknown`) | `ubuntu-latest` | The web harness in headless Google Chrome |
+| Test (`wasm32-unknown-unknown`) | `ubuntu-latest` | The web harness, with the website's web apps, in headless Google Chrome |
 | Coverage (Windows) | `windows-latest` | `cargo xtask coverage` |
 | Coverage (macOS) | `macos-latest` | `cargo xtask coverage` |
 

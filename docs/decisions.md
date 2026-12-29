@@ -4961,7 +4961,7 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0076 — Report the web harness's results through repeated calls of `main`, and leave the scripts that open files out of the web run
 
 - **Status:** Accepted; ADR-0107 raises the `interpreter` target's limit, which a saved input runs
-  under, to 40,000 instructions
+  under, to 40,000 instructions, and ADR-0108 adds the website's front page to the web run
 - **Date:** 2026-12-13
 - **Context:**
   - ADR-0028 (the targets, host services, math, and tests of the six platforms) has a harness of
@@ -6716,3 +6716,71 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** M5.9's benchmarks find that counting costs a budgeted benchmark more than 1% of
   its time, or a script stops at the default limit because of an operator that ran for less than a
   tenth of the time that a loop of as many instructions takes.
+
+## ADR-0108 — Run the website's web apps in its front page, in a module built at each publish
+
+- **Status:** Accepted
+- **Date:** 2026-12-29
+- **Context:**
+  - The front page of the website shows three web apps written in Lunite, each beside a picture of a
+    page that it served. On 2026-12-29 the owner asked for the apps to run in the page, so that a
+    reader can use them, and Lunite gives each answer.
+  - GitHub Pages serves the files of `site/` and runs no program, so Lunite has to run in the
+    reader's browser, as WebAssembly. The program that runs the apps is an example of the `lunite`
+    crate, in `crates/lunite/examples/web/`, which was only a server until then.
+  - Every crate forbids `unsafe`, so a module can export no function but `main`, and import none
+    (ADR-0076: a report through repeated calls of the module's `main`). That lets a page read bytes
+    from a module, but gives it no way to send one a request.
+  - Built for size, the module takes 1,042,548 bytes, and 407,866 once compressed with gzip, as
+    GitHub Pages sends it. In the release profile it takes 1,859,361 bytes, and 595,848 compressed.
+    A build from nothing takes 11 s on the development machine, a Core i7-11800H with Linux.
+  - On 2026-12-29 the agent asked the owner how the module gets onto the website: built by the
+    workflow that publishes it, or built by a person and committed.
+- **Decision** (the owner chose the first of the two on 2026-12-29; the agent settled the rest):
+  - **The Pages workflow builds the module each time it publishes the website,** with
+    `cargo xtask apps`, which puts it at `site/apps/lunite.wasm`. Git ignores the file. The profile
+    `web` in the root `Cargo.toml` makes it small.
+  - **A page writes its request into memory that the module sets aside for it.** The module's first
+    answer is the address and the length of that memory. The page writes there, through the memory
+    that a module from Rust exports, and then calls `main` until it returns 0. Each call returns one
+    byte of the answer. The bytes are `AtomicU8`s in a static array, because the compiler may treat
+    plain bytes that the program never writes as constants.
+  - **The page and the module say what a browser and a server say.** The first text that the page
+    writes is the app's script. Each later one is an HTTP request, which the same code answers as in
+    the server, so an app shows the same pages in both.
+  - **An app's page can't reach the website's.** It shows in a frame whose `sandbox` attribute gives
+    it an origin of its own. The frame's content security policy lets it load nothing, and run only
+    one small program of the website's, which puts each page of the app in place without running a
+    script in it.
+  - **The module loads once a reader comes within a screen of the examples.** Until then, and in a
+    browser without JavaScript or WebAssembly, the pictures stay.
+  - **CI uses the front page as a reader would,** in the browser harness of ADR-0076, at the widths
+    of a computer and of a phone.
+- **Consequences:**
+  - Good: a reader can use each app, and Lunite gives the answers, run by the program that the page
+    shows.
+  - Good: the module needs no `unsafe` and no third-party code, and a publish can't put an old
+    module beside new pages.
+  - Bad: a publish now includes a build, which takes time and can fail. When it fails, the website
+    stays as it was.
+  - Bad: a push that changes only the crates doesn't publish the website, so its apps run on the
+    Lunite of the last publish, until the owner runs the workflow by hand.
+  - Bad: on a contributor's machine, the apps stay pictures until `cargo xtask apps` has built the
+    module and a web server serves the folder, because a browser doesn't let a page that it opens
+    from the disk load the module.
+  - Bad: the page calls `main` once for each byte of an answer. Of 200 answers from each app in
+    Node.js 26, on the machine above, the median took at most about 0.1 ms, and the slowest 3.3 ms.
+  - Bad: the module runs on the page's own thread, so the whole page waits while an app runs. An app
+    that never ends stopped at its limit of 10,000,000 instructions after about 0.3 s there.
+- **Alternatives considered:**
+  - **Committing the module:** a publish would need no build. But each new version adds about 0.4 MB
+    to a history of 4.7 MB, a person has to build and commit it after each change to the language,
+    and nobody can review it.
+  - **A function exported with `#[unsafe(no_mangle)]`:** one call for each request, but it needs an
+    exception to the rule against `unsafe`.
+  - **A server on the internet that runs the apps:** nothing to download, but someone has to keep it
+    running, and what a reader types would leave their computer.
+  - **The module in a Web Worker,** a script that runs beside the page's own thread: the page would
+    stay usable while an app runs, but it takes more code, and the slowest answer above took 3.3 ms.
+- **Revisit when:** the module takes more than 1 MB compressed, an example needs more than 50 ms for
+  a page, or an accepted record lets a crate export functions to WebAssembly.

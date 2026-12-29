@@ -1,0 +1,7 @@
+local lines = ["local t = {}"]
+for i = 0, 30000 do
+  lines:append(f"t[{i}] = function(a, b) return a * {i} + b end")
+end
+lines:append("return t")
+local t = load(("\n"):join(lines))()
+print(t[29999](2, 3))

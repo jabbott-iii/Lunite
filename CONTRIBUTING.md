@@ -115,8 +115,10 @@ rustup target add wasm32-unknown-unknown
   `cargo xtask test --target wasm32-unknown-unknown`. `xtask` opens the first of `chromium`,
   `chromium-browser`, `google-chrome`, `google-chrome-stable`, `chrome`, `microsoft-edge`, `msedge`,
   and `firefox` that it finds on the `PATH`, or the program that `LUNITE_BROWSER` names, with no
-  window and a profile of its own in `target/webtest/profile`. It ends with
-  `wasm32-unknown-unknown: 36 passed, 0 failed, 4 skipped`: the run leaves out the saved input of
+  window and a profile of its own in `target/webtest/profile`. After the scripts, it uses the
+  website's front page as a reader would, as
+  [`docs/04-quality.md`](docs/04-quality.md#web-apps-in-the-page) describes. It ends with
+  `wasm32-unknown-unknown: 53 passed, 0 failed, 4 skipped`: the run leaves out the saved input of
   a fuzzer fixture, which fails on purpose, and the three scripts that open files, as ADR-0076 in
   [`docs/decisions.md`](docs/decisions.md) describes.
 

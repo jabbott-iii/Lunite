@@ -11,7 +11,7 @@ Key facts:
 - Skill for coding agents: copy the folder `skills/lunite` from the repository to where your agent looks for skills, or in Claude Code run `/plugin marketplace add jabbott-iii/Lunite`, then `/plugin install lunite@lunite`
 - Errors: `lunite run --format json main.lit` writes each error as JSON, and `lunite explain P0026` says how to fix the error with that code
 - Tests: `lunite test` runs each `.lit` file directly in `tests/` as a test, which passes if it ends without an error, and `--format json` writes one JSON object for each
-- Speed: an empty script takes about 1 ms. Five small programs take about 5 times as long as in Python 3.12, and 11 times as long as in Lua 5.5
+- Speed: an empty script takes about 1 ms. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and 7 times as long as Lua 5.5
 - Not ready for: scripts you don't trust, code you want to keep, or work where speed matters
 - Install: `git clone https://github.com/jabbott-iii/Lunite.git`, then `cargo install --path crates/cli --locked` in that folder. The crates on crates.io only reserve their names
 - License: MIT
@@ -19,7 +19,7 @@ Key facts:
 
 ## Pages
 
-- [Lunite](https://lunite-lang.org/): what the language puts first, scripts with their exact output, benchmarks against six languages, and what works today
+- [Lunite](https://lunite-lang.org/): what the language does well and badly, who it is for, three web apps with their whole code, which run in the page, benchmarks against six languages, and what works today
 - [Primer](https://lunite-lang.org/primer/): the language on one page, as its differences from Lua and from Python, with examples and exactly what each one prints
 - [Questions and answers](https://lunite-lang.org/faq/): how Lunite compares, how fast it is, how to embed it in Rust, and whether it's ready to use
 - [The text of every page](https://lunite-lang.org/llms-full.txt): all three pages in one Markdown file

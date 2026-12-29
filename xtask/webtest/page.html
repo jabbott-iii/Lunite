@@ -10,10 +10,15 @@
 // The page of the browser harness, which `cargo xtask test --target wasm32-unknown-unknown`
 // serves with the module of `lunite-webtest`. The module exports only `main`, so the page calls
 // it again and again: each call returns the next byte of the module's report, and 0 after its end.
+// Then the page runs the cases of reader.js, which use the website, and reports them the same way.
 // The page posts each line of the report to `/report` as it completes, then `/done`. If the module
 // traps, as a crash in Rust makes it do, the page posts the browser's error to `/trap`.
 const log = document.getElementById("log");
 const post = (path, body) => fetch(path, { method: "POST", body });
+const report = async (line) => {
+  log.textContent += line + "\n";
+  await post("/report", line);
+};
 try {
   const { instance } = await WebAssembly.instantiateStreaming(fetch("/webtest.wasm"), {});
   const main = instance.exports.main;
@@ -25,12 +30,21 @@ try {
       break;
     }
     if (byte === 10) {
-      const text = decoder.decode(new Uint8Array(line));
-      log.textContent += text + "\n";
-      await post("/report", text);
+      await report(decoder.decode(new Uint8Array(line)));
       line = [];
     } else {
       line.push(byte);
+    }
+  }
+  const { cases } = await import("/reader.js");
+  for (const [name, check] of cases) {
+    await report(`run ${name}`);
+    try {
+      await check();
+      await report(`pass ${name}`);
+    } catch (error) {
+      const why = String(error).replaceAll("\\", "\\\\").replaceAll("\n", "\\n");
+      await report(`fail ${name}: ${why}`);
     }
   }
   await post("/done", "");

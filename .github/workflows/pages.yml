@@ -1,8 +1,9 @@
 # Publishes the website in `site/` at https://lunite-lang.org/ through GitHub Pages, on each push to
-# `main` that changes it, as "The website" in `docs/04-quality.md` describes. The site needs no
-# build: the `check` job runs the site's tests, so a page that is out of date or a link that leads
-# nowhere stops the run, and the site stays as it was. To publish `main` again, run this workflow by
-# hand from the **Actions** tab.
+# `main` that changes it, as "The website" in `docs/04-quality.md` describes. The `check` job runs
+# the site's tests, so a page that is out of date or a link that leads nowhere stops the run, and
+# the site stays as it was. The job also builds the one file of the site that Git doesn't hold, the
+# WebAssembly module that runs the web apps in the front page (ADR-0108). To publish `main` again,
+# for example to give those apps a newer Lunite, run this workflow by hand from the **Actions** tab.
 #
 # As in `ci.yml`, every action is pinned to a full commit hash, with its release's tag in a comment.
 # Only the `publish` job may write, and only to Pages. The repository's settings give Pages the
@@ -12,7 +13,7 @@ name: "Pages"
 on:
   push:
     branches: ["main"]
-    paths: ["site/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "crates/lunite/examples/web/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions: {}
@@ -44,12 +45,15 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: "Install the Rust version in rust-toolchain.toml"
+      - name: "Install the Rust version in rust-toolchain.toml, and WebAssembly's standard library"
         run: |
           rustup toolchain install
+          rustup target add wasm32-unknown-unknown
           rustc --version
       - name: "Test the pages, their links, and their examples"
         run: cargo test --locked -p xtask -p lunite-cli --bin xtask --test site
+      - name: "Build the module that runs the web apps"
+        run: cargo xtask apps
       # A run keeps the files of its earlier attempts, and publishing fails when two have one name,
       # so each attempt gives its file a name of its own.
       - name: "Name the attempt's file"

@@ -7,8 +7,8 @@
 //! - `llms-full.txt`, the text of every page in Markdown, for AI models: [`text_of`] reads the front
 //!   page, and the other two pages are Markdown already.
 //!
-//! The files are committed, and `xtask/tests/site.rs` fails when one is out of date, so publishing
-//! the site needs no build.
+//! The files are committed, and `xtask/tests/site.rs` fails when one is out of date, so a publish
+//! doesn't run this task.
 //!
 //! [`render`] knows only the Markdown that those pages use: headings, paragraphs, lists, tables with
 //! a header, fenced code, code spans, strong text, links, and bare `https` links in angle brackets.

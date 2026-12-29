@@ -58,7 +58,7 @@ describes; the `lunite` crate's scope is `lunite`.
 | `lunite-fuzz` | The fuzzer and its targets, in `fuzz/` | testkit, the crates it targets | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.4 |
 | `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite, testkit, fixture | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.17 |
 | `lunite-fixture` | The script crate that the browser harness runs, in `xtask/webtest/fixture/` | package | No | [04-quality](04-quality.md#lunite-webtest) | M14.8 |
-| `xtask` | `cargo xtask coverage`, `fuzz`, `record`, `site`, `test`, and `bench` | — | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.3 |
+| `xtask` | `cargo xtask apps`, `coverage`, `fuzz`, `record`, `site`, `test`, and `bench` | — | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.3 |
 
 Four specs cover contracts that span crates: [`language.md`](specs/language.md) (Lunite's
 language), [`memory.md`](specs/memory.md) (reference counting and the heap),
@@ -167,17 +167,18 @@ clippy.toml
 .cargo/config.toml    the `cargo xtask` alias
 Makefile              `make release`, which tags a release and pushes the tag
 crates/<name>/        one folder per crate in the crate map
+  examples/web/       in lunite's folder, the website's web apps and the program that runs them
 fuzz/                 lunite-fuzz, with corpus/ and regressions/
 xtask/                coverage, conformance recording, test runners, benchmarks, and web pages
-  webtest/            lunite-webtest, and the page the browser harness opens
+  webtest/            lunite-webtest, the page the browser harness opens, and its use of the website
     fixture/          lunite-fixture, the script crate that lunite-webtest runs
 tests/conformance/    Lunite scripts for behavior kept from Lua 5.5
   reference/          their Lua 5.5 twins, each with the .out file PUC-Rio Lua 5.5.1 printed
 tests/extensions/     scripts for Lunite's own behavior, with .out files written from the specs
 benches/lua/          Lunite benchmark scripts, with their Lua 5.5 twins in reference/
-benches/python/       the same programs in Python, which ADR-0097 timed; no check runs them
+benches/python/       the same programs in Python, of which ADR-0097 timed five; no check runs them
 benches/ruby/         the same programs in Ruby, with others in perl/ and javascript/
-benches/compare.py    times the programs in every language, for the website's charts
+benches/compare.py    times them in every language, and Lunite in Rust, for the website's charts
 experiments/          the reference and the programs for the test of the dense syntax (M17.1–M17.3)
   dense/              the translator that runs them, a package outside the workspace
   tasks/              the test on AI models: its tasks, its checks, and every answer

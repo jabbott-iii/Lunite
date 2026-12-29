@@ -1,0 +1,7 @@
+local names = ["Ada", "Grace", "Alan", "Edsger", "Barbara"]
+local rows = []
+for i = 0, 200000 do
+  rows:append(f"{i},{names[i % 5]},{i / 8:.2f},{'yes' if i % 3 == 0 else 'no'}")
+end
+local text = ("\n"):join(rows)
+print(#text, text:sub(-20):upper())

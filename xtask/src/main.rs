@@ -4,6 +4,8 @@
 //!
 //! # The tasks
 //!
+//! - `apps`: builds the WebAssembly module that runs the website's web apps inside its front page,
+//!   and puts it in `site/apps/`. The [`apps`] module describes it.
 //! - `coverage`: builds the tests with coverage instrumentation, runs them, and prints the lines
 //!   and regions of each crate that they ran. It exits with status 1 unless they ran all of them.
 //!   The [`coverage`] module describes how.
@@ -31,6 +33,7 @@
 //! [quality document]: https://github.com/jabbott-iii/Lunite/blob/main/docs/04-quality.md#xtask
 //! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
+mod apps;
 mod cargo;
 mod coverage;
 mod device;
@@ -58,6 +61,8 @@ const USAGE: &str = "\
 usage: cargo xtask <task>
 
 tasks:
+  apps      build the WebAssembly module that runs the website's web apps in its front page, and
+            put it in site/apps/, where Git ignores it
   coverage  run the tests with coverage instrumentation, and fail unless they run every line
             and region
   fuzz      run the fuzzer with the arguments after `fuzz`, which `cargo xtask fuzz` alone
@@ -123,6 +128,7 @@ fn run(args: &[OsString]) -> Outcome {
         [task] if task == "record" => written(record::run(None)),
         [task, script] if task == "record" => written(record::run(Some(Path::new(script)))),
         [task] if task == "site" => written(site::run()),
+        [task] if task == "apps" => written(apps::run()),
         _ => Outcome {
             stdout: String::new(),
             stderr: USAGE.to_owned(),

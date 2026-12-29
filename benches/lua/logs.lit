@@ -1,0 +1,9 @@
+local paths = ["/", "/about", "/orders", "/orders/7", "/login"]
+local bytes, slow = {}, 0
+for i = 0, 150000 do
+  local line = f"10.0.0.{i % 250} GET {paths[i % 5]} {500 if i % 50 == 0 else 200} {i % 9000} {i % 700}ms"
+  local path, status, size, time = line:match("^%S+ %a+ (%S+) (%d+) (%d+) (%d+)ms$")
+  if status == "200" then bytes[path] = (bytes[path] or 0) + tonumber(size) end
+  if tonumber(time) > 600 then slow = slow + 1 end
+end
+print(bytes["/orders"], bytes["/login"], slow)

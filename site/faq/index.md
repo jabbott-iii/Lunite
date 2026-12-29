@@ -39,8 +39,8 @@ primer](../primer/#if-you-know-python) shows each difference.
 2. Make a state, the world that a script runs in, with `Lua::new(Options::default())`.
 3. Run a script with `lua.load(source).exec()`, or get its result with `eval()`.
 
-[The front page](../#examples) has a whole program. The crates on crates.io only reserve their
-names, so take Lunite from its repository.
+[The front page](../#examples) shows a program that runs web apps written in Lunite. The crates on
+crates.io only reserve their names, so take Lunite from its repository.
 
 ## Can Lunite run code that I don't trust?
 
@@ -50,11 +50,13 @@ yet, and the security review is still to come.
 
 ## How fast is Lunite?
 
-It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.5 ms in Python and
-19.8 ms in Node.js. Over five small programs, Lunite takes about 5 times as long as Python 3.12,
-and 11 times as long as Lua 5.5. These times come from a laptop with an Intel Core i7-11800H, in
-December 2026. [The benchmarks](../#benchmarks) list every number. A faster interpreter is planned
-before the first release, and a just-in-time (JIT) compiler after it.
+It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.3 ms in Python and
+18.8 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and
+7 times as long as Lua 5.5. It is furthest behind Lua at arithmetic, function calls, and objects,
+and closest where built-in functions do the work, such as sorting. These times come from a laptop
+with an Intel Core i7-11800H, in December 2026. [The benchmarks](../#benchmarks) list every number.
+A faster interpreter is planned before the first release, and a just-in-time (JIT) compiler after
+it.
 
 ## Does Lunite code take fewer tokens than Python?
 
@@ -90,7 +92,8 @@ seed, a script frees the same values at the same points.
 ## Which platforms does Lunite run on?
 
 The `lunite` command runs on Linux, Windows, and macOS. The tests also run on Android, iOS, and the
-web, where Lunite is compiled to WebAssembly.
+web, where Lunite is compiled to WebAssembly. The web apps on [the front page](../#examples) run
+that way, in your browser.
 
 ## Is Lunite ready to use?
 

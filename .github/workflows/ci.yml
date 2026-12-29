@@ -361,7 +361,7 @@ jobs:
           rustup toolchain install
           rustup target add wasm32-unknown-unknown
           rustc --version
-      - name: "Run the scripts in headless Google Chrome"
+      - name: "Run the scripts, and the website's web apps, in headless Google Chrome"
         env:
           LUNITE_BROWSER: "google-chrome"
         run: cargo xtask test --target wasm32-unknown-unknown

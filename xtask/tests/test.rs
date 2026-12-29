@@ -1,4 +1,5 @@
-//! Runs `cargo xtask test --target <triple>` for each kind of target, and checks what it reports.
+//! Runs `cargo xtask test --target <triple>` for each kind of target, and checks what it reports. It
+//! also runs `cargo xtask apps`, which builds one of the modules that the web run serves.
 //!
 //! The native runs use the real Cargo on a small workspace that each test writes. The others use
 //! stand-ins for Cargo, `adb`, `xcrun`, and the browser, so they run on any machine: one Rust
@@ -7,8 +8,9 @@
 //!
 //! - **`cargo`** prints, for `metadata`, a workspace whose root is the current folder, or the
 //!   folder `FAKE_WORKSPACE_ROOT` names; for `build` and `test --no-run`, the messages in the file
-//!   that `FAKE_CARGO_MESSAGES` names. It fails with status 101 when `FAKE_CARGO_FAILS` names the
-//!   command, and logs the linker that a `CARGO_TARGET_<TRIPLE>_LINKER` variable gives it.
+//!   that `FAKE_CARGO_MESSAGES` names, of which a build with `--bin` or `--example` prints only those
+//!   of the target it names. It fails with status 101 when `FAKE_CARGO_FAILS` is one of its
+//!   arguments, and logs the linker that a `CARGO_TARGET_<TRIPLE>_LINKER` variable gives it.
 //! - **`adb`** acts as a device whose folder `/data/local/tmp/lunite` is the folder that
 //!   `FAKE_ADB_DEVICE` names. It copies what `push` sends there, runs the two shell lines that the
 //!   task writes, with the variables that `env` sets there, and fails a `push` with status 1 when
@@ -72,7 +74,7 @@ fn cargo(args: &[String]) {
     }
     log(&line);
     let command = args[0].as_str();
-    if env::var("FAKE_CARGO_FAILS").is_ok_and(|fails| fails == command) {
+    if env::var("FAKE_CARGO_FAILS").is_ok_and(|fails| args.contains(&fails)) {
         process::exit(101);
     }
     match command {
@@ -88,7 +90,13 @@ fn cargo(args: &[String]) {
         }
         "build" | "test" => {
             let messages = env::var_os("FAKE_CARGO_MESSAGES").unwrap();
-            print!("{}", fs::read_to_string(messages).unwrap());
+            let named = args.iter().position(|arg| arg == "--bin" || arg == "--example");
+            let named = named.map(|at| format!("\"name\":\"{}\"", args[at + 1]));
+            for line in fs::read_to_string(messages).unwrap().lines() {
+                if named.as_ref().is_none_or(|name| line.contains(name)) {
+                    println!("{line}");
+                }
+            }
         }
         _ => process::exit(2),
     }
@@ -263,8 +271,9 @@ const CLANG: &str = "x86_64-linux-android21-clang.cmd";
 #[cfg(not(windows))]
 const CLANG: &str = "x86_64-linux-android21-clang";
 
-/// The page that the task serves.
+/// The page that the task serves, and the part of it that uses the website.
 const PAGE: &str = include_str!("../webtest/page.html");
+const READER: &str = include_str!("../webtest/reader.js");
 
 /// Compiles `source` with `rustc` into a program named `name`, once for all the tests.
 fn compile(cell: &'static OnceLock<PathBuf>, name: &str, source: &str) -> &'static Path {
@@ -393,12 +402,17 @@ impl Scratch {
         self.write("messages.json", &messages);
     }
 
-    /// A `cargo xtask test --target <triple>` command, run in the workspace with the stand-in for
-    /// Cargo, the `PATH` set to `bin/`, and none of the variables that the task reads set.
+    /// A `cargo xtask test --target <triple>` command, as [`Scratch::task`] makes one.
     fn xtask(&self, triple: &str) -> Command {
+        self.task(&["test", "--target", triple])
+    }
+
+    /// A `cargo xtask` command with `args`, run in the workspace with the stand-in for Cargo, the
+    /// `PATH` set to `bin/`, and none of the variables that the task reads set.
+    fn task(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_xtask"));
         command
-            .args(["test", "--target", triple])
+            .args(args)
             .current_dir(self.path("workspace"))
             .env("CARGO", self.tool("cargo"))
             .env("PATH", self.path("bin"))
@@ -901,28 +915,54 @@ fn fails_on_ios_when_xcrun_cannot_start() {
     assert_eq!(output.status.code(), Some(1));
 }
 
-/// Readies the web run of the test `name`: the module the stand-in for Cargo builds, its
-/// messages, and the browser's steps.
+/// Readies the web run of the test `name`: the two modules the stand-in for Cargo builds, its
+/// messages, a website, and the browser's steps.
 fn web(name: &str, steps: &[&str]) -> Scratch {
     let scratch = Scratch::new(name);
-    let module = scratch.path("build/lunite-webtest.wasm");
-    scratch.write("build/lunite-webtest.wasm", "\0asm module");
-    scratch.write(
-        "messages.json",
-        &format!(
-            "{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"lunite-webtest\"}},\
+    let mut messages = String::new();
+    for (target, text) in [
+        ("lunite-webtest", "\0asm module"),
+        ("web-page", "\0asm of apps"),
+    ] {
+        let module = format!("build/{target}.wasm");
+        scratch.write(&module, text);
+        messages.push_str(&format!(
+            "{{\"reason\":\"compiler-artifact\",\"target\":{{\"name\":\"{target}\"}},\
              \"executable\":{}}}\n",
-            json(&module)
-        ),
-    );
+            json(&scratch.path(&module))
+        ));
+    }
+    scratch.write("messages.json", &messages);
+    for (path, text) in [
+        ("index.html", "<p>\n"),
+        ("style.css", "p {}\n"),
+        ("live.js", "run()\n"),
+        ("moon.svg", "<svg/>\n"),
+        ("icon.png", "PNG\n"),
+        ("apps/todo.html", "<h1>To do\n"),
+        ("robots", "all\n"),
+    ] {
+        scratch.write(&format!("workspace/site/{path}"), text);
+    }
     let mut script = steps.join("\n");
     script.push('\n');
     scratch.write("browser.txt", &script);
     scratch
 }
 
-/// The steps of a browser that loads the page and the module, as a browser does.
-const LOAD: [&str; 3] = ["get /", "get /webtest.wasm", "get /favicon.ico"];
+/// The steps of a browser that loads the page, the module, and the part of the page that uses the
+/// website, as a browser does.
+const LOAD: [&str; 4] = [
+    "get /",
+    "get /webtest.wasm",
+    "get /reader.js",
+    "get /favicon.ico",
+];
+
+/// What the stand-in for Cargo logs when it is asked for the module of the website's apps.
+const BUILD_APPS: &str = "cargo build --locked --profile web --package lunite --example web-page \
+                          --target wasm32-unknown-unknown \
+                          --message-format=json-render-diagnostics";
 
 #[test]
 fn reports_each_case_the_page_posts_and_passes() {
@@ -951,6 +991,7 @@ fn reports_each_case_the_page_posts_and_passes() {
             "cargo build --locked --release --package lunite-webtest --bin lunite-webtest \
              --target wasm32-unknown-unknown --message-format=json-render-diagnostics"
                 .to_owned(),
+            BUILD_APPS.to_owned(),
             format!(
                 "chromium --headless --disable-gpu --no-first-run --no-default-browser-check \
                  --user-data-dir={}",
@@ -962,11 +1003,56 @@ fn reports_each_case_the_page_posts_and_passes() {
                 PAGE.len()
             ),
             "GET /webtest.wasm: HTTP/1.1 200 OK; application/wasm; 11 bytes".to_owned(),
+            format!(
+                "GET /reader.js: HTTP/1.1 200 OK; text/javascript; charset=utf-8; {} bytes",
+                READER.len()
+            ),
             "GET /favicon.ico: HTTP/1.1 404 Not Found; text/plain; charset=utf-8; 0 bytes"
                 .to_owned(),
         ]
     );
     assert!(!scratch.path("workspace/target/webtest/profile").exists());
+}
+
+#[test]
+fn serves_the_website_with_the_module_of_its_apps() {
+    let files = [
+        ("index.html", "text/html; charset=utf-8; 4 bytes"),
+        ("style.css", "text/css; charset=utf-8; 5 bytes"),
+        ("live.js", "text/javascript; charset=utf-8; 6 bytes"),
+        ("moon.svg", "image/svg+xml; 7 bytes"),
+        ("icon.png", "application/octet-stream; 4 bytes"),
+        ("apps/todo.html", "text/html; charset=utf-8; 10 bytes"),
+        // Cargo built this one: the website has no such file.
+        ("apps/lunite.wasm", "application/wasm; 12 bytes"),
+    ];
+    let mut steps: Vec<_> = files.map(|(path, _)| format!("get /site/{path}")).into();
+    // A folder, files that don't exist, a name with no type, and paths that lead out of the folder.
+    let refused = [
+        "/site/",
+        "/site/apps",
+        "/site/lost.html",
+        "/site/robots",
+        "/site/../Cargo.toml",
+        "/site/apps/../../Cargo.toml",
+        "/site//etc/hosts.html",
+        "/index.html",
+    ];
+    steps.extend(refused.map(|path| format!("get {path}")));
+    steps.push("post /report pass site/index.html".to_owned());
+    steps.push("post /done".to_owned());
+    let steps: Vec<_> = steps.iter().map(String::as_str).collect();
+    let scratch = web("web-site", &steps);
+    scratch.tool("chromium");
+    let output = run(&mut scratch.xtask("wasm32-unknown-unknown"));
+    assert_eq!(output.status.code(), Some(0));
+
+    let served = files.map(|(path, answer)| format!("GET /site/{path}: HTTP/1.1 200 OK; {answer}"));
+    let missing = "HTTP/1.1 404 Not Found; text/plain; charset=utf-8; 0 bytes";
+    let refused = refused.map(|path| format!("GET {path}: {missing}"));
+    let log = scratch.log();
+    let gets: Vec<_> = log.iter().filter(|line| line.starts_with("GET ")).collect();
+    assert_eq!(gets, served.iter().chain(&refused).collect::<Vec<_>>());
 }
 
 #[test]
@@ -1020,13 +1106,13 @@ fn fails_when_a_script_fails_on_the_page() {
     assert_eq!(output.status.code(), Some(1));
     let log = scratch.log();
     assert_eq!(
-        log[2],
+        log[3],
         format!(
             "firefox --headless --no-remote --profile {}",
             in_scratch("workspace/target/webtest/profile").display()
         )
     );
-    assert_eq!(log[3], "profile holds 0 files");
+    assert_eq!(log[4], "profile holds 0 files");
 }
 
 #[test]
@@ -1098,7 +1184,11 @@ fn fails_when_the_browser_cannot_start() {
 fn fails_when_the_workspace_or_the_module_cannot_be_had() {
     let scratch = web("web-no-module", &[]);
     scratch.tool("chromium");
-    for (fails, program) in [("metadata", "cargo metadata"), ("build", "cargo build")] {
+    for (fails, program) in [
+        ("metadata", "cargo metadata"),
+        ("lunite-webtest", "cargo build"),
+        ("web-page", "cargo build"),
+    ] {
         let output = run(scratch
             .xtask("wasm32-unknown-unknown")
             .env("FAKE_CARGO_FAILS", fails));
@@ -1136,6 +1226,90 @@ fn fails_when_the_profile_cannot_be_emptied() {
             "error: couldn't make an empty browser profile in `{}`: {source}\n",
             profile.display()
         )
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn apps_puts_the_module_in_the_website_and_says_what_changed() {
+    let scratch = web("apps", &[]);
+    let place = scratch.path("workspace/site/apps/lunite.wasm");
+    for (module, report) in [
+        ("\0asm of apps", "new, 12 bytes"),
+        ("\0asm of apps", "unchanged, 12 bytes"),
+        ("\0asm of new apps", "changed, 16 bytes"),
+    ] {
+        scratch.write("build/web-page.wasm", module);
+        let output = run(&mut scratch.task(&["apps"]));
+        assert_eq!(stderr(&output), "");
+        assert_eq!(
+            stdout(&output),
+            format!("site/apps/lunite.wasm: {report}\n")
+        );
+        assert_eq!(output.status.code(), Some(0));
+        let placed = fs::read_to_string(&place).expect("the task saved the module");
+        assert_eq!(placed, module);
+    }
+    let metadata = "cargo metadata --format-version 1 --no-deps --locked";
+    assert_eq!(scratch.log(), [metadata, BUILD_APPS].repeat(3));
+}
+
+#[test]
+fn apps_finds_cargo_on_the_path_when_cargo_is_not_set() {
+    let scratch = web("apps-cargo-on-path", &[]);
+    let output = run(scratch.task(&["apps"]).env_remove("CARGO"));
+    assert_eq!(
+        stdout(&output),
+        "site/apps/lunite.wasm: new, 12 bytes\n",
+        "{}",
+        stderr(&output)
+    );
+    assert_eq!(output.status.code(), Some(0));
+}
+
+#[test]
+fn apps_fails_when_cargo_names_no_module() {
+    let scratch = web("apps-no-module", &[]);
+    scratch.write("messages.json", "");
+    let output = run(&mut scratch.task(&["apps"]));
+    assert_eq!(
+        stderr(&output),
+        "error: unexpected output from `cargo build`: no `.wasm` module among the artifacts\n"
+    );
+    assert_eq!(output.status.code(), Some(1));
+}
+
+#[test]
+fn apps_fails_when_the_module_cannot_be_built_read_or_saved() {
+    let scratch = web("apps-fail", &[]);
+    for (fails, program) in [("metadata", "cargo metadata"), ("web-page", "cargo build")] {
+        let output = run(scratch.task(&["apps"]).env("FAKE_CARGO_FAILS", fails));
+        assert_eq!(
+            stderr(&output),
+            format!("error: `{program}` failed: {STATUS_101}\n")
+        );
+        assert_eq!(output.status.code(), Some(1));
+    }
+
+    let apps = scratch.path("workspace/site/apps");
+    fs::remove_dir_all(&apps).expect("the folder can be removed");
+    let place = apps.join("lunite.wasm");
+    let source = fs::write(&place, "").expect_err("the folder doesn't exist");
+    let output = run(&mut scratch.task(&["apps"]));
+    let place = scratch.path("workspace").join("site/apps/lunite.wasm");
+    assert_eq!(
+        stderr(&output),
+        format!("error: couldn't save `{}`: {source}\n", place.display())
+    );
+    assert_eq!(output.status.code(), Some(1));
+
+    let module = scratch.path("build/web-page.wasm");
+    fs::remove_file(&module).expect("the module can be removed");
+    let source = fs::read(&module).expect_err("the module doesn't exist");
+    let output = run(&mut scratch.task(&["apps"]));
+    assert_eq!(
+        stderr(&output),
+        format!("error: couldn't read `{}`: {source}\n", module.display())
     );
     assert_eq!(output.status.code(), Some(1));
 }

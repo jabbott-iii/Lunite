@@ -1,0 +1,34 @@
+-- A to-do list. The items stay in memory from one request to the next.
+local items = []
+
+function get()
+  local rows, left = [], 0
+  for i, item in ipairs(items) do
+    rows:append(f[[
+  <li><button name="toggle" value="{i}" aria-pressed="{item.done}">
+    {escape(item.text)}</button></li>]])
+    if not item.done then left = left + 1 end
+  end
+  return f[[
+<title>To do</title>
+<h1>To do</h1>
+<form method="post"><ul>
+{("\n"):join(rows)}
+</ul></form>
+<form method="post">
+  <input name="text" aria-label="New item" required> <button>Add</button>
+</form>
+<p>{left} of {#items} left</p>
+]]
+end
+
+function post(form)
+  if form.toggle then
+    local item = items[tonumber(form.toggle)]
+    item.done = not item.done
+  elseif form.text then
+    items:append({text = form.text, done = false})
+  end
+end
+
+return {get = get, post = post}

@@ -3544,6 +3544,9 @@ scripts within limits, and gets every standard library it grants.
     cases passed, and the fuzzer's fixture and the three scripts were skipped. With one line of
     `tests/extensions/truth.out` changed on purpose, it reported that script as failed and exited
     with status 1. The time limit is 60 s without a word from the browser.
+  - Note: 2026-12-29, the web run also uses the website's front page, which now runs its three web
+    apps on Lunite (ADR-0108). That added 16 cases, eight at each of two widths. The whole run took
+    about 6 s in Chrome 159 and 8 s in Firefox 162, with both modules already built.
   - Note: on the Android emulator (API 36, x86-64) on 2026-12-13, `cargo xtask test --target
     x86_64-linux-android` with NDK 28.2.13676358 built the test programs in 4 min 15 s, copied
     2.3 GB of debug programs to the emulator, and ran 99 programs in about 6.5 min: 82 passed and
@@ -4745,6 +4748,13 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     website, each as a whole process. Lunite took 10.6 times as long as PUC-Rio by geometric mean,
     5.2 times as long as Python 3.12.3 and Ruby 3.2.3, and 3.0 times as long as Perl 5.38.2.
     The table on `site/index.html` holds every time.
+  - Note: 2026-12-28, for the website's benchmarks, `benches/lua/` got ten more programs, each with
+    its twin and a version in each of four other languages, so it holds 15. `benches/compare.py`
+    now repeats each run that other programs disturbed. Lunite took 7.4 times as long as PUC-Rio by
+    geometric mean, 4.0 times as long as Python, 3.3 times as long as Ruby, and 2.8 times as long as
+    Perl. The five older programs alone took 10.5 times as long as on PUC-Rio.
+    `cargo bench -p lunite --bench embed` times Lunite inside a Rust program. No program makes loop
+    collections its work yet, and of the functions of `math`, only `math.sqrt` is in one.
   - Depends: M3.13
   - Do:
     - Add benchmark scripts to `benches/lua/` for what its five programs don't measure, such as loop
@@ -5005,6 +5015,11 @@ On 2026-12-26 the owner approved a new order, in three parts:
     compiled from the programs in `fuzz/corpus/compiler/`, so make them again.
   - Note: 2026-12-26, `site/index.html` holds six scripts in today's syntax, which
     `crates/cli/tests/site.rs` runs, and `site/site.js` colors that syntax's keywords. Convert both.
+  - Note: 2026-12-28, `site/index.html` now holds one script and three web apps, which are the files
+    in `crates/lunite/examples/web/`. `crates/cli/tests/site.rs` and
+    `crates/lunite/benches/embed.rs` hold a few lines of today's syntax too, and `benches/lua/` has
+    15 programs to convert.
+  - Note: 2026-12-29, `xtask/webtest/reader.js` holds a small app in today's syntax too.
   - Note (from M15.9): `skills/lunite/` holds today's syntax too, in its examples and its tables of
     habits. `crates/cli/tests/skill.rs` runs them, so it fails until they are converted.
   - Note (from M17.1): ADR-0106 keeps the maps of [`specs/dense.md`](specs/dense.md#maps), so a

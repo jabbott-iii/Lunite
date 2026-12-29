@@ -86,3 +86,12 @@ cast_lossless = "warn"
 cast_possible_truncation = "warn"
 cast_possible_wrap = "warn"
 cast_sign_loss = "warn"
+
+# The module that runs the website's example apps in the page. Each reader who reaches them downloads
+# it, so it is built for size.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true

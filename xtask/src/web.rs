@@ -3,21 +3,26 @@
 //! loopback address, opens the page in a headless browser, and collects the lines of the report
 //! that the page posts back, until the page posts the end of the run.
 //!
-//! The page answers three ways: `/report` with each line of the module's report, `/done` after
-//! the last, and `/trap` with the browser's error when the module traps, as a panic in Rust makes
-//! it do. The run fails when the browser exits before the end, and when it sends nothing for
-//! [`QUIET_LIMIT`], which stops a script that never ends.
+//! After the module's tests, the page uses the website's front page as a reader would, which
+//! `webtest/reader.js` does. The server gives it the files of `site/` under `/site/`, with the
+//! module that `cargo xtask apps` builds.
+//!
+//! The page answers three ways: `/report` with each line of the report, `/done` after the last, and
+//! `/trap` with the browser's error when the module traps, as a panic in Rust makes it do. The run
+//! fails when the browser exits before the end, and when it sends nothing for [`QUIET_LIMIT`],
+//! which stops a script that never ends.
 
+use std::borrow::Cow;
 use std::env;
 use std::ffi::{OsStr, OsString};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::cargo::{self, Workspace};
+use crate::cargo::{self, Module, Workspace};
 use crate::error::Error;
 use crate::http::{self, Server};
 use crate::test::{Env, Tested};
@@ -28,6 +33,9 @@ pub(crate) const QUIET_LIMIT: Duration = Duration::from_secs(60);
 
 /// The page that runs the module.
 const PAGE: &str = include_str!("../webtest/page.html");
+
+/// The part of the page that uses the website.
+const READER: &str = include_str!("../webtest/reader.js");
 
 /// The browsers the runner looks for on the `PATH` when `LUNITE_BROWSER` isn't set, in the
 /// order it prefers them.
@@ -146,13 +154,15 @@ impl Browser {
 /// # Errors
 ///
 /// Returns the error of the first step that fails: finding the browser or the workspace, building
-/// or reading the module, emptying the browser's profile, serving, starting the browser, or
-/// hearing from it.
+/// the modules, emptying the browser's profile, serving, starting the browser, or hearing from it.
 pub(crate) fn run(env: &Env, triple: &str) -> Result<Tested, Error> {
     let browser = Browser::locate(env.browser.as_deref(), env.path.as_deref())?;
     let workspace = Workspace::locate(&env.cargo)?;
-    let path = cargo::web_module(&env.cargo)?;
-    let module = fs::read(&path).map_err(|source| Error::Read { path, source })?;
+    let served = Served {
+        tests: cargo::web_module(&env.cargo, Module::Tests)?,
+        apps: cargo::web_module(&env.cargo, Module::Apps)?,
+        site: workspace.root.join("site"),
+    };
     let profile = workspace.target.join("webtest").join("profile");
     empty_folder(&profile)?;
     Server::bind()
@@ -160,7 +170,7 @@ pub(crate) fn run(env: &Env, triple: &str) -> Result<Tested, Error> {
         .map_err(Error::Serve)
         .and_then(|(mut server, url)| {
             let results = browser.launch(&url, &profile).and_then(|mut child| {
-                let results = serve(&mut server, &module, &mut child, QUIET_LIMIT);
+                let results = serve(&mut server, &served, &mut child, QUIET_LIMIT);
                 stop(child);
                 results
             });
@@ -286,7 +296,41 @@ fn unescape(line: &str) -> String {
     text
 }
 
-/// Serves the page and `module` to `browser` until the page reports the end of the run.
+/// What the server gives the browser besides the harness's own page.
+#[derive(Debug)]
+struct Served {
+    /// The module of `lunite-webtest`.
+    tests: Vec<u8>,
+    /// The module that runs the website's web apps.
+    apps: Vec<u8>,
+    /// The website's folder.
+    site: PathBuf,
+}
+
+impl Served {
+    /// Returns the website's file at `path`, such as `apps/todo.html`, and its media type, or `None`
+    /// when the website has no such file. A path that could lead out of the folder has none either.
+    fn page(&self, path: &str) -> Option<(&'static str, Vec<u8>)> {
+        let kind = match path.rsplit_once('.')?.1 {
+            "html" => "text/html; charset=utf-8",
+            "css" => "text/css; charset=utf-8",
+            "js" => "text/javascript; charset=utf-8",
+            "svg" => "image/svg+xml",
+            _ => "application/octet-stream",
+        };
+        let path = Path::new(path);
+        if !path
+            .components()
+            .all(|part| matches!(part, Component::Normal(_)))
+        {
+            return None;
+        }
+        let file = fs::read(self.site.join(path)).ok()?;
+        Some((kind, file))
+    }
+}
+
+/// Serves the page and what `served` holds to `browser` until the page reports the end of the run.
 ///
 /// # Errors
 ///
@@ -294,38 +338,50 @@ fn unescape(line: &str) -> String {
 /// sends nothing for `limit`.
 fn serve(
     server: &mut Server,
-    module: &[u8],
+    served: &Served,
     browser: &mut Child,
     limit: Duration,
 ) -> Result<Results, Error> {
     const OK: &str = "200 OK";
     const TEXT: &str = "text/plain; charset=utf-8";
+    const SCRIPT: &str = "text/javascript; charset=utf-8";
+    const NOTHING: Cow<'_, [u8]> = Cow::Borrowed(b"");
     let mut results = Results::default();
     let mut heard = Instant::now();
     loop {
         for (request, mut stream) in server.poll() {
             heard = Instant::now();
             let body = String::from_utf8_lossy(&request.body);
-            let (status, content_type, answer): (&str, &str, &[u8]) =
+            let (status, content_type, answer) =
                 match (request.method.as_str(), request.path.as_str()) {
-                    ("GET", "/") => (OK, "text/html; charset=utf-8", PAGE.as_bytes()),
-                    ("GET", "/webtest.wasm") => (OK, "application/wasm", module),
+                    ("GET", "/") => (OK, "text/html; charset=utf-8", PAGE.as_bytes().into()),
+                    ("GET", "/reader.js") => (OK, SCRIPT, READER.as_bytes().into()),
+                    ("GET", "/webtest.wasm") => (OK, "application/wasm", (&served.tests).into()),
+                    ("GET", "/site/apps/lunite.wasm") => {
+                        (OK, "application/wasm", (&served.apps).into())
+                    }
+                    ("GET", path)
+                        if let Some(path) = path.strip_prefix("/site/")
+                            && let Some((content_type, file)) = served.page(path) =>
+                    {
+                        (OK, content_type, file.into())
+                    }
                     ("POST", "/report") => {
                         results.record(&body);
-                        (OK, TEXT, b"")
+                        (OK, TEXT, NOTHING)
                     }
                     ("POST", "/done") => {
                         results.end = Some(End::Done);
-                        (OK, TEXT, b"")
+                        (OK, TEXT, NOTHING)
                     }
                     ("POST", "/trap") => {
                         results.end = Some(End::Trap(body.into_owned()));
-                        (OK, TEXT, b"")
+                        (OK, TEXT, NOTHING)
                     }
-                    _ => ("404 Not Found", TEXT, b""),
+                    _ => ("404 Not Found", TEXT, NOTHING),
                 };
             // The page waits for each answer. If the browser has gone, `try_wait` finds it below.
-            let _ = http::respond(&mut stream, status, content_type, answer);
+            let _ = http::respond(&mut stream, status, content_type, &answer);
         }
         if results.end.is_some() {
             return Ok(results);
@@ -351,7 +407,7 @@ mod tests {
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
 
-    use super::{Browser, End, Flavor, Results, empty_folder, serve, unescape};
+    use super::{Browser, End, Flavor, Results, Served, empty_folder, serve, unescape};
     use crate::error::Error;
     use crate::http::Server;
     use crate::test::Tested;
@@ -577,6 +633,15 @@ mod tests {
         assert_eq!(unescape("plain"), "plain");
     }
 
+    /// What the server gives a browser that asks for nothing.
+    fn nothing() -> Served {
+        Served {
+            tests: Vec::new(),
+            apps: Vec::new(),
+            site: PathBuf::new(),
+        }
+    }
+
     #[test]
     fn fails_when_the_browser_reports_nothing_within_the_limit() {
         let mut server = Server::bind().unwrap();
@@ -590,7 +655,7 @@ mod tests {
             .unwrap();
         let start = Instant::now();
         let limit = Duration::from_millis(200);
-        let result = serve(&mut server, b"", &mut browser, limit);
+        let result = serve(&mut server, &nothing(), &mut browser, limit);
         assert!(start.elapsed() >= limit);
         browser.kill().unwrap();
         browser.wait().unwrap();
@@ -608,7 +673,8 @@ mod tests {
             .stdout(Stdio::null())
             .spawn()
             .unwrap();
-        let result = serve(&mut server, b"", &mut browser, Duration::from_secs(60));
+        let limit = Duration::from_secs(60);
+        let result = serve(&mut server, &nothing(), &mut browser, limit);
         assert!(matches!(
             result,
             Err(Error::BrowserExited { status }) if status.success()

@@ -315,8 +315,9 @@ natively, on Android through `adb`, in the iOS simulator through `xcrun simctl s
 headless browser through `lunite-webtest`, the web harness's module, which runs the conformance and
 extension scripts but the three that open files, the saved fuzz inputs, the stored collection logs,
 the scripts of `wrong_counts` (M18.6), and `lunite-fixture`, a script crate compiled into it
-(M14.8), and reports through repeated calls of its `main` (M3.17; CI runs its iOS runner in a booted
-iPhone simulator on a Mac, M3.18). `tests/conformance/` holds 22 scripts, `hello.lit`, `lexer.lit`,
+(M14.8), and reports through repeated calls of its `main`, after which the browser uses the
+website's front page as a reader would (M3.17; CI runs its iOS runner in a booted iPhone simulator
+on a Mac, M3.18). `tests/conformance/` holds 22 scripts, `hello.lit`, `lexer.lit`,
 `syntax_errors.lit`, `length.lit`, `arithmetic.lit`, `tostring.lit`, `metamethods.lit`, `gc.lit`,
 `errors.lit`, `base.lit`, `string.lit`, `patterns.lit`, `string_format.lit`, `pack.lit`,
 `table.lit`, `math.lit`, `utf8.lit`, `coroutine.lit`, `io.lit`, `os.lit`, `require.lit`, and
@@ -336,8 +337,10 @@ crate map marks for crates.io when a tag `v<version>` is pushed, and
 (ADR-0052), and the tag `v0.1.0` published them on 2026-12-22 from commit `4ff4f46`, which renamed
 the project (ADR-0080), so crates.io holds older code than this repository. `site/` holds the
 website, `lunite-lang.org`, which `.github/workflows/pages.yml` publishes on each push to `main`
-that changes it: a test runs its examples, and `cargo xtask site` writes its FAQ and primer pages
-and its text for AI models. `skills/lunite/` holds an Agent Skill, instructions that coding agents
+that changes it: a test runs its examples, the web apps in `crates/lunite/examples/web/` among them,
+`benches/compare.py` measures its benchmarks, `cargo xtask site` writes its FAQ and primer pages and
+its text for AI models, and `cargo xtask apps` builds the WebAssembly module in which
+those apps run (ADR-0108). `skills/lunite/` holds an Agent Skill, instructions that coding agents
 install to write Lunite in other projects, with a page that lists the library and one on embedding,
 and `.claude-plugin/marketplace.json` lets Claude Code install it; the tests run its examples and
 its tables of habits (M15.9). `docs/specs/dense.md` holds the grammar of the denser syntax and the
@@ -387,7 +390,7 @@ takes.
 | `crates/cli` | [`docs/specs/cli.md`](docs/specs/cli.md) |
 | `crates/testkit`, `fuzz/`, `xtask/` | [`docs/04-quality.md`](docs/04-quality.md#the-projects-own-test-tools) |
 | Lunite scripts and their Lua 5.5 twins in `tests/` and `benches/` | [`docs/04-quality.md`](docs/04-quality.md#conformance-scripts) |
-| The website, in `site/`, `cargo xtask site`, and `benches/compare.py` | [`docs/04-quality.md`](docs/04-quality.md#the-website) |
+| The website, in `site/`, its web apps, in `crates/lunite/examples/web/`, `cargo xtask site`, `cargo xtask apps`, and `benches/compare.py` | [`docs/04-quality.md`](docs/04-quality.md#the-website), and ADR-0108 in [`docs/decisions.md`](docs/decisions.md) |
 | The skill for people who write Lunite, in `skills/lunite/`, and `.claude-plugin/` | [`docs/04-quality.md`](docs/04-quality.md#the-agent-skill), and ADR-0105 in [`docs/decisions.md`](docs/decisions.md) |
 | Documents, prose, commits | `.claude/rules/roadmap-and-docs.md`, `.claude/rules/writing.md`, and `.claude/rules/commits.md` |
 

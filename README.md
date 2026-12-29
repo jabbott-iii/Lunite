@@ -57,9 +57,10 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
   scripts in today's syntax will then stop running.
 - **For scripts you don't trust: not yet.** The sandbox stops an endless loop or a growing table,
   but its limits don't count all memory and stack use yet, and its security review is still to come.
-- **Where speed matters: not yet.** In December 2026, five small programs took about 5 times as long
-  as in Python 3.12, and about 11 times as long as in PUC-Rio Lua 5.5.1, the standard Lua
-  interpreter. Both were measured on an x86-64 Linux machine with other programs running.
+- **Where speed matters: not yet.** In December 2026, 15 small programs took about 4 times as long
+  as in Python 3.12, and about 7 times as long as in PUC-Rio Lua 5.5.1, the standard Lua
+  interpreter, on an x86-64 Linux laptop. [The website](https://lunite-lang.org/#benchmarks) lists
+  every number.
 - **To save tokens: not yet.** In December 2026, six small programs took about 45% more tokens in
   today's syntax than in Python, counted as OpenAI's models split text. For eight whole tasks in
   today's syntax, [seven AI models](experiments/tasks/README.md) cost 1.31 to 2.90 times as much as
@@ -191,6 +192,17 @@ stopped: instruction limit of 1000000 reached in one call (Limits::instructions)
 
 What a script prints is discarded until the program sets a place for it, with
 `Lua::set_output_sink`.
+
+For a larger example, [`crates/lunite/examples/web`](crates/lunite/examples/web) is a small web
+server for apps written in Lunite, with three of them. This command, in this repository's folder,
+serves a to-do list at `http://127.0.0.1:8080`:
+
+```bash
+cargo run --release -p lunite --example web -- crates/lunite/examples/web/todo.lit
+```
+
+[The website's front page](https://lunite-lang.org/#examples) runs the same three apps in your
+browser, where Lunite is compiled to WebAssembly.
 
 The [embedding spec](docs/specs/lunite.md) describes the rest of the API, and the
 [sandbox spec](docs/specs/sandbox.md) each library and limit.

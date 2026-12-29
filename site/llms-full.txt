@@ -8,11 +8,7 @@ Lunite is made for agents to write and for Rust programs to run. The program tha
 
 In development, before the first release.
 
-## What Lunite puts first
-
-### Few tokens per finished task
-
-The design is judged by what an agent spends to learn the language, write the code, and retry. [Lunite isn’t there yet.](https://lunite-lang.org/#tokens)
+## Focus
 
 ### A host in control
 
@@ -20,282 +16,358 @@ The host picks each script’s libraries and files, and limits its memory and it
 
 ### Runs that repeat
 
-With the same input and seed, a script does the same thing in the same order.
+With the same input and seed, a script does the same thing in the same order, on every platform.
 
 ### Errors that help
 
 Most point at the code at fault, and many say what to write instead.
 
-## What makes it different
+### A small, quick start
 
-### Scripts start with nothing
+An empty script runs in about 1 ms, and takes 4.5 MB of memory.
 
-In many scripting languages, a script starts with every file its user can open. A script embedded with Lunite gets no files and no shell until its host grants them.
+## Why choose Lunite?
 
-### Limits are on from the start
+### Strengths
 
-A new state (the world that a script runs in) may use 256 MB of memory, 1,000,000,000 instructions per call, and 16 MB of source. The host can change each limit.
+- **Your program decides.** A script gets no files, shell, or network unless you grant them, and an endless loop ends in an error, not a hang.
+- **Runs repeat.** The same input and seed give the same output and the same random numbers, and free memory at the same points.
+- **It starts at once.** An empty script takes about 1 ms, against 8.3 ms in Python. Inside a Rust program, a fresh state takes about 48 µs.
+- **Mistakes are quick to fix.** An error names the line, marks the code, and often says what to write. An agent can read it as JSON.
+- **It adds one dependency.** Lunite is all safe Rust, and brings no third-party code.
 
-### Memory goes at a known moment
+### Weaknesses
 
-A value is freed as soon as nothing refers to it. Values that refer to each other in a loop go at points that the script’s own work decides, not a timer.
+- **It computes slowly.** Over [15 programs](https://lunite-lang.org/#benchmarks), it takes about 4 times as long as Python, and 7 times as long as Lua.
+- **It isn’t finished.** The syntax will change before the first release, and today’s scripts will then stop running.
+- **It isn’t safe for hostile scripts yet.** The limits don’t count all memory and stack use, and the security review is still to come.
+- **AI models know Python better.** In a test of seven models, [each finished tasks for less in Python](https://lunite-lang.org/#agents).
+- **It comes with few libraries and tools.** Scripts have no JSON or network library, and there is no type checker, formatter, or debugger yet.
 
-### Math has the same bits everywhere
+### Features
 
-Lunite computes its own sines, logarithms, and powers, so a result on a Mac matches the one on Linux to the last bit.
+- A familiar language: Lua’s statements with Python’s operators, lists, tuples, sets, and f-strings. Closures, coroutines, and modules are built in.
+- Permissions: A new script gets no files and no shell. A host grants each library by itself, and can keep files to one folder, or to reading.
+- Limits from the start: A new state (the world that a script runs in) may use 256 MB of memory, 1,000,000,000 instructions per call, and 16 MB of source. The host can change each limit.
+- Rust in scripts: A script can call Rust functions, and use Rust types with their methods and fields. A host can pause a script, and go on with it later.
+- Memory that goes at a known moment: A value is freed as soon as nothing refers to it. Values that refer to each other in a loop go at points that the script’s own work decides, not a timer.
+- The same math everywhere: Lunite computes its own sines, logarithms, and powers, so a result on a Mac matches the one on Linux to the last bit.
+- A manual in the command: `lunite primer` prints the language on one page, and `lunite explain` says how to fix each syntax error, both without a network.
+- Tests: `lunite test` runs each script in a project’s `tests` folder, and shows what a script printed only when it failed.
+- A skill for agents: AI models have seen little Lunite. A [folder of instructions](https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite) tells a coding agent which habits from Lua and Python go wrong.
 
-### All safe Rust, and no other code
+### Who should adopt it
 
-The build refuses `unsafe` code in every crate. Lunite uses only Rust’s standard library, so it adds no third-party crates to a project.
+- **Rust developers whose programs run code that an AI agent writes,** and who want to choose what each script can reach.
+- **Rust developers who want plugins or rules** that change without building the program again.
+- **Teams that need runs to repeat exactly,** such as for tests, simulations, and replays.
 
-### The manual is in the binary
+For now, that means experiments: wait for the first release before you depend on it. Choose Python or Lua if you need speed, many libraries, or a host that isn’t written in Rust.
 
-`lunite primer` prints the language on one page, and `lunite explain` says how to fix each syntax error. An agent needs no network to learn it, and a [skill](https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite) tells it where to start.
+### Use cases
 
-## Code, and what it prints
+- **Tools for agents.** An agent writes a short script, and your program runs it with the few functions you allow.
+- **Plugins, rules, and templates.** Users change what a program does with a script, such as a price rule or a report.
+- **Games and simulations.** The same seed plays out the same way on each machine.
+- **Small web apps.** [Three examples](https://lunite-lang.org/#examples) follow.
+- **Short jobs on the command line.** An empty script takes about 1 ms, so an editor can run one each time you save.
 
-Today’s language has Lua’s statements with Python’s operators, collections, and f-strings. [A shorter syntax will replace this one.](https://lunite-lang.org/#tokens) A test runs every `lunite` command below and compares its output with this page.
+## Code Examples
 
-### Count words
+Each of these three web apps is one Lunite script, shown whole. A Rust program runs it, on your computer or in this page, with nothing but Lunite and Rust’s standard library. A test runs each app, and checks that it starts with exactly the page beside its code.
 
-A table maps keys to values. An f-string writes the values in its braces, and lines them up.
+Until the apps have loaded, which takes JavaScript and WebAssembly, the pages beside the code are pictures.
 
-`words.lit`:
+### A to-do list
+
+The script keeps the items in memory from one request to the next.
+
+`todo.lit`:
 
 ```lua
-function count_words(text)
-  local counts = {}
-  for word in text:lower():gmatch("%a+") do
-    counts[word] = (counts[word] or 0) + 1
+-- A to-do list. The items stay in memory from one request to the next.
+local items = []
+
+function get()
+  local rows, left = [], 0
+  for i, item in ipairs(items) do
+    rows:append(f[[
+  <li><button name="toggle" value="{i}" aria-pressed="{item.done}">
+    {escape(item.text)}</button></li>]])
+    if not item.done then left = left + 1 end
   end
-  return counts
+  return f[[
+<title>To do</title>
+<h1>To do</h1>
+<form method="post"><ul>
+{("\n"):join(rows)}
+</ul></form>
+<form method="post">
+  <input name="text" aria-label="New item" required> <button>Add</button>
+</form>
+<p>{left} of {#items} left</p>
+]]
 end
 
-local counts = count_words("The moon rose, and the tide followed the moon.")
-for word in ["the", "moon", "tide"] do
-  print(f"{word:<5} {counts[word]}")
-end
-```
-
-```text
-$ lunite run words.lit
-the   3
-moon  2
-tide  1
-```
-
-### Find the shortest route
-
-Lists and tuples are built in. Equal tuples are the same key, so a table can hold where the route came from for each cell of a map.
-
-`route.lit`:
-
-```lua
--- Finds the fewest steps from the top left of a map to the bottom right.
-local map = ["..#.",
-             "#...",
-             "..#."]
-
-function route(start, goal)
-  local from, queue = {[start] = start}, [start]
-  for cell in queue do
-    if cell == goal then break end
-    x, y = cell:unpack()
-    for next in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] do
-      nx, ny = next:unpack()
-      local open = 0 <= nx < 4 and 0 <= ny < 3 and map[ny]:sub(nx, nx + 1) == "."
-      if open and next not in from then
-        from[next] = cell
-        queue:append(next)
-      end
-    end
+function post(form)
+  if form.toggle then
+    local item = items[tonumber(form.toggle)]
+    item.done = not item.done
+  elseif form.text then
+    items:append({text = form.text, done = false})
   end
-  local path = [goal]
-  while path[-1] != start do path:append(from[path[-1]]) end
-  return path
 end
 
-local path = route((0, 0), (3, 2))
-print(f"{#path - 1} steps")
-for y = 0, #map do
-  for x = 0, 4 do
-    io.write("*" if (x, y) in path else map[y]:sub(x, x + 1))
+return {get = get, post = post}
+```
+
+It starts with four items, one of them done.
+
+- Text in `f[[…]]` can take many lines, and each `{…}` in it holds a value.
+- `escape` is a Rust function that the host gives the script. What a person types stays text, even `<canvas>`.
+- `items` is a list, and each item in it is a table with two fields.
+
+### A poll
+
+A list keeps the choices in order, and a table counts the votes for each one.
+
+`poll.lit`:
+
+```lua
+-- A poll. A button sends one vote, and the page shows the count so far.
+local choices = ["The Moon", "Mars", "Europa", "Titan"]
+local votes = {}
+for choice in choices do votes[choice] = 0 end
+
+function get()
+  local total, rows = 0, []
+  for choice in choices do total = total + votes[choice] end
+  for choice in choices do
+    local count = votes[choice]
+    rows:append(f[[
+  <li><button name="vote" value="{choice}">{choice}</button>
+    <meter aria-label="{choice}" value="{count}" max="{total or 1}"></meter>
+    {count / (total or 1):.0%}</li>]])
   end
-  print()
-end
-```
-
-```text
-$ lunite run route.lit
-5 steps
-**#.
-#***
-..#*
-```
-
-### See when memory goes
-
-A value’s `__gc` function runs when the value is freed: here, as soon as its last reference goes.
-
-`tide.lit`:
-
-```lua
-local function tide(name)
-  return setmetatable({}, {
-    __gc = function() print(f"{name} freed") end,
-  })
+  return f[[
+<title>Where next?</title>
+<h1>Where next?</h1>
+<form method="post"><ul>
+{("\n"):join(rows)}
+</ul></form>
+<p>{total} {"vote" if total == 1 else "votes"}</p>
+]]
 end
 
-local moon = tide("moon")
-print("before")
-moon = nil
-print("after")
-```
-
-```text
-$ lunite run tide.lit
-before
-moon freed
-after
-```
-
-### Repeat a run
-
-The same seed gives the same run, random numbers included. A range stops before its end, so these dice go from 1 to 6.
-
-`dice.lit`:
-
-```lua
-local rolls = []
-for i = 0, 8 do
-  rolls:append(math.random(1, 7))
+function post(form)
+  -- A browser can send any name, so only a choice counts.
+  if form.vote in votes then votes[form.vote] = votes[form.vote] + 1 end
 end
-print(rolls)
+
+return {get = get, post = post}
 ```
 
-```text
-$ lunite run --seed 7 dice.lit
-[3, 3, 4, 4, 2, 2, 6, 5]
-```
+It starts with 20 votes.
 
-```text
-$ lunite run --seed 7 dice.lit
-[3, 3, 4, 4, 2, 2, 6, 5]
-```
+- `:.0%` writes a number as a percentage, as it does in Python.
+- 0 is false, so `total or 1` keeps the first page from dividing by zero.
+- A sender can write any request by hand. A vote for a name that isn’t a key of `votes` changes nothing.
 
-### Fix a mistake
+### The moon on any day
 
-The error shows the code at fault and what to write. For a tool, `--format json` gives the same facts.
+The script works out the moon’s phase on a date, and draws it as an SVG picture.
 
-`oops.lit`:
+`moon.lit`:
 
 ```lua
-local xs = [3, 1, 2]
-print(len(xs))
-```
+-- The moon on any day, as people north of it see it. The cycle is an average, so
+-- the picture can be up to a day off.
+local CYCLE = 29.530588853 * 86400
+local NEW_MOON = os.time({year = 2000, month = 1, day = 6, hour = 18, min = 14})
 
-```text
-$ lunite run oops.lit
-lunite: oops.lit:2: attempt to call a nil value (global 'len')
- --> oops.lit:2:7
-2 | print(len(xs))
-  |       ^^^
-  = hint: use `#x` for the length of `x`
-```
-
-```text
-$ lunite run --format json --seed 7 oops.lit
-{"type":"error","message":"oops.lit:2: attempt to call a nil value (global 'len')","file":"oops.lit","line":2,"column":7,"hint":"use `#x` for the length of `x`","traceback":[{"chunk":"oops.lit","line":2,"function":"main chunk"}],"seed":"7"}
-```
-
-### Stop an endless loop
-
-With `--sandbox`, a script gets no files and no shell, and limits apply. This one may run a million instructions.
-
-`forever.lit`:
-
-```lua
-local n = 0
-while true do
-  n = n + 1
+function noon(day)
+  local year, month, date = day:match("^(%d%d%d%d)-(%d%d)-(%d%d)$")
+  if year is nil then return os.time() end
+  year, month, date = tonumber(year), tonumber(month), tonumber(date)
+  return os.time({year = year, month = month, day = date})
 end
+
+function get(query)
+  local time = noon(query.day or "")
+  local turn = (time - NEW_MOON) / CYCLE % 1
+  local edge, growing = math.cos(2 * math.pi * turn), turn < 0.5
+  local bend = 133 * edge if growing else -133 * edge
+  return f[[
+<title>The moon</title>
+<svg viewBox="-104 -104 208 208" aria-hidden="true">
+  <circle r="100" fill="#2b2e5e"/>
+  <path fill="#f4efd9" d="M0-100A100 100 0 0 {1 if growing else 0} 0 100
+    C{bend:.1f} 100 {bend:.1f}-100 0-100"/>
+</svg>
+<h1>{os.date("!%B %d, %Y", time)}</h1>
+<p>About {(1 - edge) / 2:.0%} lit, and {"growing" if growing else "shrinking"}</p>
+<form>
+  <input type="date" name="day" value="{os.date("!%Y-%m-%d", time)}" aria-label="Day">
+  <button>Show</button>
+</form>
+]]
+end
+
+return {get = get}
 ```
 
-```text
-$ lunite run --sandbox --instructions 1000000 forever.lit
-lunite: instruction limit of 1000000 reached in one call (Limits::instructions)
-```
+It starts on the day that people first landed there.
 
-### Embed it in Rust
+- The host turns the address’s fields into a table, so the date is `query.day`. Without one, the page shows today.
+- A pattern takes the date apart, and gives `nil` for text that isn’t a date.
+- `a if b else c` chooses one of two values, inside a field too.
 
-This program gives a script a Rust function to call, then stops another script that never ends.
+### The Rust program that runs them
+
+It gives a script one Rust function and two limits, and calls the script’s `get` or `post` for each request. When a script fails or never ends, its error is the answer, and the server goes on. The [rest of the program](https://github.com/jabbott-iii/Lunite/tree/main/crates/lunite/examples/web) is about 190 lines that read requests and write answers, and 120 more that run the apps in this page. [Try it](https://lunite-lang.org/#try) shows how to run the server.
+
+`app.rs`:
 
 ```rust
-use lunite::{Error, Limits, Lua, Options};
+//! Runs a web app. Its script returns two functions: `get` gives the page, and `post` takes a form.
 
-fn main() -> Result<(), Error> {
-    // By default, a script gets no files and no shell. This limit is on the work of each call.
-    let limits = Limits::default().instructions(1_000_000);
-    let mut lua = Lua::new(Options::default().limits(limits))?;
+use lunite::{Error, Function, Limits, Lua, Options, Table};
 
-    let area = lua.create_function(|_, (width, height): (i64, i64)| Ok(width * height))?;
-    lua.globals()?.raw_set(&mut lua, "area", area)?;
+use crate::http::{self, Request};
 
-    let size: i64 = lua.load("return area(6, 7)").eval()?;
-    println!("area: {size}");
+/// An app that is running. What its script keeps in memory lasts from one request to the next.
+pub(crate) struct App {
+    lua: Lua,
+    get: Function,
+    post: Option<Function>,
+}
 
-    if let Err(error) = lua.load("while true do end").exec() {
-        println!("stopped: {error}");
+impl App {
+    /// Runs the script of the file `name` in a state with `options`.
+    pub(crate) fn new(name: &str, script: &str, options: Options) -> Result<Self, Error> {
+        // The script has no files, no shell, and 16 MB of memory. A request may run 10,000,000
+        // instructions.
+        let limits = Limits::default().memory(16 << 20).instructions(10_000_000);
+        let mut lua = Lua::new(options.limits(limits))?;
+
+        // A Rust function that the script can call.
+        let escape = lua.create_function(|_, text: String| Ok(http::escape(&text)))?;
+        lua.globals()?.raw_set(&mut lua, "escape", escape)?;
+
+        let app: Table = lua.load(script).name(format!("@{name}")).eval()?;
+        Ok(Self {
+            get: app.raw_get(&mut lua, "get")?,
+            post: app.raw_get(&mut lua, "post")?,
+            lua,
+        })
     }
-    Ok(())
+
+    /// Answers a request. When the script fails or never ends, its error is the answer, and the
+    /// server goes on.
+    pub(crate) fn answer(&mut self, request: Request) -> String {
+        self.run(request)
+            .unwrap_or_else(|error| http::failure(&error.to_string()))
+    }
+
+    fn run(&mut self, request: Request) -> Result<String, Error> {
+        match (request, &self.post) {
+            (Request::Get(query), _) => {
+                let page: String = self.get.call(&mut self.lua, query)?;
+                Ok(http::page(&page))
+            }
+            (Request::Post(form), Some(post)) => {
+                let () = post.call(&mut self.lua, form)?;
+                Ok(http::back_to_the_page())
+            }
+            (Request::Style, _) => Ok(http::style()),
+            (Request::Post(_) | Request::Other, _) => Ok(http::not_found()),
+        }
+    }
 }
 ```
 
-```text
-$ cargo run
-area: 42
-stopped: instruction limit of 1000000 reached in one call (Limits::instructions)
-```
+## Benchmarks
 
-## Quick to start, light at rest, not fast yet
-
-Seven languages ran the same small programs on the same laptop. Lunite starts in about 1 ms, and an empty script takes less memory than in four of the other six. Its interpreter is the slowest of the seven: it takes about 5 times as long as Python, and 11 times as long as Lua. Making it faster is planned before the first release.
+Seven languages ran the same 15 programs on the same laptop. Lunite starts in about 1 ms, and takes less memory than four of the other six. It computes slowly: over all 15 programs, it takes about 4 times as long as Python, and 7 times as long as Lua. The gap to Lua is widest in arithmetic, function calls, and objects, and narrowest where built-in functions do the work, such as sorting. A faster interpreter is planned before the first release.
 
 ### Time to start
 
 An empty script, in milliseconds. Shorter is better.
 
+### Time to run 15 programs
+
+The mean, in milliseconds, with each start included. Shorter is better.
+
 ### Memory at rest
 
-Peak memory of an empty script, in MB. Shorter is better. With the 2,000,000 values of the primes program, Lunite needs 55 MB, and Python 26.
+What an empty script takes, in MB. Shorter is better.
 
-### Time to run
+### Memory at work
 
-In milliseconds, the start included. Shorter is better. LuaJIT and Node.js compile to machine code as a program runs (JIT); Lunite will too, after the first release.
+The mean of the most that each of the 15 programs takes, in MB. Shorter is better.
+
+### Program by program
+
+Lunite’s time as a multiple of another language’s. The line marks 1×, where both take as long, and Lunite is faster where a bar ends before it.
+
+### Inside a Rust program
+
+What a host pays for each step, measured from Rust.
+
+- to make a state, the world that a script runs in: **48 µs**
+- of memory for each state: **48 KB**
+- to answer a request with the to-do list above: **11 µs**
+- to call a script’s function from Rust: **383 ns**
+- to call a Rust function from a script: **388 ns**
+- to stop an endless loop, at a limit of 1,000,000 instructions: **10.2 ms**
 
 ### Tokens to write six programs
 
-Tokens are the pieces of text that a model reads and writes. Counted with OpenAI’s `o200k_base` vocabulary in December 2026. Fewer tokens in a program didn’t make a task cheaper, though. Seven AI models did eight tasks in the planned syntax and in Python, and [each one cost less in Python](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks), which it knows. The project’s owner chose to go on with the planned syntax all the same.
+Tokens are the pieces of text that a model reads and writes, counted here with OpenAI’s `o200k_base` vocabulary. A denser syntax will replace today’s before the first release. Shorter is better.
 
-- Lunite, planned syntax and library: 847
+- Lunite, planned syntax: 847
 - Python: 1,060
 - Lunite today: 1,538
 
+### Cost of eight tasks for an AI model
+
+The median of [seven models](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks), retries included, as a multiple of the cost in Python. Each model paid least in Python, which it knows. Shorter is better.
+
+- Python: 1.00×
+- Lua: 1.73×
+- Lunite, planned syntax: 1.77×
+- Lunite today: 2.06×
+
 Every number, and how it was measured
 
-| Language | Version | Start, ms | At rest, MB | Add 10,000,000 times, ms | Recursive fib(30), ms | Primes below 2,000,000, ms | Count 500,000 words, ms | Make 1,000,000 objects, ms | Most memory, MB |
-| :- | :- | :- | :- | :- | :- | :- | :- | :- | :- |
-| Lunite | 80d46c5 | 1.05 | 4.4 | 628.2 | 697.2 | 1,047.9 | 462.6 | 1,975.7 | 54.8 |
-| Lua | 5.5.1 | 0.61 | 2.3 | 57.8 | 43.9 | 66.4 | 105.0 | 176.0 | 21.0 |
-| Python | 3.12.3 | 8.50 | 10.0 | 234.0 | 91.1 | 212.2 | 106.8 | 238.7 | 26.1 |
-| Ruby | 3.2.3 | 41.10 | 24.2 | 122.3 | 105.7 | 200.1 | 192.7 | 225.1 | 40.4 |
-| Perl | 5.38.2 | 1.44 | 5.2 | 272.3 | 370.4 | 465.7 | 55.7 | 684.6 | 73.3 |
-| LuaJIT | 2.1.1795119671 | 0.74 | 2.4 | 11.3 | 6.0 | 17.4 | 11.2 | 2.1 | 19.3 |
-| Node.js | 26.13.1 | 19.84 | 42.3 | 25.4 | 27.4 | 81.2 | 63.9 | 26.8 | 122.6 |
+| Figure | Lunite | Lua | Python | Ruby | Perl | LuaJIT | Node.js |
+| :- | :- | :- | :- | :- | :- | :- | :- |
+| Version | 0d0da98 | 5.5.1 | 3.12.3 | 3.2.3 | 5.38.2 | 2.1.1795119671 | 26.13.1 |
+| Start an empty script, ms | 1.02 | 0.57 | 8.33 | 38.73 | 1.23 | 0.62 | 18.84 |
+| Memory of an empty script, MB | 4.5 | 2.1 | 10.0 | 24.2 | 5.5 | 2.4 | 41.8 |
+| Peak memory, mean of all 15 programs, MB | 10.0 | 4.9 | 16.8 | 31.7 | 12.7 | 5.4 | 69.8 |
+| Time, mean of all 15 programs, ms | 629.2 | 85.2 | 156.8 | 192.9 | 226.4 | 19.7 | 60.4 |
+| Add 10,000,000 times, ms | 614.8 | 56.0 | 229.0 | 127.8 | 274.7 | 10.6 | 25.0 |
+| Recursive fib(30), ms | 625.6 | 43.3 | 96.1 | 103.1 | 355.0 | 5.9 | 28.4 |
+| Call 3,000,000 closures, ms | 915.8 | 62.0 | 148.9 | 166.1 | 196.5 | 3.8 | 24.7 |
+| Primes below 2,000,000, ms | 1,023.9 | 64.4 | 206.8 | 221.1 | 436.7 | 16.9 | 81.0 |
+| Multiply two 120 × 120 matrices, ms | 306.9 | 22.1 | 86.8 | 99.3 | 97.5 | 3.1 | 31.7 |
+| Move five planets 30,000 steps, ms | 1,086.7 | 72.6 | 128.6 | 240.7 | 304.2 | 5.5 | 27.8 |
+| Make 1,000,000 objects, ms | 1,785.5 | 177.9 | 232.3 | 221.5 | 700.1 | 2.0 | 30.2 |
+| Build and walk 20 trees, ms | 796.6 | 82.7 | 168.4 | 180.9 | 259.6 | 35.0 | 34.7 |
+| Sort 200,000 records, ms | 514.5 | 248.7 | 166.1 | 133.3 | 534.1 | 207.5 | 125.6 |
+| Count 500,000 words, ms | 482.4 | 97.4 | 109.1 | 194.2 | 59.9 | 12.2 | 66.5 |
+| Write 200,000 CSV rows, ms | 521.1 | 154.0 | 112.1 | 270.4 | 150.7 | 58.8 | 103.1 |
+| Match 150,000 log lines, ms | 577.0 | 172.7 | 201.5 | 337.9 | 181.9 | 84.7 | 97.9 |
+| Write and read 400,000 lines, ms | 625.8 | 109.4 | 155.2 | 333.8 | 126.0 | 45.9 | 108.7 |
+| Catch 200,000 errors, ms | 462.0 | 103.4 | 90.2 | 190.2 | 183.4 | 223.1 | 487.7 |
+| Compile 30,000 functions, ms | 260.0 | 53.9 | 500.5 | 274.8 | 230.1 | 41.2 | 88.2 |
 
-Each time is the median of five rounds, and that of an empty script the median of 31. The languages took turns, one process at a time, on a laptop with an Intel Core i7-11800H and Linux on x86-64, with other programs running. “All five” is the geometric mean, which gives each program the same weight. Ruby ran without its optional JIT.
+Each time is that of a whole process, and the median of five rounds, or of 31 for an empty script. The languages took turns on a laptop with an Intel Core i7-11800H and Linux, in December 2026, and a run that other programs disturbed was done again. “Mean” is the geometric mean, which gives each program the same weight. All seven languages print the same answers.
 
-The [programs and the script that times them](https://github.com/jabbott-iii/Lunite/tree/main/benches) are in the repository, so you can run them yourself.
+LuaJIT and Node.js compile a program to machine code as it runs (just in time, or JIT). Lunite will too, after its first release. Ruby ran without its optional JIT, and Lunite with `lunite run`, which sets no limits.
+
+The figures for Rust are medians too, and the memory of a state is what 1,000 new ones add to a process, for each one. The [programs and the script that times them](https://github.com/jabbott-iii/Lunite/tree/main/benches) are in the repository, so you can run them yourself.
 
 ## Can you use it today?
 
@@ -336,10 +408,28 @@ cargo install --path crates/cli --locked
 
 ### Run a script
 
-Save the first example on this page as `words.lit`.
+Save this as `hello.lit`, and run it.
+
+`hello.lit`:
+
+```lua
+for name in ["Ada", "Grace"] do
+  print(f"Hello, {name}!")
+end
+```
+
+```text
+$ lunite run hello.lit
+Hello, Ada!
+Hello, Grace!
+```
+
+### Run a web app from this page
+
+In the `Lunite` folder, start the to-do list, and then open `http://127.0.0.1:8080` in a browser. `poll.lit` and `moon.lit` are beside it.
 
 ```bash
-lunite run words.lit
+cargo run --release -p lunite --example web -- crates/lunite/examples/web/todo.lit
 ```
 
 ### Or embed it
@@ -395,8 +485,8 @@ primer](https://lunite-lang.org/primer/#if-you-know-python) shows each differenc
 2. Make a state, the world that a script runs in, with `Lua::new(Options::default())`.
 3. Run a script with `lua.load(source).exec()`, or get its result with `eval()`.
 
-[The front page](https://lunite-lang.org/#examples) has a whole program. The crates on crates.io only reserve their
-names, so take Lunite from its repository.
+[The front page](https://lunite-lang.org/#examples) shows a program that runs web apps written in Lunite. The crates on
+crates.io only reserve their names, so take Lunite from its repository.
 
 ## Can Lunite run code that I don't trust?
 
@@ -406,11 +496,13 @@ yet, and the security review is still to come.
 
 ## How fast is Lunite?
 
-It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.5 ms in Python and
-19.8 ms in Node.js. Over five small programs, Lunite takes about 5 times as long as Python 3.12,
-and 11 times as long as Lua 5.5. These times come from a laptop with an Intel Core i7-11800H, in
-December 2026. [The benchmarks](https://lunite-lang.org/#benchmarks) list every number. A faster interpreter is planned
-before the first release, and a just-in-time (JIT) compiler after it.
+It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.3 ms in Python and
+18.8 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and
+7 times as long as Lua 5.5. It is furthest behind Lua at arithmetic, function calls, and objects,
+and closest where built-in functions do the work, such as sorting. These times come from a laptop
+with an Intel Core i7-11800H, in December 2026. [The benchmarks](https://lunite-lang.org/#benchmarks) list every number.
+A faster interpreter is planned before the first release, and a just-in-time (JIT) compiler after
+it.
 
 ## Does Lunite code take fewer tokens than Python?
 
@@ -446,7 +538,8 @@ seed, a script frees the same values at the same points.
 ## Which platforms does Lunite run on?
 
 The `lunite` command runs on Linux, Windows, and macOS. The tests also run on Android, iOS, and the
-web, where Lunite is compiled to WebAssembly.
+web, where Lunite is compiled to WebAssembly. The web apps on [the front page](https://lunite-lang.org/#examples) run
+that way, in your browser.
 
 ## Is Lunite ready to use?
 

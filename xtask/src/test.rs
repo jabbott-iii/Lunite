@@ -8,7 +8,8 @@
 //! - **iOS:** Cargo builds the test programs for `aarch64-apple-ios-sim`, and
 //!   [`Simulator`] runs each in the iOS simulator.
 //! - **Web:** [`web::run`] builds the web harness's module, `lunite-webtest`, and runs it in a
-//!   headless browser. Rust's own tests can't run there, so they run natively.
+//!   headless browser, which then uses the website's front page. Rust's own tests can't run there, so
+//!   they run natively.
 //!
 //! On a device, the crates that target only Linux, Windows, and macOS, and the test tools that
 //! run on the host, are left out: [`HOST_ONLY`] lists them.

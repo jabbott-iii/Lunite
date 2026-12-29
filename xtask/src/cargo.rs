@@ -1,6 +1,6 @@
 //! What the tasks ask Cargo: where the workspace and its crates are, which test programs a build
-//! with coverage instrumentation makes, which test programs a build for a target makes, and where
-//! the web harness's module is.
+//! with coverage instrumentation makes, which test programs a build for a target makes, and the
+//! WebAssembly modules that a browser runs.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -272,35 +272,39 @@ fn test_build(messages: &[u8]) -> Result<TestBuild, Error> {
     Ok(TestBuild { programs, binaries })
 }
 
-/// Builds the web harness's module, the binary of `lunite-webtest`, for
-/// `wasm32-unknown-unknown` in the release profile, and returns its path. Cargo's own messages go
-/// to standard error.
+/// A program of the workspace that a browser runs, as a WebAssembly module.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Module {
+    /// The web harness's tests: the binary of `lunite-webtest`, in the release profile.
+    Tests,
+    /// The website's web apps: the example `web-page` of `lunite`, in the profile `web`, which
+    /// makes a small module for people to download.
+    Apps,
+}
+
+/// Builds `program` for `wasm32-unknown-unknown`, and returns the module's bytes. Cargo's own
+/// messages go to standard error.
 ///
 /// # Errors
 ///
-/// Returns an error when Cargo can't start or fails, or when its output isn't the JSON messages
-/// this function reads or names no module.
-pub(crate) fn web_module(cargo: &OsStr) -> Result<PathBuf, Error> {
+/// Returns an error when Cargo can't start or fails, when its output isn't the JSON messages this
+/// function reads or names no module, and when the module can't be read.
+pub(crate) fn web_module(cargo: &OsStr, program: Module) -> Result<Vec<u8>, Error> {
+    let program = match program {
+        Module::Tests => "--release --package lunite-webtest --bin lunite-webtest",
+        Module::Apps => "--profile web --package lunite --example web-page",
+    };
     let messages = process::capture(
         "cargo build",
         Command::new(cargo)
-            .args([
-                "build",
-                "--locked",
-                "--release",
-                "--package",
-                "lunite-webtest",
-            ])
-            .args([
-                "--bin",
-                "lunite-webtest",
-                "--target",
-                "wasm32-unknown-unknown",
-            ])
+            .args(["build", "--locked"])
+            .args(program.split(' '))
+            .args(["--target", "wasm32-unknown-unknown"])
             .arg("--message-format=json-render-diagnostics")
             .stderr(Stdio::inherit()),
     )?;
-    module(&messages)
+    let path = module(&messages)?;
+    fs::read(&path).map_err(|source| Error::Read { path, source })
 }
 
 /// Reads the path of the module that Cargo built from its JSON messages: the executable whose name

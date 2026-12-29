@@ -2,40 +2,85 @@
 "use strict";
 
 const table = document.querySelector("#numbers");
-// Each row: the language's name, its version, and its numbers, from the time to start on.
-const languages = [...table.tBodies[0].rows].map((row) => {
-  const [name, , ...cells] = [...row.cells].map((cell) => cell.textContent);
-  const [start, memory, ...rest] = cells.map((cell) => Number(cell.replaceAll(",", "")));
-  return { name, start, memory, programs: rest.slice(0, -1) };
+const texts = (row) => [...row.cells].map((cell) => cell.textContent);
+const LANGUAGES = texts(table.tHead.rows[0]).slice(1);
+const OURS = LANGUAGES.indexOf("Lunite");
+
+// The table's rows of one kind: each one's name, and its number for each language.
+const rows = (kind) => [...table.querySelectorAll(`[data-row=${kind}]`)].map((row) => {
+  const [name, ...numbers] = texts(row);
+  return { name: name.replace(/, \w+$/, ""), numbers: numbers.map((text) => Number(text.replaceAll(",", ""))) };
 });
-const PROGRAMS = ["All five", ...[...table.tHead.rows[0].cells].slice(4, -1).map((cell) => cell.textContent.replace(/, ms$/, ""))];
-const JIT = ["LuaJIT", "Node.js"];
-const mean = (values) => Math.exp(values.reduce((sum, v) => sum + Math.log(v), 0) / values.length);
+
 const show = (value, digits = value < 20 ? 1 : 0) =>
   value.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
-// Draws a bar for each language, the shortest first, with `digits` decimals in each value.
-function draw(name, measure, unit, digits) {
-  const rows = languages.map((language) => [language.name, measure(language)]).sort((a, b) => a[1] - b[1]);
-  const most = rows.at(-1)[1];
-  const ours = rows.find(([language]) => language === "Lunite")[1];
-  document.querySelector(`[data-chart=${name}]`).innerHTML = rows.map(([language, value]) => {
-    const ratio = value < ours ? `Lunite’s is ${show(ours / value)} times this` : `${show(value / ours)} times Lunite’s`;
-    const tip = language === "Lunite" ? "" : `<span class="tip">${show(value)} ${unit}: ${ratio}</span>`;
-    return `<div class="row${language === "Lunite" ? " ours" : ""}"><span class="name">${language}${JIT.includes(language) && name === "time" ? " <small>JIT</small>" : ""}</span><span class="track"><i style="width:${(100 * value) / most}%"></i></span><span class="value">${show(value, digits)}</span>${tip}</div>`;
-  }).join("");
+function element(name, className, text = "") {
+  const made = document.createElement(name);
+  made.className = className;
+  made.textContent = text;
+  return made;
 }
 
-draw("start", (language) => language.start, "ms", 1);
-draw("memory", (language) => language.memory, "MB", 1);
+// Draws a bar for each item, the shortest first. The arrow keys move between the bars of a chart.
+function draw(name, items) {
+  const chart = document.querySelector(`[data-chart=${name}]`);
+  const most = Math.max(...items.map((item) => item.value));
+  items.sort((a, b) => a.value - b.value);
+  chart.setAttribute("role", "list");
+  chart.style.setProperty("--one", `${100 / most}%`);
+  chart.replaceChildren(...items.map((item, i) => {
+    const row = element("div", item.ours ? "row ours" : "row");
+    row.setAttribute("role", "listitem");
+    row.tabIndex = i === 0 ? 0 : -1;
+    const track = element("span", "track");
+    track.append(element("i", ""));
+    track.firstChild.style.width = `${(100 * item.value) / most}%`;
+    row.append(element("span", "name", item.name), track, element("span", "value", item.label), element("span", "tip", item.tip));
+    return row;
+  }));
+}
 
+for (const chart of document.querySelectorAll("[data-chart]")) {
+  chart.addEventListener("keydown", (event) => {
+    const next = { ArrowDown: "nextElementSibling", ArrowUp: "previousElementSibling" }[event.key];
+    if (!next || !event.target[next]) return;
+    event.preventDefault();
+    event.target[next].focus();
+  });
+}
+
+// The charts with a bar for each language.
+for (const [name, unit] of [["start", "ms"], ["rest", "MB"], ["all", "ms"], ["work", "MB"]]) {
+  const [{ numbers }] = rows(name);
+  draw(name, numbers.map((value, i) => ({
+    name: LANGUAGES[i],
+    value,
+    label: show(value, name === "all" ? 0 : 1),
+    tip: i === OURS ? `${value} ${unit}` : `${value} ${unit}: Lunite’s is ${show(numbers[OURS] / value, 2)} times this`,
+    ours: i === OURS,
+  })));
+}
+
+// The chart with a bar for each program: Lunite's time as a multiple of another language's.
+const programs = rows("program");
+const [{ numbers: means }] = rows("all");
 const picker = document.querySelector(".picker");
-picker.innerHTML = PROGRAMS.map((label, i) => `<button type="button" value="${i}">${label}</button>`).join("");
-function pick(program) {
-  for (const button of picker.children) button.setAttribute("aria-pressed", button.value === String(program));
-  draw("time", ({ programs }) => (program === 0 ? mean(programs) : programs[program - 1]), "ms");
+const summary = document.querySelector("#summary");
+function pick(button) {
+  for (const other of picker.children) other.setAttribute("aria-pressed", other === button);
+  const language = button.textContent;
+  const theirs = LANGUAGES.indexOf(language);
+  draw("programs", programs.map(({ name, numbers }) => {
+    const value = numbers[OURS] / numbers[theirs];
+    return { name, value, label: `${show(value)}×`, tip: `Lunite ${show(numbers[OURS])} ms, ${language} ${show(numbers[theirs])} ms`, ours: true };
+  }));
+  summary.textContent = `Over all ${programs.length} programs, Lunite’s time is ${show(means[OURS] / means[theirs])} times ${language}’s.`;
 }
-picker.addEventListener("click", (event) => {
-  if (event.target.value) pick(Number(event.target.value));
-});
-pick(0);
+picker.append(...LANGUAGES.filter((_, i) => i !== OURS).map((language) => {
+  const button = element("button", "", language);
+  button.type = "button";
+  button.addEventListener("click", () => pick(button));
+  return button;
+}));
+pick([...picker.children].find((button) => button.textContent === "Python"));

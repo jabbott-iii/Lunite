@@ -613,7 +613,9 @@ assert_eq!(result, "hello, world");
   given no clock has none, so `os.time` and `os.clock` are absent there without the host's clock,
   and `os.date` needs its time (ADR-0028). A state given no `hash_seed` there takes the fixed seed
   0, the same in every run, so a web host that runs scripts it didn't write passes one from the
-  browser's `crypto.getRandomValues`.
+  browser's `crypto.getRandomValues`. The example `web-page`, in
+  `crates/lunite/examples/web/page.rs`, is a web host: its states read the time that the page gives
+  them (ADR-0108: the website's web apps run in its front page).
 - The crate builds for every target in [`03-platforms.md`](../03-platforms.md#targets) (ADR-0027:
   six platforms).
 - Built in M3.20 (ADR-0030: finite limits by default): `Options::default()` sets 256 MB of memory,
