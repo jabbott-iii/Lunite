@@ -1,8 +1,9 @@
 //! Checks the website: that the files `cargo xtask site` writes are the ones committed in `site/`,
-//! what it writes for small pages that use each construct it knows, and that every page says what
-//! search engines and AI models need, with links that lead somewhere.
+//! what it writes for small pages that use each construct it knows, that each graph shows the
+//! numbers it should, and that every page says what search engines and AI models need, with links
+//! that lead somewhere.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -11,14 +12,22 @@ use std::process::{Command, Output};
 const ADDRESS: &str = "https://lunite-lang.org/";
 
 /// The files that the task reads.
-const SOURCES: [&str; 3] = [
+const SOURCES: [&str; 6] = [
+    "site/style.css",
+    "site/site.js",
+    "site/live.js",
     "site/index.html",
     "site/faq/index.md",
     "crates/cli/pages/primer.md",
 ];
 
+/// A small text for each of [`SOURCES`]. The versions of the first three are test vectors of the
+/// FNV-1a hash.
+const SMALL: [&str; 6] = ["a", "", "foobar", FRONT, QUESTIONS, PRIMER];
+
 /// The files that the task writes, in the order of its report.
-const WRITTEN: [&str; 4] = [
+const WRITTEN: [&str; 5] = [
+    "site/index.html",
     "site/faq/index.html",
     "site/primer/index.html",
     "site/404.html",
@@ -40,7 +49,7 @@ fn committed(path: &str) -> String {
 
 /// Makes a workspace named `name` with no members, the folders that the task writes into, and
 /// `sources`, the text of each of [`SOURCES`]. It returns its folder.
-fn workspace(name: &str, sources: [&str; 3]) -> PathBuf {
+fn workspace(name: &str, sources: [&str; 6]) -> PathBuf {
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
         .join("site")
         .join(name);
@@ -67,9 +76,13 @@ fn site(dir: &Path) -> Output {
         .expect("`cargo xtask` runs")
 }
 
-/// The report for files that are all `change`.
-fn report(change: &str) -> String {
-    WRITTEN.map(|path| format!("{path}: {change}\n")).concat()
+/// The report of a run that found the front page as `front` says, and every other file as `others`.
+fn report(front: &str, others: &str) -> String {
+    let line = |path| match path {
+        "site/index.html" => format!("{path}: {front}\n"),
+        _ => format!("{path}: {others}\n"),
+    };
+    WRITTEN.map(line).concat()
 }
 
 /// The part of `text` between `start` and the next `end`.
@@ -88,7 +101,6 @@ fn the_committed_files_are_the_ones_the_task_writes() {
     let dir = workspace("committed", sources.each_ref().map(String::as_str));
     let first = site(&dir);
     assert_eq!(String::from_utf8_lossy(&first.stderr), "");
-    assert_eq!(String::from_utf8_lossy(&first.stdout), report("new"));
     for path in WRITTEN {
         let written = fs::read_to_string(dir.join(path)).expect("the task wrote the file");
         assert!(
@@ -96,26 +108,33 @@ fn the_committed_files_are_the_ones_the_task_writes() {
             "{path} is out of date: run `cargo xtask site`"
         );
     }
+    let report = report("unchanged", "new");
+    assert_eq!(String::from_utf8_lossy(&first.stdout), report);
 }
 
 #[test]
 fn a_second_run_leaves_every_file_as_it_is_and_finds_cargo_on_the_path() {
-    let dir = workspace("again", [FRONT, QUESTIONS, PRIMER]);
+    let dir = workspace("again", SMALL);
     let first = site(&dir);
-    assert_eq!(String::from_utf8_lossy(&first.stdout), report("new"));
+    let report = report("changed", "new");
+    assert_eq!(String::from_utf8_lossy(&first.stdout), report);
     let again = Command::new(env!("CARGO_BIN_EXE_xtask"))
         .arg("site")
         .current_dir(&dir)
         .env_remove("CARGO")
         .output()
         .expect("`cargo xtask` runs");
-    assert_eq!(String::from_utf8_lossy(&again.stdout), report("unchanged"));
+    let unchanged = WRITTEN.map(|path| format!("{path}: unchanged\n")).concat();
+    assert_eq!(String::from_utf8_lossy(&again.stdout), unchanged);
     assert_eq!(again.status.code(), Some(0));
 }
 
 /// A front page with each tag that the task turns into Markdown, and parts that it leaves out.
 const FRONT: &str = "\
-<head><title>x</title></head>
+<head><title>x</title>
+<link rel=\"stylesheet\" href=\"style.css\">
+<script src=\"site.js\" defer></script>
+<script src=\"live.js?v=01234567\" defer></script></head>
 <nav><a href=\"#top\">Menu</a></nav>
 <h1>A &lt;b&gt; language</h1>
 <p class=\"lede\">Two
@@ -138,15 +157,20 @@ end
 <pre class=\"code\" data-language=\"rust\"><code>let x = 1;
 </code></pre>
 <pre class=\"shell\"><code>cargo run</code></pre>
-<noscript><p>No script.</p></noscript>
-<div class=\"bars\" data-chart=\"start\"></div>
-<p>Counts:</p>
-<div class=\"bars\">
-  <div class=\"row ours\"><span class=\"name\">Lunite</span><span class=\"track\"></span><span class=\"value\">9</span></div>
-</div>
-<table><thead><tr><th scope=\"col\">A</th><th scope=\"col\">B</th></tr></thead>
+<h4>Graphs</h4>
+<figure data-chart=\"start\"></figure>
+<figure data-chart=\"size\">an old graph</figure>
+<figure data-chart=\"other\"></figure>
+<figure>
+  <figcaption><h4>Counts</h4></figcaption>
+  <ul class=\"bars\">
+    <li class=\"ours\"><span class=\"name\">Lunite</span> <i style=\"--of:1.000\"></i> <span class=\"value\">9×</span></li>
+  </ul>
+</figure>
+<table><thead><tr><th scope=\"col\">Figure</th><th scope=\"col\">Lunite</th><th scope=\"col\">A &amp; B</th><th scope=\"col\">C</th><th scope=\"col\">D</th></tr></thead>
 <tbody>
-<tr><th scope=\"row\">1</th><td>2</td></tr>
+<tr data-row=\"start\"><th scope=\"row\">Start, stop, ms</th><td>1,020.5</td><td>—</td><td></td><td>510.25</td></tr>
+<tr data-row=\"size\"><th scope=\"row\">Size &lt; 9</th><td>2</td><td>3</td><td>3</td><td>—</td></tr>
 </tbody></table>
 <h2 id=\"end\">End</h2>
 <dl>
@@ -201,7 +225,7 @@ x = 1 < 2
 
 #[test]
 fn writes_the_text_of_every_page_in_markdown() {
-    let dir = workspace("small", [FRONT, QUESTIONS, PRIMER]);
+    let dir = workspace("small", SMALL);
     let output = site(&dir);
     assert_eq!(String::from_utf8_lossy(&output.stderr), "");
     let text = fs::read_to_string(dir.join("site/llms-full.txt")).expect("the task wrote it");
@@ -244,13 +268,16 @@ let x = 1;
 cargo run
 ```
 
-Counts:
+#### Graphs
 
-- Lunite: 9
+#### Counts
 
-| A | B |
-| :- | :- |
-| 1 | 2 |
+- Lunite: 9×
+
+| Figure | Lunite | A & B | C | D |
+| :- | :- | :- | :- | :- |
+| Start, stop, ms | 1,020.5 | — |  | 510.25 |
+| Size < 9 | 2 | 3 | 3 | — |
 
 ## End
 
@@ -301,8 +328,96 @@ x = 1 < 2
 }
 
 #[test]
+fn draws_each_graph_from_the_row_that_it_names() {
+    let dir = workspace("graphs", SMALL);
+    assert_eq!(String::from_utf8_lossy(&site(&dir).stderr), "");
+    let page = fs::read_to_string(dir.join("site/index.html")).expect("the task wrote it");
+    let (_, graphs) = page
+        .split_once("<h4>Graphs</h4>\n")
+        .expect("the page has graphs");
+    let (graphs, _) = graphs
+        .split_once("<figure>")
+        .expect("another figure follows");
+    // The shortest bar comes first, and two of the same length keep the table's order. A language
+    // with a dash or nothing in its cell has no bar.
+    assert_eq!(
+        graphs,
+        "\
+<figure data-chart=\"start\">
+<figcaption><h4>Start, stop</h4></figcaption>
+<ul class=\"bars\">
+<li><span class=\"name\">D</span> <i style=\"--of:0.500\"></i> <span class=\"value\">510.25 ms</span></li>
+<li class=\"ours\"><span class=\"name\">Lunite</span> <i style=\"--of:1.000\"></i> <span class=\"value\">1,020.5 ms</span></li>
+</ul>
+</figure>
+<figure data-chart=\"size\">
+<figcaption><h4>Size &lt; 9</h4></figcaption>
+<ul class=\"bars\">
+<li class=\"ours\"><span class=\"name\">Lunite</span> <i style=\"--of:0.667\"></i> <span class=\"value\">2</span></li>
+<li><span class=\"name\">A &amp; B</span> <i style=\"--of:1.000\"></i> <span class=\"value\">3</span></li>
+<li><span class=\"name\">C</span> <i style=\"--of:1.000\"></i> <span class=\"value\">3</span></li>
+</ul>
+</figure>
+<figure data-chart=\"other\">
+<figcaption><h4></h4></figcaption>
+<ul class=\"bars\">
+</ul>
+</figure>
+"
+    );
+    // The rest of the page stays as it was.
+    let rest = |page: &str| {
+        let (_, rest) = page.split_once("<figure>").expect("the figure follows");
+        rest.to_owned()
+    };
+    assert_eq!(rest(&page), rest(FRONT));
+}
+
+#[test]
+fn names_the_version_of_each_file_that_a_page_loads() {
+    let dir = workspace("versions", SMALL);
+    let loaded = |path: &str| -> Vec<String> {
+        let page = fs::read_to_string(dir.join(path)).expect("the task wrote it");
+        let addresses = page.split("=\"").filter_map(|rest| rest.split_once('"'));
+        addresses
+            .map(|(address, _)| address.to_owned())
+            .filter(|address| address.contains(".css") || address.contains(".js"))
+            .collect()
+    };
+    assert_eq!(String::from_utf8_lossy(&site(&dir).stderr), "");
+    let [style, script, live] = ["e40c292c", "811c9dc5", "bf9cf968"];
+    assert_eq!(
+        loaded("site/index.html"),
+        [
+            format!("style.css?v={style}"),
+            format!("site.js?v={script}"),
+            format!("live.js?v={live}")
+        ]
+    );
+    for (path, root) in [
+        ("site/faq/index.html", "../"),
+        ("site/primer/index.html", "../"),
+        ("site/404.html", "/"),
+    ] {
+        let expected = [
+            format!("{root}style.css?v={style}"),
+            format!("{root}site.js?v={script}"),
+        ];
+        assert_eq!(loaded(path), expected, "{path}");
+    }
+
+    // A file that changes gets another address on every page.
+    fs::write(dir.join("site/style.css"), "b").expect("the style sheet can be written");
+    assert_eq!(String::from_utf8_lossy(&site(&dir).stderr), "");
+    for path in ["site/index.html", "site/faq/index.html", "site/404.html"] {
+        assert!(loaded(path)[0].ends_with("style.css?v=e70c2de5"), "{path}");
+        assert!(loaded(path)[1].ends_with("site.js?v=811c9dc5"), "{path}");
+    }
+}
+
+#[test]
 fn writes_pages_in_html_with_the_questions_as_structured_data() {
-    let dir = workspace("pages", [FRONT, QUESTIONS, PRIMER]);
+    let dir = workspace("pages", SMALL);
     assert_eq!(String::from_utf8_lossy(&site(&dir).stderr), "");
     let page = |path: &str| fs::read_to_string(dir.join(path)).expect("the task wrote it");
 
@@ -368,14 +483,14 @@ still first.</li>
     // The server gives this page at any address, so its links start at the site's root.
     let missing = page("site/404.html");
     assert!(missing.contains("<meta name=\"robots\" content=\"noindex\">"));
-    assert!(missing.contains("<link rel=\"stylesheet\" href=\"/style.css\">"));
+    assert!(missing.contains("<link rel=\"icon\" href=\"/logo.svg\""));
     assert!(!missing.contains("canonical") && !missing.contains("class=\"contents\""));
 }
 
 #[test]
 fn a_missing_source_stops_the_task() {
     for missing in SOURCES {
-        let dir = workspace("missing", [FRONT, QUESTIONS, PRIMER]);
+        let dir = workspace("missing", SMALL);
         let path = dir.join(missing);
         fs::remove_file(&path).expect("the source can be removed");
         let output = site(&dir);
@@ -389,7 +504,7 @@ fn a_missing_source_stops_the_task() {
 
 #[test]
 fn a_file_that_cannot_be_saved_stops_the_task() {
-    let dir = workspace("unsaved", [FRONT, QUESTIONS, PRIMER]);
+    let dir = workspace("unsaved", SMALL);
     let path = dir.join("site/404.html");
     fs::create_dir(&path).expect("a folder can take the file's name");
     let output = site(&dir);
@@ -401,11 +516,131 @@ fn a_file_that_cannot_be_saved_stops_the_task() {
 
 #[test]
 fn a_folder_outside_a_workspace_stops_the_task() {
-    let dir = workspace("outside", [FRONT, QUESTIONS, PRIMER]);
+    let dir = workspace("outside", SMALL);
     fs::write(dir.join("Cargo.toml"), "not TOML").expect("the manifest can be written");
     let output = site(&dir);
     assert_eq!(String::from_utf8_lossy(&output.stdout), "");
     assert_eq!(output.status.code(), Some(1));
+}
+
+/// A graph on the front page: its title, and each bar's name, length, and number, as the page writes
+/// them.
+struct Graph {
+    title: String,
+    bars: Vec<[String; 3]>,
+}
+
+/// The graphs on the front page.
+fn graphs() -> Vec<Graph> {
+    let page = committed("site/index.html");
+    let figures = between(&page, "<main>", "</main>").split("<figure");
+    let figures = figures.skip(1);
+    figures
+        .map(|figure| Graph {
+            title: between(figure, "<h4>", "</h4>").to_owned(),
+            bars: between(figure, "<ul class=\"bars\">", "</ul>")
+                .split("<li")
+                .skip(1)
+                .map(|bar| {
+                    [
+                        between(bar, "<span class=\"name\">", "</span>"),
+                        between(bar, "<i style=\"--of:", "\"></i>"),
+                        between(bar, "<span class=\"value\">", "</span>"),
+                    ]
+                    .map(str::to_owned)
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+#[test]
+fn every_row_of_the_table_has_one_graph_and_compares_languages() {
+    let page = committed("site/index.html");
+    let names = |start: &str| -> Vec<String> {
+        let parts = page.split(start).skip(1);
+        let mut names: Vec<String> = parts
+            .filter_map(|part| part.split_once('"'))
+            .map(|(name, _)| name.to_owned())
+            .collect();
+        names.sort();
+        names
+    };
+    let mut rows = names("<tr data-row=\"");
+    rows.retain(|name| name != "version");
+    assert_eq!(names("<figure data-chart=\""), rows);
+    // The 15 programs, and the start, the average time, two of memory, four of embedding, and the
+    // tokens.
+    assert_eq!(rows.len(), 15 + 9);
+
+    for Graph { title, bars } in graphs() {
+        let languages: BTreeSet<&str> = bars.iter().map(|[name, ..]| name.as_str()).collect();
+        assert_eq!(languages.len(), bars.len(), "{title}");
+        for language in ["Lunite", "Lua", "Python"] {
+            assert!(languages.contains(language), "{title}: {language}");
+        }
+    }
+}
+
+#[test]
+fn every_bar_is_as_long_as_its_number_says_and_the_shortest_comes_first() {
+    // The number that a text such as "1,020.5 ms" starts with.
+    let number = |text: &str| -> f64 {
+        let digits = text.replace(',', "");
+        let end = digits.find(|c: char| !c.is_ascii_digit() && c != '.');
+        let digits = &digits[..end.unwrap_or(digits.len())];
+        digits.parse().expect("the text starts with a number")
+    };
+    let graphs = graphs();
+    // The two that aren't in the table hold the results of the test on AI models.
+    assert_eq!(graphs.len(), 15 + 9 + 2);
+    for Graph { title, bars } in graphs {
+        let bars: Vec<(f64, f64)> = bars
+            .iter()
+            .map(|[_, of, value]| (number(of), number(value)))
+            .collect();
+        let most = bars.last().expect("the graph has bars").1;
+        assert!(bars.is_sorted_by(|a, b| a.1 <= b.1), "{title}: {bars:?}");
+        for (of, number) in bars {
+            assert!((of - number / most).abs() < 0.0006, "{title}: {number}");
+        }
+    }
+}
+
+#[test]
+fn the_graphs_of_the_test_on_ai_models_show_its_results() {
+    let results = committed("experiments/tasks/README.md");
+    let cells = |start: &str| -> Vec<String> {
+        let start = format!("| {start} |");
+        let line = results.lines().find(|line| line.starts_with(&start));
+        let cells = line.unwrap_or_else(|| panic!("no {start}"));
+        let cells = cells.trim_matches('|').split('|');
+        cells.map(|cell| cell.trim().to_owned()).collect()
+    };
+    let last = |start: &str| cells(start).pop().expect("the row has cells");
+    let median = cells("Median");
+    let shown: BTreeMap<String, BTreeMap<String, String>> = graphs()
+        .into_iter()
+        .map(|Graph { title, bars }| {
+            let bars = bars.into_iter().map(|[name, _, number]| (name, number));
+            (title, bars.collect())
+        })
+        .collect();
+    let expected = |numbers: [String; 4]| -> BTreeMap<String, String> {
+        ["Python", "Lua", "Lunite", "Lunite, planned"]
+            .map(str::to_owned)
+            .into_iter()
+            .zip(numbers)
+            .collect()
+    };
+    assert_eq!(
+        shown["Tokens in the code of eight agent tasks"],
+        expected(["Python", "Lua 5.5", "Today's syntax", "Dense"].map(last))
+    );
+    assert_eq!(
+        shown["Price of eight agent tasks, against Python’s"],
+        expected([1, 3, 4, 5].map(|column| format!("{}×", median[column])))
+    );
 }
 
 #[test]
@@ -465,6 +700,8 @@ fn every_page_describes_itself_to_search_engines() {
 fn target(path: &str, link: &str) -> Option<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../site");
     let page = Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(path);
+    // The version of a file that a page loads isn't a part of its name.
+    let (link, _) = link.split_once("?v=").unwrap_or((link, ""));
     let file = if let Some(file) = link.strip_prefix(ADDRESS) {
         root.join(file)
     } else if link.starts_with("https:") {

@@ -1019,6 +1019,8 @@ fn serves_the_website_with_the_module_of_its_apps() {
     let files = [
         ("index.html", "text/html; charset=utf-8; 4 bytes"),
         ("style.css", "text/css; charset=utf-8; 5 bytes"),
+        // A page names the version of its style and its scripts, which isn't a part of the name.
+        ("style.css?v=e40c292c", "text/css; charset=utf-8; 5 bytes"),
         ("live.js", "text/javascript; charset=utf-8; 6 bytes"),
         ("moon.svg", "image/svg+xml; 7 bytes"),
         ("icon.png", "application/octet-stream; 4 bytes"),
@@ -1032,6 +1034,7 @@ fn serves_the_website_with_the_module_of_its_apps() {
         "/site/",
         "/site/apps",
         "/site/lost.html",
+        "/site/lost.css?v=e40c292c",
         "/site/robots",
         "/site/../Cargo.toml",
         "/site/apps/../../Cargo.toml",

@@ -310,7 +310,9 @@ struct Served {
 impl Served {
     /// Returns the website's file at `path`, such as `apps/todo.html`, and its media type, or `None`
     /// when the website has no such file. A path that could lead out of the folder has none either.
+    /// The path may end with a query, such as the version in `style.css?v=e40c292c`.
     fn page(&self, path: &str) -> Option<(&'static str, Vec<u8>)> {
+        let (path, _) = path.split_once('?').unwrap_or((path, ""));
         let kind = match path.rsplit_once('.')?.1 {
             "html" => "text/html; charset=utf-8",
             "css" => "text/css; charset=utf-8",

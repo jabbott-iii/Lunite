@@ -1,6 +1,6 @@
 // Uses the website's front page as a reader would, for the harness's page, which runs each of
 // `cases` and reports it. The server gives the files of `site/` under `/site/`, with the module
-// that `cargo xtask apps` builds, so the apps beside the page's code run as on the website.
+// that `cargo xtask apps` builds, so the apps in the page run as on the website.
 
 // The widths of the page in px: a computer's and a phone's.
 const WIDTHS = [1200, 375];
@@ -122,6 +122,81 @@ function fits(page) {
   same("the width of the page", scrollWidth, clientWidth);
 }
 
+// The colors that `css` names, such as "rgb(198, 212, 255)": the red, green, and blue of each, and
+// how much of what is behind it the color covers.
+const colors = (css) => [...css.matchAll(/rgba?\(([^)]+)\)/g)].map(([, numbers]) => {
+  const [red, green, blue, cover = 1] = numbers.split(/[\s,/]+/).map(Number);
+  return [red, green, blue, cover];
+});
+
+// `color` over the color `under`, which covers all that is behind it.
+const over = ([red, green, blue, cover], under) =>
+  [red, green, blue].map((part, i) => part * cover + under[i] * (1 - cover));
+
+// How light a color is, as WCAG 2.2 defines its relative luminance.
+function light(color) {
+  const [red, green, blue] = color.map((part) => {
+    const share = part / 255;
+    return share <= 0.04045 ? share / 12.92 : ((share + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+}
+
+const styleOf = (element, part) =>
+  element.ownerDocument.defaultView.getComputedStyle(element, part);
+
+// The colors that a text in a box with `style` can be on: one, or each color of a gradient. `under`
+// gives the ones around the box. There are none on a picture, whose colors this can't read.
+function ground({ backgroundColor, backgroundImage }, under) {
+  if (backgroundImage.includes("url(")) return [];
+  const layers = colors(backgroundImage === "none" ? backgroundColor : backgroundImage);
+  if (layers.every(([, , , cover]) => cover === 1)) return layers;
+  return layers.flatMap((layer) => under().map((color) => over(layer, color)));
+}
+
+const around = (element) =>
+  element ? ground(styleOf(element), () => around(element.parentElement)) : [[255, 255, 255]];
+
+// Fails when a text on the page is hard to read, which is when its contrast with a color that it is
+// on is less than the 4.5 to 1 that WCAG 2.2 asks for at level AA. It returns the number of texts.
+function readable({ document }) {
+  let count = 0;
+  const check = (text, style, grounds) => {
+    const [color] = colors(style.color);
+    for (const under of grounds) {
+      const [dark, bright] = [light(over(color, under)), light(under)].sort((a, b) => a - b);
+      const contrast = (bright + 0.05) / (dark + 0.05);
+      if (contrast < 4.5) throw new Error(`"${text}" has a contrast of ${contrast.toFixed(2)}`);
+    }
+    count += 1;
+  };
+  for (const element of document.body.querySelectorAll("*:not(script, style)")) {
+    if (!element.checkVisibility()) continue;
+    const words = [...element.childNodes].filter((node) => node.nodeType === 3);
+    const text = words.map((node) => node.data).join("").trim();
+    if (text) check(text, styleOf(element), around(element));
+    // The style sheet writes a text too, such as the name over a file.
+    const before = styleOf(element, "::before");
+    if (/[^\s"]/.test(before.content.replace(/^(none|normal)$/, ""))) {
+      check(before.content, before, ground(before, () => around(element)));
+    }
+  }
+  return count;
+}
+
+// Fails unless each part of the page that `selector` finds is as wide as the text of a section, and
+// so in the middle of the page.
+function wide({ document }, selector) {
+  const place = (element) => {
+    const { left, width } = element.getBoundingClientRect();
+    return `${width.toFixed(1)} px wide, ${left.toFixed(1)} px from the left`;
+  };
+  const section = place(document.querySelector("main .wrap"));
+  const parts = [...document.querySelectorAll(selector)];
+  same(`the page has ${selector}`, parts.length > 0, true);
+  for (const part of parts) same(`the place of a ${selector}`, place(part), section);
+}
+
 // An app whose page tries to run a script in each way that a page can, and whose form never ends.
 const HOSTILE = `
 function get()
@@ -164,6 +239,44 @@ const checks = {
         same(`${name}.lit is in sight`, inSight, true);
       }
       fits(page);
+    }),
+
+  "shows every text in a color that stands out, and every part in the middle": (width) =>
+    read(width, async ({ page, apps }) => {
+      page.document.querySelector("details").open = true;
+      same("the page has texts", readable(page) > 400, true);
+      for (const app of apps) readable(app.frame.contentWindow);
+      const parts = [".wrap", ".wrap > .card", ".cards", ".example", ".window", ".code", ".shell"];
+      for (const part of parts) wide(page, `main ${part}`);
+      fits(page);
+      // The other pages have the same style sheet.
+      for (const other of ["faq", "primer"]) {
+        await open(width, { src: `/site/${other}/index.html` }, async (shown) => {
+          same(`the page ${other} has texts`, readable(shown) > 50, true);
+          fits(shown);
+        });
+      }
+    }),
+
+  "draws each bar as long as its number says": (width) =>
+    read(width, async ({ page }) => {
+      const graphs = [...page.document.querySelectorAll(".bars")];
+      same("the graphs", graphs.length, 26);
+      for (const graph of graphs) {
+        const bars = [...graph.querySelectorAll("i")];
+        const lengths = bars.map((bar) => bar.getBoundingClientRect().width);
+        const longest = lengths.at(-1);
+        // The longest one leaves room for its number, and takes at least a quarter of the graph.
+        same("the longest bar", longest > graph.offsetWidth / 4, true);
+        for (const [i, bar] of bars.entries()) {
+          const expected = Math.max(3, longest * Number(bar.style.getPropertyValue("--of")));
+          same("a bar's length", Math.abs(lengths[i] - expected) < 0.5, true);
+          const { left, right } = bar.nextElementSibling.getBoundingClientRect();
+          const inside = left >= bar.getBoundingClientRect().right
+            && right <= graph.getBoundingClientRect().right;
+          same("a number has room", inside, true);
+        }
+      }
     }),
 
   "adds items to the list and ticks one off": (width) =>
@@ -279,6 +392,8 @@ const checks = {
         const shown = () => picture.contentDocument?.body?.innerHTML === saved;
         await until(`the picture ${picture.src}`, shown);
       }
+      same("the bars in the graphs", document.querySelectorAll(".bars i").length > 150, true);
+      same("the page has texts", readable(page) > 400, true);
       fits(page);
     }),
 };

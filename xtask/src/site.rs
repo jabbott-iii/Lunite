@@ -1,6 +1,8 @@
 //! `cargo xtask site`: writes the website's files that come from other files, as the
 //! [quality document] describes. Everything else in `site/` is written by hand.
 //!
+//! - Two parts of the front page, `index.html`: its graphs, which [`drawn`] makes from the page's
+//!   table, and the versions in the addresses of the files that it loads ([`stamped`]).
 //! - `faq/index.html`, from `faq/index.md` beside it.
 //! - `primer/index.html`, from the page that `lunite primer` prints, so the two can't differ.
 //! - `404.html`, the page for an address that doesn't exist.
@@ -27,6 +29,10 @@ use crate::record::save;
 
 /// The website's address.
 const ADDRESS: &str = "https://lunite-lang.org/";
+
+/// The files in `site/` that a page can't do without: its style and its scripts. A browser keeps its
+/// copy of them for hours, so each page asks for them by addresses that hold their versions.
+const LOADED: [&str; 3] = ["style.css", "site.js", "live.js"];
 
 /// The page for an address that doesn't exist, in Markdown.
 const NOT_FOUND: &str = "\
@@ -88,11 +94,17 @@ const PAGES: [Page; 2] = [
 pub(crate) fn run() -> Result<String, Error> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
     let root = Workspace::locate(&cargo)?.root;
+    let mut versions = Vec::new();
+    for file in LOADED {
+        let text = read(&root, &format!("site/{file}"))?;
+        versions.push((file, version(text.as_bytes())));
+    }
+    let front = stamped(&drawn(&read(&root, "site/index.html")?), "", &versions);
     let mut full = format!(
         "# Lunite: the text of {ADDRESS}\n\n{}",
-        with_source(&text_of(&read(&root, "site/index.html")?), ADDRESS)
+        with_source(&text_of(&front), ADDRESS)
     );
-    let mut files = Vec::new();
+    let mut files = vec![("site/index.html".to_owned(), front)];
     for page in &PAGES {
         let markdown = read(&root, page.source)?;
         let address = format!("{ADDRESS}{}/", page.folder);
@@ -103,12 +115,13 @@ pub(crate) fn run() -> Result<String, Error> {
         ));
         let head = page_head(page, &address, &markdown);
         let html = document(&head, "../", &render(&markdown));
+        let html = stamped(&html, "../", &versions);
         files.push((format!("site/{}/index.html", page.folder), html));
     }
     let head =
         "<title>Page not found: Lunite</title>\n<meta name=\"robots\" content=\"noindex\">\n";
     // The server gives this page at any address, so its links start at the site's root.
-    let html = document(head, "/", &render(NOT_FOUND));
+    let html = stamped(&document(head, "/", &render(NOT_FOUND)), "/", &versions);
     files.push(("site/404.html".to_owned(), html));
     files.push(("site/llms-full.txt".to_owned(), full));
 
@@ -125,6 +138,100 @@ pub(crate) fn run() -> Result<String, Error> {
 fn read(root: &Path, path: &str) -> Result<String, Error> {
     let path = root.join(path);
     fs::read_to_string(&path).map_err(|source| Error::Read { path, source })
+}
+
+/// The version of a file that holds `bytes`: their FNV-1a hash, which differs for different files,
+/// except by a chance of 1 in 2^32.
+fn version(bytes: &[u8]) -> String {
+    let hash = bytes.iter().fold(0x811c_9dc5_u32, |hash, byte| {
+        (hash ^ u32::from(*byte)).wrapping_mul(0x0100_0193)
+    });
+    format!("{hash:08x}")
+}
+
+/// `html` with a version in the address of each file that it loads, in place of an older one.
+/// `root` is the way from the page's address to the site's root.
+///
+/// Without it, a browser that has kept an old style sheet or script would use it with a new page.
+fn stamped(html: &str, root: &str, versions: &[(&str, String)]) -> String {
+    let mut stamped = html.to_owned();
+    for (file, version) in versions {
+        let start = format!("=\"{root}{file}");
+        if let Some((before, after)) = stamped.split_once(&start)
+            && let Some((_, after)) = after.split_once('"')
+        {
+            stamped = format!("{before}{start}?v={version}\"{after}");
+        }
+    }
+    stamped
+}
+
+/// The front page with each of its graphs drawn. A graph is a `<figure data-chart="…">`, which names
+/// a row of the page's table, and this writes all that it holds.
+///
+/// The graphs are part of the page's HTML, so they need no JavaScript, and `benches/compare.py`,
+/// which writes the table, is the one source of their numbers.
+fn drawn(page: &str) -> String {
+    let mut parts = page.split("<figure data-chart=\"");
+    let mut drawn = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let (name, rest) = part.split_once('"').unwrap_or((part, ""));
+        let (_, rest) = rest.split_once("</figure>").unwrap_or(("", rest));
+        let graph = graph(page, name);
+        drawn.push_str(&format!(
+            "<figure data-chart=\"{name}\">\n{graph}</figure>{rest}"
+        ));
+    }
+    drawn
+}
+
+/// What the graph of the table's row `name` holds: the name that a reader sees, and a bar for each
+/// language with a number in that row, the shortest first.
+fn graph(page: &str, name: &str) -> String {
+    let languages = cells(page, "<thead><tr>");
+    let row = cells(page, &format!("<tr data-row=\"{name}\">"));
+    let title = row.first().map_or("", String::as_str);
+    let (title, unit) = title.rsplit_once(", ").unwrap_or((title, ""));
+    let mut bars: Vec<(&str, &str, f64)> = languages
+        .iter()
+        .zip(&row)
+        .skip(1)
+        .filter_map(|(language, number)| {
+            // A language without a number has a dash.
+            let value = number.replace(',', "").parse().ok()?;
+            Some((language.as_str(), number.as_str(), value))
+        })
+        .collect();
+    bars.sort_by(|(.., a), (.., b)| a.total_cmp(b));
+    let most = bars.last().map_or(1.0, |(.., value)| *value);
+    let bars: String = bars
+        .iter()
+        .map(|(language, number, value)| {
+            let class = match *language {
+                "Lunite" => " class=\"ours\"",
+                _ => "",
+            };
+            format!(
+                "<li{class}><span class=\"name\">{}</span> <i style=\"--of:{:.3}\"></i> \
+                 <span class=\"value\">{}</span></li>\n",
+                escape(language),
+                value / most,
+                format!("{number} {unit}").trim_end()
+            )
+        })
+        .collect();
+    format!(
+        "<figcaption><h4>{}</h4></figcaption>\n<ul class=\"bars\">\n{bars}</ul>\n",
+        escape(title)
+    )
+}
+
+/// The text of each cell of the first row on the page that starts with `start`, and then an empty
+/// one for what follows the last cell.
+fn cells(page: &str, start: &str) -> Vec<String> {
+    let (_, row) = page.split_once(start).unwrap_or_default();
+    let (row, _) = row.split_once("</tr>").unwrap_or_default();
+    row.split("</t").map(shown).collect()
 }
 
 /// A page's Markdown with its address after its title, the first line.
@@ -452,7 +559,8 @@ fn between<'a>(text: &'a str, open: &str, close: &str) -> Option<(&'a str, &'a s
 }
 
 /// The front page's text in Markdown, from its title to the end of its `<main>`, without the parts
-/// that only a browser needs: the buttons, and the note for a browser without JavaScript.
+/// that only a person needs: the buttons, and the graphs of the page's table, which holds the same
+/// numbers.
 fn text_of(page: &str) -> String {
     let (_, page) = page.split_once("<h1").unwrap_or(("", page));
     let (page, _) = page.split_once("</main>").unwrap_or((page, ""));
@@ -462,11 +570,13 @@ fn text_of(page: &str) -> String {
     while let Some((words, after)) = rest.split_once('<') {
         text.words(words);
         let (tag, after) = after.split_once('>').unwrap_or((after, ""));
-        rest = match tag {
-            "noscript" => after.split_once("</noscript>").map_or("", |(_, rest)| rest),
-            "p class=\"actions\"" => after.split_once("</p>").map_or("", |(_, rest)| rest),
-            _ => after,
+        let end = match tag {
+            "p class=\"actions\"" => "</p>",
+            _ if tag.starts_with("figure data-chart=") => "</figure>",
+            _ => "",
         };
+        // Every text holds an empty one at its start, so a tag that stays in ends there.
+        rest = after.split_once(end).map_or("", |(_, rest)| rest);
         text.tag(tag, rest);
     }
     format!("{}\n", text.markdown.trim())
@@ -519,7 +629,8 @@ impl Text {
             "h1" => self.block("# "),
             "h2" => self.block("## "),
             "h3" => self.block("### "),
-            "p" | "ul" | "ol" | "dl" | "table" | "summary" | "/h1" | "/h2" | "/h3" => {
+            "h4" => self.block("#### "),
+            "p" | "ul" | "ol" | "dl" | "table" | "summary" | "/h1" | "/h2" | "/h3" | "/h4" => {
                 self.block("");
             }
             // An item with a heading reads as a part of the page, not as a line of a list.
@@ -568,10 +679,10 @@ impl Text {
                 let rule = "|".to_owned() + &" :- |".repeat(self.columns);
                 self.line(&rule);
             }
-            "div" if attribute("class") == "bars" => self.block(""),
-            // A bar that the page holds itself: a name, and its number.
-            "div" if attribute("class").starts_with("row") => self.line("- "),
-            "span" if attribute("class") == "value" => self.words(": "),
+            // A bar has a name, and then its number.
+            "span" if attribute("class") == "value" => {
+                self.markdown = format!("{}: ", self.markdown.trim_end());
+            }
             _ => {}
         }
     }
@@ -672,7 +783,8 @@ mod tests {
     #[test]
     fn a_page_cut_short_gives_the_text_it_has() {
         assert_eq!(text_of("<h1>Title</h1><p>Text <b"), "# Title\n\nText **\n");
-        assert_eq!(text_of("<h1>Title</h1><noscript>x"), "# Title\n");
         assert_eq!(text_of("<h1>Title</h1><p class=\"actions\">x"), "# Title\n");
+        let graph = "<h1>Title</h1><figure data-chart=\"start\">x";
+        assert_eq!(text_of(graph), "# Title\n");
     }
 }

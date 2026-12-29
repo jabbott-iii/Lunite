@@ -28,10 +28,9 @@
 <link rel="sitemap" href="sitemap.xml" type="application/xml">
 <link rel="alternate" href="llms.txt" type="text/markdown" title="Lunite for language models">
 <link rel="preload" href="night.svg" as="image" type="image/svg+xml" fetchpriority="high">
-<link rel="stylesheet" href="style.css">
-<script src="site.js" defer></script>
-<script src="charts.js" defer></script>
-<script src="live.js" defer></script>
+<link rel="stylesheet" href="style.css?v=a533b906">
+<script src="site.js?v=8e0a9a20" defer></script>
+<script src="live.js?v=0b1acac0" defer></script>
 <script type="application/ld+json">
 {
  "@context": "https://schema.org",
@@ -129,9 +128,10 @@
 <body>
 
 <!-- `cargo test -p lunite-cli --test site` checks the examples: that the web apps are the files in
-     `crates/lunite/examples/web/`, that each one gives exactly the page beside it, and that the
-     `lunite` command writes exactly the output under it. `benches/compare.py` writes the rows of
-     the table `numbers`, which `charts.js` draws, and the text of each `data-figure`. -->
+     `crates/lunite/examples/web/`, that each one gives exactly the page above its code, and that the
+     `lunite` command writes exactly the output under it. `benches/compare.py` writes the rows of the
+     table `numbers`, and `cargo xtask site` draws a graph of each row in the `<figure>` whose
+     `data-chart` names it. It also writes the version after each `?v=`. -->
 
 <header class="hero">
   <nav aria-label="Main">
@@ -157,7 +157,7 @@
       <li><h3>A host in control</h3><p>The host picks each script’s libraries and files, and limits its memory and its work.</p></li>
       <li><h3>Runs that repeat</h3><p>With the same input and seed, a script does the same thing in the same order, on every platform.</p></li>
       <li><h3>Errors that help</h3><p>Most point at the code at fault, and many say what to write instead.</p></li>
-      <li><h3>A small, quick start</h3><p>An empty script runs in about 1 ms, and takes 4.5 MB of memory.</p></li>
+      <li><h3>A small, quick start</h3><p>An empty script runs in about 1 ms, and takes 4.3 MB of memory.</p></li>
     </ul>
   </section>
 </header>
@@ -166,62 +166,115 @@
 <section class="ice" aria-labelledby="why">
   <div class="wrap">
     <h2 id="why">Why choose Lunite?</h2>
+    <p class="intro">Choose it when a Rust program has to run scripts, above all ones that an AI agent writes. It gives that program tight control over each script. It doesn’t give speed yet, and it isn’t finished.</p>
 
-    <div class="pair">
-      <div>
-        <h3>Strengths</h3>
-        <ul class="pros">
-          <li><b>Your program decides.</b> A script gets no files, shell, or network unless you grant them, and an endless loop ends in an error, not a hang.</li>
-          <li><b>Runs repeat.</b> The same input and seed give the same output and the same random numbers, and free memory at the same points.</li>
-          <li><b>It starts at once.</b> An empty script takes about 1 ms, against 8.3 ms in Python. Inside a Rust program, a fresh state takes about 48 µs.</li>
-          <li><b>Mistakes are quick to fix.</b> An error names the line, marks the code, and often says what to write. An agent can read it as JSON.</li>
-          <li><b>It adds one dependency.</b> Lunite is all safe Rust, and brings no third-party code.</li>
+    <h3>Strengths and weaknesses</h3>
+    <div class="cards two">
+      <div class="card">
+        <h4>Strengths</h4>
+        <ul>
+          <li><b>Your program stays in control.</b> A script gets no files and no shell until you grant them.</li>
+          <li><b>Runaway scripts stop.</b> An endless loop ends in an error, not a hang.</li>
+          <li><b>Runs repeat.</b> The same input and seed give the same result on every platform.</li>
+          <li><b>It starts fast.</b> An empty script takes about 1 ms, against 8.3 ms in Python.</li>
+          <li><b>Errors help.</b> Most point at the code at fault, and many say what to write instead.</li>
+          <li><b>It brings no third-party code.</b> Lunite is safe Rust, and needs only Rust’s standard library.</li>
         </ul>
       </div>
-      <div>
-        <h3>Weaknesses</h3>
-        <ul class="cons">
-          <li><b>It computes slowly.</b> Over <a href="#benchmarks">15 programs</a>, it takes about 4 times as long as Python, and 7 times as long as Lua.</li>
+      <div class="card">
+        <h4>Weaknesses</h4>
+        <ul>
+          <li><b>It computes slowly.</b> <a href="#benchmarks">15 programs</a> take about 4 times as long as in Python, and 7 times as long as in Lua.</li>
           <li><b>It isn’t finished.</b> The syntax will change before the first release, and today’s scripts will then stop running.</li>
-          <li><b>It isn’t safe for hostile scripts yet.</b> The limits don’t count all memory and stack use, and the security review is still to come.</li>
-          <li><b>AI models know Python better.</b> In a test of seven models, <a href="#agents">each finished tasks for less in Python</a>.</li>
-          <li><b>It comes with few libraries and tools.</b> Scripts have no JSON or network library, and there is no type checker, formatter, or debugger yet.</li>
+          <li><b>It can’t hold hostile scripts yet.</b> The limits don’t count all memory and stack use.</li>
+          <li><b>AI models know Python better.</b> In a test, each of seven models <a href="#agents">finished tasks for less in Python</a>.</li>
+          <li><b>It has few libraries and tools.</b> There is no JSON or network library, and no type checker or debugger yet.</li>
         </ul>
       </div>
     </div>
 
     <h3>Features</h3>
-    <dl class="points">
-      <div><dt>A familiar language</dt><dd>Lua’s statements with Python’s operators, lists, tuples, sets, and f-strings. Closures, coroutines, and modules are built in.</dd></div>
-      <div><dt>Permissions</dt><dd>A new script gets no files and no shell. A host grants each library by itself, and can keep files to one folder, or to reading.</dd></div>
-      <div><dt>Limits from the start</dt><dd>A new state (the world that a script runs in) may use 256 MB of memory, 1,000,000,000 instructions per call, and 16 MB of source. The host can change each limit.</dd></div>
-      <div><dt>Rust in scripts</dt><dd>A script can call Rust functions, and use Rust types with their methods and fields. A host can pause a script, and go on with it later.</dd></div>
-      <div><dt>Memory that goes at a known moment</dt><dd>A value is freed as soon as nothing refers to it. Values that refer to each other in a loop go at points that the script’s own work decides, not a timer.</dd></div>
-      <div><dt>The same math everywhere</dt><dd>Lunite computes its own sines, logarithms, and powers, so a result on a Mac matches the one on Linux to the last bit.</dd></div>
-      <div><dt>A manual in the command</dt><dd><code>lunite primer</code> prints the language on one page, and <code>lunite explain</code> says how to fix each syntax error, both without a network.</dd></div>
-      <div><dt>Tests</dt><dd><code>lunite test</code> runs each script in a project’s <code>tests</code> folder, and shows what a script printed only when it failed.</dd></div>
-      <div><dt>A skill for agents</dt><dd>AI models have seen little Lunite. A <a href="https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite">folder of instructions</a> tells a coding agent which habits from Lua and Python go wrong.</dd></div>
-    </dl>
-
-    <div class="pair">
-      <div>
-        <h3>Who should adopt it</h3>
+    <div class="cards three">
+      <div class="card">
+        <h4>The language</h4>
         <ul>
-          <li><b>Rust developers whose programs run code that an AI agent writes,</b> and who want to choose what each script can reach.</li>
-          <li><b>Rust developers who want plugins or rules</b> that change without building the program again.</li>
-          <li><b>Teams that need runs to repeat exactly,</b> such as for tests, simulations, and replays.</li>
+          <li>Lua’s statements, with Python’s operators and f-strings</li>
+          <li>Lists, tuples, sets, and tables</li>
+          <li>Closures, coroutines, and modules</li>
+          <li>Math that gives the same bits on every platform</li>
         </ul>
-        <p>For now, that means experiments: wait for the first release before you depend on it. Choose Python or Lua if you need speed, many libraries, or a host that isn’t written in Rust.</p>
       </div>
-      <div>
-        <h3>Use cases</h3>
+      <div class="card">
+        <h4>Control for your program</h4>
         <ul>
-          <li><b>Tools for agents.</b> An agent writes a short script, and your program runs it with the few functions you allow.</li>
-          <li><b>Plugins, rules, and templates.</b> Users change what a program does with a script, such as a price rule or a report.</li>
-          <li><b>Games and simulations.</b> The same seed plays out the same way on each machine.</li>
-          <li><b>Small web apps.</b> <a href="#examples">Three examples</a> follow.</li>
-          <li><b>Short jobs on the command line.</b> An empty script takes about 1 ms, so an editor can run one each time you save.</li>
+          <li>Each library granted by itself</li>
+          <li>Files kept to one folder, or to reading</li>
+          <li>Limits on memory, work, and source size, on by default</li>
+          <li>Rust functions and types that scripts can use</li>
+          <li>Scripts that pause, and go on later</li>
+          <li>Memory freed at the same points in every run</li>
         </ul>
+      </div>
+      <div class="card">
+        <h4>Tools for people and agents</h4>
+        <ul>
+          <li><code>lunite run</code> runs a script</li>
+          <li><code>lunite test</code> runs a project’s tests</li>
+          <li><code>lunite primer</code> prints the language on one page</li>
+          <li><code>lunite explain</code> says what an error code means</li>
+          <li>Errors come as JSON for a program that asks</li>
+          <li><a href="https://github.com/jabbott-iii/Lunite/tree/main/skills/lunite">A skill</a> teaches coding agents the language</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Who should adopt it</h3>
+    <div class="cards two">
+      <div class="card">
+        <h4>A good fit</h4>
+        <ul>
+          <li><b>You run code from AI agents</b> in a Rust program, and want to choose what it can reach.</li>
+          <li><b>You want plugins or rules</b> that change without building your Rust program again.</li>
+          <li><b>You need runs that repeat exactly,</b> as in tests, simulations, and replays.</li>
+        </ul>
+        <p>For now, use it in experiments. Wait for the first release before you depend on it.</p>
+      </div>
+      <div class="card">
+        <h4>Better with something else</h4>
+        <ul>
+          <li><b>You need speed.</b> Lua and LuaJIT are far faster.</li>
+          <li><b>You need many libraries.</b> Python and JavaScript have them.</li>
+          <li><b>Your program isn’t in Rust.</b> Lua and Python embed in C, and in many other languages.</li>
+          <li><b>Strangers send you scripts.</b> Lunite’s security review is still to come.</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>Use cases</h3>
+    <div class="cards three">
+      <div class="card">
+        <h4>Tools for AI agents</h4>
+        <p>An agent writes a short script. Your program runs it with only the functions you allow.</p>
+      </div>
+      <div class="card">
+        <h4>Plugins and rules</h4>
+        <p>Users change a price rule or a report with a script, and you don’t ship a new version.</p>
+      </div>
+      <div class="card">
+        <h4>Settings with logic</h4>
+        <p>A settings file can compute its values, and can’t touch anything else.</p>
+      </div>
+      <div class="card">
+        <h4>Games and simulations</h4>
+        <p>The same seed plays out the same way on each machine.</p>
+      </div>
+      <div class="card">
+        <h4>Small web apps</h4>
+        <p>One script can serve a page and take its forms. Three of them <a href="#examples">run below</a>.</p>
+      </div>
+      <div class="card">
+        <h4>Quick command-line jobs</h4>
+        <p>A script starts in about 1 ms, so an editor can run one on each save.</p>
       </div>
     </div>
   </div>
@@ -230,14 +283,18 @@
 <section class="night" aria-labelledby="examples">
   <div class="wrap">
     <h2 id="examples">Code Examples</h2>
-    <p class="intro">Each of these three web apps is one Lunite script, shown whole. A Rust program runs it, on your computer or in this page, with nothing but Lunite and Rust’s standard library. A test runs each app, and checks that it starts with exactly the page beside its code.</p>
-    <p class="intro" id="running" role="status">Until the apps have loaded, which takes JavaScript and WebAssembly, the pages beside the code are pictures.</p>
+    <p class="intro">Here are three small web apps, each one Lunite script, and the Rust program that runs them. You can use the apps in this page. A test checks that each one starts with exactly the page you see.</p>
+    <p class="intro" id="running" role="status">Until the apps have loaded, which takes JavaScript and WebAssembly, their pages are pictures.</p>
 
-    <div class="examples">
-      <article class="example">
-        <header><h3>A to-do list</h3><p>The script keeps the items in memory from one request to the next.</p></header>
-        <div>
-          <pre class="code" data-file="todo.lit"><code>-- A to-do list. The items stay in memory from one request to the next.
+    <article class="example">
+      <h3>1. A to-do list</h3>
+      <p>Add an item, or click one to tick it off. The script keeps the list in memory from one request to the next.</p>
+
+      <h4>Try the app</h4>
+      <div class="window" data-address="127.0.0.1:8080" data-forms="text=Water+the+plants text=Buy+bread+%26+jam text=Read+about+the+%3Ccanvas%3E+tag text=Call+Grace toggle=0"><iframe src="apps/todo.html" title="A to-do list" inert loading="lazy"></iframe></div>
+
+      <h4>The script</h4>
+      <pre class="code" data-file="todo.lit"><code>-- A to-do list. The items stay in memory from one request to the next.
 local items = []
 
 function get()
@@ -272,24 +329,24 @@ end
 
 return {get = get, post = post}
 </code></pre>
-          <div class="served">
-            <figure>
-              <div class="window" data-address="127.0.0.1:8080" data-forms="text=Water+the+plants text=Buy+bread+%26+jam text=Read+about+the+%3Ccanvas%3E+tag text=Call+Grace toggle=0"><iframe src="apps/todo.html" title="A to-do list" inert loading="lazy"></iframe></div>
-              <figcaption>It starts with four items, one of them done.</figcaption>
-            </figure>
-            <ul>
-              <li>Text in <code>f[[…]]</code> can take many lines, and each <code>{…}</code> in it holds a value.</li>
-              <li><code>escape</code> is a Rust function that the host gives the script. What a person types stays text, even <code>&lt;canvas&gt;</code>.</li>
-              <li><code>items</code> is a list, and each item in it is a table with two fields.</li>
-            </ul>
-          </div>
-        </div>
-      </article>
 
-      <article class="example">
-        <header><h3>A poll</h3><p>A list keeps the choices in order, and a table counts the votes for each one.</p></header>
-        <div>
-          <pre class="code" data-file="poll.lit"><code>-- A poll. A button sends one vote, and the page shows the count so far.
+      <h4>How it works</h4>
+      <ul class="how">
+        <li><b>Text that holds values.</b> <code>f[[…]]</code> can take many lines, and each <code>{…}</code> in it holds a value.</li>
+        <li><b>Safe text.</b> <code>escape</code> is a Rust function that the host gives the script. What a person types stays text, even <code>&lt;canvas&gt;</code>.</li>
+        <li><b>Data in memory.</b> <code>items</code> is a list, and each item in it is a table with two fields.</li>
+      </ul>
+    </article>
+
+    <article class="example">
+      <h3>2. A poll</h3>
+      <p>Click a place to vote for it. The page counts the votes, and draws each share as a bar.</p>
+
+      <h4>Try the app</h4>
+      <div class="window" data-address="127.0.0.1:8080" data-forms="vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=Mars vote=Mars vote=Mars vote=Mars vote=Mars vote=Mars vote=Europa vote=Europa vote=Europa vote=Europa vote=Titan vote=Titan"><iframe src="apps/poll.html" title="A poll" inert loading="lazy"></iframe></div>
+
+      <h4>The script</h4>
+      <pre class="code" data-file="poll.lit"><code>-- A poll. A button sends one vote, and the page shows the count so far.
 local choices = ["The Moon", "Mars", "Europa", "Titan"]
 local votes = {}
 for choice in choices do votes[choice] = 0 end
@@ -321,24 +378,24 @@ end
 
 return {get = get, post = post}
 </code></pre>
-          <div class="served">
-            <figure>
-              <div class="window" data-address="127.0.0.1:8080" data-forms="vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=The+Moon vote=Mars vote=Mars vote=Mars vote=Mars vote=Mars vote=Mars vote=Europa vote=Europa vote=Europa vote=Europa vote=Titan vote=Titan"><iframe src="apps/poll.html" title="A poll" inert loading="lazy"></iframe></div>
-              <figcaption>It starts with 20 votes.</figcaption>
-            </figure>
-            <ul>
-              <li><code>:.0%</code> writes a number as a percentage, as it does in Python.</li>
-              <li>0 is false, so <code>total or 1</code> keeps the first page from dividing by zero.</li>
-              <li>A sender can write any request by hand. A vote for a name that isn’t a key of <code>votes</code> changes nothing.</li>
-            </ul>
-          </div>
-        </div>
-      </article>
 
-      <article class="example">
-        <header><h3>The moon on any day</h3><p>The script works out the moon’s phase on a date, and draws it as an SVG picture.</p></header>
-        <div>
-          <pre class="code" data-file="moon.lit"><code>-- The moon on any day, as people north of it see it. The cycle is an average, so
+      <h4>How it works</h4>
+      <ul class="how">
+        <li><b>Order and counts.</b> A list keeps the choices in order, and a table counts the votes for each one.</li>
+        <li><b>Percentages.</b> <code>:.0%</code> writes a number as a percentage, as it does in Python. 0 is false, so <code>total or 1</code> never divides by zero.</li>
+        <li><b>Checked input.</b> Anyone can send a request by hand. A vote for a name that isn’t in <code>votes</code> changes nothing.</li>
+      </ul>
+    </article>
+
+    <article class="example">
+      <h3>3. The moon on any day</h3>
+      <p>Pick a date. The script works out the moon’s phase on that day, and draws it as an SVG picture. It starts on the day that people first landed there.</p>
+
+      <h4>Try the app</h4>
+      <div class="window" data-address="127.0.0.1:8080/?day=1969-07-20"><iframe src="apps/moon.html" title="The moon on any day" inert loading="lazy"></iframe></div>
+
+      <h4>The script</h4>
+      <pre class="code" data-file="moon.lit"><code>-- The moon on any day, as people north of it see it. The cycle is an average, so
 -- the picture can be up to a day off.
 local CYCLE = 29.530588853 * 86400
 local NEW_MOON = os.time({year = 2000, month = 1, day = 6, hour = 18, min = 14})
@@ -373,23 +430,21 @@ end
 
 return {get = get}
 </code></pre>
-          <div class="served">
-            <figure>
-              <div class="window" data-address="127.0.0.1:8080/?day=1969-07-20"><iframe src="apps/moon.html" title="The moon on any day" inert loading="lazy"></iframe></div>
-              <figcaption>It starts on the day that people first landed there.</figcaption>
-            </figure>
-            <ul>
-              <li>The host turns the address’s fields into a table, so the date is <code>query.day</code>. Without one, the page shows today.</li>
-              <li>A pattern takes the date apart, and gives <code>nil</code> for text that isn’t a date.</li>
-              <li><code>a if b else c</code> chooses one of two values, inside a field too.</li>
-            </ul>
-          </div>
-        </div>
-      </article>
 
-      <article class="example">
-        <header><h3>The Rust program that runs them</h3><p>It gives a script one Rust function and two limits, and calls the script’s <code>get</code> or <code>post</code> for each request. When a script fails or never ends, its error is the answer, and the server goes on. The <a href="https://github.com/jabbott-iii/Lunite/tree/main/crates/lunite/examples/web">rest of the program</a> is about 190 lines that read requests and write answers, and 120 more that run the apps in this page. <a href="#try">Try it</a> shows how to run the server.</p></header>
-        <pre class="code" data-file="app.rs" data-language="rust"><code>//! Runs a web app. Its script returns two functions: `get` gives the page, and `post` takes a form.
+      <h4>How it works</h4>
+      <ul class="how">
+        <li><b>Fields from the address.</b> The host turns them into a table, so the date is <code>query.day</code>. Without one, the page shows today.</li>
+        <li><b>Patterns.</b> <code>match</code> takes the date apart, and gives <code>nil</code> for text that isn’t a date.</li>
+        <li><b>A choice in one line.</b> <code>a if b else c</code> gives one of two values, inside a field too.</li>
+      </ul>
+    </article>
+
+    <article class="example">
+      <h3>4. The Rust program that runs them</h3>
+      <p>This file starts a script, and answers each request by calling the script’s <code>get</code> or <code>post</code>. It needs nothing but Lunite and Rust’s standard library.</p>
+
+      <h4>The program</h4>
+      <pre class="code" data-file="app.rs" data-language="rust"><code>//! Runs a web app. Its script returns two functions: `get` gives the page, and `post` takes a form.
 
 use lunite::{Error, Function, Limits, Lua, Options, Table};
 
@@ -445,101 +500,416 @@ impl App {
     }
 }
 </code></pre>
-      </article>
-    </div>
+
+      <h4>How it works</h4>
+      <ul class="how">
+        <li><b>Two limits.</b> A script gets 16 MB of memory, and 10,000,000 instructions for each request.</li>
+        <li><b>One Rust function.</b> <code>create_function</code> turns a closure into <code>escape</code>, which the scripts call.</li>
+        <li><b>Failures stay small.</b> When a script fails or never ends, its error is the answer, and the server goes on.</li>
+      </ul>
+
+      <h4>The rest of the program</h4>
+      <p>The <a href="https://github.com/jabbott-iii/Lunite/tree/main/crates/lunite/examples/web">other files</a> are about 190 lines that read requests and write answers, and 120 more that run the apps in this page. <a href="#try">Try it</a> shows how to run the server.</p>
+    </article>
   </div>
 </section>
 
 <section class="ice" aria-labelledby="benchmarks">
   <div class="wrap">
     <h2 id="benchmarks">Benchmarks</h2>
-    <p class="intro">Seven languages ran the same 15 programs on the same laptop. Lunite starts in about 1 ms, and takes less memory than four of the other six. It computes slowly: over all 15 programs, it takes about 4 times as long as Python, and 7 times as long as Lua. The gap to Lua is widest in arithmetic, function calls, and objects, and narrowest where built-in functions do the work, such as sorting. A faster interpreter is planned before the first release.</p>
-    <noscript><p class="intro">The charts need JavaScript. The table under them holds every number.</p></noscript>
+    <p class="intro">The same 15 programs ran in seven scripting languages on one laptop. In every graph, a shorter bar is better, and Lunite’s bar is violet.</p>
 
-    <div class="charts">
+    <h3>In short</h3>
+    <div class="card">
+      <ul class="columns">
+        <li><b>Starting is fast.</b> An empty script takes 1.05 ms. Python takes 8.32 ms, and JavaScript 19.4 ms.</li>
+        <li><b>Memory use is low.</b> Lunite takes less than Perl, Python, Ruby, and JavaScript, and more than Lua and LuaJIT.</li>
+        <li><b>Computing is slow.</b> The 15 programs take 4.0 times as long as in Python, and 7.4 times as long as in Lua. A faster interpreter is planned before the first release.</li>
+        <li><b>Built-in functions narrow the gap.</b> Function calls take 17 times as long as in Lua, but sorting takes 2.1 times as long.</li>
+        <li><b>It is small inside a program.</b> Each copy of Lunite takes 47.8 KB, against 2,432 KB for Python. But a call into a script takes 418 ns, against 47.4 ns.</li>
+        <li><b>Code is short.</b> The 15 programs take 2,042 tokens in Lunite, 2,050 in Python, and 2,140 in Lua.</li>
+      </ul>
+    </div>
+
+    <h3>Overall speed</h3>
+    <p>JavaScript and LuaJIT, a second program that runs Lua, compile a script to machine code as it runs. The other five interpret it.</p>
+    <div class="cards two">
+      <figure data-chart="start">
+<figcaption><h4>Start an empty script</h4></figcaption>
+<ul class="bars">
+<li><span class="name">Lua</span> <i style="--of:0.015"></i> <span class="value">0.56 ms</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.017"></i> <span class="value">0.66 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.027"></i> <span class="value">1.05 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.033"></i> <span class="value">1.27 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.216"></i> <span class="value">8.32 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.504"></i> <span class="value">19.4 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:1.000"></i> <span class="value">38.5 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="all">
+<figcaption><h4>Average time of all 15 programs</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.031"></i> <span class="value">19.1 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.096"></i> <span class="value">58.6 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.135"></i> <span class="value">82.5 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.250"></i> <span class="value">153 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.302"></i> <span class="value">185 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.356"></i> <span class="value">218 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">613 ms</span></li>
+</ul>
+</figure>
+    </div>
+
+    <h3>Numbers and calls</h3>
+    <p>These programs add, multiply, call functions, and read lists. The gap is widest here. Lunite takes 11 to 17 times as long as Lua, and 3 to 7 times as long as Python.</p>
+    <div class="cards three">
+      <figure data-chart="loop">
+<figcaption><h4>Add 10,000,000 times</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.017"></i> <span class="value">10.0 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.040"></i> <span class="value">23.9 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.089"></i> <span class="value">54.1 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.198"></i> <span class="value">120 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.377"></i> <span class="value">228 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.436"></i> <span class="value">264 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">605 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="fib">
+<figcaption><h4>Recursive fib(30)</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.009"></i> <span class="value">5.8 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.043"></i> <span class="value">29.4 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.059"></i> <span class="value">40.5 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.137"></i> <span class="value">93.5 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.146"></i> <span class="value">99.5 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.513"></i> <span class="value">350 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">682 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="closures">
+<figcaption><h4>Call 3,000,000 closures</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.004"></i> <span class="value">3.7 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.028"></i> <span class="value">23.9 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.069"></i> <span class="value">59.4 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.172"></i> <span class="value">147 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.178"></i> <span class="value">152 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.234"></i> <span class="value">200 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">856 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="sieve">
+<figcaption><h4>Primes below 2,000,000</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.016"></i> <span class="value">16.5 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.057"></i> <span class="value">59.9 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.080"></i> <span class="value">83.8 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.187"></i> <span class="value">196 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.204"></i> <span class="value">213 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.427"></i> <span class="value">447 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">1,046 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="matrix">
+<figcaption><h4>Multiply two 120 × 120 matrices</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.010"></i> <span class="value">3.0 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.071"></i> <span class="value">21.2 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.106"></i> <span class="value">31.6 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.283"></i> <span class="value">84.0 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.311"></i> <span class="value">92.3 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.321"></i> <span class="value">95.3 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">297 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="planets">
+<figcaption><h4>Move five planets 30,000 steps</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.006"></i> <span class="value">5.5 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.027"></i> <span class="value">26.4 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.075"></i> <span class="value">72.9 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.138"></i> <span class="value">134 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.245"></i> <span class="value">238 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.311"></i> <span class="value">303 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">973 ms</span></li>
+</ul>
+</figure>
+    </div>
+
+    <h3>Objects and sorting</h3>
+    <p>Making objects is slow too, at 9 to 11 times Lua’s time. Sorting takes only twice as long, because a built-in function does the work.</p>
+    <div class="cards three">
+      <figure data-chart="objects">
+<figcaption><h4>Make 1,000,000 objects</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.001"></i> <span class="value">1.9 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.015"></i> <span class="value">27.3 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.094"></i> <span class="value">170 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.121"></i> <span class="value">219 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.124"></i> <span class="value">224 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.365"></i> <span class="value">659 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">1,804 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="trees">
+<figcaption><h4>Build and walk 20 trees</h4></figcaption>
+<ul class="bars">
+<li><span class="name">JavaScript</span> <i style="--of:0.045"></i> <span class="value">33.4 ms</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.046"></i> <span class="value">34.3 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.116"></i> <span class="value">85.8 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.238"></i> <span class="value">176 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.243"></i> <span class="value">180 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.347"></i> <span class="value">257 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">740 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="sort">
+<figcaption><h4>Sort 200,000 records</h4></figcaption>
+<ul class="bars">
+<li><span class="name">JavaScript</span> <i style="--of:0.231"></i> <span class="value">114 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.271"></i> <span class="value">134 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.326"></i> <span class="value">161 ms</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.415"></i> <span class="value">205 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.476"></i> <span class="value">235 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.994"></i> <span class="value">491 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">494 ms</span></li>
+</ul>
+</figure>
+    </div>
+
+    <h3>Text, files, and errors</h3>
+    <p>Here Lunite takes 3 to 6 times as long as Lua. It compiles code in half the time that Python takes, and catches errors about as fast as JavaScript.</p>
+    <div class="cards three">
+      <figure data-chart="words">
+<figcaption><h4>Count 500,000 words</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.028"></i> <span class="value">12.1 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.126"></i> <span class="value">55.0 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.145"></i> <span class="value">63.7 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.216"></i> <span class="value">94.6 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.228"></i> <span class="value">100 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.434"></i> <span class="value">190 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">438 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="rows">
+<figcaption><h4>Write 200,000 CSV rows</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.106"></i> <span class="value">56.6 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.174"></i> <span class="value">93.0 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.205"></i> <span class="value">109 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.259"></i> <span class="value">138 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.276"></i> <span class="value">147 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.480"></i> <span class="value">256 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">533 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="logs">
+<figcaption><h4>Match 150,000 log lines</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.150"></i> <span class="value">85.3 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.166"></i> <span class="value">94.3 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.299"></i> <span class="value">170 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.303"></i> <span class="value">172 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.350"></i> <span class="value">199 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.533"></i> <span class="value">303 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">568 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="files">
+<figcaption><h4>Write and read 400,000 lines</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.064"></i> <span class="value">40.1 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.168"></i> <span class="value">105 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.170"></i> <span class="value">106 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.189"></i> <span class="value">118 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:0.228"></i> <span class="value">142 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.537"></i> <span class="value">335 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">624 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="errors">
+<figcaption><h4>Catch 200,000 errors</h4></figcaption>
+<ul class="bars">
+<li><span class="name">Python</span> <i style="--of:0.175"></i> <span class="value">87.9 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.203"></i> <span class="value">102 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.339"></i> <span class="value">170 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.371"></i> <span class="value">186 ms</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.442"></i> <span class="value">222 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.894"></i> <span class="value">449 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:1.000"></i> <span class="value">502 ms</span></li>
+</ul>
+</figure>
+      <figure data-chart="compile">
+<figcaption><h4>Compile 30,000 functions</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.084"></i> <span class="value">41.0 ms</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.111"></i> <span class="value">54.3 ms</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.186"></i> <span class="value">91.0 ms</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.459"></i> <span class="value">224 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.510"></i> <span class="value">249 ms</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.543"></i> <span class="value">265 ms</span></li>
+<li><span class="name">Python</span> <i style="--of:1.000"></i> <span class="value">488 ms</span></li>
+</ul>
+</figure>
+    </div>
+
+    <h3>Memory</h3>
+    <p>Lunite takes about twice as much memory as Lua, and less than Perl, Python, Ruby, and JavaScript. That holds for an empty script, and for the most that each program takes.</p>
+    <div class="cards two">
+      <figure data-chart="rest">
+<figcaption><h4>Memory of an empty script</h4></figcaption>
+<ul class="bars">
+<li><span class="name">Lua</span> <i style="--of:0.054"></i> <span class="value">2.29 MB</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.061"></i> <span class="value">2.58 MB</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.102"></i> <span class="value">4.34 MB</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.124"></i> <span class="value">5.28 MB</span></li>
+<li><span class="name">Python</span> <i style="--of:0.235"></i> <span class="value">9.97 MB</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.569"></i> <span class="value">24.2 MB</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:1.000"></i> <span class="value">42.5 MB</span></li>
+</ul>
+</figure>
+      <figure data-chart="work">
+<figcaption><h4>Average peak memory of all 15 programs</h4></figcaption>
+<ul class="bars">
+<li><span class="name">Lua</span> <i style="--of:0.070"></i> <span class="value">4.97 MB</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.075"></i> <span class="value">5.32 MB</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.138"></i> <span class="value">9.73 MB</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.180"></i> <span class="value">12.7 MB</span></li>
+<li><span class="name">Python</span> <i style="--of:0.239"></i> <span class="value">16.9 MB</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.449"></i> <span class="value">31.7 MB</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:1.000"></i> <span class="value">70.6 MB</span></li>
+</ul>
+</figure>
+    </div>
+
+    <h3>Embedding</h3>
+    <p>A program that embeds a language makes a state, the world that a script runs in, and then calls the script. These graphs show what a state and a call cost. Ruby and JavaScript have no bar, and the notes at the end say why.</p>
+    <div class="cards two">
+      <figure data-chart="state">
+<figcaption><h4>Make a state and free it</h4></figcaption>
+<ul class="bars">
+<li><span class="name">Lua</span> <i style="--of:0.003"></i> <span class="value">22.3 µs</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.006"></i> <span class="value">42.4 µs</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.007"></i> <span class="value">53.1 µs</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.019"></i> <span class="value">143 µs</span></li>
+<li><span class="name">Python</span> <i style="--of:1.000"></i> <span class="value">7,497 µs</span></li>
+</ul>
+</figure>
+      <figure data-chart="memory">
+<figcaption><h4>Memory of each state</h4></figcaption>
+<ul class="bars">
+<li><span class="name">Lua</span> <i style="--of:0.010"></i> <span class="value">23.5 KB</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.020"></i> <span class="value">47.8 KB</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.020"></i> <span class="value">49.7 KB</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.110"></i> <span class="value">267 KB</span></li>
+<li><span class="name">Python</span> <i style="--of:1.000"></i> <span class="value">2,432 KB</span></li>
+</ul>
+</figure>
+      <figure data-chart="call">
+<figcaption><h4>The program calls a script’s function</h4></figcaption>
+<ul class="bars">
+<li><span class="name">LuaJIT</span> <i style="--of:0.054"></i> <span class="value">22.4 ns</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.082"></i> <span class="value">34.2 ns</span></li>
+<li><span class="name">Python</span> <i style="--of:0.113"></i> <span class="value">47.4 ns</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.249"></i> <span class="value">104 ns</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">418 ns</span></li>
+</ul>
+</figure>
+      <figure data-chart="callback">
+<figcaption><h4>A script calls the program’s function</h4></figcaption>
+<ul class="bars">
+<li><span class="name">Python</span> <i style="--of:0.033"></i> <span class="value">14.3 ns</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.041"></i> <span class="value">17.8 ns</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.070"></i> <span class="value">30.6 ns</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.084"></i> <span class="value">36.5 ns</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">436 ns</span></li>
+</ul>
+</figure>
+    </div>
+
+    <h3 id="agents">Cost for AI agents</h3>
+    <p>An AI model reads and writes tokens, which are short pieces of text, and each one costs money.</p>
+    <ul>
+      <li><b>In the 15 programs,</b> which mostly compute, Lunite’s code is as short as Python’s.</li>
+      <li><b>In eight agent tasks,</b> which ask for a program, a change, or a fix, Python’s larger library saves code.</li>
+      <li><b>Every model did those tasks for less in Python,</b> which it knows. The graph shows the median of <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">seven models</a>.</li>
+      <li><b>The striped bar</b> is a denser syntax, which will replace today’s before the first release.</li>
+    </ul>
+    <div class="cards three">
+      <figure data-chart="tokens">
+<figcaption><h4>Tokens in the code of all 15 programs</h4></figcaption>
+<ul class="bars">
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.789"></i> <span class="value">2,042</span></li>
+<li><span class="name">Python</span> <i style="--of:0.792"></i> <span class="value">2,050</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.827"></i> <span class="value">2,140</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.900"></i> <span class="value">2,328</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.918"></i> <span class="value">2,374</span></li>
+<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">2,587</span></li>
+</ul>
+</figure>
       <figure>
-        <figcaption><h3>Time to start</h3><p>An empty script, in milliseconds. Shorter is better.</p></figcaption>
-        <div class="bars" data-chart="start"></div>
+        <figcaption><h4>Tokens in the code of eight agent tasks</h4></figcaption>
+        <ul class="bars">
+          <li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.625"></i> <span class="value">2,901</span></li>
+          <li><span class="name">Python</span> <i style="--of:0.680"></i> <span class="value">3,152</span></li>
+          <li class="ours"><span class="name">Lunite</span> <i style="--of:0.926"></i> <span class="value">4,295</span></li>
+          <li><span class="name">Lua</span> <i style="--of:1.000"></i> <span class="value">4,638</span></li>
+        </ul>
       </figure>
       <figure>
-        <figcaption><h3>Time to run 15 programs</h3><p>The mean, in milliseconds, with each start included. Shorter is better.</p></figcaption>
-        <div class="bars" data-chart="all"></div>
-      </figure>
-      <figure>
-        <figcaption><h3>Memory at rest</h3><p>What an empty script takes, in MB. Shorter is better.</p></figcaption>
-        <div class="bars" data-chart="rest"></div>
-      </figure>
-      <figure>
-        <figcaption><h3>Memory at work</h3><p>The mean of the most that each of the 15 programs takes, in MB. Shorter is better.</p></figcaption>
-        <div class="bars" data-chart="work"></div>
-      </figure>
-      <figure class="wide">
-        <figcaption><h3>Program by program</h3><p>Lunite’s time as a multiple of another language’s. The line marks 1×, where both take as long, and Lunite is faster where a bar ends before it.</p></figcaption>
-        <div class="picker" role="group" aria-label="The other language"></div>
-        <p id="summary" aria-live="polite"></p>
-        <div class="bars" data-chart="programs"></div>
-      </figure>
-      <div class="wide">
-        <h3>Inside a Rust program</h3>
-        <p>What a host pays for each step, measured from Rust.</p>
-        <dl class="tiles">
-          <div><dt>to make a state, the world that a script runs in</dt><dd><b data-figure="state">48 µs</b></dd></div>
-          <div><dt>of memory for each state</dt><dd><b data-figure="memory">48 KB</b></dd></div>
-          <div><dt>to answer a request with the to-do list above</dt><dd><b data-figure="page">11 µs</b></dd></div>
-          <div><dt>to call a script’s function from Rust</dt><dd><b data-figure="call">383 ns</b></dd></div>
-          <div><dt>to call a Rust function from a script</dt><dd><b data-figure="callback">388 ns</b></dd></div>
-          <div><dt>to stop an endless loop, at a limit of 1,000,000 instructions</dt><dd><b data-figure="stop">10.2 ms</b></dd></div>
-        </dl>
-      </div>
-      <figure class="agents">
-        <figcaption><h3>Tokens to write six programs</h3><p>Tokens are the pieces of text that a model reads and writes, counted here with OpenAI’s <code>o200k_base</code> vocabulary. A denser syntax will replace today’s before the first release. Shorter is better.</p></figcaption>
-        <div class="bars">
-          <div class="row planned"><span class="name">Lunite, planned syntax</span><span class="track"><i style="width:55.1%"></i></span><span class="value">847</span></div>
-          <div class="row"><span class="name">Python</span><span class="track"><i style="width:68.9%"></i></span><span class="value">1,060</span></div>
-          <div class="row ours"><span class="name">Lunite today</span><span class="track"><i style="width:100%"></i></span><span class="value">1,538</span></div>
-        </div>
-      </figure>
-      <figure class="agents" id="agents">
-        <figcaption><h3>Cost of eight tasks for an AI model</h3><p>The median of <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">seven models</a>, retries included, as a multiple of the cost in Python. Each model paid least in Python, which it knows. Shorter is better.</p></figcaption>
-        <div class="bars">
-          <div class="row"><span class="name">Python</span><span class="track"><i style="width:48.5%"></i></span><span class="value">1.00×</span></div>
-          <div class="row"><span class="name">Lua</span><span class="track"><i style="width:84%"></i></span><span class="value">1.73×</span></div>
-          <div class="row planned"><span class="name">Lunite, planned syntax</span><span class="track"><i style="width:85.9%"></i></span><span class="value">1.77×</span></div>
-          <div class="row ours"><span class="name">Lunite today</span><span class="track"><i style="width:100%"></i></span><span class="value">2.06×</span></div>
-        </div>
+        <figcaption><h4>Price of eight agent tasks, against Python’s</h4></figcaption>
+        <ul class="bars">
+          <li><span class="name">Python</span> <i style="--of:0.485"></i> <span class="value">1.00×</span></li>
+          <li><span class="name">Lua</span> <i style="--of:0.840"></i> <span class="value">1.73×</span></li>
+          <li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.859"></i> <span class="value">1.77×</span></li>
+          <li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">2.06×</span></li>
+        </ul>
       </figure>
     </div>
 
     <details>
       <summary>Every number, and how it was measured</summary>
+      <ul>
+        <li><b>Times</b> are those of a whole process, its start included. Each is the median of 15 runs, or of 31 for an empty script. All seven languages print the same answers.</li>
+        <li><b>Averages</b> are geometric means, which give each program the same weight.</li>
+        <li><b>The laptop</b> has an Intel Core i7-11800H, and ran Linux in December 2026. The languages took turns, and a run that other programs disturbed was done again.</li>
+        <li><b>Machine code:</b> LuaJIT and Node.js, which runs the JavaScript, compile just in time (JIT). Lunite will too, after its first release. Ruby ran without its optional JIT, and Lunite with <code>lunite run</code>, which sets no limits.</li>
+        <li><b>Embedding:</b> a Rust program held Lunite, and C programs held the others. A state’s memory is what one more adds to the process, and in Python a state is a subinterpreter. Ruby allows one state for each process, and the laptop lacks the files to embed its version of Node.js.</li>
+        <li><b>Tokens</b> are counted with OpenAI’s <code>o200k_base</code> vocabulary. LuaJIT runs Lua’s programs, so it has no count of its own. A model’s price includes its failed tries.</li>
+        <li><b>To run it yourself,</b> take the <a href="https://github.com/jabbott-iii/Lunite/tree/main/benches">programs, and the script that times them</a>.</li>
+      </ul>
       <div class="scroll" role="region" aria-label="Every number" tabindex="0"><table id="numbers">
-<thead><tr><th scope="col">Figure</th><th scope="col">Lunite</th><th scope="col">Lua</th><th scope="col">Python</th><th scope="col">Ruby</th><th scope="col">Perl</th><th scope="col">LuaJIT</th><th scope="col">Node.js</th></tr></thead>
+<thead><tr><th scope="col">Figure</th><th scope="col">Lunite</th><th scope="col">Lua</th><th scope="col">Python</th><th scope="col">Ruby</th><th scope="col">Perl</th><th scope="col">LuaJIT</th><th scope="col">JavaScript</th></tr></thead>
 <tbody>
-<tr data-row="version"><th scope="row">Version</th><td>0d0da98</td><td>5.5.1</td><td>3.12.3</td><td>3.2.3</td><td>5.38.2</td><td>2.1.1795119671</td><td>26.13.1</td></tr>
-<tr data-row="start"><th scope="row">Start an empty script, ms</th><td>1.02</td><td>0.57</td><td>8.33</td><td>38.73</td><td>1.23</td><td>0.62</td><td>18.84</td></tr>
-<tr data-row="rest"><th scope="row">Memory of an empty script, MB</th><td>4.5</td><td>2.1</td><td>10.0</td><td>24.2</td><td>5.5</td><td>2.4</td><td>41.8</td></tr>
-<tr data-row="work"><th scope="row">Peak memory, mean of all 15 programs, MB</th><td>10.0</td><td>4.9</td><td>16.8</td><td>31.7</td><td>12.7</td><td>5.4</td><td>69.8</td></tr>
-<tr data-row="all"><th scope="row">Time, mean of all 15 programs, ms</th><td>629.2</td><td>85.2</td><td>156.8</td><td>192.9</td><td>226.4</td><td>19.7</td><td>60.4</td></tr>
-<tr data-row="program"><th scope="row">Add 10,000,000 times, ms</th><td>614.8</td><td>56.0</td><td>229.0</td><td>127.8</td><td>274.7</td><td>10.6</td><td>25.0</td></tr>
-<tr data-row="program"><th scope="row">Recursive fib(30), ms</th><td>625.6</td><td>43.3</td><td>96.1</td><td>103.1</td><td>355.0</td><td>5.9</td><td>28.4</td></tr>
-<tr data-row="program"><th scope="row">Call 3,000,000 closures, ms</th><td>915.8</td><td>62.0</td><td>148.9</td><td>166.1</td><td>196.5</td><td>3.8</td><td>24.7</td></tr>
-<tr data-row="program"><th scope="row">Primes below 2,000,000, ms</th><td>1,023.9</td><td>64.4</td><td>206.8</td><td>221.1</td><td>436.7</td><td>16.9</td><td>81.0</td></tr>
-<tr data-row="program"><th scope="row">Multiply two 120 × 120 matrices, ms</th><td>306.9</td><td>22.1</td><td>86.8</td><td>99.3</td><td>97.5</td><td>3.1</td><td>31.7</td></tr>
-<tr data-row="program"><th scope="row">Move five planets 30,000 steps, ms</th><td>1,086.7</td><td>72.6</td><td>128.6</td><td>240.7</td><td>304.2</td><td>5.5</td><td>27.8</td></tr>
-<tr data-row="program"><th scope="row">Make 1,000,000 objects, ms</th><td>1,785.5</td><td>177.9</td><td>232.3</td><td>221.5</td><td>700.1</td><td>2.0</td><td>30.2</td></tr>
-<tr data-row="program"><th scope="row">Build and walk 20 trees, ms</th><td>796.6</td><td>82.7</td><td>168.4</td><td>180.9</td><td>259.6</td><td>35.0</td><td>34.7</td></tr>
-<tr data-row="program"><th scope="row">Sort 200,000 records, ms</th><td>514.5</td><td>248.7</td><td>166.1</td><td>133.3</td><td>534.1</td><td>207.5</td><td>125.6</td></tr>
-<tr data-row="program"><th scope="row">Count 500,000 words, ms</th><td>482.4</td><td>97.4</td><td>109.1</td><td>194.2</td><td>59.9</td><td>12.2</td><td>66.5</td></tr>
-<tr data-row="program"><th scope="row">Write 200,000 CSV rows, ms</th><td>521.1</td><td>154.0</td><td>112.1</td><td>270.4</td><td>150.7</td><td>58.8</td><td>103.1</td></tr>
-<tr data-row="program"><th scope="row">Match 150,000 log lines, ms</th><td>577.0</td><td>172.7</td><td>201.5</td><td>337.9</td><td>181.9</td><td>84.7</td><td>97.9</td></tr>
-<tr data-row="program"><th scope="row">Write and read 400,000 lines, ms</th><td>625.8</td><td>109.4</td><td>155.2</td><td>333.8</td><td>126.0</td><td>45.9</td><td>108.7</td></tr>
-<tr data-row="program"><th scope="row">Catch 200,000 errors, ms</th><td>462.0</td><td>103.4</td><td>90.2</td><td>190.2</td><td>183.4</td><td>223.1</td><td>487.7</td></tr>
-<tr data-row="program"><th scope="row">Compile 30,000 functions, ms</th><td>260.0</td><td>53.9</td><td>500.5</td><td>274.8</td><td>230.1</td><td>41.2</td><td>88.2</td></tr>
+<tr data-row="version"><th scope="row">Version</th><td>fddc23d</td><td>5.5.1</td><td>3.12.3</td><td>3.2.3</td><td>5.38.2</td><td>2.1.1795119671</td><td>Node.js 26.13.1</td></tr>
+<tr data-row="start"><th scope="row">Start an empty script, ms</th><td>1.05</td><td>0.56</td><td>8.32</td><td>38.5</td><td>1.27</td><td>0.66</td><td>19.4</td></tr>
+<tr data-row="all"><th scope="row">Average time of all 15 programs, ms</th><td>613</td><td>82.5</td><td>153</td><td>185</td><td>218</td><td>19.1</td><td>58.6</td></tr>
+<tr data-row="rest"><th scope="row">Memory of an empty script, MB</th><td>4.34</td><td>2.29</td><td>9.97</td><td>24.2</td><td>5.28</td><td>2.58</td><td>42.5</td></tr>
+<tr data-row="work"><th scope="row">Average peak memory of all 15 programs, MB</th><td>9.73</td><td>4.97</td><td>16.9</td><td>31.7</td><td>12.7</td><td>5.32</td><td>70.6</td></tr>
+<tr data-row="loop"><th scope="row">Add 10,000,000 times, ms</th><td>605</td><td>54.1</td><td>228</td><td>120</td><td>264</td><td>10.0</td><td>23.9</td></tr>
+<tr data-row="fib"><th scope="row">Recursive fib(30), ms</th><td>682</td><td>40.5</td><td>93.5</td><td>99.5</td><td>350</td><td>5.8</td><td>29.4</td></tr>
+<tr data-row="closures"><th scope="row">Call 3,000,000 closures, ms</th><td>856</td><td>59.4</td><td>152</td><td>147</td><td>200</td><td>3.7</td><td>23.9</td></tr>
+<tr data-row="sieve"><th scope="row">Primes below 2,000,000, ms</th><td>1,046</td><td>59.9</td><td>196</td><td>213</td><td>447</td><td>16.5</td><td>83.8</td></tr>
+<tr data-row="matrix"><th scope="row">Multiply two 120 × 120 matrices, ms</th><td>297</td><td>21.2</td><td>84.0</td><td>92.3</td><td>95.3</td><td>3.0</td><td>31.6</td></tr>
+<tr data-row="planets"><th scope="row">Move five planets 30,000 steps, ms</th><td>973</td><td>72.9</td><td>134</td><td>238</td><td>303</td><td>5.5</td><td>26.4</td></tr>
+<tr data-row="objects"><th scope="row">Make 1,000,000 objects, ms</th><td>1,804</td><td>170</td><td>224</td><td>219</td><td>659</td><td>1.9</td><td>27.3</td></tr>
+<tr data-row="trees"><th scope="row">Build and walk 20 trees, ms</th><td>740</td><td>85.8</td><td>176</td><td>180</td><td>257</td><td>34.3</td><td>33.4</td></tr>
+<tr data-row="sort"><th scope="row">Sort 200,000 records, ms</th><td>491</td><td>235</td><td>161</td><td>134</td><td>494</td><td>205</td><td>114</td></tr>
+<tr data-row="words"><th scope="row">Count 500,000 words, ms</th><td>438</td><td>94.6</td><td>100</td><td>190</td><td>55.0</td><td>12.1</td><td>63.7</td></tr>
+<tr data-row="rows"><th scope="row">Write 200,000 CSV rows, ms</th><td>533</td><td>147</td><td>109</td><td>256</td><td>138</td><td>56.6</td><td>93.0</td></tr>
+<tr data-row="logs"><th scope="row">Match 150,000 log lines, ms</th><td>568</td><td>170</td><td>199</td><td>303</td><td>172</td><td>85.3</td><td>94.3</td></tr>
+<tr data-row="files"><th scope="row">Write and read 400,000 lines, ms</th><td>624</td><td>105</td><td>142</td><td>335</td><td>118</td><td>40.1</td><td>106</td></tr>
+<tr data-row="errors"><th scope="row">Catch 200,000 errors, ms</th><td>449</td><td>102</td><td>87.9</td><td>186</td><td>170</td><td>222</td><td>502</td></tr>
+<tr data-row="compile"><th scope="row">Compile 30,000 functions, ms</th><td>249</td><td>54.3</td><td>488</td><td>265</td><td>224</td><td>41.0</td><td>91.0</td></tr>
+<tr data-row="state"><th scope="row">Make a state and free it, µs</th><td>53.1</td><td>22.3</td><td>7,497</td><td>—</td><td>143</td><td>42.4</td><td>—</td></tr>
+<tr data-row="memory"><th scope="row">Memory of each state, KB</th><td>47.8</td><td>23.5</td><td>2,432</td><td>—</td><td>267</td><td>49.7</td><td>—</td></tr>
+<tr data-row="call"><th scope="row">The program calls a script’s function, ns</th><td>418</td><td>34.2</td><td>47.4</td><td>—</td><td>104</td><td>22.4</td><td>—</td></tr>
+<tr data-row="callback"><th scope="row">A script calls the program’s function, ns</th><td>436</td><td>17.8</td><td>14.3</td><td>—</td><td>36.5</td><td>30.6</td><td>—</td></tr>
+<tr data-row="tokens"><th scope="row">Tokens in the code of all 15 programs</th><td>2,042</td><td>2,140</td><td>2,050</td><td>2,328</td><td>2,587</td><td>—</td><td>2,374</td></tr>
 </tbody>
 </table></div>
-      <p>Each time is that of a whole process, and the median of five rounds, or of 31 for an empty script. The languages took turns on a laptop with an Intel Core i7-11800H and Linux, in December 2026, and a run that other programs disturbed was done again. “Mean” is the geometric mean, which gives each program the same weight. All seven languages print the same answers.</p>
-      <p>LuaJIT and Node.js compile a program to machine code as it runs (just in time, or JIT). Lunite will too, after its first release. Ruby ran without its optional JIT, and Lunite with <code>lunite run</code>, which sets no limits.</p>
-      <p>The figures for Rust are medians too, and the memory of a state is what 1,000 new ones add to a process, for each one. The <a href="https://github.com/jabbott-iii/Lunite/tree/main/benches">programs and the script that times them</a> are in the repository, so you can run them yourself.</p>
     </details>
   </div>
 </section>

@@ -338,9 +338,10 @@ crate map marks for crates.io when a tag `v<version>` is pushed, and
 the project (ADR-0080), so crates.io holds older code than this repository. `site/` holds the
 website, `lunite-lang.org`, which `.github/workflows/pages.yml` publishes on each push to `main`
 that changes it: a test runs its examples, the web apps in `crates/lunite/examples/web/` among them,
-`benches/compare.py` measures its benchmarks, `cargo xtask site` writes its FAQ and primer pages and
-its text for AI models, and `cargo xtask apps` builds the WebAssembly module in which
-those apps run (ADR-0108). `skills/lunite/` holds an Agent Skill, instructions that coding agents
+`benches/compare.py` measures Lunite and six other languages for its benchmarks, `cargo xtask site`
+draws its graphs and writes its FAQ and primer pages and its text for AI models, and
+`cargo xtask apps` builds the WebAssembly module in which those apps run (ADR-0108).
+`skills/lunite/` holds an Agent Skill, instructions that coding agents
 install to write Lunite in other projects, with a page that lists the library and one on embedding,
 and `.claude-plugin/marketplace.json` lets Claude Code install it; the tests run its examples and
 its tables of habits (M15.9). `docs/specs/dense.md` holds the grammar of the denser syntax and the
@@ -390,7 +391,7 @@ takes.
 | `crates/cli` | [`docs/specs/cli.md`](docs/specs/cli.md) |
 | `crates/testkit`, `fuzz/`, `xtask/` | [`docs/04-quality.md`](docs/04-quality.md#the-projects-own-test-tools) |
 | Lunite scripts and their Lua 5.5 twins in `tests/` and `benches/` | [`docs/04-quality.md`](docs/04-quality.md#conformance-scripts) |
-| The website, in `site/`, its web apps, in `crates/lunite/examples/web/`, `cargo xtask site`, `cargo xtask apps`, and `benches/compare.py` | [`docs/04-quality.md`](docs/04-quality.md#the-website), and ADR-0108 in [`docs/decisions.md`](docs/decisions.md) |
+| The website, in `site/`, its web apps, in `crates/lunite/examples/web/`, `cargo xtask site`, `cargo xtask apps`, `benches/compare.py`, and `benches/embed/` | [`docs/04-quality.md`](docs/04-quality.md#the-website), and ADR-0108 in [`docs/decisions.md`](docs/decisions.md) |
 | The skill for people who write Lunite, in `skills/lunite/`, and `.claude-plugin/` | [`docs/04-quality.md`](docs/04-quality.md#the-agent-skill), and ADR-0105 in [`docs/decisions.md`](docs/decisions.md) |
 | Documents, prose, commits | `.claude/rules/roadmap-and-docs.md`, `.claude/rules/writing.md`, and `.claude/rules/commits.md` |
 

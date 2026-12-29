@@ -178,7 +178,8 @@ tests/extensions/     scripts for Lunite's own behavior, with .out files written
 benches/lua/          Lunite benchmark scripts, with their Lua 5.5 twins in reference/
 benches/python/       the same programs in Python, of which ADR-0097 timed five; no check runs them
 benches/ruby/         the same programs in Ruby, with others in perl/ and javascript/
-benches/compare.py    times them in every language, and Lunite in Rust, for the website's charts
+benches/embed/        C programs that embed other languages, to time a state and a call in each
+benches/compare.py    measures them all, and writes the numbers that the website's graphs show
 experiments/          the reference and the programs for the test of the dense syntax (M17.1–M17.3)
   dense/              the translator that runs them, a package outside the workspace
   tasks/              the test on AI models: its tasks, its checks, and every answer

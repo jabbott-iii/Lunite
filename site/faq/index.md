@@ -51,22 +51,26 @@ yet, and the security review is still to come.
 ## How fast is Lunite?
 
 It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.3 ms in Python and
-18.8 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and
+19.4 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and
 7 times as long as Lua 5.5. It is furthest behind Lua at arithmetic, function calls, and objects,
 and closest where built-in functions do the work, such as sorting. These times come from a laptop
-with an Intel Core i7-11800H, in December 2026. [The benchmarks](../#benchmarks) list every number.
-A faster interpreter is planned before the first release, and a just-in-time (JIT) compiler after
-it.
+with an Intel Core i7-11800H, in December 2026. [The benchmarks](../#benchmarks) compare Lunite with
+six other languages, in a graph for each measurement. A faster interpreter is planned before the
+first release, and a just-in-time (JIT) compiler after it.
 
 ## Does Lunite code take fewer tokens than Python?
 
-Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with
-OpenAI's `o200k_base` vocabulary. In the denser syntax and library that will replace today's before
-the first release, the same programs take 847. But fewer tokens in a program didn't make a task
-cheaper. In December 2026, seven AI models did eight tasks in that syntax and in Python, and [each
-one cost less in Python](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks), which
-it knows. The project's owner chose to go on with the denser syntax all the same. The test will run
-again on the finished `lunite` command.
+Not yet. Code that mostly computes is as short as in Python: [15 small programs](../#agents) take
+2,042 tokens in Lunite and 2,050 in Python, counted with OpenAI's `o200k_base` vocabulary. But eight
+tasks for agents take 4,295 tokens in Lunite and 3,152 in Python, whose library does more of the
+work. In the denser syntax and library that will replace today's before the first release, those
+tasks take 2,901.
+
+Shorter code didn't make the tasks cheaper. In December 2026, seven AI models did them in the denser
+syntax and in Python, and [each one cost less in
+Python](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks), which it knows. The
+project's owner chose to go on with the denser syntax all the same. The test will run again on the
+finished `lunite` command.
 
 ## How does an AI agent learn Lunite?
 

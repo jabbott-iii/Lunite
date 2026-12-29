@@ -4,12 +4,12 @@
 //!   writes exactly what the page shows under it. A run is a `<pre class="run">`, which holds the
 //!   command in a `<kbd>`, then what it writes in a `<samp>`: standard output, then standard error.
 //! - Each web app on the page is the script of that name in `crates/lunite/examples/web/`, and the
-//!   page beside it, a file in `site/apps/`, is exactly what the app answers after the forms that
+//!   page above it, a file in `site/apps/`, is exactly what the app answers after the forms that
 //!   the page names. The tests give the requests to the example's own code, without a network, both
 //!   as its server reads them and as the website's page writes them. The web harness of
 //!   `cargo xtask test --target wasm32-unknown-unknown` uses the apps in a browser.
 //!
-//! Code on the page is a `<pre class="code" data-file="…">`, which names its file. The window beside
+//! Code on the page is a `<pre class="code" data-file="…">`, which names its file. The window above
 //! an app's code is a `<div class="window" data-address="…" data-forms="…">`, which holds the
 //! address in its picture, and the forms that a reader would have sent to get there.
 
@@ -193,7 +193,7 @@ fn failed(message: &str) -> String {
 }
 
 #[test]
-fn each_app_answers_with_the_page_beside_its_code() {
+fn each_app_answers_with_the_page_above_its_code() {
     let examples = examples();
     let names: Vec<_> = examples.iter().map(|example| example.name).collect();
     assert_eq!(names, ["todo", "poll", "moon"]);

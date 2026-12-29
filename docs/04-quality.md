@@ -570,7 +570,7 @@ workflow by hand: on GitHub, open the **Actions** tab, choose **Pages**, and the
 The domain and the Pages source, "GitHub Actions", are in the repository's settings, under
 **Pages**.
 
-- **Examples:** the front page shows three web apps whole, each beside a page that it serves, and
+- **Examples:** the front page shows three web apps whole, each under a page that it serves, and
   the part of a Rust program that runs them. They are the files in `crates/lunite/examples/web/`,
   and `site/apps/` holds the pages. `crates/cli/tests/site.rs` checks that the code on the page is
   the code in those files. It gives each app the forms in its window's `data-forms`, without a
@@ -579,21 +579,39 @@ The domain and the Pages source, "GitHub Actions", are in the repository's setti
   the `lunite` command that the page shows, and compares all of its output. To run an app's server,
   run `cargo run --release -p lunite --example web -- crates/lunite/examples/web/todo.lit`, and open
   `http://127.0.0.1:8080`.
-- **Benchmarks:** the table on the front page holds every number, so a reader without JavaScript has
-  them too, and `charts.js` draws the charts from it. `benches/compare.py` writes the table's rows.
-  It times the 15 programs of `benches/lua/`, and an empty script, in Lunite and in six other
-  languages, and stops when two languages give different answers. A run that other programs on the
-  machine disturbed doesn't count, and is done again. The script also runs
-  `cargo bench -p lunite --bench embed`, which times Lunite inside a Rust program, and writes its
-  figures into the page. It needs the other six languages on the machine, so no check runs it. After
-  a run, compare the text that quotes the numbers with them: in the page's lists and around its
-  charts, in `README.md`, in `site/faq/index.md`, and in `site/llms.txt`.
-- **Tokens:** the counts are the ones that
-  [`experiments/programs/README.md`](../experiments/programs/README.md#the-counts) gives.
-- **Pages made from others:** `cargo xtask site` writes `faq/index.html` from `faq/index.md`,
-  `primer/index.html` from the page that `lunite primer` prints, `404.html`, and `llms-full.txt`,
-  which holds the text of every page in Markdown. Run it after a change to the front page, the FAQ,
-  or the primer. `xtask/tests/site.rs` fails when one of those files is out of date.
+- **Benchmarks:** every benchmark on the front page has a bar graph that compares Lunite with other
+  scripting languages. A measurement of Lunite alone doesn't go there: measure the other languages
+  too, or leave it out. A table on the page holds every number, `benches/compare.py` writes its
+  rows, and `cargo xtask site` draws a graph from each row, in the `<figure>` whose `data-chart`
+  names it. The graphs are HTML, so a reader without JavaScript sees them too.
+- **What `compare.py` measures:** a run that other programs on the machine disturbed doesn't count,
+  and is done again. The script needs the other languages on the machine, so no check runs it. After
+  a run, run `cargo xtask site`, and compare each text that quotes the numbers with them: on the
+  front page, in `README.md`, in `site/faq/index.md`, and in `site/llms.txt`. The script measures:
+  - the time and the memory of the 15 programs of `benches/lua/`, and of an empty script, in Lunite
+    and in six other languages. It stops when two languages give different answers;
+  - what a host pays for a state and for a call. `cargo bench -p lunite --bench embed` measures
+    Lunite in a Rust program, and the C programs in `benches/embed/` measure Lua, LuaJIT, Python,
+    and Perl;
+  - the tokens in the code of the 15 programs.
+- **AI models:** two more graphs show results of
+  [the test on AI models](../experiments/tasks/README.md). They are written by hand, and
+  `xtask/tests/site.rs` compares them with that page.
+- **Layout:** each part of a section is as wide as the section, an example's window and its code
+  included. Every text has a contrast of at least 4.5 to 1 with what is behind it, and no page is
+  wider than the screen. `xtask/webtest/reader.js` checks this in a browser, on the front page, the
+  FAQ, and the primer, at the widths of a computer and of a phone. It can't read the colors of a
+  picture, so after a change to the first screen, look at its text over the night scene yourself.
+- **Versions:** the server lets a browser keep its copy of the style sheet and of the scripts for
+  four hours, but of a page for ten minutes. So each page asks for those files by addresses that
+  hold their versions, such as `style.css?v=e40c292c`. `cargo xtask site` makes a version from what
+  the file holds. Without them, a reader who comes back soon after a publish gets the new page with
+  the old style sheet, as happened on 2026-12-29.
+- **Files that a command writes:** `cargo xtask site` writes the graphs and the versions into
+  `index.html`. It makes `faq/index.html` from `faq/index.md`, `primer/index.html` from the page
+  that `lunite primer` prints, `404.html`, and `llms-full.txt`, which holds the text of every page
+  in Markdown. Run it after any change to the website or the primer. `xtask/tests/site.rs` fails
+  when one of those files is out of date.
 - **Search engines and AI models:** most AI models' crawlers run no JavaScript, so everything a page
   says is in its HTML. Each page has a title of at most 60 characters, a description of at most 160,
   its address, a picture for links to it, and structured data in schema.org's vocabulary, which

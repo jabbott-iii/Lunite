@@ -1,4 +1,4 @@
-// Runs the web apps in the page, each beside its code. Lunite is the WebAssembly module
+// Runs the web apps in the page, each above its code. Lunite is the WebAssembly module
 // apps/lunite.wasm, which `cargo xtask apps` builds from crates/lunite/examples/web/page.rs. This
 // file does what a browser and the network do for the server in that folder. Until the module has
 // loaded, and where it can't, a picture of each app's page stays in its place.
@@ -123,10 +123,11 @@ async function run(app, module) {
 const near = new IntersectionObserver(async (entries) => {
   if (!entries.some((entry) => entry.isIntersecting)) return;
   near.disconnect();
-  const bytes = await (await fetch("apps/lunite.wasm")).arrayBuffer();
+  // This file and the module have to agree, so a browser asks whether its copy is still the newest.
+  const bytes = await (await fetch("apps/lunite.wasm", { cache: "no-cache" })).arrayBuffer();
   const module = await WebAssembly.compile(bytes);
   await Promise.all(apps.map((app) => run(app, module)));
   const size = (bytes.byteLength / 1e6).toFixed(2);
   document.querySelector("#running").textContent = `The apps are running in this page now: add an item, vote, or pick a day. Lunite and the program that runs them are ${size} MB of WebAssembly.`;
 }, { rootMargin: "100%" });
-near.observe(document.querySelector(".examples"));
+near.observe(document.querySelector("#examples").closest("section"));

@@ -40,9 +40,9 @@
    {"@type": "Question", "name": "Can Lunite run code that I don't trust?",
     "acceptedAnswer": {"@type": "Answer", "text": "Not yet. An embedded script gets no files and no shell until its host grants them, and it has limits on its memory, its instructions, and its source. But the limits don't count all memory and stack use yet, and the security review is still to come."}},
    {"@type": "Question", "name": "How fast is Lunite?",
-    "acceptedAnswer": {"@type": "Answer", "text": "It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.3 ms in Python and 18.8 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and 7 times as long as Lua 5.5. It is furthest behind Lua at arithmetic, function calls, and objects, and closest where built-in functions do the work, such as sorting. These times come from a laptop with an Intel Core i7-11800H, in December 2026. The benchmarks list every number. A faster interpreter is planned before the first release, and a just-in-time (JIT) compiler after it."}},
+    "acceptedAnswer": {"@type": "Answer", "text": "It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.3 ms in Python and 19.4 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and 7 times as long as Lua 5.5. It is furthest behind Lua at arithmetic, function calls, and objects, and closest where built-in functions do the work, such as sorting. These times come from a laptop with an Intel Core i7-11800H, in December 2026. The benchmarks compare Lunite with six other languages, in a graph for each measurement. A faster interpreter is planned before the first release, and a just-in-time (JIT) compiler after it."}},
    {"@type": "Question", "name": "Does Lunite code take fewer tokens than Python?",
-    "acceptedAnswer": {"@type": "Answer", "text": "Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with OpenAI's o200k_base vocabulary. In the denser syntax and library that will replace today's before the first release, the same programs take 847. But fewer tokens in a program didn't make a task cheaper. In December 2026, seven AI models did eight tasks in that syntax and in Python, and each one cost less in Python, which it knows. The project's owner chose to go on with the denser syntax all the same. The test will run again on the finished lunite command."}},
+    "acceptedAnswer": {"@type": "Answer", "text": "Not yet. Code that mostly computes is as short as in Python: 15 small programs take 2,042 tokens in Lunite and 2,050 in Python, counted with OpenAI's o200k_base vocabulary. But eight tasks for agents take 4,295 tokens in Lunite and 3,152 in Python, whose library does more of the work. In the denser syntax and library that will replace today's before the first release, those tasks take 2,901. Shorter code didn't make the tasks cheaper. In December 2026, seven AI models did them in the denser syntax and in Python, and each one cost less in Python, which it knows. The project's owner chose to go on with the denser syntax all the same. The test will run again on the finished lunite command."}},
    {"@type": "Question", "name": "How does an AI agent learn Lunite?",
     "acceptedAnswer": {"@type": "Answer", "text": "From the lunite command, without a network. lunite primer prints the language on one page, and lunite explain P0026 says what the error with that code means and how to fix it. lunite test runs each script directly in a project's tests/ folder, and shows what a script printed only when it failed. With --format json, lunite run and lunite test report each error as JSON. On this site, llms.txt lists the documents, and llms-full.txt holds the text of every page. There is also a skill, a folder of instructions that a coding agent reads when it works on Lunite. In Claude Code, run /plugin marketplace add jabbott-iii/Lunite, then /plugin install lunite@lunite. For another agent that reads Agent Skills, copy the folder to where that agent looks for skills."}},
    {"@type": "Question", "name": "Does Lunite have a garbage collector?",
@@ -70,8 +70,8 @@
 <link rel="apple-touch-icon" href="../icon-180.png">
 <link rel="manifest" href="../site.webmanifest">
 <link rel="alternate" href="../llms.txt" type="text/markdown" title="Lunite for language models">
-<link rel="stylesheet" href="../style.css">
-<script src="../site.js" defer></script>
+<link rel="stylesheet" href="../style.css?v=a533b906">
+<script src="../site.js?v=8e0a9a20" defer></script>
 </head>
 <body>
 
@@ -145,20 +145,23 @@ on its memory, its instructions, and its source. But the limits don't count all 
 yet, and the security review is still to come.</p>
 <h2 id="how-fast-is-lunite">How fast is Lunite?</h2>
 <p>It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.3 ms in Python and
-18.8 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and
+19.4 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and
 7 times as long as Lua 5.5. It is furthest behind Lua at arithmetic, function calls, and objects,
 and closest where built-in functions do the work, such as sorting. These times come from a laptop
-with an Intel Core i7-11800H, in December 2026. <a href="../#benchmarks">The benchmarks</a> list every number.
-A faster interpreter is planned before the first release, and a just-in-time (JIT) compiler after
-it.</p>
+with an Intel Core i7-11800H, in December 2026. <a href="../#benchmarks">The benchmarks</a> compare Lunite with
+six other languages, in a graph for each measurement. A faster interpreter is planned before the
+first release, and a just-in-time (JIT) compiler after it.</p>
 <h2 id="does-lunite-code-take-fewer-tokens-than-python">Does Lunite code take fewer tokens than Python?</h2>
-<p>Not yet. Six small programs take 1,538 tokens in today's Lunite and 1,060 in Python, counted with
-OpenAI's <code>o200k_base</code> vocabulary. In the denser syntax and library that will replace today's before
-the first release, the same programs take 847. But fewer tokens in a program didn't make a task
-cheaper. In December 2026, seven AI models did eight tasks in that syntax and in Python, and <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">each
-one cost less in Python</a>, which
-it knows. The project's owner chose to go on with the denser syntax all the same. The test will run
-again on the finished <code>lunite</code> command.</p>
+<p>Not yet. Code that mostly computes is as short as in Python: <a href="../#agents">15 small programs</a> take
+2,042 tokens in Lunite and 2,050 in Python, counted with OpenAI's <code>o200k_base</code> vocabulary. But eight
+tasks for agents take 4,295 tokens in Lunite and 3,152 in Python, whose library does more of the
+work. In the denser syntax and library that will replace today's before the first release, those
+tasks take 2,901.</p>
+<p>Shorter code didn't make the tasks cheaper. In December 2026, seven AI models did them in the denser
+syntax and in Python, and <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">each one cost less in
+Python</a>, which it knows. The
+project's owner chose to go on with the denser syntax all the same. The test will run again on the
+finished <code>lunite</code> command.</p>
 <h2 id="how-does-an-ai-agent-learn-lunite">How does an AI agent learn Lunite?</h2>
 <p>From the <code>lunite</code> command, without a network. <code>lunite primer</code> prints the language on one page, and
 <code>lunite explain P0026</code> says what the error with that code means and how to fix it. <code>lunite test</code>

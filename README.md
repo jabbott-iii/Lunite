@@ -59,12 +59,12 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
   but its limits don't count all memory and stack use yet, and its security review is still to come.
 - **Where speed matters: not yet.** In December 2026, 15 small programs took about 4 times as long
   as in Python 3.12, and about 7 times as long as in PUC-Rio Lua 5.5.1, the standard Lua
-  interpreter, on an x86-64 Linux laptop. [The website](https://lunite-lang.org/#benchmarks) lists
-  every number.
-- **To save tokens: not yet.** In December 2026, six small programs took about 45% more tokens in
-  today's syntax than in Python, counted as OpenAI's models split text. For eight whole tasks in
-  today's syntax, [seven AI models](experiments/tasks/README.md) cost 1.31 to 2.90 times as much as
-  in Python. In the new syntax, they cost 1.45 to 2.60 times as much.
+  interpreter, on an x86-64 Linux laptop. [The website](https://lunite-lang.org/#benchmarks) shows
+  every number in a graph.
+- **To save tokens: not yet.** In December 2026, those 15 programs took as many tokens in today's
+  syntax as in Python, counted as OpenAI's models split text, but eight tasks for agents took 36%
+  more. For those tasks in today's syntax, [seven AI models](experiments/tasks/README.md) cost 1.31
+  to 2.90 times as much as in Python. In the new syntax, they cost 1.45 to 2.60 times as much.
 
 ### What works
 

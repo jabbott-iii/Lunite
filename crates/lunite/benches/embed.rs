@@ -1,46 +1,42 @@
 //! Times what a Rust program does with Lunite, for the website's benchmarks.
 //!
-//! `cargo bench -p lunite --bench embed` prints a line for each figure: its name, its value, and
-//! its unit. Each time is the median of [`ROUNDS`] rounds, and a round runs a short operation many
-//! times. `benches/compare.py` runs this, and writes the figures into `site/index.html`.
+//! `cargo bench -p lunite --bench embed` prints a line for each figure, with its name and its
+//! value. Each time is the median of [`ROUNDS`] rounds, and a round runs a short operation many
+//! times. The programs in `benches/embed/` do the same in C with other languages.
+//! `benches/compare.py` runs them all, and writes the figures into `site/index.html`.
 
 #![expect(clippy::print_stdout, reason = "a benchmark prints what it measured")]
-
-#[path = "../examples/web/app.rs"]
-mod app;
-#[path = "../examples/web/http.rs"]
-mod http;
 
 use std::error::Error;
 use std::fs;
 use std::hint::black_box;
 use std::time::Instant;
 
-use app::App;
-use lunite::{Function, Limits, Lua, Options};
+use lunite::{Function, Lua, Options};
 
 /// How many times each operation is timed. The median leaves out what other programs disturbed.
 const ROUNDS: usize = 31;
 
-/// The app that answers the requests.
-const TODO: &str = include_str!("../examples/web/todo.lit");
-
 fn main() -> Result<(), Box<dyn Error>> {
-    // First, while this process has freed no memory that a state could take again.
+    // The kilobytes that a state takes. This comes first, while the process has freed no memory
+    // that a state could take again.
     if let Some(bytes) = memory_of_a_state()? {
-        println!("memory {:.0} KB", bytes / 1e3);
+        println!("memory {:.2}", bytes / 1e3);
     }
+    // The microseconds that it takes to make a state and free it.
     let created = median(1_000, || Lua::new(Options::default()))?;
-    println!("state {:.0} µs", created / 1e3);
+    println!("state {:.2}", created / 1e3);
 
-    // A Rust program calls a script's function, and a script calls a Rust function.
+    // The nanoseconds of a call of a script's function from Rust.
     let mut lua = Lua::new(Options::default())?;
     let add: Function = lua.load("return function(a, b) return a + b end").eval()?;
     let called = median(100_000, || {
         add.call::<_, _, i64>(&mut lua, (20_i64, 22_i64))
     })?;
-    println!("call {called:.0} ns");
+    println!("call {called:.1}");
 
+    // The nanoseconds of a call of a Rust function from a script: what a loop that calls it to add
+    // takes longer than one that adds by itself.
     let add = lua.create_function(|_, (a, b): (i64, i64)| Ok(a + b))?;
     let with = lua
         .load("local add, sum = ..., 0 for i = 0, 100000 do sum = add(sum, i) end return sum")
@@ -50,32 +46,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         .into_function()?;
     let with = median(1, || with.call::<_, _, i64>(&mut lua, add.clone()))?;
     let without = median(1, || without.call::<_, _, i64>(&mut lua, ()))?;
-    println!("callback {:.0} ns", (with - without) / 1e5);
-
-    // One request of the to-do list on the website, from the bytes of the request to the bytes of
-    // the answer.
-    let mut todo = App::new("todo.lit", TODO, Options::default())?;
-    for text in ["Water+the+plants", "Buy+bread", "Call+Grace"] {
-        let length = text.len() + 5;
-        let form = format!("POST / HTTP/1.1\r\nContent-Length: {length}\r\n\r\ntext={text}");
-        todo.answer(http::read(form.as_bytes())?);
-    }
-    let answered = median(1_000, || {
-        http::read(&b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n"[..])
-            .map(|request| todo.answer(request))
-    })?;
-    println!("page {:.0} µs", answered / 1e3);
-
-    // An endless loop, until its limit stops it.
-    let limits = Limits::default().instructions(1_000_000);
-    let mut lua = Lua::new(Options::default().limits(limits))?;
-    let endless = lua.load("while true do end").into_function()?;
-    let stopped = median(1, || match endless.call::<_, _, ()>(&mut lua, ()) {
-        Err(lunite::Error::Limit(limit)) => Ok(limit),
-        Err(error) => Err(error),
-        Ok(()) => Err(lunite::Error::runtime("the loop ended")),
-    })?;
-    println!("stop {:.1} ms", stopped / 1e6);
+    println!("callback {:.1}", (with - without) / 1e5);
     Ok(())
 }
 

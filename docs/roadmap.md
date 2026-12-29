@@ -4755,6 +4755,12 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     Perl. The five older programs alone took 10.5 times as long as on PUC-Rio.
     `cargo bench -p lunite --bench embed` times Lunite inside a Rust program. No program makes loop
     collections its work yet, and of the functions of `math`, only `math.sqrt` is in one.
+  - Note: 2026-12-29, `benches/compare.py` repeats each program 15 times instead of 5, because two
+    runs of the script gave times up to 12% apart. The ratios above stayed the same. It also measures
+    what a host pays in other languages, with the C programs of `benches/embed/`. Lunite's calls
+    cost the most: 418 ns from the host to a script's function, against 34 ns in PUC-Rio and 47 ns in
+    Python, and 436 ns from a script to a function of the host's, against 18 ns and 14 ns. A state
+    costs 53 µs and 48 KB, against 22 µs and 24 KB in PUC-Rio.
   - Depends: M3.13
   - Do:
     - Add benchmark scripts to `benches/lua/` for what its five programs don't measure, such as loop
