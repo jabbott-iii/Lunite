@@ -1,10 +1,65 @@
-# The test of the dense syntax on AI models
+# The test on AI models
 
-This folder holds the test of the [roadmap](../../docs/roadmap.md)'s M17.3. It asks whether an AI
-model finishes a task for less in the dense syntax of [`dense.md`](../../docs/specs/dense.md) than
-in Python. Seven models did eight tasks in both on December 27, 2026. They also did them in the
-syntax that Lunite has today, in Lua 5.5, and in a Python without the parts that Lunite would lack.
-Five of them did them in three variants of the dense syntax too.
+This folder holds a test of how well AI models write Lunite and other languages, and what that
+costs. Seven models did eight tasks. Hidden checks tested each answer, and a model got at most five
+tries. The test answers two questions:
+
+- [How often are the models right](#how-often-the-models-were-right) in Lunite, and in the six other
+  languages that [the website](https://lunite-lang.org/#accuracy) compares it with? They did the
+  tasks on December 27 and 29, 2026.
+- [Do they finish a task for less](#what-the-dense-syntax-costs) in the dense syntax of
+  [`dense.md`](../../docs/specs/dense.md), which will replace today's, than in Python? This is the
+  [roadmap](../../docs/roadmap.md)'s M17.3, from December 27, 2026.
+
+## How often the models were right
+
+On the first try, the models were right in 73% of the runs in Lunite's syntax of today, and in 76%
+to 94% in the six other languages. Within five tries, they finished 93% in Lunite, and 97% to 100%
+in the others.
+
+| Language | On the first try | Range | Within five tries | Range | Price of a session |
+| :- | -: | -: | -: | -: | -: |
+| Python | 89% | 85–94% | 100% | 100–100% | 1.00 |
+| JavaScript | 94% | 87–100% | 99% | 98–100% | 1.15 |
+| Ruby | 87% | 80–94% | 99% | 98–100% | 1.06 |
+| Perl | 83% | 77–87% | 99% | 98–100% | 1.46 |
+| Lua 5.5 | 76% | 58–90% | 97% | 94–99% | 1.73 |
+| LuaJIT | 85% | 68–98% | 97% | 94–99% | 1.62 |
+| Today's syntax | 73% | 65–81% | 93% | 90–97% | 2.06 |
+| Dense | 70% | 55–81% | 96% | 92–99% | 1.77 |
+
+A share is the mean of the seven models, so each of them counts as much as another. Every language
+has 128 runs. The range shows how much a share depends on which tasks these are, as [the
+count](#the-count) explains. The price is that of a session of all eight tasks against the same
+session in Python, for the median model. [`results/tables.md`](results/tables.md) gives the results
+of each model and of each task.
+
+- **Lunite was new to the models.** They read one page about it before each task. The other
+  languages they know from their training, so they got one line that names the language.
+- **It depends on the model.** Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen
+  were right on the first try in 69 of 72 runs in today's syntax, 71 of 72 in Python, and 58 of 72
+  in Lua 5.5. For GPT-6 Luna, Kimi K3.1 Pro, and MAI Code 2, it was 21 of 56, 41 of 56, and 38 of
+  56. The models were split this way after the test, so the split only describes these runs.
+- **More tries help.** Six models finished every task in today's syntax within five tries, and Luna
+  13 of its 24 runs.
+- **Habits stop many first answers.** In today's syntax, 38 first answers were wrong: 12 didn't
+  start, 14 stopped with an error in a check, and 12 gave a wrong result. Luna wrote 22 of the 38.
+  It most often wrote Lua's `~=` and `..`, and called `append` on a table, though only a list has
+  it.
+- **Lunite shares one trap with Lua 5.5, and avoids another.** In both, a loop can't assign to its
+  own variable. That stopped 9 first answers in Lua 5.5, and 4 in Lunite. In Lua and LuaJIT,
+  `out[#out + 1] = f()` works out the place before it calls `f`, so it writes over the first value
+  that `f` added to `out`. For `interpreter`, that made 7 of 16 first answers wrong in Lua 5.5, 8 of
+  16 in LuaJIT, and none in Lunite, where most programs used a list's `append`.
+- **The dense syntax made no clear difference.** The models were right less often in it than in
+  today's on the first try, and more often within five. Both differences could be chance.
+
+## What the dense syntax costs
+
+M17.3 asks whether a model finishes a task for less in the dense syntax than in Python. The seven
+models did the eight tasks in both. They also did them in the syntax that Lunite has today, in Lua
+5.5, and in a Python without the parts that Lunite would lack. Five of them did them in three
+variants of the dense syntax too.
 
 - **Python beat the dense syntax, for every model.** A session of the eight tasks costs 1.45 to 2.60
   times as much in the dense syntax as in Python. The lowest price of a variant, for any model, is
@@ -132,6 +187,10 @@ publishes. The models' own answers are longer, and `results/tables.md` gives the
 | Python | Python 3.12 with its standard library | One line | 3,152 |
 | Python subset | Python 3.12 without what [`subset.py`](subset.py) refuses | [One paragraph](reference/subset.md) | 3,201 |
 | Lua 5.5 | Lua 5.5 with its standard library | One line | 4,638 |
+| LuaJIT | Lua 5.1 with some parts of 5.2, with LuaJIT's library | One line | 4,640 |
+| JavaScript | JavaScript for Node.js 26 with its built-in modules | One line | 3,594 |
+| Ruby | Ruby 3.2 with its standard library | One line | 3,157 |
+| Perl | Perl 5.38 with its core modules | One line, which also asks for references | 4,595 |
 | Today's syntax | Lua's statements with Python's operators, and today's library | [`reference/today.md`](reference/today.md) | 4,295 |
 | Dense | The syntax of `dense.md`, and its library | [`experiments/reference.md`](../reference.md) | 2,901 |
 | Compact | The same, with no optional spaces and no indentation | [`reference/compact.md`](reference/compact.md) | 2,570 |
@@ -140,14 +199,20 @@ publishes. The models' own answers are longer, and `results/tables.md` gives the
 
 - CPython 3.12.3 ran the programs in Python. `subset.py` refused, with an error that names it, each
   part that the subset lacks.
-- PUC-Rio's Lua 5.5.1 ran those in Lua.
-- A release build of `lunite` from commit `c382f2c` ran the others, once
-  [`experiments/dense/`](../dense/README.md) had translated those in a dense form to today's syntax.
+- PUC-Rio's Lua 5.5.1 ran those in Lua 5.5, and LuaJIT 2.1.1795119671, Node.js 26.13.1, Ruby 3.2.3,
+  and Perl 5.38.2 ran those in their languages.
+- A release build of `lunite` ran the others, once [`experiments/dense/`](../dense/README.md) had
+  translated those in a dense form to today's syntax. It was from commit `c382f2c` on December 27,
+  and from `c499bc9` two days later.
 - The last column holds the sum over the eight tasks, in tokens of `o200k_base`. In the same
   vocabulary, the pages of the last five forms are about equally long: 1,444 to 1,600 tokens.
-- Two tasks differ a little between the forms. `table` is a library in Lua and in today's Lunite, so
-  the function has the name `make_table` there. A list in Lua can't hold `nil`, so `store` asks for
-  `false` there.
+- Two tasks differ a little between the forms. `table` is a library in Lua, in LuaJIT, and in
+  today's Lunite, so the function has the name `make_table` there. A list in Lua can't hold `nil`,
+  so `store` asks for `false` in both kinds of Lua.
+- Each text calls a thing by the language's own word, such as a dictionary in Python, a hash in Ruby
+  and Perl, and an object in JavaScript.
+- Perl has no truth values of its own, and a number and its text are the same there. So a check of a
+  program in Perl takes `"3"` for `3`, and any value that is true in Perl for `true`.
 
 ### The models
 
@@ -181,14 +246,20 @@ publishes. The models' own answers are longer, and `results/tables.md` gives the
    gave, or the error with the line of its program. It then answers again, at most five times in
    all.
 
-Haiku and Luna did each task three times in each form, and the others twice. Three things differ
-from that:
+Haiku and Luna did each task three times in each form, and the others twice. That was on December 29
+for LuaJIT, JavaScript, Ruby, and Perl, and on December 27 for the other eight forms. Four things
+differ from that:
 
-- **Whole sessions.** The Claude and GPT models also did all eight tasks in one conversation, in
-  every form but the three variants. The page was in its first message only.
+- **Whole sessions.** On December 27, the Claude and GPT models also did all eight tasks in one
+  conversation, in every form of that day but the three variants. The page was in its first message
+  only.
 - **Low effort.** Opus, Haiku, and Sol did each task twice more in Python and in the dense syntax,
   told to think less.
 - **Fewer forms.** Kimi and MAI Code 2 skipped the three variants of the dense syntax.
+- **The same runs, two days later.** On December 29, each model did each task once more in Python,
+  and all but Kimi did in Lua 5.5 and in today's syntax. Those runs show that the results of the two
+  days can be compared: the models were right about as often, within what chance explains, and each
+  tool added as many tokens as before. No other table counts them.
 
 The models had no tools, so that nothing but the language differs between two runs. Gemini is the
 exception, because its maker allows scripts to use its tool only as it is. It worked as an agent: it
@@ -196,8 +267,9 @@ wrote the program to a file, and ran the check itself, at most five times. A che
 that it was given, before any change, isn't counted as a try.
 
 At the end, every saved program ran through the checks again, and each one passed or failed as it
-had before. The first four errors of programs in Lua name a line without quoting it, because the
-check didn't quote lines of Lua yet.
+had before. A few errors read otherwise now. The first four of programs in Lua name a line without
+quoting it, and one in Perl says only that there are too many errors. One first answer, Kimi's for
+`interpreter` in Perl, held no program, and counts as wrong.
 
 Since then, the translator also takes `max`, `min`, and `sum` as functions, which ADR-0106 made them.
 With it, 10 of the programs that failed in the dense forms pass. This page and its tables count them
@@ -211,32 +283,36 @@ as the test did.
 - **Hidden reasoning counts as written,** as the makers charge it.
 - **A session reads the page once.** The price of one is that of its eight tasks, less what reading
   the page seven more times would have cost beyond the price of a cache.
-- **The range** in `results/tables.md` comes from 2,000 sessions of eight tasks, drawn at random
-  from the eight with repeats. 95% of their prices lie in it. It shows how much a result depends on
-  which tasks these are.
+- **A range** comes from 2,000 sessions of eight tasks, drawn at random from the eight with repeats.
+  95% of their prices lie in it, or 95% of their shares of right answers. It shows how much a result
+  depends on which tasks these are.
 
 ## What the test doesn't show
 
 - **Every task is one file.** The longest answer in Python has 386 lines. In a large project, an
   agent reads more code than it writes, which favors a shorter syntax more than these tasks do.
-- **No model had seen the dense syntax before.** One that is trained on it could think less and make
-  fewer mistakes. The test says what today's models do.
+- **No model had seen the dense syntax before,** and today's was new to them too. One that is
+  trained on Lunite could think less and make fewer mistakes. The test says what today's models do.
 - **CPython ran the subset.** Lunite would have to give the same results from every built-in
   function and method that a program uses, and today it has few of them.
 - **Today's syntax ran with today's library,** which has no function to split a string, for example.
   With the library of `dense.md`, its programs would be shorter.
 - **Each task ran only two or three times** for each model and form, and there are only eight. Every
-  range in `results/tables.md` is at least 10% of its price wide, so a difference of 10% between two
-  forms means little. The main result is larger: for every model, the whole range of the dense
-  syntax and of each variant lies above Python's price.
+  range of a price in `results/tables.md` is at least 10% of that price wide, so a difference of 10%
+  between two forms means little. The main result is larger: for every model, the whole range of the
+  dense syntax and of each variant lies above Python's price.
+- **How often the models were right is as uncertain.** On the first try, today's syntax is between
+  11 points behind Lua 5.5 and 9 ahead of it, so the two are too close to call. Against each of the
+  other five languages, the whole range lies behind. The order of those five is as uncertain: each
+  is too close to call against the next one.
 
 ## Run it again
 
-The check needs Linux, Python 3.12, and, for the answers in Lua, PUC-Rio's Lua 5.5.
+The check needs Linux, Python 3.12, Node.js, Ruby, Perl, PUC-Rio's Lua 5.5, and LuaJIT.
 
 1. Build both programs, and check the solutions in this folder. Set `LUNITE_PUC_LUA` to the path of
-   Lua 5.5 if `lua` on your `PATH` is another version. The last command prints
-   `every solution and every example passes`.
+   Lua 5.5 if `lua` on your `PATH` is another version, and `LUNITE_LUAJIT` to that of LuaJIT if
+   `luajit` isn't there. The last command prints `every solution and every example passes`.
 
    ```bash
    cargo build --release -p lunite-cli --locked

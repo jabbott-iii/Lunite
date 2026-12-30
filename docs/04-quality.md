@@ -581,22 +581,26 @@ The domain and the Pages source, "GitHub Actions", are in the repository's setti
   `http://127.0.0.1:8080`.
 - **Benchmarks:** every benchmark on the front page has a bar graph that compares Lunite with other
   scripting languages. A measurement of Lunite alone doesn't go there: measure the other languages
-  too, or leave it out. A table on the page holds every number, `benches/compare.py` writes its
-  rows, and `cargo xtask site` draws a graph from each row, in the `<figure>` whose `data-chart`
-  names it. The graphs are HTML, so a reader without JavaScript sees them too.
-- **What `compare.py` measures:** a run that other programs on the machine disturbed doesn't count,
-  and is done again. The script needs the other languages on the machine, so no check runs it. After
-  a run, run `cargo xtask site`, and compare each text that quotes the numbers with them: on the
-  front page, in `README.md`, in `site/faq/index.md`, and in `site/llms.txt`. The script measures:
+  too, or leave it out. A table on the page holds every number, and `cargo xtask site` draws a graph
+  from each row, in the `<figure>` whose `data-chart` names it. The best language comes first. That
+  is the one with the least, or in a row with `data-best="most"`, the one with the most. The graphs
+  are HTML, so a reader without JavaScript sees them too.
+- **What `compare.py` measures:** `benches/compare.py` writes the table's rows, but for those on AI
+  models. A run that other programs on the machine disturbed doesn't count, and is done again. The
+  script needs the other languages on the machine, so no check runs it. After a run, run
+  `cargo xtask site`, and compare each text that quotes the numbers with them: on the front page, in
+  `README.md`, in `site/faq/index.md`, and in `site/llms.txt`. The script measures:
   - the time and the memory of the 15 programs of `benches/lua/`, and of an empty script, in Lunite
     and in six other languages. It stops when two languages give different answers;
   - what a host pays for a state and for a call. `cargo bench -p lunite --bench embed` measures
     Lunite in a Rust program, and the C programs in `benches/embed/` measure Lua, LuaJIT, Python,
     and Perl;
   - the tokens in the code of the 15 programs.
-- **AI models:** two more graphs show results of
-  [the test on AI models](../experiments/tasks/README.md). They are written by hand, and
-  `xtask/tests/site.rs` compares them with that page.
+- **AI models:** the table's last four rows, in `<tbody id="agents">`, hold results of
+  [the test on AI models](../experiments/tasks/README.md): how often the models were right in each
+  language, on the first try and within five, the tokens in the tasks' solutions, and the price.
+  `data-planned` in a row holds the number of the syntax that M17 builds, whose bar is striped.
+  These rows are written by hand, and `xtask/tests/site.rs` compares their graphs with that page.
 - **Layout:** each part of a section is as wide as the section, an example's window and its code
   included. Every text has a contrast of at least 4.5 to 1 with what is behind it, and no page is
   wider than the screen. `xtask/webtest/reader.js` checks this in a browser, on the front page, the

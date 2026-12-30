@@ -261,11 +261,11 @@ const checks = {
   "draws each bar as long as its number says": (width) =>
     read(width, async ({ page }) => {
       const graphs = [...page.document.querySelectorAll(".bars")];
-      same("the graphs", graphs.length, 26);
+      same("the graphs", graphs.length, 28);
       for (const graph of graphs) {
         const bars = [...graph.querySelectorAll("i")];
         const lengths = bars.map((bar) => bar.getBoundingClientRect().width);
-        const longest = lengths.at(-1);
+        const longest = Math.max(...lengths);
         // The longest one leaves room for its number, and takes at least a quarter of the graph.
         same("the longest bar", longest > graph.offsetWidth / 4, true);
         for (const [i, bar] of bars.entries()) {

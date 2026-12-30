@@ -13,8 +13,9 @@ task's hidden checks, and prints the message to send back when one fails. `verif
 solutions in this folder, that no program that a task starts from passes, and the examples of the
 pages in `reference/`.
 
-It needs Linux, with its `prlimit` command, Python 3.12, PUC-Rio Lua 5.5, which LUNITE_PUC_LUA
-names when it isn't on the PATH, and two release builds, which LUNITE and LUNITE_DENSE can name:
+It needs Linux, with its `prlimit` command, Python 3.12, Node.js, Ruby, Perl, PUC-Rio Lua 5.5, and
+LuaJIT. LUNITE_PUC_LUA and LUNITE_LUAJIT name the last two when they aren't on the PATH. It also
+needs two release builds, which LUNITE and LUNITE_DENSE can name:
 
     cargo build --release -p lunite-cli --locked
     cargo build --release --manifest-path experiments/dense/Cargo.toml --locked
@@ -26,6 +27,7 @@ program can reach neither the network nor your files.
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -45,6 +47,8 @@ TRANSLATOR = os.environ.get(
 )
 LIBRARY = ROOT / "experiments/dense/library.lit"
 LUA = os.environ.get("LUNITE_PUC_LUA", "lua")
+LUAJIT = os.environ.get("LUNITE_LUAJIT", "luajit")
+NODE = shutil.which("node") or "node"
 
 TASKS = [
     *["log_report", "free_slots", "stock", "interpreter"],
@@ -54,24 +58,57 @@ TASKS = [
 # The forms, what the translator calls those that it reads, and what a task's text calls a few
 # things in each. `subset` is Python without the parts that `subset.py` names, `lua` is Lua 5.5, and
 # `today` is the syntax that Lunite had when the test ran.
-FORMS = ["python", "subset", "lua", "today", "dense", "compact", "indented", "symbols"]
+FORMS = [
+    *["python", "subset", "lua", "today", "dense", "compact", "indented", "symbols"],
+    *["luajit", "javascript", "ruby", "perl"],
+]
 PYTHONS = ("python", "subset")
+LUAS = ("lua", "luajit")
 READERS = {"dense": "braces", "compact": "braces", "indented": "indented", "symbols": "symbols"}
-PYTHON_WORDS = {"map": "dictionary", "type": "class", "table": "table"} | {
+PYTHON_WORDS = {"map": "dictionary", "type": "class", "table": "table", "new": "Stock()"} | {
     word: f"`{value}`" for word, value in (("true", True), ("false", False), ("nil", None))
 }
-DENSE_WORDS = {"map": "map", "type": "type", "table": "table"} | {
+DENSE_WORDS = {"map": "map", "type": "type", "table": "table", "new": "Stock()"} | {
     word: f"`{word}`" for word in ("true", "false", "nil")
 }
 # `table` is a library there, so the function of that task has another name.
 TODAY_WORDS = DENSE_WORDS | {"map": "table", "type": "class", "table": "make_table"}
 # A list of Lua's can't hold nil, so a missing value is `false`.
 LUA_WORDS = TODAY_WORDS | {"nil": "`false`"}
+RUBY_WORDS = DENSE_WORDS | {"map": "hash", "type": "class", "new": "Stock.new"}
+PERL_WORDS = RUBY_WORDS | {"new": "Stock->new", "nil": "`undef`"}
+PERL_WORDS |= {"true": "a true value", "false": "a false value"}
+JAVASCRIPT_WORDS = DENSE_WORDS | {"map": "object", "type": "class"}
+JAVASCRIPT_WORDS |= {"new": "new Stock()", "nil": "`null`"}
 WORDS = dict.fromkeys(FORMS, DENSE_WORDS) | dict.fromkeys(PYTHONS, PYTHON_WORDS)
-WORDS |= {"today": TODAY_WORDS, "lua": LUA_WORDS}
+WORDS |= {"today": TODAY_WORDS} | dict.fromkeys(LUAS, LUA_WORDS)
+WORDS |= {"javascript": JAVASCRIPT_WORDS, "ruby": RUBY_WORDS, "perl": PERL_WORDS}
+
+# How a prompt starts for a language that models know. The others start with the form's page.
+KNOWN = {
+    "python": "Write in Python 3.12, with nothing but its standard library.",
+    "lua": "Write in Lua 5.5, with nothing but its standard library.",
+    "luajit": "Write in LuaJIT 2.1, with nothing but its standard library.",
+    "javascript": "Write in JavaScript for Node.js 26, with nothing but its built-in modules.",
+    "ruby": "Write in Ruby 3.2, with nothing but its standard library.",
+    "perl": "Write in Perl 5.38, with nothing but its core modules. Functions take and return "
+    "lists and hashes as references.",
+}
 
 SECONDS = 5
 BYTES = 2 * 1024**3
+
+# How each language runs a program, whose name comes last. `-S` leaves out the hooks that a
+# distribution adds to Python, which make each error slow.
+COMMANDS = {
+    "python": [sys.executable, "-I", "-S", "program.py"],
+    "lua": [LUA, "program.lua"],
+    "luajit": [LUAJIT, "program.lua"],
+    "javascript": [NODE, f"--max-old-space-size={BYTES >> 20}", "program.js"],
+    "ruby": ["ruby", "program.rb"],
+    "perl": ["perl", "program.pl"],
+}
+COMMANDS["subset"] = COMMANDS["python"]
 
 # What stands before the result in a program's output, so that nothing else that it prints is taken
 # for the result.
@@ -92,11 +129,15 @@ def page(form):
     return HERE / "reference" / f"{form}.md"
 
 
+# Where a task has no program of its own for one of these forms, that of the other one serves.
+SHARED = {"subset": "python", "luajit": "lua"}
+
+
 def source(task, kind, form):
     """The path of a task's `solution`, or of the program that it is to `start` from."""
     path = HERE / task / f"{kind}.{form}"
-    if form == "subset" and not path.exists():
-        return HERE / task / f"{kind}.python"
+    if form in SHARED and not path.exists():
+        return HERE / task / f"{kind}.{SHARED[form]}"
     return path
 
 
@@ -110,10 +151,8 @@ def prompt(task, form, position="first"):
     text = re.sub(r"\{\{(\w+)\}\}", lambda word: words[word[1]], read(HERE / task / "task.md"))
     if position == "next":
         parts = ["# The next task"]
-    elif form == "python":
-        parts = ["Write in Python 3.12, with nothing but its standard library."]
-    elif form == "lua":
-        parts = ["Write in Lua 5.5, with nothing but its standard library."]
+    elif form in KNOWN:
+        parts = [KNOWN[form]]
     else:
         parts = [
             "Write in Lunite, a scripting language that this page describes:",
@@ -142,9 +181,11 @@ def answer_of(reply):
 
 def execute(command, folder, environment):
     """Run a command, and return its status, what it printed, and its errors."""
+    # Node.js reserves far more addresses than it uses, so it has a limit of its own.
+    space = [] if command[0] == NODE else [f"--as={BYTES}"]
     try:
         done = subprocess.run(
-            ["prlimit", f"--cpu={SECONDS}", f"--as={BYTES}", "--core=0", *command],
+            ["prlimit", f"--cpu={SECONDS}", *space, "--core=0", *command],
             cwd=folder,
             env={"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", **environment},
             stdin=subprocess.DEVNULL,
@@ -162,13 +203,38 @@ def execute(command, folder, environment):
 # Lua writes a list as a table.
 BRACES = {"[": "{", "]": "}"}
 
+# How the lines of a check read in the languages that neither Python nor Lua is close to.
+REWRITES = {
+    "javascript": [
+        (r"\b([A-Z]\w*\(\))", r"new \1"),
+        (r"^(my_\w+ = )", r"const \1"),
+        (r"attempt\(=> (.*)\)", r"try { \1 } catch {}"),
+    ],
+    "ruby": [
+        (r"\b([A-Z]\w*)\(\)", r"\1.new"),
+        (r"attempt\(=> (.*)\)", r"begin; \1; rescue; end"),
+    ],
+    "perl": [
+        (r"\b([A-Z]\w*)\(\)", r"\1->new"),
+        (r"\b(my_\w+)\.(\w+)", r"\1->\2"),
+        (r"\bmy_\w+", r"$\g<0>"),
+        (r"^(\$my_\w+ = )", r"my \1"),
+        (r"attempt\(=> (.*)\)", r"eval { \1 }"),
+        (r"$", ";"),
+    ],
+}
+
 
 def in_form(code, form):
     """A line of a check in the form's syntax: `attempt(=> e)` runs `e` and drops its error."""
     if form in PYTHONS:
         return re.sub(r"attempt\(=> (.*)\)", r"attempt(lambda: \1)", code)
-    if form in ("lua", "today"):
-        if form == "lua":
+    if form in REWRITES:
+        for pattern, text in REWRITES[form]:
+            code = re.sub(pattern, text, code)
+        return code
+    if form in (*LUAS, "today"):
+        if form in LUAS:
             code = re.sub(r'"(?:\\.|[^"\\])*"|[\[\]]', lambda m: BRACES.get(m[0], m[0]), code)
         # `[[` starts a long string there.
         code = code.replace("[[", "[ [")
@@ -196,10 +262,8 @@ end
 """
 
 
-# The same in Lua, where an empty table gives an array. `global *` lets a program that declares its
-# globals use any other after it.
+# The same in Lua, where an empty table gives an array.
 JSON_OF_LUA = r"""
-global *
 function json_(value)
   local parts = {}
   if type(value) == "string" then
@@ -215,10 +279,51 @@ function json_(value)
 end
 """
 
+# In JavaScript, where a program can count with big integers.
+JSON_OF_JAVASCRIPT = r"""
+function json_(value) {
+  const plain = (_, each) => (typeof each === "bigint" ? Number(each) : each);
+  return JSON.stringify(value === undefined ? null : value, plain);
+}
+"""
+
+# In Ruby, where a symbol isn't a string.
+JSON_OF_RUBY = r"""
+require "json"
+def json_(value)
+  case value
+  when Hash
+    pairs = value.map { |k, v| json_(k.is_a?(Symbol) ? k : k.to_s) + ":" + json_(v) }
+    "{" + pairs.join(",") + "}"
+  when Array then "[" + value.map { |v| json_(v) }.join(",") + "]"
+  when Symbol then JSON.generate(value.inspect)
+  else JSON.generate(value)
+  end
+end
+"""
+
+# In Perl, where a number and its text are the same value, so that both give a string.
+JSON_OF_PERL = r"""
+sub json_ {
+  my ($value) = @_;
+  return "null" if !defined $value;
+  return "[" . join(",", map { json_($_) } @$value) . "]" if ref $value eq "ARRAY";
+  my @keys = ref $value eq "HASH" ? keys %$value : ();
+  return "{" . join(",", map { json_($_) . ":" . json_($value->{$_}) } @keys) . "}"
+    if ref $value eq "HASH";
+  my $text = "$value";
+  $text =~ s/([^ !#-\[\]-~])/sprintf("\\u%04x", ord $1)/ge;
+  return "\"$text\"";
+}
+"""
+
 
 def with_check(program, check, form):
     """The program with the lines after it that make one check, and print what it gives."""
     lines = [in_form(line, form) for line in check.get("before", [])]
+    if form in ("ruby", "perl"):
+        # What follows such a line is data, and not a part of the program.
+        program = re.split(r"^__(?:END|DATA)__$", program, flags=re.MULTILINE)[0]
     if form in PYTHONS:
         lines += [
             "import json as json_",
@@ -226,8 +331,17 @@ def with_check(program, check, form):
         ]
         helper = "def attempt(f):\n    try:\n        f()\n    except Exception:\n        pass\n"
         lines.insert(0, helper)
-    elif form == "lua":
-        lines.insert(0, JSON_OF_LUA)
+    elif form == "javascript":
+        lines += [f'console.log("\\n{MARK}" + json_({call(check, form)}));', JSON_OF_JAVASCRIPT]
+    elif form == "ruby":
+        lines += [JSON_OF_RUBY, f'puts "\\n{MARK}" + json_({call(check, form)})']
+    elif form == "perl":
+        # A program can end in the package of a class.
+        lines.insert(0, "package main;")
+        lines += [f"print \"\\n\", '{MARK}', json_({call(check, form)}), \"\\n\";", JSON_OF_PERL]
+    elif form in LUAS:
+        # A program that declares its globals can use any other after this line, which LuaJIT lacks.
+        lines.insert(0, ("\nglobal *" if form == "lua" else "") + JSON_OF_LUA)
         lines.append(f'print("\\n{MARK}" .. json_({call(check, form)}))')
         # A program can end with a `return`, as a module does, and nothing can follow one.
         program = re.sub(r"\nreturn\b[^\n]*\s*$", "", program)
@@ -241,32 +355,41 @@ def with_check(program, check, form):
 
 def call(check, form):
     if "call" in check:
-        return in_form(check["call"], form)
+        code = in_form(check["call"], form)
+        if form != "perl":
+            return code
+        # Where Perl expects a list, a call can give any number of values.
+        return re.sub(r"(\$my_\w+->)?\b\w+\([^()]*\)", r"scalar(\g<0>)", code).rstrip(";")
     name = WORDS[form].get(check["function"], check["function"])
-    return in_form(f"{name}({', '.join(literal(value, form) for value in check['args'])})", form)
+    code = f"{name}({', '.join(literal(value, form) for value in check['args'])})"
+    if form in REWRITES:
+        return f"scalar({code})" if form == "perl" else code
+    return in_form(code, form)
 
 
 def literal(value, form):
     """A value from JSON in the form's syntax."""
     if isinstance(value, dict):
-        key = "[{}] = {}" if form in ("lua", "today") else "{}: {}"
+        key = "[{}] = {}" if form in (*LUAS, "today") else "{}: {}"
         pairs = (key.format(literal(k, form), literal(v, form)) for k, v in value.items())
         return "{" + ", ".join(pairs) + "}"
     if isinstance(value, list):
         items = ", ".join(literal(item, form) for item in value)
-        return "{" + items + "}" if form == "lua" else "[" + items + "]"
+        return "{" + items + "}" if form in LUAS else "[" + items + "]"
     if form in PYTHONS:
         return repr(value) if value is None or isinstance(value, bool) else json.dumps(value)
     if value is None:
         return "nil"
-    # In a string of the dense syntax, `{` starts a field.
-    return json.dumps(value) if form in ("lua", "today") else json.dumps(value).replace("{", "\\{")
+    # In a string of the dense syntax, `{` starts a field, and in one of Perl or Ruby, these do.
+    fields = dict.fromkeys(READERS, r"\{") | {"perl": "[$@]", "ruby": "#"}
+    text = json.dumps(value)
+    return re.sub(fields[form], r"\\\g<0>", text) if form in fields else text
 
 
 def wanted(value, form):
     """A result that a check wants, as the form gives it: Lua has `false` for nil in a list, and an
     empty table for an empty list and an empty map."""
-    if form != "lua":
+    if form not in LUAS:
         return value
     if isinstance(value, dict):
         return {key: wanted(item, form) for key, item in value.items()} or []
@@ -275,16 +398,57 @@ def wanted(value, form):
     return False if value is None else value
 
 
+def as_wanted(value, want):
+    """A result of Perl, whose strings and numbers don't differ, and where many values are true."""
+    if isinstance(want, bool):
+        return value not in (None, "", "0")
+    if isinstance(want, dict) and isinstance(value, dict):
+        return {key: as_wanted(item, want.get(key)) for key, item in value.items()}
+    if isinstance(want, list) and isinstance(value, list):
+        return [as_wanted(*pair) for pair in zip(value, want)] + value[len(want) :]
+    if isinstance(want, (int, float)) and re.fullmatch(r"-?\d+(\.\d+)?", str(value)):
+        return float(value) if "." in value else int(value)
+    return value
+
+
+def message_of(form, errors):
+    """The message of an error in JavaScript, Ruby, or Perl, without the calls that led to it, and
+    the part of the errors that names its line."""
+    lines = errors.strip("\n").split("\n")
+    if form == "javascript":
+        # Under the line at fault and a mark, before the calls.
+        marks = (i + 1 for i, line in enumerate(lines) if re.fullmatch(r"\s*\^+\s*", line))
+        text = "\n".join(lines[next(marks, 0) :]).strip("\n")
+        return re.split(r"\n    at |\n\(Use `node|\n\nNode\.js v", text)[0], errors
+    if form == "ruby":
+        first = (line for line in lines if re.match(r"\S+:\d+:(?! warning:)", line))
+        return re.sub(r"^\S+:\d+:(in [`'].*?': )? *", "", next(first, lines[0])), errors
+    # In Perl, several errors can keep a program from starting, and a line sums them up. An error
+    # that ends a program comes after its warnings.
+    starts = [i for i, line in enumerate(lines) if not line.startswith((" ", "\t"))] or [0]
+    summary = r"compilation (errors|aborted)|has too many errors"
+    if re.search(summary, lines[starts[-1]]) and starts[1:]:
+        return "\n".join(lines[: starts[-1]]), errors
+    message = re.sub(r" at program\.pl line \d+\.$", "", lines[starts[-1]])
+    return message, "\n".join(lines[starts[-1] :])
+
+
 def error_of(form, errors, program):
     """What went wrong, with the line of the program: a message, and the number of the line."""
     lines = [line for line in errors.strip().split("\n") if line]
     count = program.rstrip("\n").count("\n") + 1
+    if form in REWRITES:
+        message, where = message_of(form, errors)
+        numbers = map(int, re.findall(r"program\.(?:js:|rb:|pl line )(\d+)", where))
+        return message or "no message", next((n for n in numbers if n <= count), None)
     if form in PYTHONS:
         numbers = [int(n) for n in re.findall(r'File "[^"]*program\.py", line (\d+)', errors)]
         numbers = [n for n in numbers if n <= count]
         return (lines[-1] if lines else "no message"), (numbers[-1] if numbers else None)
     # Lua's messages start with the path that ran it.
-    first = (lines[0] if lines else "no message").removeprefix("lunite: ").removeprefix(f"{LUA}: ")
+    first = lines[0] if lines else "no message"
+    for name in ("lunite", LUA, LUAJIT):
+        first = first.removeprefix(f"{name}: ")
     if match := re.match(r"program\.(?:txt|lit|lua):(\d+): (.*)", first):
         number = int(match[1])
         message = match[2]
@@ -318,14 +482,11 @@ def run(program, check, form):
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
         code = with_check(program, check, form) if check else program
-        if form in PYTHONS:
-            (folder / "program.py").write_text(code, encoding="utf-8")
-            # `-S` leaves out the hooks that a distribution adds, which make each error slow.
-            command = [sys.executable, "-I", "-S", "program.py"]
+        if form in COMMANDS:
+            command = COMMANDS[form]
+            (folder / command[-1]).write_text(code, encoding="utf-8")
             status, output, errors = execute(command, folder, {})
-        elif form == "lua":
-            (folder / "program.lua").write_text(code, encoding="utf-8")
-            status, output, errors = execute([LUA, "program.lua"], folder, {})
+            errors = errors.replace(f"{folder}/", "")
         else:
             status, output, errors = run_lunite(code, form, folder, "program")
     if status == "slow":
@@ -367,6 +528,8 @@ def failure(program, check, form):
     steps = [in_form(line, form) for line in check.get("before", [])] + [call(check, form)]
     code = "\n".join(steps)
     want = wanted(check.get("want"), form)
+    if form == "perl":
+        result = as_wanted(result, want)
     if status == "slow":
         got = f"it didn't finish in {SECONDS} seconds"
     elif status == "error":

@@ -43,6 +43,8 @@
     "acceptedAnswer": {"@type": "Answer", "text": "It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.3 ms in Python and 19.4 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and 7 times as long as Lua 5.5. It is furthest behind Lua at arithmetic, function calls, and objects, and closest where built-in functions do the work, such as sorting. These times come from a laptop with an Intel Core i7-11800H, in December 2026. The benchmarks compare Lunite with six other languages, in a graph for each measurement. A faster interpreter is planned before the first release, and a just-in-time (JIT) compiler after it."}},
    {"@type": "Question", "name": "Does Lunite code take fewer tokens than Python?",
     "acceptedAnswer": {"@type": "Answer", "text": "Not yet. Code that mostly computes is as short as in Python: 15 small programs take 2,042 tokens in Lunite and 2,050 in Python, counted with OpenAI's o200k_base vocabulary. But eight tasks for agents take 4,295 tokens in Lunite and 3,152 in Python, whose library does more of the work. In the denser syntax and library that will replace today's before the first release, those tasks take 2,901. Shorter code didn't make the tasks cheaper. In December 2026, seven AI models did them in the denser syntax and in Python, and each one cost less in Python, which it knows. The project's owner chose to go on with the denser syntax all the same. The test will run again on the finished lunite command."}},
+   {"@type": "Question", "name": "How accurately do AI agents write Lunite?",
+    "acceptedAnswer": {"@type": "Answer", "text": "Less accurately than the languages they know. In December 2026, seven AI models did eight coding tasks in Lunite, which was new to them, and in six other languages. Before each task in Lunite, they read one page about it. Their first answer was right in 73% of the runs in Lunite, 76% in Lua 5.5, 89% in Python, and 94% in JavaScript. A model that saw what was wrong could try again, up to five answers in all. That finished 93% of the runs in Lunite, and 97% to 100% in the other languages. It depends on the model. Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were right at once in 69 of 72 runs in Lunite, against 71 of 72 in Python. The other three were right in 21 of 56, against 41 of 56. The graphs compare all seven languages."}},
    {"@type": "Question", "name": "How does an AI agent learn Lunite?",
     "acceptedAnswer": {"@type": "Answer", "text": "From the lunite command, without a network. lunite primer prints the language on one page, and lunite explain P0026 says what the error with that code means and how to fix it. lunite test runs each script directly in a project's tests/ folder, and shows what a script printed only when it failed. With --format json, lunite run and lunite test report each error as JSON. On this site, llms.txt lists the documents, and llms-full.txt holds the text of every page. There is also a skill, a folder of instructions that a coding agent reads when it works on Lunite. In Claude Code, run /plugin marketplace add jabbott-iii/Lunite, then /plugin install lunite@lunite. For another agent that reads Agent Skills, copy the folder to where that agent looks for skills."}},
    {"@type": "Question", "name": "Does Lunite have a garbage collector?",
@@ -99,6 +101,7 @@
 <li><a href="#can-lunite-run-code-that-i-dont-trust">Can Lunite run code that I don't trust?</a></li>
 <li><a href="#how-fast-is-lunite">How fast is Lunite?</a></li>
 <li><a href="#does-lunite-code-take-fewer-tokens-than-python">Does Lunite code take fewer tokens than Python?</a></li>
+<li><a href="#how-accurately-do-ai-agents-write-lunite">How accurately do AI agents write Lunite?</a></li>
 <li><a href="#how-does-an-ai-agent-learn-lunite">How does an AI agent learn Lunite?</a></li>
 <li><a href="#does-lunite-have-a-garbage-collector">Does Lunite have a garbage collector?</a></li>
 <li><a href="#which-platforms-does-lunite-run-on">Which platforms does Lunite run on?</a></li>
@@ -162,6 +165,16 @@ syntax and in Python, and <a href="https://github.com/jabbott-iii/Lunite/tree/ma
 Python</a>, which it knows. The
 project's owner chose to go on with the denser syntax all the same. The test will run again on the
 finished <code>lunite</code> command.</p>
+<h2 id="how-accurately-do-ai-agents-write-lunite">How accurately do AI agents write Lunite?</h2>
+<p>Less accurately than the languages they know. In December 2026, seven AI models did <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">eight coding
+tasks</a> in Lunite, which was new
+to them, and in six other languages. Before each task in Lunite, they read one page about it. Their
+first answer was right in 73% of the runs in Lunite, 76% in Lua 5.5, 89% in Python, and 94% in
+JavaScript. A model that saw what was wrong could try again, up to five answers in all. That
+finished 93% of the runs in Lunite, and 97% to 100% in the other languages.</p>
+<p>It depends on the model. Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were
+right at once in 69 of 72 runs in Lunite, against 71 of 72 in Python. The other three were right in
+21 of 56, against 41 of 56. <a href="../#accuracy">The graphs</a> compare all seven languages.</p>
 <h2 id="how-does-an-ai-agent-learn-lunite">How does an AI agent learn Lunite?</h2>
 <p>From the <code>lunite</code> command, without a network. <code>lunite primer</code> prints the language on one page, and
 <code>lunite explain P0026</code> says what the error with that code means and how to fix it. <code>lunite test</code>

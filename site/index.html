@@ -187,7 +187,7 @@
           <li><b>It computes slowly.</b> <a href="#benchmarks">15 programs</a> take about 4 times as long as in Python, and 7 times as long as in Lua.</li>
           <li><b>It isn’t finished.</b> The syntax will change before the first release, and today’s scripts will then stop running.</li>
           <li><b>It can’t hold hostile scripts yet.</b> The limits don’t count all memory and stack use.</li>
-          <li><b>AI models know Python better.</b> In a test, each of seven models <a href="#agents">finished tasks for less in Python</a>.</li>
+          <li><b>AI models know other languages better.</b> In a test, seven models <a href="#accuracy">made fewer mistakes</a> in all of them, and each did its tasks <a href="#agents">for less in Python</a>.</li>
           <li><b>It has few libraries and tools.</b> There is no JSON or network library, and no type checker or debugger yet.</li>
         </ul>
       </div>
@@ -517,7 +517,7 @@ impl App {
 <section class="ice" aria-labelledby="benchmarks">
   <div class="wrap">
     <h2 id="benchmarks">Benchmarks</h2>
-    <p class="intro">The same 15 programs ran in seven scripting languages on one laptop. In every graph, a shorter bar is better, and Lunite’s bar is violet.</p>
+    <p class="intro">The same 15 programs ran in seven scripting languages on one laptop, and seven AI models did the same tasks in each. In every graph, the best comes first, and Lunite’s bar is violet. A shorter bar is better, except in the two graphs of accuracy.</p>
 
     <h3>In short</h3>
     <div class="card">
@@ -528,6 +528,8 @@ impl App {
         <li><b>Built-in functions narrow the gap.</b> Function calls take 17 times as long as in Lua, but sorting takes 2.1 times as long.</li>
         <li><b>It is small inside a program.</b> Each copy of Lunite takes 47.8 KB, against 2,432 KB for Python. But a call into a script takes 418 ns, against 47.4 ns.</li>
         <li><b>Code is short.</b> The 15 programs take 2,042 tokens in Lunite, 2,050 in Python, and 2,140 in Lua.</li>
+        <li><b>AI agents make more mistakes.</b> Seven models were right on the first try in 73% of their runs, against 76% to 94% in the other languages.</li>
+        <li><b>AI agents cost more.</b> For the median model, the same tasks cost about twice as much as in Python.</li>
       </ul>
     </div>
 
@@ -829,13 +831,50 @@ impl App {
 </figure>
     </div>
 
+    <h3 id="accuracy">Accuracy of AI agents</h3>
+    <p>Seven AI models did the same eight coding tasks in each language. Hidden checks tested every answer, and after a wrong one, the model saw what failed and tried again. In these two graphs, a longer bar is better.</p>
+    <ul>
+      <li><b>Lunite comes last on the first try.</b> The models were right in 73% of the runs, against 76% in Lua, 89% in Python, and 94% in JavaScript.</li>
+      <li><b>More tries narrow the gap.</b> Within five, the models finished 93% in Lunite, and 97% to 100% in the others.</li>
+      <li><b>It depends on the model.</b> Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were right at once in 69 of 72 runs, against 71 of 72 in Python. The other three were right in 21 of 56, against 41 of 56.</li>
+      <li><b>Lunite was new to the models.</b> They read one page about it before each task. They already knew the other languages.</li>
+      <li><b>The striped bar</b> is a denser syntax, which will replace today’s before the first release.</li>
+    </ul>
+    <div class="cards two">
+      <figure data-chart="first">
+<figcaption><h4>Agent tasks right on the first try</h4></figcaption>
+<ul class="bars">
+<li><span class="name">JavaScript</span> <i style="--of:1.000"></i> <span class="value">94%</span></li>
+<li><span class="name">Python</span> <i style="--of:0.947"></i> <span class="value">89%</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.926"></i> <span class="value">87%</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.904"></i> <span class="value">85%</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.883"></i> <span class="value">83%</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.809"></i> <span class="value">76%</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.777"></i> <span class="value">73%</span></li>
+<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.745"></i> <span class="value">70%</span></li>
+</ul>
+</figure>
+      <figure data-chart="five">
+<figcaption><h4>Agent tasks right within five tries</h4></figcaption>
+<ul class="bars">
+<li><span class="name">Python</span> <i style="--of:1.000"></i> <span class="value">100%</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.990"></i> <span class="value">99%</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.990"></i> <span class="value">99%</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.990"></i> <span class="value">99%</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.970"></i> <span class="value">97%</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.970"></i> <span class="value">97%</span></li>
+<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.960"></i> <span class="value">96%</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.930"></i> <span class="value">93%</span></li>
+</ul>
+</figure>
+    </div>
+
     <h3 id="agents">Cost for AI agents</h3>
     <p>An AI model reads and writes tokens, which are short pieces of text, and each one costs money.</p>
     <ul>
       <li><b>In the 15 programs,</b> which mostly compute, Lunite’s code is as short as Python’s.</li>
       <li><b>In eight agent tasks,</b> which ask for a program, a change, or a fix, Python’s larger library saves code.</li>
-      <li><b>Every model did those tasks for less in Python,</b> which it knows. The graph shows the median of <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">seven models</a>.</li>
-      <li><b>The striped bar</b> is a denser syntax, which will replace today’s before the first release.</li>
+      <li><b>Every model did those tasks for less in Python than in Lunite.</b> The graph shows the median of the seven models.</li>
     </ul>
     <div class="cards three">
       <figure data-chart="tokens">
@@ -849,24 +888,32 @@ impl App {
 <li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">2,587</span></li>
 </ul>
 </figure>
-      <figure>
-        <figcaption><h4>Tokens in the code of eight agent tasks</h4></figcaption>
-        <ul class="bars">
-          <li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.625"></i> <span class="value">2,901</span></li>
-          <li><span class="name">Python</span> <i style="--of:0.680"></i> <span class="value">3,152</span></li>
-          <li class="ours"><span class="name">Lunite</span> <i style="--of:0.926"></i> <span class="value">4,295</span></li>
-          <li><span class="name">Lua</span> <i style="--of:1.000"></i> <span class="value">4,638</span></li>
-        </ul>
-      </figure>
-      <figure>
-        <figcaption><h4>Price of eight agent tasks, against Python’s</h4></figcaption>
-        <ul class="bars">
-          <li><span class="name">Python</span> <i style="--of:0.485"></i> <span class="value">1.00×</span></li>
-          <li><span class="name">Lua</span> <i style="--of:0.840"></i> <span class="value">1.73×</span></li>
-          <li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.859"></i> <span class="value">1.77×</span></li>
-          <li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">2.06×</span></li>
-        </ul>
-      </figure>
+      <figure data-chart="solutions">
+<figcaption><h4>Tokens in the code of eight agent tasks</h4></figcaption>
+<ul class="bars">
+<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.625"></i> <span class="value">2,901</span></li>
+<li><span class="name">Python</span> <i style="--of:0.679"></i> <span class="value">3,152</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.680"></i> <span class="value">3,157</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.775"></i> <span class="value">3,594</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.926"></i> <span class="value">4,295</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.990"></i> <span class="value">4,595</span></li>
+<li><span class="name">Lua</span> <i style="--of:1.000"></i> <span class="value">4,638</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:1.000"></i> <span class="value">4,640</span></li>
+</ul>
+</figure>
+      <figure data-chart="price">
+<figcaption><h4>Price of eight agent tasks against Python’s</h4></figcaption>
+<ul class="bars">
+<li><span class="name">Python</span> <i style="--of:0.485"></i> <span class="value">1.00×</span></li>
+<li><span class="name">Ruby</span> <i style="--of:0.515"></i> <span class="value">1.06×</span></li>
+<li><span class="name">JavaScript</span> <i style="--of:0.558"></i> <span class="value">1.15×</span></li>
+<li><span class="name">Perl</span> <i style="--of:0.709"></i> <span class="value">1.46×</span></li>
+<li><span class="name">LuaJIT</span> <i style="--of:0.786"></i> <span class="value">1.62×</span></li>
+<li><span class="name">Lua</span> <i style="--of:0.840"></i> <span class="value">1.73×</span></li>
+<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.859"></i> <span class="value">1.77×</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">2.06×</span></li>
+</ul>
+</figure>
     </div>
 
     <details>
@@ -877,8 +924,10 @@ impl App {
         <li><b>The laptop</b> has an Intel Core i7-11800H, and ran Linux in December 2026. The languages took turns, and a run that other programs disturbed was done again.</li>
         <li><b>Machine code:</b> LuaJIT and Node.js, which runs the JavaScript, compile just in time (JIT). Lunite will too, after its first release. Ruby ran without its optional JIT, and Lunite with <code>lunite run</code>, which sets no limits.</li>
         <li><b>Embedding:</b> a Rust program held Lunite, and C programs held the others. A state’s memory is what one more adds to the process, and in Python a state is a subinterpreter. Ruby allows one state for each process, and the laptop lacks the files to embed its version of Node.js.</li>
-        <li><b>Tokens</b> are counted with OpenAI’s <code>o200k_base</code> vocabulary. LuaJIT runs Lua’s programs, so it has no count of its own. A model’s price includes its failed tries.</li>
-        <li><b>To run it yourself,</b> take the <a href="https://github.com/jabbott-iii/Lunite/tree/main/benches">programs, and the script that times them</a>.</li>
+        <li><b>Tokens</b> are counted with OpenAI’s <code>o200k_base</code> vocabulary. LuaJIT runs Lua’s programs, so it has no count of its own for them.</li>
+        <li><b>AI models:</b> Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, GPT-6 Luna, Gemini 4 Hydrogen, Kimi K3.1 Pro, and MAI Code 2 did each task two or three times in each language, on December 27 and 29, 2026. That makes 128 runs for each language. Accuracy is the mean of the seven models, and the price is their median, failed tries included.</li>
+        <li><b>How sure the accuracy is:</b> with eight other tasks, Lunite’s 73% could be anywhere from 65% to 81%. On the first try, any two neighbors in the graph are too close to call, Lunite and Lua among them.</li>
+        <li><b>To run it yourself,</b> take the <a href="https://github.com/jabbott-iii/Lunite/tree/main/benches">programs, and the script that times them</a>, and the <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">agent tasks, with every answer</a>.</li>
       </ul>
       <div class="scroll" role="region" aria-label="Every number" tabindex="0"><table id="numbers">
 <thead><tr><th scope="col">Figure</th><th scope="col">Lunite</th><th scope="col">Lua</th><th scope="col">Python</th><th scope="col">Ruby</th><th scope="col">Perl</th><th scope="col">LuaJIT</th><th scope="col">JavaScript</th></tr></thead>
@@ -908,6 +957,12 @@ impl App {
 <tr data-row="call"><th scope="row">The program calls a script’s function, ns</th><td>418</td><td>34.2</td><td>47.4</td><td>—</td><td>104</td><td>22.4</td><td>—</td></tr>
 <tr data-row="callback"><th scope="row">A script calls the program’s function, ns</th><td>436</td><td>17.8</td><td>14.3</td><td>—</td><td>36.5</td><td>30.6</td><td>—</td></tr>
 <tr data-row="tokens"><th scope="row">Tokens in the code of all 15 programs</th><td>2,042</td><td>2,140</td><td>2,050</td><td>2,328</td><td>2,587</td><td>—</td><td>2,374</td></tr>
+</tbody>
+<tbody id="agents">
+<tr data-row="first" data-best="most" data-planned="70"><th scope="row">Agent tasks right on the first try, %</th><td>73</td><td>76</td><td>89</td><td>87</td><td>83</td><td>85</td><td>94</td></tr>
+<tr data-row="five" data-best="most" data-planned="96"><th scope="row">Agent tasks right within five tries, %</th><td>93</td><td>97</td><td>100</td><td>99</td><td>99</td><td>97</td><td>99</td></tr>
+<tr data-row="solutions" data-planned="2,901"><th scope="row">Tokens in the code of eight agent tasks</th><td>4,295</td><td>4,638</td><td>3,152</td><td>3,157</td><td>4,595</td><td>4,640</td><td>3,594</td></tr>
+<tr data-row="price" data-planned="1.77"><th scope="row">Price of eight agent tasks against Python’s, ×</th><td>2.06</td><td>1.73</td><td>1.00</td><td>1.06</td><td>1.46</td><td>1.62</td><td>1.15</td></tr>
 </tbody>
 </table></div>
     </details>

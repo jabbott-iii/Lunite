@@ -1,4 +1,4 @@
-Write a {{type}} `Stock` that counts the items in a store room. `Stock()` makes an empty one. It has these methods:
+Write a {{type}} `Stock` that counts the items in a store room. `{{new}}` makes an empty one. It has these methods:
 
 - `add(item, n)` adds `n` of `item`.
 - `take(item, n)` removes `n` of `item`, and returns how many are left. When there are fewer than `n`, it changes nothing and raises an error with a text such as `only 2 of pen left`.

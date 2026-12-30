@@ -169,8 +169,9 @@ fn stamped(html: &str, root: &str, versions: &[(&str, String)]) -> String {
 /// The front page with each of its graphs drawn. A graph is a `<figure data-chart="…">`, which names
 /// a row of the page's table, and this writes all that it holds.
 ///
-/// The graphs are part of the page's HTML, so they need no JavaScript, and `benches/compare.py`,
-/// which writes the table, is the one source of their numbers.
+/// The graphs are part of the page's HTML, so they need no JavaScript, and the table is the one
+/// source of their numbers. `benches/compare.py` writes its rows, but for those of the test on AI
+/// models, whose numbers are in `experiments/tasks/README.md`.
 fn drawn(page: &str) -> String {
     let mut parts = page.split("<figure data-chart=\"");
     let mut drawn = parts.next().unwrap_or_default().to_owned();
@@ -186,29 +187,45 @@ fn drawn(page: &str) -> String {
 }
 
 /// What the graph of the table's row `name` holds: the name that a reader sees, and a bar for each
-/// language with a number in that row, the shortest first.
+/// language with a number in that row, the best first.
+///
+/// The least is best, unless the row has `data-best="most"`. A `data-planned` in the row holds the
+/// number of the syntax that Lunite will have, which gets a bar too.
 fn graph(page: &str, name: &str) -> String {
     let languages = cells(page, "<thead><tr>");
-    let row = cells(page, &format!("<tr data-row=\"{name}\">"));
+    let start = format!("<tr data-row=\"{name}\"");
+    let row = cells(page, &start);
+    let (_, tag) = page.split_once(&start).unwrap_or_default();
+    let (tag, _) = tag.split_once('>').unwrap_or_default();
     let title = row.first().map_or("", String::as_str);
     let (title, unit) = title.rsplit_once(", ").unwrap_or((title, ""));
+    // These two stand right behind their number.
+    let space = if ["%", "×"].contains(&unit) { "" } else { " " };
+    let planned = ("Lunite, planned", attribute(tag, "data-planned"));
     let mut bars: Vec<(&str, &str, f64)> = languages
         .iter()
         .zip(&row)
         .skip(1)
+        .map(|(language, number)| (language.as_str(), number.as_str()))
+        .chain([planned])
         .filter_map(|(language, number)| {
             // A language without a number has a dash.
             let value = number.replace(',', "").parse().ok()?;
-            Some((language.as_str(), number.as_str(), value))
+            Some((language, number, value))
         })
         .collect();
-    bars.sort_by(|(.., a), (.., b)| a.total_cmp(b));
-    let most = bars.last().map_or(1.0, |(.., value)| *value);
+    let most_first = attribute(tag, "data-best") == "most";
+    bars.sort_by(|(.., a), (.., b)| {
+        let (a, b) = if most_first { (b, a) } else { (a, b) };
+        a.total_cmp(b)
+    });
+    let most = bars.iter().map(|(.., value)| *value).fold(0.0, f64::max);
     let bars: String = bars
         .iter()
         .map(|(language, number, value)| {
             let class = match *language {
                 "Lunite" => " class=\"ours\"",
+                "Lunite, planned" => " class=\"planned\"",
                 _ => "",
             };
             format!(
@@ -216,7 +233,7 @@ fn graph(page: &str, name: &str) -> String {
                  <span class=\"value\">{}</span></li>\n",
                 escape(language),
                 value / most,
-                format!("{number} {unit}").trim_end()
+                format!("{number}{space}{unit}").trim_end()
             )
         })
         .collect();
@@ -224,6 +241,12 @@ fn graph(page: &str, name: &str) -> String {
         "<figcaption><h4>{}</h4></figcaption>\n<ul class=\"bars\">\n{bars}</ul>\n",
         escape(title)
     )
+}
+
+/// The value of an attribute in what a tag holds, or nothing without it.
+fn attribute<'a>(tag: &'a str, name: &str) -> &'a str {
+    let (_, value) = tag.split_once(&format!(" {name}=\"")).unwrap_or_default();
+    value.split_once('"').unwrap_or_default().0
 }
 
 /// The text of each cell of the first row on the page that starts with `start`, and then an empty
@@ -620,11 +643,6 @@ impl Text {
 
     /// Adds what a tag stands for. `rest` is the page after it.
     fn tag(&mut self, tag: &str, rest: &str) {
-        let attribute = |name: &str| {
-            let start = format!(" {name}=\"");
-            let (_, value) = tag.split_once(&start).unwrap_or_default();
-            value.split_once('"').unwrap_or_default().0
-        };
         match tag.split_once(' ').map_or(tag, |(name, _)| name) {
             "h1" => self.block("# "),
             "h2" => self.block("## "),
@@ -640,11 +658,12 @@ impl Text {
             "b" | "/b" => self.markdown.push_str("**"),
             "code" | "/code" if !self.pre => self.markdown.push('`'),
             "pre" => {
-                let file = attribute("data-file");
+                let file = attribute(tag, "data-file");
                 if !file.is_empty() {
                     self.block(&format!("`{file}`:"));
                 }
-                self.block(match (attribute("class"), attribute("data-language")) {
+                let kind = (attribute(tag, "class"), attribute(tag, "data-language"));
+                self.block(match kind {
                     ("code", "rust") => "```rust\n",
                     ("code", _) => "```lua\n",
                     ("shell", _) => "```bash\n",
@@ -659,7 +678,7 @@ impl Text {
             "kbd" => self.markdown.push_str("$ "),
             "a" => {
                 self.markdown.push('[');
-                self.link = attribute("href").to_owned();
+                self.link = attribute(tag, "href").to_owned();
             }
             "/a" => {
                 let site = if self.link.starts_with("https:") {
@@ -680,7 +699,7 @@ impl Text {
                 self.line(&rule);
             }
             // A bar has a name, and then its number.
-            "span" if attribute("class") == "value" => {
+            "span" if attribute(tag, "class") == "value" => {
                 self.markdown = format!("{}: ", self.markdown.trim_end());
             }
             _ => {}
@@ -776,7 +795,7 @@ mod tests {
                 (super::shown(&format!("<h2 id={question}")), shown(answer))
             })
             .collect();
-        assert_eq!(shown.len(), 13);
+        assert_eq!(shown.len(), 14);
         assert_eq!(questions, shown);
     }
 

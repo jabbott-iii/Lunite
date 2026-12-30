@@ -46,7 +46,7 @@ Choose it when a Rust program has to run scripts, above all ones that an AI agen
 - **It computes slowly.** [15 programs](https://lunite-lang.org/#benchmarks) take about 4 times as long as in Python, and 7 times as long as in Lua.
 - **It isn’t finished.** The syntax will change before the first release, and today’s scripts will then stop running.
 - **It can’t hold hostile scripts yet.** The limits don’t count all memory and stack use.
-- **AI models know Python better.** In a test, each of seven models [finished tasks for less in Python](https://lunite-lang.org/#agents).
+- **AI models know other languages better.** In a test, seven models [made fewer mistakes](https://lunite-lang.org/#accuracy) in all of them, and each did its tasks [for less in Python](https://lunite-lang.org/#agents).
 - **It has few libraries and tools.** There is no JSON or network library, and no type checker or debugger yet.
 
 ### Features
@@ -359,7 +359,7 @@ The [other files](https://github.com/jabbott-iii/Lunite/tree/main/crates/lunite/
 
 ## Benchmarks
 
-The same 15 programs ran in seven scripting languages on one laptop. In every graph, a shorter bar is better, and Lunite’s bar is violet.
+The same 15 programs ran in seven scripting languages on one laptop, and seven AI models did the same tasks in each. In every graph, the best comes first, and Lunite’s bar is violet. A shorter bar is better, except in the two graphs of accuracy.
 
 ### In short
 
@@ -369,6 +369,8 @@ The same 15 programs ran in seven scripting languages on one laptop. In every gr
 - **Built-in functions narrow the gap.** Function calls take 17 times as long as in Lua, but sorting takes 2.1 times as long.
 - **It is small inside a program.** Each copy of Lunite takes 47.8 KB, against 2,432 KB for Python. But a call into a script takes 418 ns, against 47.4 ns.
 - **Code is short.** The 15 programs take 2,042 tokens in Lunite, 2,050 in Python, and 2,140 in Lua.
+- **AI agents make more mistakes.** Seven models were right on the first try in 73% of their runs, against 76% to 94% in the other languages.
+- **AI agents cost more.** For the median model, the same tasks cost about twice as much as in Python.
 
 ### Overall speed
 
@@ -394,28 +396,23 @@ Lunite takes about twice as much memory as Lua, and less than Perl, Python, Ruby
 
 A program that embeds a language makes a state, the world that a script runs in, and then calls the script. These graphs show what a state and a call cost. Ruby and JavaScript have no bar, and the notes at the end say why.
 
+### Accuracy of AI agents
+
+Seven AI models did the same eight coding tasks in each language. Hidden checks tested every answer, and after a wrong one, the model saw what failed and tried again. In these two graphs, a longer bar is better.
+
+- **Lunite comes last on the first try.** The models were right in 73% of the runs, against 76% in Lua, 89% in Python, and 94% in JavaScript.
+- **More tries narrow the gap.** Within five, the models finished 93% in Lunite, and 97% to 100% in the others.
+- **It depends on the model.** Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were right at once in 69 of 72 runs, against 71 of 72 in Python. The other three were right in 21 of 56, against 41 of 56.
+- **Lunite was new to the models.** They read one page about it before each task. They already knew the other languages.
+- **The striped bar** is a denser syntax, which will replace today’s before the first release.
+
 ### Cost for AI agents
 
 An AI model reads and writes tokens, which are short pieces of text, and each one costs money.
 
 - **In the 15 programs,** which mostly compute, Lunite’s code is as short as Python’s.
 - **In eight agent tasks,** which ask for a program, a change, or a fix, Python’s larger library saves code.
-- **Every model did those tasks for less in Python,** which it knows. The graph shows the median of [seven models](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks).
-- **The striped bar** is a denser syntax, which will replace today’s before the first release.
-
-#### Tokens in the code of eight agent tasks
-
-- Lunite, planned: 2,901
-- Python: 3,152
-- Lunite: 4,295
-- Lua: 4,638
-
-#### Price of eight agent tasks, against Python’s
-
-- Python: 1.00×
-- Lua: 1.73×
-- Lunite, planned: 1.77×
-- Lunite: 2.06×
+- **Every model did those tasks for less in Python than in Lunite.** The graph shows the median of the seven models.
 
 Every number, and how it was measured
 
@@ -424,8 +421,10 @@ Every number, and how it was measured
 - **The laptop** has an Intel Core i7-11800H, and ran Linux in December 2026. The languages took turns, and a run that other programs disturbed was done again.
 - **Machine code:** LuaJIT and Node.js, which runs the JavaScript, compile just in time (JIT). Lunite will too, after its first release. Ruby ran without its optional JIT, and Lunite with `lunite run`, which sets no limits.
 - **Embedding:** a Rust program held Lunite, and C programs held the others. A state’s memory is what one more adds to the process, and in Python a state is a subinterpreter. Ruby allows one state for each process, and the laptop lacks the files to embed its version of Node.js.
-- **Tokens** are counted with OpenAI’s `o200k_base` vocabulary. LuaJIT runs Lua’s programs, so it has no count of its own. A model’s price includes its failed tries.
-- **To run it yourself,** take the [programs, and the script that times them](https://github.com/jabbott-iii/Lunite/tree/main/benches).
+- **Tokens** are counted with OpenAI’s `o200k_base` vocabulary. LuaJIT runs Lua’s programs, so it has no count of its own for them.
+- **AI models:** Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, GPT-6 Luna, Gemini 4 Hydrogen, Kimi K3.1 Pro, and MAI Code 2 did each task two or three times in each language, on December 27 and 29, 2026. That makes 128 runs for each language. Accuracy is the mean of the seven models, and the price is their median, failed tries included.
+- **How sure the accuracy is:** with eight other tasks, Lunite’s 73% could be anywhere from 65% to 81%. On the first try, any two neighbors in the graph are too close to call, Lunite and Lua among them.
+- **To run it yourself,** take the [programs, and the script that times them](https://github.com/jabbott-iii/Lunite/tree/main/benches), and the [agent tasks, with every answer](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks).
 
 | Figure | Lunite | Lua | Python | Ruby | Perl | LuaJIT | JavaScript |
 | :- | :- | :- | :- | :- | :- | :- | :- |
@@ -454,6 +453,10 @@ Every number, and how it was measured
 | The program calls a script’s function, ns | 418 | 34.2 | 47.4 | — | 104 | 22.4 | — |
 | A script calls the program’s function, ns | 436 | 17.8 | 14.3 | — | 36.5 | 30.6 | — |
 | Tokens in the code of all 15 programs | 2,042 | 2,140 | 2,050 | 2,328 | 2,587 | — | 2,374 |
+| Agent tasks right on the first try, % | 73 | 76 | 89 | 87 | 83 | 85 | 94 |
+| Agent tasks right within five tries, % | 93 | 97 | 100 | 99 | 99 | 97 | 99 |
+| Tokens in the code of eight agent tasks | 4,295 | 4,638 | 3,152 | 3,157 | 4,595 | 4,640 | 3,594 |
+| Price of eight agent tasks against Python’s, × | 2.06 | 1.73 | 1.00 | 1.06 | 1.46 | 1.62 | 1.15 |
 
 ## Can you use it today?
 
@@ -603,6 +606,19 @@ syntax and in Python, and [each one cost less in
 Python](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks), which it knows. The
 project's owner chose to go on with the denser syntax all the same. The test will run again on the
 finished `lunite` command.
+
+## How accurately do AI agents write Lunite?
+
+Less accurately than the languages they know. In December 2026, seven AI models did [eight coding
+tasks](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks) in Lunite, which was new
+to them, and in six other languages. Before each task in Lunite, they read one page about it. Their
+first answer was right in 73% of the runs in Lunite, 76% in Lua 5.5, 89% in Python, and 94% in
+JavaScript. A model that saw what was wrong could try again, up to five answers in all. That
+finished 93% of the runs in Lunite, and 97% to 100% in the other languages.
+
+It depends on the model. Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were
+right at once in 69 of 72 runs in Lunite, against 71 of 72 in Python. The other three were right in
+21 of 56, against 41 of 56. [The graphs](https://lunite-lang.org/#accuracy) compare all seven languages.
 
 ## How does an AI agent learn Lunite?
 

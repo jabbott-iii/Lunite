@@ -349,10 +349,11 @@ design of its library, and `experiments/reference.md` the page of at most 1,500 
 M17.3's test taught it to real models (M17.1); no crate reads that syntax yet. `experiments/dense/`
 holds a translator from the denser syntax and its variants to today's, with the denser library as a
 script, a package outside the workspace whose tests CI doesn't run (M17.2). `experiments/tasks/`
-holds M17.3's test: eight tasks with hidden checks, in eight forms, among them Python and Lua 5.5,
-every answer of seven models, and the tables of what each one cost. ADR-0106 settles the denser
-syntax from those results. The next task is M18.7, which bounds the memory that a state's process
-takes.
+holds the test on AI models: eight tasks with hidden checks, every answer of seven models, and
+tables of how often each was right and what it cost. M17.3 ran it in both syntaxes, in Python, and
+in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs also
+show it in LuaJIT, JavaScript, Ruby, and Perl. The next task is M18.7, which bounds the memory that
+a state's process takes.
 
 ## Read before working
 

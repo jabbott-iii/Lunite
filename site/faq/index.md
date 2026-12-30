@@ -72,6 +72,19 @@ Python](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks), whic
 project's owner chose to go on with the denser syntax all the same. The test will run again on the
 finished `lunite` command.
 
+## How accurately do AI agents write Lunite?
+
+Less accurately than the languages they know. In December 2026, seven AI models did [eight coding
+tasks](https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks) in Lunite, which was new
+to them, and in six other languages. Before each task in Lunite, they read one page about it. Their
+first answer was right in 73% of the runs in Lunite, 76% in Lua 5.5, 89% in Python, and 94% in
+JavaScript. A model that saw what was wrong could try again, up to five answers in all. That
+finished 93% of the runs in Lunite, and 97% to 100% in the other languages.
+
+It depends on the model. Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were
+right at once in 69 of 72 runs in Lunite, against 71 of 72 in Python. The other three were right in
+21 of 56, against 41 of 56. [The graphs](../#accuracy) compare all seven languages.
+
 ## How does an AI agent learn Lunite?
 
 From the `lunite` command, without a network. `lunite primer` prints the language on one page, and

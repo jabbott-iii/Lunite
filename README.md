@@ -65,6 +65,10 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
   syntax as in Python, counted as OpenAI's models split text, but eight tasks for agents took 36%
   more. For those tasks in today's syntax, [seven AI models](experiments/tasks/README.md) cost 1.31
   to 2.90 times as much as in Python. In the new syntax, they cost 1.45 to 2.60 times as much.
+- **For code that an agent gets right at once: not yet.** In the same test, the models' first answer
+  was right in 73% of the runs in today's syntax, and in 89% in Python. Within five tries, they
+  finished 93% in today's syntax, and all of them in Python. [The
+  website](https://lunite-lang.org/#accuracy) compares seven languages.
 
 ### What works
 

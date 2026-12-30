@@ -110,9 +110,9 @@ PIECE = re.compile(
 # The version in what a language prints, or the commit.
 VERSION = re.compile(r"(?:Node\.js )?\d+\.\d+[.\d]*|^[0-9a-f]{7,}$", re.MULTILINE)
 
-# The page, and the rows of its table.
+# The page, and the rows of its table, but for those of the test on AI models, which come last.
 PAGE = "site/index.html"
-ROWS = re.compile(r'(?<=<table id="numbers">\n).*?(?=</table>)', re.DOTALL)
+ROWS = re.compile(r'(?<=<table id="numbers">\n).*?(?=<tbody id="agents">)', re.DOTALL)
 
 
 def others():

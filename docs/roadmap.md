@@ -4528,6 +4528,13 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     library, and the limit that stands for 1,500 tokens: 4,200 bytes. The owner also changed an
     assumption of the [overview](00-overview.md#assumptions), that models write the dense syntax
     about as reliably as Python, to what the test found.
+  - Note: 2026-12-29, the owner asked for a benchmark of how accurately agents write Lunite, against
+    the six other languages on the website. So the seven models did the eight tasks in JavaScript,
+    Ruby, Perl, and LuaJIT too, and
+    [the test's page](../experiments/tasks/README.md#how-often-the-models-were-right) compares how
+    often they were right. On the first try, that was in 73% of the runs in today's syntax, the
+    fewest of the seven languages, and in 70% in the dense one. Within five tries, they finished 93%
+    and 96%, and 97% to 100% in the other languages. No decision and no task changes.
   - Note (from M17.1): each prompt in the dense syntax holds `experiments/reference.md` whole. A
     variant needs a copy of it with its examples in that variant's form.
   - Note (from M17.2): run each answer as `experiments/dense/README.md` says, with a release build
@@ -5162,6 +5169,10 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Note (from M17.3): `experiments/tasks/tasks.py` runs the dense forms through the translator,
     which M17.8 deletes, so make it run the finished binary. The tasks and every answer are public,
     so a model that came out after December 2026 may have seen them in its training.
+  - Note (from M17.3): 2026-12-29, the website shows how often the models were right in seven
+    languages, and what the tasks cost them. Put this task's results in those graphs and in each
+    text that quotes them, as [The website](04-quality.md#the-website) says. The striped bars of the
+    planned syntax then go, because it is Lunite's syntax by then.
   - Depends: M17.9, M17.10, M17.12, M17.13
   - Decide first: which models run it, and the most it may cost.
   - Do:

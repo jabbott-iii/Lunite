@@ -160,6 +160,8 @@ end
 <h4>Graphs</h4>
 <figure data-chart=\"start\"></figure>
 <figure data-chart=\"size\">an old graph</figure>
+<figure data-chart=\"right\"></figure>
+<figure data-chart=\"price\"></figure>
 <figure data-chart=\"other\"></figure>
 <figure>
   <figcaption><h4>Counts</h4></figcaption>
@@ -171,6 +173,8 @@ end
 <tbody>
 <tr data-row=\"start\"><th scope=\"row\">Start, stop, ms</th><td>1,020.5</td><td>—</td><td></td><td>510.25</td></tr>
 <tr data-row=\"size\"><th scope=\"row\">Size &lt; 9</th><td>2</td><td>3</td><td>3</td><td>—</td></tr>
+<tr data-row=\"right\" data-best=\"most\" data-planned=\"9\"><th scope=\"row\">Right, %</th><td>10</td><td>5</td><td>20</td><td>20</td></tr>
+<tr data-row=\"price\" data-planned=\"1.5\"><th scope=\"row\">Price, ×</th><td>2.0</td><td>1.0</td><td>—</td><td>0.5</td></tr>
 </tbody></table>
 <h2 id=\"end\">End</h2>
 <dl>
@@ -278,6 +282,8 @@ cargo run
 | :- | :- | :- | :- | :- |
 | Start, stop, ms | 1,020.5 | — |  | 510.25 |
 | Size < 9 | 2 | 3 | 3 | — |
+| Right, % | 10 | 5 | 20 | 20 |
+| Price, × | 2.0 | 1.0 | — | 0.5 |
 
 ## End
 
@@ -338,8 +344,9 @@ fn draws_each_graph_from_the_row_that_it_names() {
     let (graphs, _) = graphs
         .split_once("<figure>")
         .expect("another figure follows");
-    // The shortest bar comes first, and two of the same length keep the table's order. A language
-    // with a dash or nothing in its cell has no bar.
+    // The best bar comes first, which is the shortest one unless the row says that it is the
+    // longest, and two of the same length keep the table's order. A language with a dash or nothing
+    // in its cell has no bar.
     assert_eq!(
         graphs,
         "\
@@ -356,6 +363,25 @@ fn draws_each_graph_from_the_row_that_it_names() {
 <li class=\"ours\"><span class=\"name\">Lunite</span> <i style=\"--of:0.667\"></i> <span class=\"value\">2</span></li>
 <li><span class=\"name\">A &amp; B</span> <i style=\"--of:1.000\"></i> <span class=\"value\">3</span></li>
 <li><span class=\"name\">C</span> <i style=\"--of:1.000\"></i> <span class=\"value\">3</span></li>
+</ul>
+</figure>
+<figure data-chart=\"right\">
+<figcaption><h4>Right</h4></figcaption>
+<ul class=\"bars\">
+<li><span class=\"name\">C</span> <i style=\"--of:1.000\"></i> <span class=\"value\">20%</span></li>
+<li><span class=\"name\">D</span> <i style=\"--of:1.000\"></i> <span class=\"value\">20%</span></li>
+<li class=\"ours\"><span class=\"name\">Lunite</span> <i style=\"--of:0.500\"></i> <span class=\"value\">10%</span></li>
+<li class=\"planned\"><span class=\"name\">Lunite, planned</span> <i style=\"--of:0.450\"></i> <span class=\"value\">9%</span></li>
+<li><span class=\"name\">A &amp; B</span> <i style=\"--of:0.250\"></i> <span class=\"value\">5%</span></li>
+</ul>
+</figure>
+<figure data-chart=\"price\">
+<figcaption><h4>Price</h4></figcaption>
+<ul class=\"bars\">
+<li><span class=\"name\">D</span> <i style=\"--of:0.250\"></i> <span class=\"value\">0.5×</span></li>
+<li><span class=\"name\">A &amp; B</span> <i style=\"--of:0.500\"></i> <span class=\"value\">1.0×</span></li>
+<li class=\"planned\"><span class=\"name\">Lunite, planned</span> <i style=\"--of:0.750\"></i> <span class=\"value\">1.5×</span></li>
+<li class=\"ours\"><span class=\"name\">Lunite</span> <i style=\"--of:1.000\"></i> <span class=\"value\">2.0×</span></li>
 </ul>
 </figure>
 <figure data-chart=\"other\">
@@ -526,6 +552,8 @@ fn a_folder_outside_a_workspace_stops_the_task() {
 /// A graph on the front page: its title, and each bar's name, length, and number, as the page writes
 /// them.
 struct Graph {
+    /// The row of the table that it shows.
+    row: String,
     title: String,
     bars: Vec<[String; 3]>,
 }
@@ -537,6 +565,7 @@ fn graphs() -> Vec<Graph> {
     let figures = figures.skip(1);
     figures
         .map(|figure| Graph {
+            row: between(figure, " data-chart=\"", "\">").to_owned(),
             title: between(figure, "<h4>", "</h4>").to_owned(),
             bars: between(figure, "<ul class=\"bars\">", "</ul>")
                 .split("<li")
@@ -570,10 +599,12 @@ fn every_row_of_the_table_has_one_graph_and_compares_languages() {
     rows.retain(|name| name != "version");
     assert_eq!(names("<figure data-chart=\""), rows);
     // The 15 programs, and the start, the average time, two of memory, four of embedding, and the
-    // tokens.
-    assert_eq!(rows.len(), 15 + 9);
+    // tokens. The last four come from the test on AI models.
+    assert_eq!(rows.len(), 15 + 9 + 4);
 
-    for Graph { title, bars } in graphs() {
+    let graphs = graphs();
+    assert_eq!(graphs.len(), rows.len());
+    for Graph { title, bars, .. } in graphs {
         let languages: BTreeSet<&str> = bars.iter().map(|[name, ..]| name.as_str()).collect();
         assert_eq!(languages.len(), bars.len(), "{title}");
         for language in ["Lunite", "Lua", "Python"] {
@@ -583,7 +614,8 @@ fn every_row_of_the_table_has_one_graph_and_compares_languages() {
 }
 
 #[test]
-fn every_bar_is_as_long_as_its_number_says_and_the_shortest_comes_first() {
+fn every_bar_is_as_long_as_its_number_says_and_the_best_comes_first() {
+    let page = committed("site/index.html");
     // The number that a text such as "1,020.5 ms" starts with.
     let number = |text: &str| -> f64 {
         let digits = text.replace(',', "");
@@ -591,56 +623,70 @@ fn every_bar_is_as_long_as_its_number_says_and_the_shortest_comes_first() {
         let digits = &digits[..end.unwrap_or(digits.len())];
         digits.parse().expect("the text starts with a number")
     };
-    let graphs = graphs();
-    // The two that aren't in the table hold the results of the test on AI models.
-    assert_eq!(graphs.len(), 15 + 9 + 2);
-    for Graph { title, bars } in graphs {
-        let bars: Vec<(f64, f64)> = bars
+    let mut longest_first = Vec::new();
+    for Graph { row, title, bars } in graphs() {
+        let mut bars: Vec<(f64, f64)> = bars
             .iter()
             .map(|[_, of, value]| (number(of), number(value)))
             .collect();
+        // The least is best, unless the row says otherwise.
+        if page.contains(&format!("<tr data-row=\"{row}\" data-best=\"most\"")) {
+            bars.reverse();
+            longest_first.push(row);
+        }
         let most = bars.last().expect("the graph has bars").1;
         assert!(bars.is_sorted_by(|a, b| a.1 <= b.1), "{title}: {bars:?}");
         for (of, number) in bars {
             assert!((of - number / most).abs() < 0.0006, "{title}: {number}");
         }
     }
+    // How often AI models were right on the first try, and within five.
+    assert_eq!(longest_first, ["first", "five"]);
 }
 
 #[test]
 fn the_graphs_of_the_test_on_ai_models_show_its_results() {
     let results = committed("experiments/tasks/README.md");
-    let cells = |start: &str| -> Vec<String> {
-        let start = format!("| {start} |");
-        let line = results.lines().find(|line| line.starts_with(&start));
-        let cells = line.unwrap_or_else(|| panic!("no {start}"));
-        let cells = cells.trim_matches('|').split('|');
-        cells.map(|cell| cell.trim().to_owned()).collect()
-    };
-    let last = |start: &str| cells(start).pop().expect("the row has cells");
-    let median = cells("Median");
-    let shown: BTreeMap<String, BTreeMap<String, String>> = graphs()
-        .into_iter()
-        .map(|Graph { title, bars }| {
-            let bars = bars.into_iter().map(|[name, _, number]| (name, number));
-            (title, bars.collect())
-        })
-        .collect();
-    let expected = |numbers: [String; 4]| -> BTreeMap<String, String> {
-        ["Python", "Lua", "Lunite", "Lunite, planned"]
-            .map(str::to_owned)
-            .into_iter()
-            .zip(numbers)
-            .collect()
-    };
-    assert_eq!(
-        shown["Tokens in the code of eight agent tasks"],
-        expected(["Python", "Lua 5.5", "Today's syntax", "Dense"].map(last))
-    );
-    assert_eq!(
-        shown["Price of eight agent tasks, against Python’s"],
-        expected([1, 3, 4, 5].map(|column| format!("{}×", median[column])))
-    );
+    let right = between(&results, "\n## How often the models were right\n", "\n## ");
+    let forms = between(&results, "\n### The forms\n", "\n### ");
+    // What each graph shows, and where its numbers are: the part of the page, and the cell of the
+    // line for each language, with the unit that the graph adds.
+    let sources = [
+        ("first", right, 1, ""),
+        ("five", right, 3, ""),
+        ("solutions", forms, 3, ""),
+        ("price", right, 5, "×"),
+    ];
+    let names = [
+        ("Lunite", "Today's syntax"),
+        ("Lunite, planned", "Dense"),
+        ("Lua", "Lua 5.5"),
+        ("Python", "Python"),
+        ("Ruby", "Ruby"),
+        ("Perl", "Perl"),
+        ("LuaJIT", "LuaJIT"),
+        ("JavaScript", "JavaScript"),
+    ];
+    let graphs = graphs();
+    for (row, part, column, unit) in sources {
+        let shown: BTreeMap<&str, String> = graphs
+            .iter()
+            .filter(|graph| graph.row == row)
+            .flat_map(|graph| &graph.bars)
+            .map(|[name, _, number]| (name.as_str(), number.clone()))
+            .collect();
+        let expected: BTreeMap<&str, String> = names
+            .iter()
+            .map(|(name, form)| {
+                let start = format!("| {form} |");
+                let line = part.lines().find(|line| line.starts_with(&start));
+                let line = line.unwrap_or_else(|| panic!("no {form} for {row}"));
+                let cell = line.split('|').nth(column + 1).expect("the line has cells");
+                (*name, format!("{}{unit}", cell.trim()))
+            })
+            .collect();
+        assert_eq!(shown, expected, "{row}");
+    }
 }
 
 #[test]

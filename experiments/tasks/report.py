@@ -6,7 +6,8 @@
 that it reads, reads from a cache, and writes, and the tokens that the tool adds to each request.
 Each line of `results/<model>.jsonl` is one task: in a conversation of its own, or as one of the
 eight tasks of a `session`. It holds every program that the model wrote, and why it failed. A line
-with an `effort` is from the small test at that effort, which only one table counts.
+with an `effort` is from the small test at that effort, and one with `again` repeats a run of
+December 27 two days later. Only one table counts each of these two kinds.
 """
 
 import json
@@ -29,6 +30,17 @@ FORMS = {
     "symbols": "Symbols",
 }
 DENSE_FORMS = ("dense", "compact", "indented", "symbols")
+# The seven languages of the website's benchmarks, and the syntax that Lunite will have.
+LANGUAGES = {
+    "python": "Python",
+    "javascript": "JavaScript",
+    "ruby": "Ruby",
+    "perl": "Perl",
+    "lua": "Lua 5.5",
+    "luajit": "LuaJIT",
+    "today": "Today's syntax",
+    "dense": "Dense",
+}
 TASKS = 8
 RESAMPLES = 2000
 # With these prices, a session costs the tokens that it reads for the first time and writes.
@@ -63,9 +75,10 @@ def count(calls, added, before=0):
 
 
 def load():
-    """The models, their runs of one task each, those at low effort, and their sessions."""
+    """The models, their runs of one task each, those at low effort, those that repeat others, and
+    the sessions."""
     models = json.loads((RESULTS / "models.json").read_text(encoding="utf-8"))
-    runs, low, sessions = [], [], defaultdict(list)
+    runs, low, again, sessions = [], [], [], defaultdict(list)
     for name, model in models.items():
         for line in (RESULTS / f"{name}.jsonl").read_text(encoding="utf-8").splitlines():
             run = json.loads(line) | {"model": name}
@@ -73,12 +86,13 @@ def load():
                 sessions[name, run["form"], run["session"]].append(run)
             else:
                 run["tokens"], _ = count(run["calls"], model["added"])
-                (low if run.get("effort") == "low" else runs).append(run)
+                other = again if "again" in run else low if run.get("effort") == "low" else runs
+                other.append(run)
     for (name, *_), parts in sessions.items():
         before = 0
         for run in parts:
             run["tokens"], before = count(run["calls"], models[name]["added"], before)
-    return models, runs, low, sessions
+    return models, runs, low, again, sessions
 
 
 def section(title, note):
@@ -154,8 +168,8 @@ def session_ratio(runs, model, form, details):
     return ratio(here, python, tasks) if tasks else None
 
 
-def summary(models, runs):
-    """The two tables that sum up the test."""
+def price_tables(models, runs, forms, where=""):
+    """The two tables that sum up the price of some forms, whose titles end in `where`."""
 
     def tokens(name, form):
         these = of(runs, name, form)
@@ -165,7 +179,7 @@ def summary(models, runs):
         return f"{spent / max(done, 1):,.0f} ({done} of {len(these)})" if these else "—"
 
     ratios = {
-        details["name"]: [session_ratio(runs, name, form, details) for form in FORMS]
+        details["name"]: [session_ratio(runs, name, form, details) for form in forms]
         for name, details in models.items()
     }
     # Not every model did every form, so each median is that of the models that did.
@@ -174,28 +188,123 @@ def summary(models, runs):
         for column in zip(*ratios.values())
     ]
     section(
-        "The price of a session of all eight tasks, against Python",
+        f"The price of a session of all eight tasks, against Python{where}",
         "A price of 1.50 is one and a half times that of the same session in Python.",
     )
     rows = [
         [name, *(f"{each:.2f}" if each else "—" for each in row)] for name, row in ratios.items()
     ]
-    table(["Model", *FORMS.values()], rows)
+    table(["Model", *forms.values()], rows)
     section(
-        "The tokens for each finished task, and how many were finished",
+        f"The tokens for each finished task, and how many were finished{where}",
         "The count holds what a model read for the first time and what it wrote. The page of the "
         "form counts in each task, and a failed task adds its tokens to those of the finished "
         "ones.",
     )
     rows = [
-        [details["name"], *(tokens(name, form) for form in FORMS)]
+        [details["name"], *(tokens(name, form) for form in forms)]
         for name, details in models.items()
     ]
-    table(["Model", *FORMS.values()], rows)
+    table(["Model", *forms.values()], rows)
 
 
 def tries(run):
     return len(run["tries"])
+
+
+def right(runs, form, most):
+    """The share of a form's runs that are right within so many tries: the mean of the models', by
+    task, so that each model and each task counts as much as another."""
+    by_task = defaultdict(lambda: defaultdict(list))
+    for run in runs:
+        if run["form"] == form:
+            by_task[run["task"]][run["model"]].append(run["passed"] and tries(run) <= most)
+    return {task: mean(map(mean, models.values())) for task, models in by_task.items()}
+
+
+def share_range(shares):
+    """Where the mean lies in 95% of tests whose tasks are drawn from these at random."""
+    draw = random.Random(1)
+    tasks = sorted(shares)
+    means = sorted(mean(shares[draw.choice(tasks)] for _ in tasks) for _ in range(RESAMPLES))
+    return means[int(0.025 * RESAMPLES)], means[int(0.975 * RESAMPLES) - 1]
+
+
+def accuracy_table(models, runs):
+    """How often the models were right in each language, how sure that is, and what it cost."""
+    rows = []
+    for form, title in LANGUAGES.items():
+        row = [title]
+        for most in (1, 5):
+            shares = right(runs, form, most)
+            low, high = share_range(shares)
+            row += [f"{100 * mean(shares.values()):.0f}%", f"{100 * low:.0f}–{100 * high:.0f}%"]
+        ratios = [session_ratio(runs, name, form, details) for name, details in models.items()]
+        rows.append([*row, f"{median(ratios):.2f}", str(sum(run["form"] == form for run in runs))])
+    head = ["Language", "On the first try", "Range", "Within five tries", "Range"]
+    table([*head, "Price of a session", "Runs"], rows)
+
+
+def count_table(keys, runs, key, most):
+    """How many runs of each model or task were right within so many tries, in each language."""
+    rows = []
+    for name, title in keys.items():
+        row = [title]
+        for form in LANGUAGES:
+            these = [run for run in runs if run[key] == name and run["form"] == form]
+            done = sum(run["passed"] and tries(run) <= most for run in these)
+            row.append(f"{done} of {len(these)}")
+        rows.append(row)
+    table([key.capitalize(), *LANGUAGES.values()], rows)
+
+
+def gap(runs, form, other, most):
+    """How much more or less often the models were right in one language than in another within so
+    many tries, and the range of that."""
+    here, there = (right(runs, each, most) for each in (form, other))
+    gaps = {task: here[task] - there[task] for task in here}
+    low, high = share_range(gaps)
+    middle = 100 * mean(gaps.values())
+    return [f"{middle:+.0f} points", f"{100 * low:+.0f} to {100 * high:+.0f}"]
+
+
+def gap_table(runs):
+    """How much more or less often the models were right in Lunite than in each other language."""
+    rows = [
+        [title, *gap(runs, "today", form, 1), *gap(runs, "today", form, 5)]
+        for form, title in LANGUAGES.items()
+        if form != "today"
+    ]
+    head = ["Lunite today, against", "On the first try", "Range", "Within five tries", "Range"]
+    table(head, rows)
+
+
+def order_table(runs):
+    """How sure the order of the languages is: each one against the next, on the first try."""
+    order = sorted(LANGUAGES, key=lambda form: -mean(right(runs, form, 1).values()))
+    rows = [
+        [LANGUAGES[form], LANGUAGES[after], *gap(runs, form, after, 1)]
+        for form, after in zip(order, order[1:])
+    ]
+    table(["Language", "Against the next one", "On the first try", "Range"], rows)
+
+
+def again_table(runs, again):
+    """Whether the runs of December 27 say the same as those that repeated them."""
+    rows = []
+    for form, title in LANGUAGES.items():
+        repeated = [run for run in again if run["form"] == form]
+        if not repeated:
+            continue
+        names = {run["model"] for run in repeated}
+        before = [run for run in runs if run["form"] == form and run["model"] in names]
+        row = [title]
+        for most in (1, 5):
+            for these in (before, repeated):
+                row.append(f"{100 * mean(right(these, form, most).values()):.0f}%")
+        rows.append([*row, f"{len(before)} and {len(repeated)}"])
+    head = ["Language", "First try, December 27", "December 29"]
+    table([*head, "Within five, December 27", "December 29", "Runs"], rows)
 
 
 def finished_table(models, runs):
@@ -561,12 +670,74 @@ def habit_table(models, runs):
     table(["Habit", *(details["name"] for details in models.values())], rows)
 
 
+def failure_table(runs):
+    """How the first tries failed in each language."""
+
+    def kind(run):
+        failure = run["tries"][0]["failure"]
+        if failure is None:
+            return "Right"
+        if "with this error" not in failure:
+            return SLOW if mistake(failure) == SLOW else WRONG
+        starts = not failure.startswith("The program doesn't run")
+        return "An error in a check" if starts else "The program doesn't start"
+
+    found = {form: Counter(kind(run) for run in runs if run["form"] == form) for form in LANGUAGES}
+    names = ["Right", "The program doesn't start", "An error in a check", WRONG, SLOW]
+    rows = [[name, *(str(found[form][name]) for form in LANGUAGES)] for name in names]
+    table(["First try", *LANGUAGES.values()], rows)
+
+
+def language_tables(models, runs, again):
+    """The tables behind the website's benchmarks of agents, in seven languages."""
+    section(
+        "How often the models were right in each language",
+        "The share of answers that passed every hidden check of their task: the first answer, and "
+        "one of at most five. It is the mean of the seven models, each of which counts as much as "
+        "another. The range holds 95% of 2,000 tests of eight tasks, drawn at random from the "
+        "eight with repeats. The price is that of a session of all eight tasks against Python, the "
+        "median of the models.",
+    )
+    accuracy_table(models, runs)
+    section(
+        "How often they were right in Lunite, against each other language",
+        "How many more or fewer answers were right in today's syntax, in points of a percentage, "
+        "with a range drawn in the same way. A range that holds 0 means that the test can't tell "
+        "the two apart.",
+    )
+    gap_table(runs)
+    section(
+        "How sure the order of the languages is",
+        "Each language against the one that comes after it, when the one that was most often right "
+        "on the first try comes first. The range is drawn in the same way.",
+    )
+    order_table(runs)
+    names = {name: details["name"] for name, details in models.items()}
+    tasks = {task: f"`{task}`" for task in dict.fromkeys(run["task"] for run in runs)}
+    section("Right on the first try, by model", "How many runs had a right first answer.")
+    count_table(names, runs, "model", 1)
+    section("Right within five tries, by model", "How many runs ended with a right answer.")
+    count_table(names, runs, "model", 5)
+    section("Right on the first try, by task", "The same runs, by task.")
+    count_table(tasks, runs, "task", 1)
+    section("How the first tries failed", "What stopped the first answer, in each language.")
+    failure_table(runs)
+    section(
+        "The same runs on two days",
+        "The models did Python, Lua, and both syntaxes of Lunite on December 27, 2026, and the "
+        "other languages two days later. That day, they also did some of the first ones again. "
+        "The columns compare the models that did a language on both days.",
+    )
+    again_table(runs, again)
+    price_tables(models, runs, LANGUAGES, ", in seven languages")
+
+
 def main():
-    models, runs, low, sessions = load()
+    models, runs, low, again, sessions = load()
     print("# The tables of the test\n")
     print("`report.py` wrote these tables from the runs in this folder.")
     print("[The test's page](../README.md) describes the tasks, forms, models, and counts.\n")
-    summary(models, runs)
+    price_tables(models, runs, FORMS)
     section(
         "What each finished task took",
         "The four counts of tokens are for each finished task: what a model read for the first "
@@ -632,6 +803,7 @@ def main():
         "syntax refuses each one but the last.",
     )
     habit_table(models, runs)
+    language_tables(models, runs, again)
 
 
 if __name__ == "__main__":
