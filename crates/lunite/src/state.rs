@@ -64,6 +64,10 @@ pub trait Access: fmt::Debug {
     /// outside a call, counts nothing (ADR-0107: one work unit for each 64 bytes in the VM).
     fn spend(&mut self, units: usize) -> Result<(), ErrorKind>;
 
+    /// Counts `units` work units as [`Access::spend`] does, for a number that a script chooses, as
+    /// [`NativeCall::spend_units`] does.
+    fn spend_units(&mut self, units: u64) -> Result<(), ErrorKind>;
+
     /// Calls `function` with `arguments`, which the call borrows, and returns its results, as
     /// counted references that the caller owns.
     fn call(
@@ -91,6 +95,10 @@ impl Access for Vm {
         Ok(())
     }
 
+    fn spend_units(&mut self, _units: u64) -> Result<(), ErrorKind> {
+        Ok(())
+    }
+
     fn call(
         &mut self,
         function: lunite_vm::Value,
@@ -115,6 +123,10 @@ impl Access for NativeCall<'_> {
 
     fn spend(&mut self, units: usize) -> Result<(), ErrorKind> {
         Self::spend(self, units)
+    }
+
+    fn spend_units(&mut self, units: u64) -> Result<(), ErrorKind> {
+        Self::spend_units(self, units)
     }
 
     fn call(

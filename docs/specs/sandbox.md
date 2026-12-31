@@ -313,8 +313,9 @@ after about 12 s to 6 minutes.
 M3 built the counts of tables, collections, and most library functions, and M6.4 those of
 everything else whose work grows with its data (ADR-0107: one work unit for each 64 bytes that the
 VM copies or compares, and counts for compiling, collections, and caught errors). The units come
-from lengths, element counts, and the charges of [`memory.md`](memory.md#charges-and-growth), so a
-script takes the same number on every target.
+from lengths, element counts, and the charges of [`memory.md`](memory.md#charges-and-growth), and
+are counted in 64 bits, so a script takes the same number on every target. That holds on the web
+too, where a length has 32 bits, for a script that asks for more work than 32 bits can count.
 
 The VM counts these units, on top of the instruction itself:
 
@@ -551,11 +552,12 @@ memory is.
   must stop. It lists the operations whose work doesn't grow, which must finish, and fails when a
   library function is in neither group. It also stops work on tuples and lists of 60 levels that
   each hold the level below twice, which would take 2^60 steps. For the same count on every target,
-  the test kit holds 14 scripts with the exact number of instructions and work units that each
-  takes. A test checks them wherever Rust's tests run, and the web harness in a browser
-  ([`../04-quality.md`](../04-quality.md#lunite-testkit)). [`vm.md`](vm.md#tests),
-  [`memory.md`](memory.md#tests), [`stdlib.md`](stdlib.md#tests), and [`lunite.md`](lunite.md#tests)
-  list the tests of each part's units, and of the tasks that pause.
+  the test kit holds 21 scripts with the exact number of instructions and work units that each
+  takes. Seven of them ask for more than 2^32 units, and four of those must then stop at a memory
+  limit, which 32 bits don't hold either. A test checks them wherever Rust's tests run, and the web
+  harness in a browser ([`../04-quality.md`](../04-quality.md#lunite-testkit)).
+  [`vm.md`](vm.md#tests), [`memory.md`](memory.md#tests), [`stdlib.md`](stdlib.md#tests), and
+  [`lunite.md`](lunite.md#tests) list the tests of each part's units, and of the tasks that pause.
 - Invariant 12, built in M6.5: `crates/lunite/tests/process_memory.rs` runs hostile scripts on
   Linux, each in a process of its own, and compares the peak of the memory that the process had,
   which the system reports, with 3 times the limit. One test runs 46 scripts that fill the memory

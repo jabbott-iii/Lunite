@@ -522,6 +522,39 @@ fn a_collection_that_does_not_fit_leaves_nothing_in_the_state() {
 }
 
 #[test]
+fn a_table_longer_than_any_memory_is_refused_by_the_limit_or_else_by_the_system() {
+    let mut lua = state();
+    // Its keys are far apart, so its length is more than 2^49, though it holds about 50 keys.
+    run(
+        &mut lua,
+        "global spread = table.create(0, 100)
+        local last = 1
+        spread[0], spread[1] = true, true
+        for i = 0, 48 do
+          local key = 2 * last + 1
+          spread[key] = true
+          if #spread != key + 1 then
+            spread[key], key = nil, key + 1
+            spread[key] = true
+          end
+          last = key
+        end
+        assert(#spread == last + 1 and last > 1 << 49)",
+    );
+    let copy = |lua: &mut Lua| global::<Vec<Value>>(lua, "spread").map(drop);
+    assert_eq!(copy(&mut lua), Err(Error::Memory));
+    // 1 TB: less than the 16 bytes for each value take, and more than they would for as many values
+    // as 32 bits can count.
+    lua.set_limits(Limits::none().memory(1 << 40));
+    assert_eq!(copy(&mut lua), Err(Error::Limit(Limit::Memory(1 << 40))));
+    lua.set_limits(Limits::none());
+    assert_eq!(
+        global::<String>(&mut lua, "known").map(|known| known.len()),
+        Ok(2000)
+    );
+}
+
+#[test]
 fn a_function_that_yields_gives_back_the_room_of_its_arguments() {
     let mut lua = state();
     run(&mut lua, "global text = ('x'):rep(5000)");

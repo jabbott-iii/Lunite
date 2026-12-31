@@ -630,7 +630,7 @@ fn tmpname(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
         let problem = refusal.problem().unwrap_or_default();
         return Err(raise(call, problem));
     }
-    let made = temporary(&env::temp_dir(), || call.heap().make_seed());
+    let made = temporary(&temporary_directory(), || call.heap().make_seed());
     match made {
         Ok((path, _)) => {
             push_buffer(call, bytes_of(path.clone().into_os_string())).inspect_err(|_| {
@@ -640,6 +640,22 @@ fn tmpname(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
         }
         Err(_) => Err(raise(call, b"unable to generate a unique filename")),
     }
+}
+
+/// Returns the system's directory for temporary files, in which `os.tmpname` and `io.tmpfile` make
+/// theirs with [`temporary`].
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+pub(crate) fn temporary_directory() -> PathBuf {
+    env::temp_dir()
+}
+
+/// Returns an empty path. On `wasm32-unknown-unknown` the standard library has no files, and its
+/// `temp_dir` panics, which would end the host's whole module. [`temporary`] can open a file in no
+/// directory there, so it returns the standard library's error, and the script gets the failure
+/// that a system without room for the file would give it.
+#[cfg(all(target_family = "wasm", target_os = "unknown"))]
+pub(crate) const fn temporary_directory() -> PathBuf {
+    PathBuf::new()
 }
 
 /// Makes a file with a name no file has in `directory`, `lua_` and six letters and digits drawn

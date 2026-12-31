@@ -210,15 +210,16 @@ fn joined(call: &mut NativeCall<'_>, separator: Handle, values: &[Value]) -> Res
         );
         return Err(raise(call, message.as_bytes()));
     }
-    let gaps = text(call.heap(), separator)
-        .len()
-        .saturating_mul(values.len().saturating_sub(1));
     let heap = call.heap();
+    let gaps = wide(values.len().saturating_sub(1));
     let total = strings
         .clone()
-        .map(|string| text(heap, string).len())
-        .fold(gaps, usize::saturating_add);
-    let mut out = buffer(call, total)?;
+        .map(|string| wide(text(heap, string).len()))
+        .fold(
+            wide(text(heap, separator).len()).saturating_mul(gaps),
+            u64::saturating_add,
+        );
+    let mut out = long_buffer(call, total)?;
     let heap = call.heap();
     for (i, string) in strings.enumerate() {
         if i > 0 {
@@ -237,15 +238,49 @@ pub(crate) const fn string_in(value: &Value) -> Option<Handle> {
     }
 }
 
+/// Returns `len`, a length of something in memory, as a `u64`, which holds it on every target.
+pub(crate) fn wide(len: usize) -> u64 {
+    u64::try_from(len).unwrap_or(u64::MAX)
+}
+
 /// Returns an empty buffer for `len` bytes about to be made, after counting a work unit for each
 /// and making room for them under the memory limit, so that the work stops at either limit before
 /// it starts (ADR-0060).
 pub(crate) fn buffer(call: &mut NativeCall<'_>, len: usize) -> Result<Vec<u8>, Error> {
+    long_buffer(call, wide(len))
+}
+
+/// Returns an empty buffer as [`buffer`] does, for a length that a script chooses, which can be
+/// more than a `usize` of 32 bits holds.
+fn long_buffer(call: &mut NativeCall<'_>, len: u64) -> Result<Vec<u8>, Error> {
+    let heap = call.heap();
     let mut buffer = Vec::new();
-    call.heap()
-        .spend(len)
-        .and_then(|()| call.heap().reserve_exact(&mut buffer, len, 1))
+    heap.spend_units(len)
+        .and_then(|()| long_len(heap, &buffer, len, 1))
+        .and_then(|len| heap.reserve_exact(&mut buffer, len, 1))
         .map(|()| buffer)
+}
+
+/// Returns `more`, the elements of `each` bytes about to be added to `buffer`, as the `usize` that
+/// [`Heap::reserve`] takes. A script can choose more of them than a `usize` of 32 bits holds, as in
+/// a browser. The largest `usize`, for which no memory there has room, then stands for the number,
+/// once the memory limit has checked the whole of it. So the script gets the same error on every
+/// target.
+///
+/// # Errors
+///
+/// Returns [`Error::MemoryLimit`] when a number of more than 32 bits would pass the memory limit.
+pub(crate) fn long_len<T>(
+    heap: &mut Heap,
+    buffer: &[T],
+    more: u64,
+    each: u64,
+) -> Result<usize, Error> {
+    if more > u64::from(u32::MAX) {
+        let needed = wide(buffer.len()).saturating_add(more);
+        heap.make_room(needed.saturating_mul(each))?;
+    }
+    Ok(usize::try_from(more).unwrap_or(usize::MAX))
 }
 
 /// Pushes a new string of `bytes` as a result.
@@ -387,7 +422,7 @@ fn rep(call: &mut NativeCall<'_>) -> Result<(), Error> {
     }
     let total =
         repeated_len(len, sep_len, n).ok_or_else(|| raise(call, b"resulting string too large"))?;
-    let mut buffer = buffer(call, total)?;
+    let mut buffer = long_buffer(call, total)?;
     let heap: &Heap = call.heap();
     let (string, separator) = (
         text(heap, string),
@@ -404,11 +439,12 @@ fn rep(call: &mut NativeCall<'_>) -> Result<(), Error> {
 /// Returns the length of `n` copies, `n` above 0, of a string of `len` bytes with a separator of
 /// `sep` bytes between them, or `None` when PUC-Rio's `str_rep` refuses it: when `n` copies of the
 /// string and the separator together would be longer than the largest integer.
-fn repeated_len(len: usize, sep: usize, n: i64) -> Option<usize> {
-    let wide = |size: usize| u128::try_from(size).unwrap_or(u128::MAX);
-    let (len, sep) = (wide(len), wide(sep));
+fn repeated_len(len: usize, sep: usize, n: i64) -> Option<u64> {
+    let (len, sep) = (u128::from(wide(len)), u128::from(wide(sep)));
     let whole = (len + sep) * u128::from(n.unsigned_abs());
-    (whole <= MAX_SIZE).then(|| usize::try_from(whole - sep).unwrap_or(usize::MAX))
+    (whole <= MAX_SIZE)
+        .then_some(whole - sep)
+        .and_then(|total| u64::try_from(total).ok())
 }
 
 /// Runs `task` on a matcher of the string `pattern` in the string `subject`, whose budget is the
@@ -426,8 +462,7 @@ fn with_matcher<T>(
     let mut matcher = Matcher::new(text(heap, subject), text(heap, pattern), budget);
     let found = task(&mut matcher);
     let steps = matcher.steps();
-    call.heap()
-        .spend(usize::try_from(steps).unwrap_or(usize::MAX))?;
+    call.heap().spend_units(steps)?;
     found.map_err(|stop| stopped(call, stop))
 }
 
@@ -691,19 +726,18 @@ fn add_template(
 ) -> Result<(), Error> {
     let heap: &Heap = call.heap();
     let measured =
-        expand(text(heap, template), found).try_fold((before.len(), 0), |(len, parts), part| {
+        expand(text(heap, template), found).try_fold((0_u64, 0), |(len, parts), part| {
             part.map(|part| {
-                let more = part_bytes(heap, subject, &part).len();
+                let more = wide(part_bytes(heap, subject, &part).len());
                 (len.saturating_add(more), parts + 1)
             })
         });
-    let (len, parts): (usize, usize) = measured.map_err(|message| raise(call, &message))?;
+    let (len, parts): (_, usize) = measured.map_err(|message| raise(call, &message))?;
     // The two parts of a `%` may both be empty, so their bytes may count nothing for it.
     call.heap()
         .spend(parts / 2)
-        .and_then(|()| add(call, buffer, subject, &[Part::Subject(before.clone())]))
-        .and_then(|()| call.heap().spend(len - before.len()))
-        .and_then(|()| call.heap().reserve(buffer, len - before.len(), 1))
+        .and_then(|()| add(call, buffer, subject, &[Part::Subject(before)]))
+        .and_then(|()| format::long_room(call, buffer, len))
         .map(|()| {
             let heap: &Heap = call.heap();
             // The first pass found no error in the template.

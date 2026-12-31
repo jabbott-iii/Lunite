@@ -87,6 +87,17 @@ nil
 2	false	bad argument #3 to 'utf8.offset' (position out of bounds)
 2	false	bad argument #3 to 'utf8.offset' (position out of bounds)
 2	false	bad argument #2 to 'utf8.offset' (number expected, got no value)
+2	false	bad argument #3 to 'utf8.codepoint' (out of bounds)
+1	true
+2	false	bad argument #3 to 'utf8.codepoint' (out of bounds)
+2	false	bad argument #2 to 'utf8.codepoint' (out of bounds)
+2	false	bad argument #2 to 'utf8.len' (initial position out of bounds)
+2	false	bad argument #3 to 'utf8.len' (final position out of bounds)
+0
+nil
+nil
+2	false	bad argument #3 to 'utf8.offset' (position out of bounds)
+2	false	bad argument #3 to 'utf8.offset' (position out of bounds)
 0	97
 1	241
 3	8364
@@ -107,4 +118,4 @@ nil
 true	true	false
 true	-1
 2	false	bad argument #1 to '?' (string expected, got table)
-2	false	utf8.lua:142: bad argument #1 to 'for iterator' (string expected, got table)
+2	false	utf8.lua:157: bad argument #1 to 'for iterator' (string expected, got table)

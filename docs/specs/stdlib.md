@@ -83,7 +83,7 @@ A function whose work grows with its arguments counts that work against the inst
 before it starts wherever it knows the work's size first. [`sandbox.md`](sandbox.md#work-units)
 lists the units of each library, and [Libraries](#libraries) below gives the rules of each function.
 M3 built the counts of the functions that go through bytes or elements, and M6.4 those of the rest
-(ADR-0107: one work unit for each 64 bytes in the VM, and one for each byte in the library). Four
+(ADR-0107: one work unit for each 64 bytes in the VM, and one for each byte in the library). Five
 rules hold in every library:
 
 - A function that copies a string, or reads a whole one, counts a work unit for each of its bytes: a
@@ -93,9 +93,14 @@ rules hold in every library:
   lookup, a comparison, and a collection. Each call that it makes counts one unit.
 - An argument error whose function no call names searches the loaded libraries for one, and counts a
   unit for each key it looks at.
+- A number that a script chooses, such as the length of `string.rep`'s result, the size in `c10` of
+  `string.pack`, or the length `#t` of a table whose keys are far apart, counts whole on every
+  target. It is a `u64` until the limits have checked it, because a `usize` has only 32 bits on the
+  web.
 - In a task made to pause, the functions that began to count in M6.4 finish near the end of a
   slice, because they count with `NativeCall::spend`. Those that counted before count with
-  `Heap::spend`, which ends the task ([`sandbox.md`](sandbox.md#tasks-that-pause)).
+  `Heap::spend` or `Heap::spend_units`, which end the task
+  ([`sandbox.md`](sandbox.md#tasks-that-pause)).
 
 ## Memory
 
@@ -500,8 +505,15 @@ code settled what the design left open:
 - `io.tmpfile` and `os.tmpname` make a file named `lua_` and six letters and digits, as `mkstemp`
   names one, in the system's directory for temporary files, drawn from `Heap::make_seed`.
   `io.tmpfile` removes its name at once, and `os.tmpname` raises
-  `unable to generate a unique filename` after 100 names that files already have. Since M6.5,
-  `os.tmpname` removes its file again when the file's name has no room under the memory limit.
+  `unable to generate a unique filename` after 100 names that files already have, or when the
+  system can't make the file. Since M6.5, `os.tmpname` removes its file again when the file's name
+  has no room under the memory limit.
+- On the web, Rust's standard library reaches no files and no programs. With `Unrestricted`, every
+  function that would reach one gives the script the failure it has for an error of the disk:
+  `io.open` returns `nil`, a message that ends in `Input/output error`, and 5, and `os.tmpname`
+  raises its error. A directory policy can't find its directory there, so it refuses even the paths
+  that it allows elsewhere, with `path outside the allowed directory`. None of these functions ends
+  the host's module.
 - `loadfile` and `dofile` read a chunk as `luaL_loadfilex` does: past a byte order mark and a first
   line that starts with `#`, which keeps the lines' numbers, and past that line's line feed when a
   precompiled chunk follows it, at most the state's source length, and named after the file, or
@@ -1179,6 +1191,9 @@ The `#` keeps an ID from reading as a number or as an address.
   `crates/lunite/tests/process_memory.rs` measures the memory of a process that runs them, as
   [`sandbox.md`](sandbox.md#tests) describes for its invariants 12 and 13.
   `crates/stdlib/tests/os.rs` checks that `os.tmpname` leaves no file whose name has no room.
+- Files on the web: `xtask/webtest/unrestricted.lit` calls the functions that reach files in a state
+  with `Unrestricted`. The web harness checks what each gives in a browser, and its own tests check
+  what each gives natively ([`04-quality.md`](../04-quality.md#lunite-webtest)).
 - Invariant 3: the allowlist test in `hostile_sandbox.rs`.
 - Invariant 4: a property test on generated bit patterns, including every class of special value.
   Built in M3.8 as `crates/stdlib/tests/format.rs`: 20,000 floats made from random bits, subnormal

@@ -39,6 +39,11 @@ pub(crate) const fn code_units(instructions: usize) -> usize {
     instructions / (UNIT_BYTES / INSTRUCTION_BYTES)
 }
 
+/// Returns `count`, of things in memory, as a `u64`, which holds it on every target.
+pub(crate) fn wide(count: usize) -> u64 {
+    u64::try_from(count).unwrap_or(u64::MAX)
+}
+
 /// A count of work units, which stops at `u64::MAX`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Work {
@@ -63,9 +68,14 @@ impl Work {
         self.units.set(self.units.get().saturating_add(1));
     }
 
-    /// Counts `units` units.
+    /// Counts `units` units, a number that data in memory gives.
     pub(crate) fn add(&self, units: usize) {
-        let units = u64::try_from(units).unwrap_or(u64::MAX);
+        self.add_units(wide(units));
+    }
+
+    /// Counts `units` units, a number that a script may have chosen, which a `usize` of 32 bits may
+    /// not hold.
+    pub(crate) fn add_units(&self, units: u64) {
         self.units.set(self.units.get().saturating_add(units));
     }
 
@@ -77,8 +87,7 @@ impl Work {
     /// Counts the units of going through parts that count `charge` bytes in the meter, such as a
     /// table's slots and nodes, whose charges are the same on every target.
     pub(crate) fn add_charge(&self, charge: u64) {
-        self.units
-            .set(self.units.get().saturating_add(charge / UNIT_BYTES as u64));
+        self.add_units(charge / UNIT_BYTES as u64);
     }
 }
 
@@ -98,6 +107,10 @@ mod tests {
         work.step();
         work.add(4);
         work.step();
+        assert_eq!(work.units(), 6);
+        work.add_units(1 << 40);
+        assert_eq!(work.units(), (1 << 40) + 6);
+        work.take_back(1 << 40);
         assert_eq!(work.units(), 6);
         work.take_back(2);
         assert_eq!(work.units(), 4);
@@ -123,6 +136,8 @@ mod tests {
         work.add(usize::MAX);
         work.add(usize::MAX);
         work.step();
+        assert_eq!(work.units(), u64::MAX);
+        work.add_units(u64::MAX);
         assert_eq!(work.units(), u64::MAX);
         work.add_charge(u64::MAX);
         assert_eq!(work.units(), u64::MAX);

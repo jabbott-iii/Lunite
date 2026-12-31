@@ -283,6 +283,28 @@ fn work_left_counts_down_from_the_instruction_limit_and_spend_stops_at_it() {
 }
 
 #[test]
+fn spend_units_counts_a_number_that_32_bits_do_not_hold_whole() {
+    const LIMIT: u64 = (1 << 40) + 5;
+    let refused = Err(Error::InstructionLimit { limit: LIMIT });
+    let mut heap = Heap::with_seed(1);
+    heap.set_limits(Limits::default().instructions(LIMIT));
+    assert_eq!(heap.spend_units(LIMIT + 1), refused);
+    assert_eq!(heap.work_units(), 0, "a refused count counts nothing");
+    assert_eq!(heap.spend_units(1 << 40), Ok(()));
+    assert_eq!(heap.work_units(), 1 << 40);
+    assert_eq!(heap.spend_units(6), refused);
+    assert_eq!(heap.spend_units(5), Ok(()));
+    assert_eq!(heap.work_left(), Some(0));
+    heap.set_limits(Limits::none());
+    assert_eq!(heap.spend_units(u64::MAX), Ok(()));
+    assert_eq!(
+        heap.work_units(),
+        u64::MAX,
+        "the count stops at its largest"
+    );
+}
+
+#[test]
 fn make_room_collects_once_before_it_refuses_and_counts_nothing() {
     let mut heap = Heap::with_seed(1);
     heap.set_limits(Limits::default().memory(1000));

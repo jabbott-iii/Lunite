@@ -15,6 +15,7 @@ use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, 
 
 use crate::arguments::{raise_of, table_handle, type_error, type_name, value};
 use crate::base::{loaded, set};
+use crate::string::{long_len, wide};
 
 /// What a function that reads another collection's values takes, as its argument errors name it.
 pub(crate) const SOURCES: &str = "list, tuple, set, or table";
@@ -178,9 +179,16 @@ pub(crate) fn source_values(call: &mut NativeCall<'_>, n: usize) -> Result<Vec<V
 /// Returns an empty list of values for the `len` that the caller fills it with, after counting a
 /// work unit for each and making room for the list under the memory limit (ADR-0109).
 pub(crate) fn values_buffer(heap: &mut Heap, len: usize) -> Result<Vec<Value>, Error> {
+    long_values_buffer(heap, wide(len))
+}
+
+/// Returns an empty list of values as [`values_buffer`] does, for a length that a script chooses,
+/// which can be more than a `usize` of 32 bits holds.
+fn long_values_buffer(heap: &mut Heap, len: u64) -> Result<Vec<Value>, Error> {
     let mut values = Vec::new();
-    heap.spend(len)
-        .and_then(|()| heap.reserve_exact(&mut values, len, VALUE_BYTES))
+    heap.spend_units(len)
+        .and_then(|()| long_len(heap, &values, len, VALUE_BYTES))
+        .and_then(|len| heap.reserve_exact(&mut values, len, VALUE_BYTES))
         .map(|()| values)
 }
 
@@ -198,11 +206,12 @@ fn elements_of(heap: &mut Heap, sequence: Handle) -> Result<Vec<Value>, Error> {
 }
 
 /// Returns the values of the table `table` names at the keys 0 to `#t - 1`, without metamethods,
-/// each a counted reference that the caller owns, after counting a work unit for each. The table
-/// holds every one of them already, so the list is no longer than the table.
+/// each a counted reference that the caller owns, after counting a work unit for each. A script
+/// chooses `#t`: it is one more than some key of the table whose next key is missing, and a few
+/// keys far apart can put it past any length that a list has.
 fn sequence(heap: &mut Heap, table: Handle) -> Result<Vec<Value>, Error> {
     heap.table_length(table).and_then(|length| {
-        values_buffer(heap, usize::try_from(length).unwrap_or(usize::MAX)).and_then(|mut values| {
+        long_values_buffer(heap, length.unsigned_abs()).and_then(|mut values| {
             (0..length)
                 .try_for_each(|key| {
                     heap.table_get(table, Value::Integer(key))

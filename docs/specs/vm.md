@@ -673,13 +673,17 @@ since M3.22 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
   limit, and reads the units left with `Heap::work_left`, so work it measures as it goes, such as
   the pattern matcher's steps, stops before it passes the limit (ADR-0060). Since M6.4,
   `NativeCall::spend` does the same, but lets a task that may pause go on, as the next point says,
-  and `NativeCall::raw_equal` compares two values as `is` does and counts it.
+  and `NativeCall::raw_equal` compares two values as `is` does and counts it. Both `spend` functions
+  take a `usize`, which has only 32 bits on the web. A script can choose a larger number, as in
+  `('x'):rep(1 << 40)`, so `Heap::spend_units` and `NativeCall::spend_units` take such a number as a
+  `u64`, and it counts alike on every target.
 - **Work inside an instruction of a task that may pause.** A pause falls between instructions, so a
   budget that runs out inside one would end the task. `crates/vm/src/vm/budget.rs` holds what
   happens instead, wherever the task could pause at that point (ADR-0107):
   - `Vm::spend`, which `NativeCall::spend` calls, counts the units and lets the work go on as long
-    as the call has taken no more than twice its limit. It is for work that grows only as fast as
-    its data, such as copying a string.
+    as the call has taken no more than twice its limit. `Vm::spend_units` does so for
+    `NativeCall::spend_units`. Both are for work that grows only as fast as its data, such as
+    copying a string, or that the memory limit bounds, such as a list of a table's elements.
   - `Vm::within_budget` runs an operation that was refused again, with one whole budget of its own.
     It is for work that can make far more than it is given, such as repeating a list.
 - **The memory limit.** Every allocation admits its charge before it allocates
@@ -692,7 +696,9 @@ since M3.22 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
   makes room for the buffer first. Since M6.5,
   [`memory.md`](memory.md#what-the-memory-limit-counts) has one rule for every such buffer, and a
   native function follows it with these:
-  - `Heap::reserve` and `Heap::reserve_exact` check a buffer against the limit and grow it.
+  - `Heap::reserve` and `Heap::reserve_exact` check a buffer against the limit and grow it. They
+    take a `usize`, so a function checks a number that a script chose and that 32 bits don't hold
+    with `Heap::make_room` first, and the script gets the limit's error on every target.
   - `NativeCall::holding` sets a buffer aside while the function calls back into the VM.
   - `Heap::create_string_from` makes a string of a buffer without a second copy, and
     `NativeCall::write_output_string` writes a string to the output without one.
@@ -1430,12 +1436,12 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `Value::from_number_text` on each form of numeral. Since M3.7, `crates/vm/tests/natives.rs` checks
   a native function's values: kept between calls, counted at 16 bytes each, released when the
   function is freed or a value is set again, followed by the loop collector, refused when stale, and
-  stopped at the memory limit; and `Heap::spend`, `Heap::work_left`, and `Heap::make_room` at their
-  limits (ADR-0060). Since M3.15, `crates/vm/tests/clock.rs` checks that a state starts with no
-  clock, that a native function reads the clock `Vm::set_clock` gave each time it asks, and that
-  `Vm::set_clock` replaces the clock or takes it away; and unit tests in `crates/vm/src/clock.rs`
-  check `SystemClock`'s whole seconds on both sides of the epoch, its time against the system's,
-  and its processor time against the time since it was made.
+  stopped at the memory limit; and `Heap::spend`, `Heap::spend_units`, `Heap::work_left`, and
+  `Heap::make_room` at their limits (ADR-0060). Since M3.15, `crates/vm/tests/clock.rs` checks that
+  a state starts with no clock, that a native function reads the clock `Vm::set_clock` gave each
+  time it asks, and that `Vm::set_clock` replaces the clock or takes it away; and unit tests in
+  `crates/vm/src/clock.rs` check `SystemClock`'s whole seconds on both sides of the epoch, its time
+  against the system's, and its processor time against the time since it was made.
 - `Vm::load_text_with`, since M3.24: the example in its docs checks that a name a chunk compiled
   with `TopLevel::Globals` assigns is a global the next chunk reads, and
   `crates/lunite/tests/api.rs` checks it through `Chunk::top_level`.

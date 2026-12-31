@@ -161,7 +161,7 @@ impl NativeCall<'_> {
     ///
     /// It is for work that grows only as fast as the data it is done on, such as writing a string.
     /// Work that makes more than it is given, such as repeating a string, counts with
-    /// [`Heap::spend`], which refuses it in a task too.
+    /// [`Heap::spend`] or [`Heap::spend_units`], which refuse it in a task too.
     ///
     /// # Example
     ///
@@ -197,6 +197,47 @@ impl NativeCall<'_> {
     /// [`OnLimit::Pause`]: crate::OnLimit::Pause
     pub fn spend(&mut self, units: usize) -> Result<(), Error> {
         self.vm.spend(units)
+    }
+
+    /// Counts `units` work units as [`NativeCall::spend`] does, for a number that a script chooses,
+    /// as [`Heap::spend_units`] is for. The length `#t` of a table is one: a few keys far apart can
+    /// put it past what a `usize` of 32 bits holds. A task goes on past its budget here too, so
+    /// something else has to bound such work, as the memory limit bounds a list of the elements.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InstructionLimit`], and counts nothing.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, Limits, NativeCall, Value, Vm};
+    ///
+    /// /// Counts the elements of its first argument, a table, before it would read them.
+    /// fn read_all(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    ///     let length = match call.arguments() {
+    ///         &[Value::Table(table), ..] => call.heap().table_length(table)?,
+    ///         _ => 0,
+    ///     };
+    ///     call.spend_units(length.unsigned_abs())
+    /// }
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// let mut vm = Vm::with_seed(1)?;
+    /// let table = vm.heap_mut().create_table(0, 0)?;
+    /// if let Value::Table(table) = table {
+    ///     for key in [0, 1, 2] {
+    ///         vm.heap_mut().table_set(table, Value::Integer(key), Value::Integer(key))?;
+    ///     }
+    /// }
+    /// vm.heap_mut().set_limits(Limits::default().instructions(2));
+    /// let read_all = vm.heap_mut().create_native(read_all)?;
+    /// assert_eq!(vm.call(read_all, &[table]), Err(Error::InstructionLimit { limit: 2 }));
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn spend_units(&mut self, units: u64) -> Result<(), Error> {
+        self.vm.spend_units(units)
     }
 
     /// Runs `operation` while the `len` elements of `each` bytes of a buffer that the native

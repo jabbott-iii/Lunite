@@ -1,0 +1,21 @@
+-- What the functions that reach files do in a state that may reach every file. A browser has no
+-- files, so there each of them must fail as it does on a system that refuses it, and none may end
+-- the module. The web harness runs this script, and src/check.rs holds what it must print in a
+-- browser and on the targets that have files.
+
+-- Nothing is at this path on any target.
+local missing = 'no such folder/file'
+print(io.open(missing))
+print(io.open(missing, 'w'))
+print(pcall(io.lines, missing))
+print(loadfile(missing))
+print(pcall(dofile, missing))
+print(pcall(require, 'no_such_module'))
+print(os.remove(missing))
+print(os.rename(missing, missing))
+
+-- Each of these makes a file of its own, which the script then removes or closes.
+local made, name = pcall(os.tmpname)
+print(made, made and os.remove(name) or name)
+local file, message, code = io.tmpfile()
+print(io.type(file), message, code, file and file:close())

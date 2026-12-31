@@ -6,6 +6,7 @@
 //! the end of a call must not end the task (ADR-0107).
 
 use super::Vm;
+use crate::work::wide;
 use crate::{Error, Heap};
 
 impl Vm {
@@ -24,10 +25,20 @@ impl Vm {
         if units == 0 {
             return Ok(());
         }
-        self.heap.spend(units).or_else(|refused| {
+        self.spend_units(wide(units))
+    }
+
+    /// Counts `units` work units as [`Vm::spend`] does, for a number that a script chooses, as
+    /// [`Heap::spend_units`] describes.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InstructionLimit`], and counts nothing.
+    pub(super) fn spend_units(&mut self, units: u64) -> Result<(), Error> {
+        self.heap.spend_units(units).or_else(|refused| {
             self.pausing()
                 .filter(|_| self.heap.may_overrun())
-                .map(|_| self.heap.work.add(units))
+                .map(|_| self.heap.work.add_units(units))
                 .ok_or(refused)
         })
     }

@@ -1,14 +1,15 @@
 //! Runs a case's script or saved input through `lunite`'s API, and checks what it printed, as
 //! the conformance runner in `crates/lunite/tests/conformance.rs` does. It also checks what the
-//! test kit's counted scripts take, as `crates/lunite/tests/work_units.rs` does, and uses the script
-//! crate compiled into the module, as a host does.
+//! test kit's counted scripts take, as `crates/lunite/tests/work_units.rs` does, uses the script
+//! crate compiled into the module, as a host does, and checks what the functions that reach files
+//! do where there are none.
 
 use std::cell::RefCell;
 use std::fmt::Write as _;
 use std::rc::Rc;
 use std::time::Duration;
 
-use lunite::{ChunkMode, Clock, Libraries, Limits, Lua, ModuleGraph, Options};
+use lunite::{ChunkMode, Clock, Error, Libraries, Limit, Limits, Lua, ModuleGraph, Options, Value};
 use lunite_testkit::wrong_counts;
 
 use crate::files::{Embedded, FolderLoader};
@@ -38,6 +39,47 @@ Hello, web!
 HELLO, WEB!
 module 'lunite_fixture.words' is private to crate 'lunite_fixture'
 nil\tnil
+";
+
+/// A script that calls each function that reaches files, but for those that run a command.
+const REACHES_FILES: &[u8] = include_bytes!("../unrestricted.lit");
+
+/// What [`REACHES_FILES`] prints on a target that has files, where only the last two lines tell of
+/// one.
+#[cfg(not(all(target_family = "wasm", target_os = "unknown")))]
+const REACHES_FILES_PRINTS: &[u8] = b"\
+nil\tno such folder/file: No such file or directory\t2
+nil\tno such folder/file: No such file or directory\t2
+false\tcannot open file 'no such folder/file' (No such file or directory)
+nil\tcannot open no such folder/file: No such file or directory
+false\tcannot open no such folder/file: No such file or directory
+false\tmodule 'no_such_module' not found:
+\tno field package.preload['no_such_module']
+\tno file './no_such_module.lit'
+\tno file './no_such_module/init.lit'
+nil\tno such folder/file: No such file or directory\t2
+nil\tNo such file or directory\t2
+true\ttrue
+file\tnil\tnil\ttrue
+";
+
+/// What [`REACHES_FILES`] prints in a browser. Rust's standard library has no files there, so each
+/// operation gives an error with no number of a system's, which reads as C's `EIO`.
+#[cfg(all(target_family = "wasm", target_os = "unknown"))]
+const REACHES_FILES_PRINTS: &[u8] = b"\
+nil\tno such folder/file: Input/output error\t5
+nil\tno such folder/file: Input/output error\t5
+false\tcannot open file 'no such folder/file' (Input/output error)
+nil\tcannot open no such folder/file: Input/output error
+false\tcannot open no such folder/file: Input/output error
+false\tmodule 'no_such_module' not found:
+\tno field package.preload['no_such_module']
+\tno file './no_such_module.lit'
+\tno file './no_such_module/init.lit'
+nil\tno such folder/file: Input/output error\t5
+nil\tInput/output error\t5
+false\tunable to generate a unique filename
+nil\tInput/output error\t5\tnil
 ";
 
 /// The clock of every state that runs a script of the repository or a saved input: always at the
@@ -132,18 +174,24 @@ pub(crate) fn work_units() -> Result<(), String> {
     all_right(&wrong_counts(ends))
 }
 
-/// Runs `source` in a fresh state with hash seed 0, every library, and no limit but `limit`
-/// instructions and work units, as a chunk that error messages call `counted`. Returns whether it
-/// ended.
-fn ends(source: &str, limit: u64) -> bool {
+/// Runs `source` in a fresh state with hash seed 0, every library, and no limits but `limit`
+/// instructions and work units, and `memory` bytes, if given, as a chunk that error messages call
+/// `counted`. With a memory limit it gets a function that takes a `Vec`, as [`wrong_counts`] asks.
+/// Returns whether it ended: by reaching the memory limit when there is one, and without an error
+/// otherwise.
+fn ends(source: &str, memory: Option<u64>, limit: u64) -> bool {
     let options = Options::default()
         .hash_seed(0)
         .limits(Limits::none())
         .clock(Epoch)
         .libraries(Libraries::ALL);
     let mut lua = Lua::new(options).expect(OPENS);
-    lua.set_limits(Limits::none().instructions(limit));
-    lua.load(source).name("=counted").exec().is_ok()
+    let to_vec = memory.map(|_| lua.create_function(|_, _: Vec<Value>| Ok(())));
+    let arguments = to_vec.map(|to_vec| Value::Function(to_vec.expect(OPENS)));
+    let limits = Limits::none().instructions(limit);
+    lua.set_limits(memory.map_or(limits, |memory| limits.memory(memory)));
+    let ended = lua.load(source).name("=counted").args(arguments).exec();
+    ended == memory.map_or(Ok(()), |memory| Err(Error::Limit(Limit::Memory(memory))))
 }
 
 /// Returns `wrong`, a line for each thing that went wrong, as an error, or no error for no line.
@@ -176,6 +224,20 @@ fn with_the_crate(source: &[u8], expected: &[u8]) -> Result<(), String> {
         runs.push(run_in(lua, "host.lit", source)?);
     }
     compare(&runs, expected, None)
+}
+
+/// Checks what the functions that reach files give a script that may reach every file, as
+/// [`with_every_file`] runs [`REACHES_FILES`]. Returns what failed.
+pub(crate) fn reaches_files() -> Result<(), String> {
+    with_every_file(REACHES_FILES, REACHES_FILES_PRINTS)
+}
+
+/// Runs `source` in a fresh state whose host allows every file, with hash seed 0 and otherwise the
+/// options of a trusted state. It must print `expected`. Returns what failed.
+fn with_every_file(source: &[u8], expected: &[u8]) -> Result<(), String> {
+    let lua = Lua::new(Options::trusted().hash_seed(0)).expect(OPENS);
+    let run = run_in(lua, "unrestricted.lit", source)?;
+    compare(&[run], expected, None)
 }
 
 /// Runs `source` in `lua`, a fresh state, under the chunk name `@` and `file`, and returns what
@@ -294,8 +356,8 @@ fn first_difference(printed: &[u8], expected: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        Printed, Run, all_right, compare, ends, holds_an_address, input, run, script, script_crate,
-        with_the_crate, work_units,
+        Printed, Run, all_right, compare, ends, holds_an_address, input, reaches_files, run,
+        script, script_crate, with_every_file, with_the_crate, work_units,
     };
     use crate::files::Embedded;
 
@@ -442,8 +504,20 @@ mod tests {
     #[test]
     fn a_counted_script_ends_only_within_its_limit() {
         // `return 1` takes two instructions.
-        assert!(ends("return 1", 2));
-        assert!(!ends("return 1", 1));
+        assert!(ends("return 1", None, 2));
+        assert!(!ends("return 1", None, 1));
+    }
+
+    #[test]
+    fn a_counted_script_with_a_memory_limit_ends_only_by_reaching_it() {
+        let grows = "local s = 'x' while true do s = s + s end";
+        assert!(ends(grows, Some(1 << 20), 100_000));
+        assert!(!ends(grows, Some(1 << 20), 10));
+        // The function that it gets takes a table that fits.
+        let passes = format!("local to_vec = ... to_vec({{0, 1}}) {grows}");
+        assert!(ends(&passes, Some(1 << 20), 100_000));
+        assert!(!ends("return 1", Some(1 << 20), 2));
+        assert!(!ends("error('stop')", None, 100_000));
     }
 
     #[test]
@@ -469,6 +543,23 @@ mod tests {
             Err(
                 "line 1: printed Some(\"Hello, you!\\n\"), expected Some(\"Hello!\\n\")".to_owned()
             )
+        );
+    }
+
+    #[test]
+    fn a_trusted_state_makes_temporary_files_and_finds_no_missing_one() {
+        assert_eq!(reaches_files(), Ok(()));
+    }
+
+    #[test]
+    fn the_script_that_reaches_files_fails_when_it_stops_or_prints_other_output() {
+        assert_eq!(
+            with_every_file(b"print('opened')\nerror('stop')", b"opened\n"),
+            Err("stopped with: unrestricted.lit:2: stop\nafter printing:\nopened\n".to_owned())
+        );
+        assert_eq!(
+            with_every_file(b"print('opened')", b"closed\n"),
+            Err("line 1: printed Some(\"opened\\n\"), expected Some(\"closed\\n\")".to_owned())
         );
     }
 

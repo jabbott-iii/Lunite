@@ -1,8 +1,8 @@
-//! `lunite-webtest` is the WebAssembly module that the browser test harness runs. It checks the
-//! conformance and extension scripts, their stored collection logs, the saved fuzz inputs, the test
-//! kit's scripts whose work is counted, and a script crate compiled into it through the API of the
-//! `lunite` crate, in a browser, and hands its report to the page that loaded it, as the
-//! [quality document] describes.
+//! `lunite-webtest` is the WebAssembly module that the browser test harness runs. In a browser, and
+//! through the API of the `lunite` crate, it checks the conformance and extension scripts, their
+//! stored collection logs, the saved fuzz inputs, the test kit's scripts whose work is counted, a
+//! script crate compiled into it, and what a script gets that asks for files where there are none.
+//! It hands its report to the page that loaded it, as the [quality document] describes.
 //!
 //! `cargo xtask test --target wasm32-unknown-unknown` builds the crate's binary for
 //! `wasm32-unknown-unknown`, serves it with the page `xtask/webtest/page.html` from a local HTTP
@@ -48,13 +48,19 @@
 //! recorded for it, so that a script stops at the same point in a browser as anywhere else
 //! (ADR-0107: one work unit for each 64 bytes in the VM). The search for what a script takes runs it
 //! again and again under other instruction limits, each time in a fresh state with hash seed 0,
-//! every library, a clock at the Unix epoch, and no other limit.
+//! every library, a clock at the Unix epoch, and no other limit but the memory limit of the scripts
+//! that need one.
 //!
-//! The last case is `xtask/webtest/fixture`, the folder of `lunite-fixture`, a script crate: a Rust
+//! The next case is `xtask/webtest/fixture`, the folder of `lunite-fixture`, a script crate: a Rust
 //! crate that also holds Lunite modules, which Cargo compiles into this module as it does into any
 //! host (ADR-0081). A script requires its modules, twice, each time in a fresh state with hash seed
 //! 0 and otherwise the default options, which grant no file access and no loader. It must get the
 //! modules that the crate exports, and be refused its private one.
+//!
+//! The last case is `xtask/webtest/unrestricted.lit`, which calls the functions that reach files,
+//! once, in a fresh state with hash seed 0 whose host allows every file. A browser has none, and
+//! some of Rust's functions panic there, such as `env::temp_dir`, which would end the module. The
+//! script must get the error of each function instead.
 //!
 //! Each script of the other cases runs in a fresh state with hash seed 0, every library, and no
 //! limits, as the conformance runner's states have them, under the chunk name `@` and its file name

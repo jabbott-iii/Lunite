@@ -24,7 +24,6 @@
 
 use std::cell::RefCell;
 use std::convert::identity;
-use std::env;
 use std::fs::{self, OpenOptions};
 use std::io::{self, SeekFrom};
 use std::path::Path;
@@ -41,7 +40,7 @@ use crate::arguments::{
 use crate::base::{self, CHUNK_START, open_library, push_copy, push_loaded, set};
 use crate::collection::VALUE_BYTES;
 use crate::files::{Access, FileAccess, c_string, system_error};
-use crate::os::{add, exec_result, file_result, refused, shell, temporary};
+use crate::os::{add, exec_result, file_result, refused, shell, temporary, temporary_directory};
 use crate::stream::{Buffering, Closed, Device, Failure, FileHandle, Stream};
 use crate::string::{push_bytes, string_in, text};
 
@@ -1096,7 +1095,7 @@ fn tmpfile(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
         let problem = refusal.problem().unwrap_or_default();
         return Err(raise(call, problem));
     }
-    let made = temporary(&env::temp_dir(), || call.heap().make_seed());
+    let made = temporary(&temporary_directory(), || call.heap().make_seed());
     match made {
         Ok((path, file)) => {
             // The file stays open with no name, as `tmpfile`'s does; where the system can't

@@ -201,13 +201,16 @@ published (M0.2):
 - `expected_from_twin`, which gives what a conformance script must print from the output PUC-Rio
   recorded for its twin, with each `.lua` as `.lit` (ADR-0092). The conformance runner, its binary
   pass, and `lunite-webtest` share it;
-- `wrong_counts` (M6.4), which holds 14 scripts, each with the exact number of instructions and
+- `wrong_counts` (M6.4), which holds 21 scripts, each with the exact number of instructions and
   work units that it takes, and gives a line for each that takes another number. Between them, the
   scripts do every kind of work that counts work units
-  ([`specs/sandbox.md`](specs/sandbox.md#work-units)). A test of `lunite` runs them on every target
-  that runs Rust's tests, and `lunite-webtest` in a browser, so a script stops at the same point on
-  every target. A change to what an operation counts changes these numbers. Before you record a new
-  one, work out from the change how much it must differ.
+  ([`specs/sandbox.md`](specs/sandbox.md#work-units)), and seven ask for more than 2^32 units, which
+  a length of 32 bits doesn't hold. Four of those run under a memory limit of 6 GB or 1 TB, which
+  must stop each once it has counted its work. Without it, three of them would take at least 8 GB of
+  the system's memory. A test of `lunite` runs all 21 on every target that runs Rust's tests, and
+  `lunite-webtest` in a browser, so a script stops at the same point on every target. A change to
+  what an operation counts changes these numbers. Before you record a new one, work out from the
+  change how much it must differ.
 
 A generator is a function that builds a case from the random choices of a `Source`, which records
 each choice. To shrink a failing case, the runner edits that record: it deletes runs of choices and
@@ -441,13 +444,14 @@ next, because a child runs many inputs, and shrinking runs one again alone.
 ### `lunite-webtest`
 
 The WebAssembly test module of the browser harness, in `xtask/webtest/` (M3.25). Rust's test harness
-can't run in a browser, so this module, built for `wasm32-unknown-unknown`, runs the conformance and
-extension scripts, the saved fuzz inputs, the stored collection logs, the test kit's counted
-scripts, and a script crate through `lunite`'s API, and reports each result to the page that loaded
-it, `xtask/webtest/page.html`. `cargo xtask test --target wasm32-unknown-unknown` serves the module
-and the page from a local HTTP server written with the standard library, opens the page in a
-headless browser, and collects the results (ADR-0027: a browser harness of Lunite's own). ADR-0076
-settles how it reports and what it leaves out:
+can't run in a browser, so this module, built for `wasm32-unknown-unknown`, checks scripts through
+`lunite`'s API: the conformance and extension scripts with their stored collection logs, the saved
+fuzz inputs, the test kit's counted scripts, a script crate, and a script that asks for files. It
+reports each result to the page that loaded it, `xtask/webtest/page.html`.
+`cargo xtask test --target wasm32-unknown-unknown` serves the module and the page from a local HTTP
+server written with the standard library, opens the page in a headless browser, and collects the
+results (ADR-0027: a browser harness of Lunite's own). ADR-0076 settles how it reports and what it
+leaves out:
 
 - Its build script builds in the files it reads: `tests/conformance/`, with each twin's recorded
   `.out` file but not the twin, `tests/extensions/`, and `fuzz/regressions/`.
@@ -462,13 +466,18 @@ settles how it reports and what it leaves out:
 - It runs the test kit's counted scripts as one case (M6.4), which it reports as
   `crates/testkit/src/units.rs`. It finds the least instruction limit under which each script ends,
   each time in a fresh state with the hash seed 0, every library, a clock fixed at the start of
-  1970, and no other limit.
-- It uses a script crate last (M4.7): `lunite-fixture`, in `xtask/webtest/fixture/`, which it
+  1970, and no other limit than the memory limit of the scripts that need one.
+- It uses a script crate next (M4.7): `lunite-fixture`, in `xtask/webtest/fixture/`, which it
   depends on, as any host depends on a script crate, so Cargo compiles the crate's modules into it.
   A script requires the root module and the exported one, and is refused the private one. It runs
   twice, each time in a state with the default options and the hash seed 0, which has no file
   access, no loader, and in a browser no clock. The report names the case by the crate's folder. A
   test in `crates/cli/tests/crates.rs` checks that the crate's `src/scripts.rs` is up to date.
+- It runs `xtask/webtest/unrestricted.lit` last, in a state made with `Options::trusted()`, which
+  allows every file. The script calls each function that reaches files, most of them with a path
+  where nothing is. In a browser, each must give the script its error. Rust's standard library has
+  no files there, and some of its functions panic, such as `env::temp_dir`, so a library function
+  that called one would end the whole module.
 - It exports only `main`, and each call returns the next byte of its report, or 0 after its end.
   The report is a line `run <path>` before each case, then `pass <path>`, `fail <path>: <why>`, or
   `skip <path>: <why>`, with the line feeds and other control characters of `<why>` escaped. The

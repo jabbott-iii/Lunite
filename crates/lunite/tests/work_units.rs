@@ -248,18 +248,23 @@ impl Clock for Epoch {
 
 #[test]
 fn a_script_takes_the_same_instructions_and_work_units_on_every_target() {
-    let wrong = wrong_counts(|source, limit| {
+    let wrong = wrong_counts(|source, memory, limit| {
         let options = Options::default()
             .hash_seed(0)
             .limits(Limits::none())
             .clock(Epoch)
             .libraries(Libraries::ALL);
         let mut lua = Lua::new(options).expect("a state");
-        lua.set_limits(Limits::none().instructions(limit));
-        match lua.load(source).name("=counted").exec() {
-            Ok(()) => true,
-            Err(Error::Limit(Limit::Instructions(_))) => false,
-            Err(error) => panic!("{error}\n{source}"),
+        let to_vec = memory.map(|_| lua.create_function(|_, _: Vec<Value>| Ok(())));
+        let arguments = to_vec.map(|to_vec| Value::Function(to_vec.expect("a function")));
+        let limits = Limits::none().instructions(limit);
+        lua.set_limits(memory.map_or(limits, |memory| limits.memory(memory)));
+        let ended = lua.load(source).name("=counted").args(arguments).exec();
+        match (ended, memory) {
+            (Ok(()), None) => true,
+            (Err(Error::Limit(Limit::Memory(reached))), Some(memory)) if reached == memory => true,
+            (Err(Error::Limit(Limit::Instructions(_))), _) => false,
+            (ended, _) => panic!("{ended:?}\n{source}"),
         }
     });
     assert_eq!(wrong, Vec::<String>::new());

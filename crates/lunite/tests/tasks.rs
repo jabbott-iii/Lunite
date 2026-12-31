@@ -393,6 +393,40 @@ fn work_that_grows_with_its_data_overruns_a_slice_by_one_budget_at_most() {
 }
 
 #[test]
+fn a_table_longer_than_any_list_stops_a_task_that_pauses_at_the_memory_limit() {
+    let (mut lua, _printed) = state(Limits::none());
+    let to_vec = lua
+        .create_function(|_, _: Vec<Value>| Ok(()))
+        .expect("a function");
+    // Its keys are far apart, so `#t` is more than 2^49, though it holds about 50 keys.
+    let source = "
+        local to_vec = ...
+        local t, last = table.create(0, 100), 1
+        t[0], t[1] = true, true
+        for i = 0, 48 do
+          local key = 2 * last + 1
+          t[key] = true
+          if #t != key + 1 then
+            t[key], key = nil, key + 1
+            t[key] = true
+          end
+          last = key
+        end
+        assert(#t == last + 1 and last > 1 << 49)
+        to_vec(t)
+    ";
+    let script = function(&mut lua, source);
+    let mut task = lua.spawn(&script, to_vec).expect("a task").pause_on_limit();
+    lua.set_limits(Limits::none().instructions(100_000).memory(6 << 30));
+    // The task may go on past its budget to read what is there already, so the memory limit has to
+    // say that there is no room for a list of so many values.
+    assert_eq!(
+        resume(&mut task, &mut lua),
+        Poll::Failed(Error::Limit(Limit::Memory(6 << 30)))
+    );
+}
+
+#[test]
 fn a_task_that_pauses_among_its_finalizers_runs_the_rest_at_a_later_collection() {
     let (mut lua, _printed) = state(Limits::none());
     let ran = Rc::new(Cell::new(0));

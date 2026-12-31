@@ -21,7 +21,7 @@ use lunite_vm::{Arenas, Error, NativeCall, Notation, Value, format_float, quote,
 use crate::arguments::{
     Text, add, argument, argument_error, check_integer, check_number, check_string, raise,
 };
-use crate::string::push_buffer;
+use crate::string::{long_len, push_buffer, wide};
 
 /// The bytes PUC-Rio's `getformat` takes into a conversion spec before its specifier: the flags,
 /// the digits, and the point.
@@ -503,9 +503,20 @@ fn padded_string(
 /// memory limit for `out` with them, and reserves them, so that the work stops at either limit
 /// before it is done (ADR-0060).
 pub(crate) fn room(call: &mut NativeCall<'_>, out: &mut Vec<u8>, more: usize) -> Result<(), Error> {
-    call.heap()
-        .spend(more)
-        .and_then(|()| call.heap().reserve(out, more, 1))
+    long_room(call, out, wide(more))
+}
+
+/// Counts and makes room for `more` bytes as [`room`] does, for a number that a script chooses,
+/// which can be more than a `usize` of 32 bits holds.
+pub(crate) fn long_room(
+    call: &mut NativeCall<'_>,
+    out: &mut Vec<u8>,
+    more: u64,
+) -> Result<(), Error> {
+    let heap = call.heap();
+    heap.spend_units(more)
+        .and_then(|()| long_len(heap, out, more, 1))
+        .and_then(|more| heap.reserve(out, more, 1))
 }
 
 #[cfg(test)]

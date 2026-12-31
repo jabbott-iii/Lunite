@@ -190,10 +190,11 @@ fn encode(code: u32, out: &mut Vec<u8>) {
 
 /// Returns the position that `i` names in a string of `len` bytes: `i` itself when it isn't
 /// negative, and counted back from the end otherwise, with -1 the last byte; or `None` for one
-/// before the start, where PUC-Rio's `u_posrelat` gives 0.
+/// before the start, where PUC-Rio's `u_posrelat` gives 0. A position that `usize` can't hold on
+/// this target gives the largest one, which is past the end of any string too.
 fn start_of(i: i64, len: usize) -> Option<usize> {
     if i >= 0 {
-        usize::try_from(i).ok()
+        Some(usize::try_from(i).unwrap_or(usize::MAX))
     } else {
         usize::try_from(i.unsigned_abs())
             .ok()
@@ -570,11 +571,15 @@ mod tests {
     fn places_positions_from_either_end() {
         assert_eq!(start_of(0, 3), Some(0));
         assert_eq!(start_of(5, 3), Some(5));
+        assert!(start_of(1 << 32, 3) > Some(3));
+        assert!(start_of(i64::MAX, 3) > Some(3));
         assert_eq!(start_of(-1, 3), Some(2));
         assert_eq!(start_of(-3, 3), Some(0));
         assert_eq!(start_of(-4, 3), None);
         assert_eq!(start_of(i64::MIN, 3), None);
         assert_eq!(end_of(2, 3), 2);
+        assert!(end_of(1 << 32, 3) > 3);
+        assert!(end_of(i64::MAX, 3) > 3);
         assert_eq!(end_of(-1, 3), 2);
         assert_eq!(end_of(-9, 3), 0);
         assert_eq!(end_of(i64::MIN, 3), 0);

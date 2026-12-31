@@ -5,7 +5,7 @@
 //! the module of the web harness, in a browser.
 
 /// The most instructions and work units that a script may take, so that the search for a script's
-/// count ends.
+/// count ends. A script that is recorded with more than half of it may take twice what is recorded.
 const MOST: u64 = 1 << 20;
 
 /// A script, and what it takes.
@@ -19,8 +19,10 @@ struct Counted {
     units: u64,
 }
 
-/// Scripts that between them do each kind of work that counts work units.
-const SCRIPTS: [Counted; 14] = [
+/// Scripts that between them do each kind of work that counts work units. The last three ask for
+/// more work than 32 bits can count, and get an error before any of it is done. No system gives
+/// the memory that the first and the last of these ask for, so none is asked.
+const SCRIPTS: [Counted; 17] = [
     Counted {
         name: "operators on strings",
         source: r#"
@@ -225,48 +227,175 @@ const SCRIPTS: [Counted; 14] = [
         "#,
         units: 1_635,
     },
+    Counted {
+        name: "texts longer than any memory",
+        source: r#"
+            local huge = 1 << 50
+            local function refused(...)
+              local ok, message = pcall(...)
+              assert(not ok and message == 'not enough memory', message)
+            end
+            refused(string.rep, 'x', huge)
+            refused(string.rep, 'x', huge, ', ')
+            refused(string.pack, f'c{huge}', 'x')
+            refused(format, 1, f'>{huge}')
+            refused(function() return f'{1:0>1125899906842624}' end)
+        "#,
+        units: 7_881_299_347_898_619,
+    },
+    Counted {
+        name: "ranges longer than any table",
+        source: r#"
+            local huge = 1 << 50
+            local range = setmetatable({}, {
+              __len = function() return huge end,
+              __index = function(_, key) error(key, 0) end,
+            })
+            local function stops(key, ...)
+              local ok, message = pcall(...)
+              assert(not ok and message == key, message)
+            end
+            stops(0, table.concat, range)
+            stops(huge - 1, table.insert, range, 0, 'x')
+            stops(0, table.remove, range, 0)
+            stops(huge - 1, table.move, range, 0, huge, 1)
+        "#,
+        units: 7_881_299_347_898_488,
+    },
+    Counted {
+        name: "a few keys with a length longer than any list",
+        source: r#"
+            local t, last = table.create(0, 100), 1
+            t[0], t[1] = true, true
+            for i = 0, 48 do
+              local key = 2 * last + 1
+              t[key] = true
+              if #t != key + 1 then
+                t[key], key = nil, key + 1
+                t[key] = true
+              end
+              last = key
+            end
+            assert(#t == last + 1 and last > 1 << 49)
+            for make in [list, tuple, set] do
+              local ok, message = pcall(make, t)
+              assert(not ok and message == 'not enough memory', message)
+            end
+        "#,
+        units: 2_489_189_904_090_428,
+    },
 ];
 
-/// Checks what each script of a fixed list takes, with `ends`, which runs a script under a limit on
-/// its instructions and work units together, and returns whether it ended. Returns a line for each
-/// script that takes another number than the one recorded here, which is the same on every target.
+/// Scripts whose last operation asks for more bytes than a memory limit, given in bytes after each,
+/// which must stop the script once the operation has counted its work. The limits are numbers that
+/// 32 bits can't hold: 6 GB for operations that would otherwise take at least 8 GB of a system that
+/// has them, and 1 TB for the last one, whose 16 bytes for each value would pass 6 GB even if their
+/// number were cut to 32 bits. Before its last operation, a script takes less than 1 MB. Each gets
+/// a Rust function that takes a `Vec`, which only the last one calls.
+const LIMITED: [(Counted, u64); 4] = [
+    (
+        Counted {
+            name: "strings joined into one of 16 GB",
+            source: r#"
+            local s = ('x'):rep(1 << 17)
+            s:join([s] * (1 << 16))
+        "#,
+            units: 17_180_000_268,
+        },
+        6 << 30,
+    ),
+    (
+        Counted {
+            name: "a replacement of 8 GB",
+            source: r#"
+            local s = ('x'):rep(1 << 16)
+            s:gsub('.+', ('%0'):rep(1 << 17))
+        "#,
+            units: 8_590_721_040,
+        },
+        6 << 30,
+    ),
+    (
+        Counted {
+            name: "a field of 8 GB",
+            source: r#"
+            return f'{1:0>8589934592}'
+        "#,
+            units: 8_589_934_607,
+        },
+        6 << 30,
+    ),
+    (
+        Counted {
+            name: "a few keys as a long Vec",
+            source: r#"
+            local to_vec = ...
+            local t, last = table.create(0, 100), 1
+            t[0], t[1] = true, true
+            for i = 0, 48 do
+              local key = 2 * last + 1
+              t[key] = true
+              if #t != key + 1 then
+                t[key], key = nil, key + 1
+                t[key] = true
+              end
+              last = key
+            end
+            to_vec(t)
+        "#,
+            units: 829_729_968_030_809,
+        },
+        1 << 40,
+    ),
+];
+
+/// Checks what each script of a fixed list takes, with `ends`, which runs a script under a memory
+/// limit, if one is given, and under a limit on its instructions and work units together, and
+/// returns whether it ended. A script with a memory limit ends by reaching that limit, and in no
+/// other way. Returns a line for each script that takes another number than the one recorded here,
+/// which is the same on every target.
 ///
 /// `ends` must run each script in a fresh state with hash seed 0, every library, no other limit, and
-/// a clock that stays at the Unix epoch, as a chunk that error messages call `counted`.
-pub fn wrong_counts(mut ends: impl FnMut(&str, u64) -> bool) -> Vec<String> {
-    SCRIPTS
+/// a clock that stays at the Unix epoch, as a chunk that error messages call `counted`. A script
+/// with a memory limit gets one argument, a Rust function that takes a `Vec` of any values. The
+/// others get none, because one more object in the state shifts when the loop collector runs, and
+/// so what they take.
+pub fn wrong_counts(mut ends: impl FnMut(&str, Option<u64>, u64) -> bool) -> Vec<String> {
+    let free = SCRIPTS.iter().map(|script| (script, None));
+    let limited = LIMITED
         .iter()
-        .filter_map(|script| wrong_count(script, &mut ends))
+        .map(|(script, memory)| (script, Some(*memory)));
+    free.chain(limited)
+        .filter_map(|(script, memory)| {
+            wrong_count(script, |limit| ends(script.source, memory, limit))
+        })
         .collect()
 }
 
 /// Returns the line that [`wrong_counts`] gives for `script`, or `None` when it takes what is
-/// recorded.
-fn wrong_count(script: &Counted, ends: &mut impl FnMut(&str, u64) -> bool) -> Option<String> {
-    let Counted {
-        name,
-        source,
-        units,
-    } = *script;
-    if ends(source, units) && !ends(source, units - 1) {
+/// recorded. `ends` returns whether it ends under a limit on its instructions and work units.
+fn wrong_count(script: &Counted, mut ends: impl FnMut(u64) -> bool) -> Option<String> {
+    let Counted { name, units, .. } = *script;
+    if ends(units) && !ends(units - 1) {
         return None;
     }
-    Some(least(source, ends).map_or_else(
-        || format!("{name}: doesn't end within {MOST}"),
+    let most = MOST.max(units.saturating_mul(2));
+    Some(least(most, ends).map_or_else(
+        || format!("{name}: doesn't end within {most}"),
         |least| format!("{name}: takes {least}, and not {units}"),
     ))
 }
 
-/// Returns the least limit under which `source` ends, by bisection, or `None` when it doesn't end
-/// under [`MOST`].
-fn least(source: &str, ends: &mut impl FnMut(&str, u64) -> bool) -> Option<u64> {
-    let (mut low, mut high) = (0, MOST);
-    if !ends(source, high) {
+/// Returns the least limit under which a script ends, by bisection, or `None` when it doesn't end
+/// under `most`. `ends` returns whether it ends under a limit.
+fn least(most: u64, mut ends: impl FnMut(u64) -> bool) -> Option<u64> {
+    let (mut low, mut high) = (0, most);
+    if !ends(high) {
         return None;
     }
     while high - low > 1 {
         let middle = low + (high - low) / 2;
-        if ends(source, middle) {
+        if ends(middle) {
             high = middle;
         } else {
             low = middle;
@@ -277,21 +406,27 @@ fn least(source: &str, ends: &mut impl FnMut(&str, u64) -> bool) -> Option<u64> 
 
 #[cfg(test)]
 mod tests {
-    use super::{MOST, SCRIPTS, wrong_counts};
+    use super::{Counted, LIMITED, MOST, SCRIPTS, wrong_counts};
+
+    /// Returns every script, in order.
+    fn every() -> impl Iterator<Item = &'static Counted> {
+        SCRIPTS
+            .iter()
+            .chain(LIMITED.iter().map(|(script, _)| script))
+    }
 
     /// Returns what the script `source` takes, as recorded.
     fn recorded(source: &str) -> u64 {
-        SCRIPTS
-            .iter()
+        every()
             .find(|script| script.source == source)
             .map(|script| script.units)
-            .expect("a script of the list")
+            .expect("a script of the lists")
     }
 
     #[test]
     fn a_runner_that_counts_as_recorded_gets_no_line() {
         assert_eq!(
-            wrong_counts(|source, limit| limit >= recorded(source)),
+            wrong_counts(|source, _, limit| limit >= recorded(source)),
             Vec::<String>::new()
         );
     }
@@ -300,7 +435,7 @@ mod tests {
     fn a_script_that_takes_one_unit_more_or_less_gets_a_line_with_its_count() {
         let first = &SCRIPTS[0];
         let lines = |takes: u64| {
-            wrong_counts(|source, limit| {
+            wrong_counts(|source, _, limit| {
                 limit
                     >= if source == first.source {
                         takes
@@ -321,6 +456,38 @@ mod tests {
         assert_eq!(
             lines(MOST + 1),
             [format!("{}: doesn't end within 1048576", first.name)]
+        );
+    }
+
+    #[test]
+    fn a_count_cut_to_32_bits_gets_a_line() {
+        let cut = u64::from(u32::MAX);
+        let huge: Vec<&Counted> = every().filter(|script| script.units > cut).collect();
+        assert_eq!(huge.len(), 7);
+        assert_eq!(
+            wrong_counts(|source, _, limit| limit >= recorded(source).min(cut)),
+            huge.iter()
+                .map(|script| format!("{}: takes {cut}, and not {}", script.name, script.units))
+                .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn only_the_scripts_that_a_memory_limit_stops_run_under_one_each_under_its_own() {
+        let mut limited = Vec::new();
+        wrong_counts(|source, memory, limit| {
+            if memory.is_some() {
+                limited.push((source.to_owned(), memory));
+            }
+            limit >= recorded(source)
+        });
+        limited.dedup();
+        assert_eq!(
+            limited,
+            LIMITED
+                .iter()
+                .map(|(script, memory)| (script.source.to_owned(), Some(*memory)))
+                .collect::<Vec<_>>()
         );
     }
 }

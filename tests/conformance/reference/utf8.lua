@@ -120,6 +120,21 @@ show(pcall(utf8.offset, s, 0, 13))
 show(pcall(utf8.offset, s, 0, -12))
 show(pcall(utf8.offset, s))
 
+-- A position past 2^32 is as far outside the string as it says, also where a size has only 32 bits.
+-- For an i past the end, codepoint raises the error of j, whose default is past the end too, and
+-- returns nothing when j is inside the string.
+show(pcall(utf8.codepoint, s, (1 << 32) + 1))
+show(pcall(utf8.codepoint, s, (1 << 32) + 1, 11))
+show(pcall(utf8.codepoint, s, 1, 1 << 32))
+show(pcall(utf8.codepoint, s, -(1 << 32)))
+show(pcall(utf8.len, s, (1 << 32) + 1))
+show(pcall(utf8.len, s, 1, 1 << 32))
+len(s, 1, -(1 << 32) - 1)
+offset(s, (1 << 32) + 1)
+offset(s, -(1 << 32))
+show(pcall(utf8.offset, s, 0, (1 << 32) + 1))
+show(pcall(utf8.offset, s, 0, -(1 << 32)))
+
 -- codes visits the first byte and the code point of each character, and raises an error at a byte
 -- that starts no character, or one followed by a byte that continues none.
 each(s)

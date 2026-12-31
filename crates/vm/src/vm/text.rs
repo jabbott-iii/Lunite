@@ -525,16 +525,14 @@ impl Vm {
         match self.with_formatted(value, spec, |formatted| formatted.len())? {
             None => self.tostring(caller, value),
             Some(len) => {
-                // A text longer than this target's memory could hold counts as the longest one, so
-                // that a limit stops it first on every target.
-                let len = len
-                    .and_then(|len| usize::try_from(len).ok())
-                    .unwrap_or(usize::MAX);
+                // A text longer than any memory holds counts and needs room all the same, so that
+                // a limit stops it first on every target.
+                let len = len.unwrap_or(u64::MAX);
                 // A width can make a text far longer than what it is given, so a task goes on past
                 // its budget only for a text that a whole budget pays for.
-                self.within_budget(|heap| heap.spend(len))?;
+                self.within_budget(|heap| heap.spend_units(len))?;
                 let mut text = Vec::new();
-                self.heap.reserve_exact(&mut text, len, 1)?;
+                self.heap.grow(&mut text, len, 1, 0)?;
                 self.with_formatted(value, spec, |formatted| formatted.write(&mut text))
                     .and_then(|_| self.heap.create_string_from(text))
             }

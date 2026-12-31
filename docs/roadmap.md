@@ -4684,6 +4684,13 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     - An operation that asks for more than 2^32 work units counts 2^32 − 1, because `Heap::spend`
       takes a `usize`. So under an instruction limit above that, or none, it can count less than
       elsewhere, or give another error.
+  - Note: 2026-12-31, the three faults are fixed. On the web, `os.tmpname` and `io.tmpfile` now fail
+    as they do on a system that can make no file, and `utf8.codepoint` names argument 3. A number
+    that a script chooses, such as the length of `string.rep`'s result, counts whole on every
+    target, and is checked whole against the memory limit. `Heap::spend_units` and
+    `NativeCall::spend_units`, which are new, take such a number as a `u64`. Each fault made the web
+    harness fail before its fix: in `tests/conformance/utf8.lit`, in
+    `crates/testkit/src/units.rs`, and in `xtask/webtest/unrestricted.lit`, which is new.
   - Depends: M3.6
   - Decide first: what happens with the slots that an arena keeps. The limit can count them, the
     arena can give them back to the system, or the documents can say how much more memory than its

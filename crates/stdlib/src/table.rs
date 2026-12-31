@@ -163,9 +163,9 @@ fn length_of(call: &mut NativeCall<'_>, n: usize, needs: Needs) -> Result<(Value
     }
 }
 
-/// Returns `count` elements as work units, for [`Heap::spend`]: as many as `usize` holds.
-fn units(count: i64) -> usize {
-    usize::try_from(count.max(0)).unwrap_or(usize::MAX)
+/// Returns the work units of `count` elements, for [`Heap::spend_units`]: none when it is below 0.
+fn units(count: i64) -> u64 {
+    count.max(0).unsigned_abs()
 }
 
 /// Returns `table[key]`, as a counted reference that the caller owns, through `__index`.
@@ -192,7 +192,7 @@ fn concat(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let separator = opt_string(call, 2)?;
     let start = opt_integer(call, 3, 0)?;
     let end = opt_integer(call, 4, length)?;
-    call.heap().spend(units(end.saturating_sub(start)))?;
+    call.heap().spend_units(units(end.saturating_sub(start)))?;
     let mut out = Vec::new();
     if start < end {
         for i in start..end - 1 {
@@ -280,7 +280,7 @@ fn insert(call: &mut NativeCall<'_>) -> Result<(), Error> {
     };
     let moves = units(length.saturating_sub(position));
     call.heap()
-        .spend(moves.saturating_mul(2).saturating_add(1))?;
+        .spend_units(moves.saturating_mul(2).saturating_add(1))?;
     let mut i = length;
     while i > position {
         copy(call, table, i - 1, i)?;
@@ -304,7 +304,7 @@ fn remove(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let end = size.saturating_sub(1);
     let moves = units(end.saturating_sub(position));
     call.heap()
-        .spend(moves.saturating_mul(2).saturating_add(2))?;
+        .spend_units(moves.saturating_mul(2).saturating_add(2))?;
     let removed = get(call, table, position)?;
     let mut shifted = Ok(());
     while shifted.is_ok() && position < end {
@@ -343,7 +343,7 @@ fn move_elements(call: &mut NativeCall<'_>) -> Result<(), Error> {
         if to > i64::MAX - count {
             return Err(argument_error(call, 4, b"destination wrap around"));
         }
-        call.heap().spend(units(count).saturating_mul(2))?;
+        call.heap().spend_units(units(count).saturating_mul(2))?;
         let forward =
             to >= end || to <= first || (target_argument != 1 && !call.equal(source, target)?);
         if forward {
@@ -687,5 +687,12 @@ mod tests {
         assert_eq!(units(-5), 0);
         assert_eq!(units(0), 0);
         assert_eq!(units(7), 7);
+    }
+
+    #[test]
+    fn a_count_of_work_units_is_whole_on_every_target() {
+        assert_eq!(units(1 << 40), 1 << 40);
+        assert_eq!(units(i64::MAX), 9_223_372_036_854_775_807);
+        assert_eq!(units(i64::MIN), 0);
     }
 }

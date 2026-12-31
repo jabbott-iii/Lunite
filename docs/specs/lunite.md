@@ -224,8 +224,11 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
   conversion reads (ADR-0107: one work unit for each 64 bytes in the VM). That covers its arguments,
   a value that it reads from a handle, and the results of a call that it makes. A copy that the
   limit refuses fails with `Error::Limit`, so a script whose argument is too long stops before the
-  function runs. What the host copies outside a call, and what the function returns, counts nothing.
-  Nor does the work that the function does itself, in Rust, which the API gives it no way to count.
+  function runs. A script can make a table's `#t` longer than any memory with a few keys far apart,
+  so that length counts whole, and the memory limit checks the whole of it, also on the web, where
+  a `usize` has only 32 bits. What the host copies outside a call, and what the function returns,
+  counts nothing. Nor does the work that the function does itself, in Rust, which the API gives it
+  no way to count.
 - Since M6.5, the copies of a function's arguments keep their room under the memory limit until the
   function returns, because the function holds them while it calls back into the script. What it
   allocates itself, in Rust, isn't counted.
@@ -796,11 +799,11 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
 - The room that the API's copies need under the memory limit, built in M6.5:
   `crates/lunite/tests/room.rs` checks how many bytes each conversion counts, the first 1,024 that
   need none, how the copies of a list, of a call's values, and of a runtime error's message add up,
-  and that each copy gives its room back when its conversion ends or fails, or when the Rust
-  function that got it returns or yields. `crates/lunite/tests/memory_limits.rs` runs 364 operators
-  and library functions through the API under many limits, and
-  `crates/lunite/tests/process_memory.rs` measures the process that they run in, as
-  [`sandbox.md`](sandbox.md#tests) describes for its invariants 12 and 13.
+  that each copy gives its room back when its conversion ends or fails, or when the Rust function
+  that got it returns or yields, and that a table longer than any memory is refused.
+  `crates/lunite/tests/memory_limits.rs` runs 364 operators and library functions through the API
+  under many limits, and `crates/lunite/tests/process_memory.rs` measures the process that they run
+  in, as [`sandbox.md`](sandbox.md#tests) describes for its invariants 12 and 13.
 - Invariant 1: `using_a_handle_after_its_state_is_dropped_returns_state_dropped` in
   `crates/lunite/tests/handles.rs` keeps a value, a table, a function, a list, and a set, drops
   their state, and checks that each use returns `Error::StateDropped` and each drop does nothing.

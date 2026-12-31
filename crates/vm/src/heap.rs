@@ -19,7 +19,7 @@ use crate::string::{SHORT_MAX, Strings};
 use crate::table::{self, Context, KeyChange, Mode, Sizes, Table};
 use crate::userdata::Userdata;
 use crate::vm::Thread;
-use crate::work::{Work, byte_units};
+use crate::work::{Work, byte_units, wide};
 use crate::{Arena, Arenas, Error, Handle, Meter, Object, Value};
 
 /// The bytes that the first buffer of [`Heap::reserve`] takes at least, so that a text put together
@@ -559,6 +559,8 @@ impl Heap {
     /// counts its work with it, as the standard library's string functions count each byte they
     /// make (ADR-0060), so that the instruction limit bounds the work of one call.
     ///
+    /// [`Heap::spend_units`] is for a number of units that a script chooses.
+    ///
     /// # Errors
     ///
     /// Returns [`Error::InstructionLimit`], and counts nothing, when `units` are more than
@@ -578,16 +580,41 @@ impl Heap {
     /// # Ok::<(), Error>(())
     /// ```
     pub fn spend(&mut self, units: usize) -> Result<(), Error> {
-        let wanted = u64::try_from(units).unwrap_or(u64::MAX);
+        self.spend_units(wide(units))
+    }
+
+    /// Counts `units` work units as [`Heap::spend`] does, for a number that a script chooses, such
+    /// as the copies that `string.rep` makes. Such a number can be more than a `usize` holds where
+    /// it has 32 bits, as in a browser, and cut to a `usize` it would count less there than on
+    /// other targets. With this a script takes the same work units on all of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::InstructionLimit`], and counts nothing, when `units` are more than
+    /// [`Heap::work_left`] gives.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, Heap, Limits};
+    ///
+    /// let mut heap = Heap::with_seed(1);
+    /// heap.set_limits(Limits::default().instructions(1 << 40));
+    /// heap.spend_units(1 << 40)?;
+    /// assert_eq!(heap.work_units(), 1 << 40);
+    /// assert_eq!(heap.spend_units(1), Err(Error::InstructionLimit { limit: 1 << 40 }));
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn spend_units(&mut self, units: u64) -> Result<(), Error> {
         let left = |limit: u64| limit.saturating_sub(self.spent());
         match self
             .limits
             .instructions
-            .filter(|&limit| wanted > left(limit))
+            .filter(|&limit| units > left(limit))
         {
             Some(limit) => Err(Error::InstructionLimit { limit }),
             None => {
-                self.work.add(units);
+                self.work.add_units(units);
                 Ok(())
             }
         }
@@ -677,7 +704,7 @@ impl Heap {
     pub fn reserve<T>(&mut self, buffer: &mut Vec<T>, more: usize, each: u64) -> Result<(), Error> {
         let least = usize::try_from(MIN_BUFFER / each.max(1)).unwrap_or(usize::MAX);
         let wanted = buffer.capacity().saturating_mul(2).max(least);
-        self.grow(buffer, more, each, wanted)
+        self.grow(buffer, wide(more), each, wanted)
     }
 
     /// Makes room in `buffer` for exactly `more` more elements of `each` bytes, after checking the
@@ -707,32 +734,34 @@ impl Heap {
         more: usize,
         each: u64,
     ) -> Result<(), Error> {
-        self.grow(buffer, more, each, 0)
+        self.grow(buffer, wide(more), each, 0)
     }
 
     /// Makes room in `buffer` for `more` more elements of `each` bytes, as [`Heap::reserve`]
     /// describes, with a capacity of `wanted` when they need less than that and there is room for
-    /// it.
-    fn grow<T>(
+    /// it. `more` may be a number that a script chose, so it is checked against the memory limit
+    /// whole, also where a `usize` doesn't hold it.
+    pub(crate) fn grow<T>(
         &mut self,
         buffer: &mut Vec<T>,
-        more: usize,
+        more: u64,
         each: u64,
         wanted: usize,
     ) -> Result<(), Error> {
-        let needed = buffer.len().saturating_add(more);
-        if needed <= buffer.capacity() {
+        let needed = wide(buffer.len()).saturating_add(more);
+        if needed <= wide(buffer.capacity()) {
             return Ok(());
         }
-        let bytes = meter::charge(needed, each);
+        let bytes = needed.saturating_mul(each);
         let room = if bytes <= SMALL_BUFFER {
             Ok(SMALL_BUFFER)
         } else {
             self.make_room(bytes).map(|()| self.meter.left())
         };
         room.and_then(|room| {
-            let most = usize::try_from(room / each.max(1)).unwrap_or(usize::MAX);
-            let more = wanted.min(most).max(needed) - buffer.len();
+            let size = |elements: u64| usize::try_from(elements).unwrap_or(usize::MAX);
+            let most = size(room / each.max(1));
+            let more = wanted.min(most).max(size(needed)) - buffer.len();
             self.ask_or_collect(bytes, || {
                 buffer.try_reserve_exact(more).map_err(Error::from)
             })
@@ -1941,6 +1970,23 @@ mod tests {
         values.resize(64, Value::Nil);
         values.clear();
         assert_eq!(heap.reserve(&mut values, 64, 16), Ok(()));
+    }
+
+    #[test]
+    fn a_buffer_longer_than_32_bits_hold_is_checked_against_the_memory_limit_whole() {
+        const LIMIT: u64 = 6 << 30;
+        let mut text: Vec<u8> = Vec::new();
+        for more in [LIMIT + 1, 1 << 40, u64::MAX] {
+            assert_eq!(
+                limited(LIMIT).grow(&mut text, more, 1, 0),
+                Err(Error::MemoryLimit { limit: LIMIT })
+            );
+            assert_eq!(
+                limited(LIMIT - 1).grow(&mut text, more / 2, 2, 0),
+                Err(Error::MemoryLimit { limit: LIMIT - 1 })
+            );
+        }
+        assert_eq!(text.capacity(), 0);
     }
 
     #[test]

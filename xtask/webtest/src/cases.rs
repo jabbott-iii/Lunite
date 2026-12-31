@@ -1,6 +1,6 @@
 //! The cases the module checks: those found among the embedded files, as the conformance runner
-//! finds them in the repository's folders, the test kit's scripts whose work is counted, and the
-//! script crate compiled into the module.
+//! finds them in the repository's folders, the test kit's scripts whose work is counted, the script
+//! crate compiled into the module, and the script of the functions that reach files.
 
 use lunite_testkit::expected_from_twin;
 
@@ -28,6 +28,9 @@ const COUNTED_SCRIPTS: &str = "crates/testkit/src/units.rs";
 
 /// The folder of `lunite-fixture`, the script crate compiled into the module.
 const SCRIPT_CRATE: &str = "xtask/webtest/fixture";
+
+/// The script of the functions that reach files, which is compiled into the module.
+const REACHES_FILES: &str = "xtask/webtest/unrestricted.lit";
 
 /// Why the module leaves out a script of [`NEEDS_FILES`].
 pub(crate) const NO_FILE_SYSTEM: &str = "it opens files, and a browser has no file system";
@@ -62,6 +65,8 @@ pub(crate) enum Check {
     WorkUnits,
     /// Uses the script crate compiled into the module, as a host does.
     ScriptCrate,
+    /// Runs the script of the functions that reach files, in a state that may reach every file.
+    ReachesFiles,
     /// Leaves the case out, for the reason given.
     Skip(&'static str),
     /// Fails the case at once, for the problem given, such as a script without its output.
@@ -69,8 +74,8 @@ pub(crate) enum Check {
 }
 
 /// Returns every case of the module: those among the embedded files, then the test kit's scripts
-/// whose work is counted, then the script crate. Cargo compiles the last two into the module, so
-/// neither is an embedded file.
+/// whose work is counted, then the script crate, then the script of the functions that reach files.
+/// Cargo compiles the last three into the module, so none of them is an embedded file.
 pub(crate) fn every_case() -> Vec<Case> {
     let mut every = cases(FILES);
     every.push(Case {
@@ -80,6 +85,10 @@ pub(crate) fn every_case() -> Vec<Case> {
     every.push(Case {
         path: SCRIPT_CRATE,
         check: Check::ScriptCrate,
+    });
+    every.push(Case {
+        path: REACHES_FILES,
+        check: Check::ReachesFiles,
     });
     every
 }
@@ -331,8 +340,15 @@ mod tests {
     }
 
     #[test]
-    fn checks_the_counted_scripts_then_the_script_crate_after_every_embedded_file() {
+    fn checks_the_scripts_and_the_crate_compiled_into_it_after_every_embedded_file() {
         let mut every = every_case();
+        assert_eq!(
+            every.pop(),
+            Some(Case {
+                path: "xtask/webtest/unrestricted.lit",
+                check: Check::ReachesFiles,
+            })
+        );
         assert_eq!(
             every.pop(),
             Some(Case {

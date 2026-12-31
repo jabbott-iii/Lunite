@@ -88,11 +88,16 @@ fn table_items(
     table: Handle,
 ) -> Result<References, ErrorKind> {
     let length = access.heap().table_length(table);
+    // A script chooses `#t`: a few keys far apart can put it past any length that a list has.
     length
-        .map(|length| (length, usize::try_from(length).unwrap_or(usize::MAX)))
-        .and_then(|(length, len)| access.spend(len).map(|()| (length, len)))
-        .and_then(|(length, len)| {
+        .and_then(|length| access.spend_units(length.unsigned_abs()).map(|()| length))
+        .and_then(|length| {
             let heap = access.heap();
+            if length > i64::from(u32::MAX) {
+                // The memory limit checks the whole length before a `usize` of 32 bits cuts it.
+                heap.make_room(length.unsigned_abs().saturating_mul(ITEM))?;
+            }
+            let len = usize::try_from(length).unwrap_or(usize::MAX);
             let mut items = Vec::new();
             let read = shared
                 .copies

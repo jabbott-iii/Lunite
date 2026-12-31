@@ -137,8 +137,9 @@ and `NativeCall::raw_equal`, with which a native function counts its work as an 
 1,024 bytes before an operation fills it, so that a state asks the system for at most 3 times its
 limit, with `Heap::reserve`, `NativeCall::holding`, and their like, with which a native function
 does the same, and an error wherever the system refuses memory whose size a script decides, after a
-loop collection and a second try (M6.5); `lunite-stdlib`, which holds the base library: every base
-function of Lua 5.5 but `dofile`
+loop collection and a second try, and `Heap::spend_units` and `NativeCall::spend_units`, which count
+whole, on every target, a number of units that a script chooses (M6.5); `lunite-stdlib`, which holds
+the base library: every base function of Lua 5.5 but `dofile`
 and `loadfile`, which M3.16 built with `io`, with PUC-Rio's results and argument errors, `select`
 and `ipairs` counting from 0, and no argument converted between strings and numbers (M2.17), and
 `set`, built ahead of M3.11 (M2.18), which M3.11 moved to the `set` library, and `argument_error`,
@@ -327,10 +328,10 @@ mean in it (M4.5); and `xtask`, which holds `cargo xtask coverage` (M0.3), `carg
 natively, on Android through `adb`, in the iOS simulator through `xcrun simctl spawn`, and in a
 headless browser through `lunite-webtest`, the web harness's module, which runs the conformance and
 extension scripts but the three that open files, the saved fuzz inputs, the stored collection logs,
-the scripts of `wrong_counts` (M6.4), and `lunite-fixture`, a script crate compiled into it
-(M4.7), and reports through repeated calls of its `main`, after which the browser uses the
-website's front page as a reader would (M3.25; CI runs its iOS runner in a booted iPhone simulator
-on a Mac, M3.26). `tests/conformance/` holds 22 scripts, `hello.lit`, `lexer.lit`,
+the scripts of `wrong_counts` (M6.4), `lunite-fixture`, a script crate compiled into it (M4.7), and
+a script that asks for files, and reports through repeated calls of its `main`, after which the
+browser uses the website's front page as a reader would (M3.25; CI runs its iOS runner in a booted
+iPhone simulator on a Mac, M3.26). `tests/conformance/` holds 22 scripts, `hello.lit`, `lexer.lit`,
 `syntax_errors.lit`, `length.lit`, `arithmetic.lit`, `tostring.lit`, `metamethods.lit`, `gc.lit`,
 `errors.lit`, `base.lit`, `string.lit`, `patterns.lit`, `string_format.lit`, `pack.lit`,
 `table.lit`, `math.lit`, `utf8.lit`, `coroutine.lit`, `io.lit`, `os.lit`, `require.lit`, and

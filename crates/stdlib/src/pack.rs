@@ -25,7 +25,7 @@ use lunite_vm::{Error, Handle, NativeCall, Value};
 use crate::arguments::{
     argument_error, check_integer, check_number, check_string, opt_integer, raise,
 };
-use crate::format::room;
+use crate::format::{long_room, room};
 use crate::string::{buffer, integer, push_buffer, search_start, text};
 
 /// The largest size of a string or a result: the largest integer, PUC-Rio's `MAX_SIZE` on a 64-bit
@@ -456,7 +456,7 @@ pub(crate) fn pack(call: &mut NativeCall<'_>) -> Result<(), Error> {
                 if u64::try_from(len).unwrap_or(u64::MAX) > size {
                     return Err(argument_error(call, arg, b"string longer than given size"));
                 }
-                room(call, &mut out, length(size))?;
+                long_room(call, &mut out, size)?;
                 out.extend_from_slice(text(call.heap(), string));
                 zeros(&mut out, length(size) - len);
             }
