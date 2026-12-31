@@ -3,15 +3,15 @@
 //!
 //! It wires `lunite-vm`, which compiles and runs a chunk, to `lunite-stdlib`, whose
 //! libraries each state gets as its host grants them, and hosts reach the rest of Lunite only
-//! through it. M2.14 in the [roadmap] built a minimal API, M3.1 the handles, the conversions, Rust
-//! functions, and the errors with their kinds, M3.26 userdata, M3.21 the host's API described
-//! once, M3.2 the limits a host sets, M3.22 host functions that yield and tasks, M3.16 the clock
-//! and the hash seed a host gives a state, M3.9 the `io` and `os` libraries and the exit of
-//! `os.exit`, M3.10 the `package` library and `require`, which load modules through a [`Loader`],
-//! M3.23 the modules a host adds for the `require` every state has, M3.11 the `debug` library,
-//! M3.13 the [`Libraries`] a host grants, M3.20 finite limits by default and
-//! [`Options::trusted`], and M14.5 the script crates a host installs. A later task adds the
-//! declaration file an [`Api`] writes (M6.12).
+//! through it. M2.18 in the [roadmap] built a minimal API, M3.1 the handles, the conversions, Rust
+//! functions, and the errors with their kinds, M3.2 userdata, M3.3 the host's API described
+//! once, M3.5 the limits a host sets, M3.14 host functions that yield and tasks, M3.15 the clock
+//! and the hash seed a host gives a state, M3.16 the `io` and `os` libraries and the exit of
+//! `os.exit`, M3.17 the `package` library and `require`, which load modules through a [`Loader`],
+//! M3.18 the modules a host adds for the `require` every state has, M3.19 the `debug` library,
+//! M3.21 the [`Libraries`] a host grants, M3.22 finite limits by default and
+//! [`Options::trusted`], and M4.4 the script crates a host installs. A later task adds the
+//! declaration file an [`Api`] writes (M12.7).
 //!
 //! # The parts
 //!

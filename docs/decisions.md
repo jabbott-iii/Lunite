@@ -6,6 +6,9 @@ order they were made, and an accepted record's decision is never edited: a new r
 it. A record is `Accepted` only when the project's owner made or approved the decision; until then
 it is `Proposed`, and no code may depend on it.
 
+The records cite the milestones and tasks of the [roadmap](roadmap.md) by the numbers they got on
+2026-12-30. Its table of [old task numbers](roadmap.md#old-task-numbers) gives the older ones.
+
 ## ADR-0001 — Branch from Lua 5.5
 
 - **Status:** Accepted; ADR-0023 makes Lunite a language of its own, so PUC-Rio Lua 5.5.1 is the
@@ -103,7 +106,7 @@ it is `Proposed`, and no code may depend on it.
     such as a game that keeps one state for hours, grows if its scripts keep building loops, until
     the state's memory limit stops them.
   - Bad: every copy of a reference updates a count, which costs time on each move between
-    registers. The optimizing JIT (M11) removes counts it can prove redundant.
+    registers. The optimizing JIT (M19) removes counts it can prove redundant.
   - Bad: this is an intended difference from PUC-Rio Lua 5.5.1. `collectgarbage("collect")` frees no
     loops, and a `__gc` finalizer may run earlier than in PUC-Rio, or, for a value in a loop, only
     when the state is dropped. Weak tables whose values refer back to their own keys keep both
@@ -117,7 +120,7 @@ it is `Proposed`, and no code may depend on it.
   - A tracing garbage collector, as PUC-Rio Lua has: it frees loops, but it pauses at times the
     host doesn't choose, and its heap needs `unsafe` code.
 - **Revisit when:** a host reports that loops its scripts can't avoid exhaust a state's memory
-  limit, or benchmarks in M5.1 show that updating counts costs more than a third of the
+  limit, or benchmarks in M6.8 show that updating counts costs more than a third of the
   interpreter's run time.
 
 ## ADR-0004 — Extend Lua 5.5 as a superset, with strict checks turned on per chunk
@@ -141,7 +144,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a file that uses Lunite's syntax doesn't run on PUC-Rio Lua, so the repository's
     conformance scripts can't use it.
   - Bad: every new token and keyword must be checked against valid Lua 5.5, which a property
-    test in M4.1 does.
+    test does, in the task that adds the first of them.
 - **Alternatives considered:**
   - Strict by default, with a Lua 5.5 mode to opt into: existing code would fail until it opted
     out.
@@ -192,7 +195,7 @@ it is `Proposed`, and no code may depend on it.
     the type system.
 - **Consequences:**
   - Good: types cost nothing at run time, and a wrong annotation can't crash the VM.
-  - Good: the language server (M9) uses the types for completion.
+  - Good: the language server (M15) uses the types for completion.
   - Bad: a value from untyped code can still break a typed function at run time, because nothing
     checks types when a function is called.
 - **Alternatives considered:**
@@ -205,7 +208,7 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0007 — Add classes as a declaration with a fixed field layout
 
 - **Status:** Superseded in part by ADR-0094, before it was accepted: `type` declares a type, not
-  `class`. ADR-0106 keeps its fixed field layout, without inheritance, and M17.6 builds it
+  `class`. ADR-0106 keeps its fixed field layout, without inheritance, and M7.3 builds it
 - **Date:** 2026-11-24
 - **Context:** Lua has no classes. Programs build them from tables and metatables, usually with
   `Class.__index = Class`, a table that refers to itself, which reference counting alone can't free,
@@ -234,7 +237,7 @@ it is `Proposed`, and no code may depend on it.
     shape, and the result is still a table that refers to itself.
   - Classes as plain tables with generated metatables: compatible with `pairs`, but every instance
     lookup stays a hash lookup, and the self-reference stays.
-- **Revisit when:** the owner accepts or changes this record, which M4.4 needs first.
+- **Revisit when:** the owner accepts or changes this record, which the task on classes needs first.
 
 ## ADR-0008 — Turn strict mode on with `--!strict` or a host option
 
@@ -265,7 +268,7 @@ it is `Proposed`, and no code may depend on it.
     compiles.
   - A file extension such as `.flua`: it ties behavior to file names, which hosts that load
     scripts from strings don't have.
-- **Revisit when:** the owner accepts or changes this record, which M4.6 needs first.
+- **Revisit when:** the owner accepts or changes this record, which M8.3 needs first.
 
 ## ADR-0009 — Use one parser for the compiler and the tools
 
@@ -346,7 +349,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0012 — Build a method JIT for x86-64 and AArch64 with assemblers of Lunite's own
 
-- **Status:** Proposed; ADR-0102 has the owner decide it after M5.10 measures the interpreter
+- **Status:** Proposed; ADR-0102 has the owner decide it after M6.9 measures the interpreter
 - **Date:** 2026-11-24
 - **Context:** A just-in-time (JIT) compiler turns hot bytecode into machine code while the program
   runs. There are two common designs:
@@ -358,15 +361,15 @@ it is `Proposed`, and no code may depend on it.
 - **Decision:** Lunite's JIT works in tiers:
   - The interpreter counts calls and loop iterations.
   - A hot function goes to a baseline tier, which translates each instruction into machine code,
-    with guards on the types it has seen (M5).
+    with guards on the types it has seen (M17).
   - A later optimizing tier builds a static single assignment (SSA) form of the function and
-    optimizes it (M11).
+    optimizes it (M19).
   - When a guard fails, generated code exits to the interpreter at the same instruction, so the
     interpreter is always the reference.
   - Two backends: x86-64, with the System V calling convention on Linux, macOS, and Android and
     the Windows x64 convention on Windows; and AArch64, with the AArch64 procedure call standard
-    and Apple's and Microsoft's variants of it. x86-64 on Linux comes first (M5), and the rest in
-    M13.
+    and Apple's and Microsoft's variants of it. x86-64 on Linux comes first (M17), and the rest in
+    M18.
   [`specs/jit.md`](specs/jit.md) gives the details.
 - **Consequences:**
   - Good: each tier can be tested against the interpreter on the same scripts.
@@ -377,11 +380,11 @@ it is `Proposed`, and no code may depend on it.
 - **Alternatives considered:**
   - A tracing JIT: faster on loops, harder to build correctly.
   - No JIT, only a fast interpreter: safer, but it misses the project's performance goal.
-- **Revisit when:** benchmarks after M11 show the JIT missing its budget on loop-heavy scripts.
+- **Revisit when:** benchmarks after M19 show the JIT missing its budget on loop-heavy scripts.
 
 ## ADR-0013 — Allow `unsafe` only in the JIT's memory and entry modules
 
-- **Status:** Proposed; ADR-0102 has the owner decide it after M5.10 measures the interpreter
+- **Status:** Proposed; ADR-0102 has the owner decide it after M6.9 measures the interpreter
 - **Date:** 2026-11-24
 - **Context:** The unsafe policy in `.claude/rules/rust.md` forbids `unsafe` in every crate until an
   accepted record names the crate, its modules, and the invariants its `unsafe` code relies on.
@@ -418,7 +421,7 @@ it is `Proposed`, and no code may depend on it.
 - **Consequences:**
   - Good: one crate, two modules, and seven invariants hold all of Lunite's `unsafe` code.
   - Bad: generated code itself can't be checked by the Rust compiler. Differential tests, which run
-    each script interpreted and with the JIT forced on, and fuzzing stand in (M5.8).
+    each script interpreted and with the JIT forced on, and fuzzing stand in (M17.7).
   - Follow-up: `lunite-jit` repeats the workspace lints with `unsafe_code` at `deny`, and each
     `unsafe` block allows it locally, with its `// SAFETY:` comment.
 - **Alternatives considered:**
@@ -429,7 +432,7 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0014 — Make the VM the sandbox
 
-- **Status:** Accepted; the owner accepted it on 2026-12-04 for M3.2, and ADR-0059 settles what
+- **Status:** Accepted; the owner accepted it on 2026-12-04 for M3.5, and ADR-0059 settles what
   runs after a limit stops a call; ADR-0100 adds a limit on output
 - **Date:** 2026-11-24
 - **Context:** Hosts run scripts they didn't write, such as game mods and user plugins. A script
@@ -452,7 +455,7 @@ it is `Proposed`, and no code may depend on it.
   - Rely on the operating system, such as separate processes or seccomp: strong, but heavy for
     hosts that run many small scripts, and not portable.
   - Let `pcall` catch limit errors: a script could catch the error and keep running.
-- **Revisit when:** the owner accepts or changes this record, which M3.2 needs first.
+- **Revisit when:** the owner accepts or changes this record, which M3.5 needs first.
 
 ## ADR-0015 — Support editors through language and debug servers of Lunite's own
 
@@ -562,12 +565,12 @@ it is `Proposed`, and no code may depend on it.
     values they reach. A host that can't accept that turns automatic runs off and collects between
     frames.
   - Bad: every decrement that leaves a count above zero records a candidate, on top of the cost of
-    counting (M5.1 measures both).
+    counting (M6.8 measures both).
   - Bad: values outside loops are still freed earlier than PUC-Rio frees them, so a script that
     observes `__gc` or weak tables without calling `collectgarbage()` can differ; those scripts go
     in `tests/extensions/`.
-  - Follow-up: M2.17 builds the collector; M3.1 adds `Lua::collect` and the collector's options;
-    M3.2 runs a collection before a memory limit stops a script; M5.8 checks that the JIT
+  - Follow-up: M2.12 builds the collector; M3.1 adds `Lua::collect` and the collector's options;
+    M3.5 runs a collection before a memory limit stops a script; M17.7 checks that the JIT
     collects at the same points as the interpreter.
 - **Alternatives considered:**
   - A tracing collector with no reference counting, like PUC-Rio's, scheduled by allocation count:
@@ -577,7 +580,7 @@ it is `Proposed`, and no code may depend on it.
     asks.
   - Reference counting alone (ADR-0003): no pauses, but loops stay until the state is dropped.
 - **Revisit when:** a host measures a collection pause above the budget in
-  [`00-overview.md`](00-overview.md#budgets) that scheduling collections can't avoid, or M5.1 shows
+  [`00-overview.md`](00-overview.md#budgets) that scheduling collections can't avoid, or M6.8 shows
   counting and candidate tracking together cost more than a third of the interpreter's run time.
 
 ## ADR-0019 — Print object IDs, never memory addresses
@@ -614,8 +617,8 @@ it is `Proposed`, and no code may depend on it.
     `tostring`'s result, or expects `debug.upvalueid` to return a light userdata, behaves
     differently.
   - Bad: each object that has been given an ID costs an entry in a side table until it is freed.
-  - Follow-up: M2.13 assigns IDs and prints them from `tostring`, M3.4 from `%p`, M3.9 for file
-    handles, M3.11 from `debug.upvalueid`, and M10.3 in the debugger.
+  - Follow-up: M2.17 assigns IDs and prints them from `tostring`, M3.8 from `%p`, M3.16 for file
+    handles, M3.19 from `debug.upvalueid`, and M16.3 in the debugger.
 - **Alternatives considered:**
   - Print addresses, as PUC-Rio does: compatible, but it leaks the memory layout and never repeats.
   - Print the handle's slot index and generation: no address, but it reveals how the heap is laid
@@ -672,7 +675,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: the order of reference keys depends on how the state reused its slots, so a script that
     allocates differently gets another order, as strings do under another seed.
   - Follow-up: M2.3 takes a seed from its caller; M2.4 hashes reference keys by handle, builds the
-    bound, and decides between counting and a cap; M3.1 passes `Options::hash_seed` through; M3.2
+    bound, and decides between counting and a cap; M3.1 passes `Options::hash_seed` through; M3.5
     tests the bound against a crafted set of keys if M2.4 chose counting.
 - **Alternatives considered:**
   - Leave probes unbounded and rely on the random seed: a host that fixes the seed loses the
@@ -681,7 +684,7 @@ it is `Proposed`, and no code may depend on it.
     its entry in the side table.
   - Tables that keep their keys in the order they were added, as Python's dictionaries do: a stable
     order whatever the seed, but a larger redesign of tables. Nadir chose a fixed seed instead.
-- **Revisit when:** a host reports a table operation that runs long under a fixed seed, or M5.1's
+- **Revisit when:** a host reports a table operation that runs long under a fixed seed, or M6.8's
   benchmarks show that the bound slows table lookups.
 
 ## ADR-0021 — Count instructions per call, finalizers included, and bytes alike on all targets
@@ -754,9 +757,9 @@ it is `Proposed`, and no code may depend on it.
   - Bad: every change to what Lunite allocates, or to a charge, changes the stored logs, which
     are recorded again and reviewed in the same change, and a host's recordings from an earlier
     release may diverge.
-  - Follow-up: M2.2 builds the charges and records them in the memory spec; M2.17 stores the
+  - Follow-up: M2.2 builds the charges and records them in the memory spec; M2.12 stores the
     collection logs and compares them; M3.1 makes `Lua::collect` a call like any other and lets the
-    host change the limits between calls; M3.2 counts the instruction limit per call, keeps a
+    host change the limits between calls; M3.5 counts the instruction limit per call, keeps a
     stopped collection's remaining finalizers for the next one, and decides under what limit the
     finalizers that run when a state is dropped run; each target that joins
     [`03-platforms.md`](03-platforms.md) compares the stored logs.
@@ -826,8 +829,8 @@ it is `Proposed`, and no code may depend on it.
     compiles.
   - Bad: `lunite` has two builds to lint, test, and cover, and its code that plugs the JIT in
     sits behind `#[cfg(feature = "jit")]`.
-  - Follow-up: M5.4 adds the feature, `JitMode` in both builds, and the checks of both builds;
-    M5.5 to M5.7 run their forced-mode checks with it on; M5.8 turns the feature on in
+  - Follow-up: M17.3 adds the feature, `JitMode` in both builds, and the checks of both builds;
+    M17.4 to M17.6 run their forced-mode checks with it on; M17.7 turns the feature on in
     `lunite-cli` and the fuzzer.
 - **Alternatives considered:**
   - Keep the dependency, and let hosts turn the JIT off with `JitMode::Off`: every host still links
@@ -920,15 +923,15 @@ it is `Proposed`, and no code may depend on it.
     must print the same ([`04-quality.md`](04-quality.md#conformance-scripts)). Behavior with no
     Lua 5.5 counterpart is checked against output written from the spec.
   - Bad: code ported from Lua that squares with `x ^ 2` now computes an XOR, with no error when `x`
-    is an integer. A porting rule of the linter reports it (M7.2).
+    is an integer. A porting rule of the linter reports it (M13.2).
   - Bad: the `if` of a conditional expression can follow an expression at a place where an `if`
     statement can also start, so the parser decides by the token after the condition
     ([`specs/language.md`](specs/language.md#conditional-expressions)).
-  - Follow-up: M1.2 and M1.5 lex and parse the new operators; M2.4 numbers tables from 0; M2.6 and
-    M2.7 compile chained comparisons, conditional expressions, and half-open `for` loops; M2.9
-    builds the operators' results and records their messages; M2.13 and M3.3–M3.11 move the
-    libraries to 0-based, half-open positions with no conversion; M4.1 and M4.2 build Python's
-    compound assignment; M7.2 adds the porting rules; the owner decides whether Lunite files keep
+  - Follow-up: M1.2 and M1.5 lex and parse the new operators; M2.4 numbers tables from 0; M2.7 and
+    M2.8 compile chained comparisons, conditional expressions, and half-open `for` loops; M2.10
+    builds the operators' results and records their messages; M2.17 and M3's library tasks move the
+    libraries to 0-based, half-open positions with no conversion; two tasks of M8 build Python's
+    compound assignment; M13.2 adds the porting rules; the owner decides whether Lunite files keep
     the `.lua` extension.
 - **Alternatives considered:**
   - A mode that each chunk turns on, with Lua 5.5 as the default: existing scripts keep running,
@@ -992,9 +995,9 @@ it is `Proposed`, and no code may depend on it.
   - Bad: `string.rep("x", n / 2)` raises an error, because `/` gives a float; ported code writes
     `n // 2`.
   - Bad: a Lua script that names a variable `is` must rename it.
-  - Follow-up: M1.5 reserves `is`; M2.9 builds `in`, `is`, unary `+`, and the integer checks of the
-    bitwise operators; M2.13 rejects floats for integer parameters; M3.7 keeps `math.random(0)`;
-    M3.11 numbers locals and upvalues from 0; M3.14 reads `LUNITE_INIT`.
+  - Follow-up: M1.5 reserves `is`; M2.10 builds `in`, `is`, unary `+`, and the integer checks of the
+    bitwise operators; M2.17 rejects floats for integer parameters; M3.12 keeps `math.random(0)`;
+    M3.19 numbers locals and upvalues from 0; M3.23 reads `LUNITE_INIT`.
 - **Alternatives considered:**
   - Python's truth, where `0`, `""`, and empty containers are false: familiar to Python
     programmers, but it changes every condition in ported code, and a table would be false when
@@ -1063,7 +1066,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: Lua code that assigns a global, or an outer function's local, from inside a function now
     makes a local there. A counter closure needs `nonlocal n`, and a function that sets a global
     needs `global name`. A porting rule of the linter reports an assignment that hides an outer
-    local (M7.2).
+    local (M13.2).
   - Bad: a function-wide local is one variable for the whole call, so closures made in a loop share
     it, as in Python. An explicit `local` inside the loop gives each pass its own.
   - Bad: `x = x or default` now replaces a 0 or an empty string too, and `if count then` skips its
@@ -1072,14 +1075,14 @@ it is `Proposed`, and no code may depend on it.
   - Bad: `f"..."` used to call a function named `f` with a string; that call is now written
     `f("...")` or `f "..."`.
   - Bad: `[[` still starts a long string, so a list whose first element is a list is written
-    `[ [1, 2] ]`, with a space, which the formatter writes for it (M7.4).
+    `[ [1, 2] ]`, with a space, which the formatter writes for it (M13.4).
   - Bad: the heap has three new kinds of object, each with a fixed charge (ADR-0021), and every
     truth test checks a value's type and, for a table, its count of entries.
   - Follow-up: M1.2 lexes f-strings; M1.5 parses list and tuple literals and f-string fields; M2.4
-    counts each table's entries; M2.5 resolves names by the new scoping; M2.18 builds lists,
-    tuples, and sets; M2.9 builds Python's truth and the collections' operators; M3.4 formats
-    f-string fields; M3.15 adds the `list`, `tuple`, and `set` libraries; M7.2 adds the porting
-    rules; M7.4 spaces nested lists.
+    counts each table's entries; M2.5 resolves names by the new scoping; M2.13 builds lists,
+    tuples, and sets; M2.10 builds Python's truth and the collections' operators; M3.8 formats
+    f-string fields; M3.11 adds the `list`, `tuple`, and `set` libraries; M13.2 adds the porting
+    rules; M13.4 spaces nested lists.
 - **Alternatives considered:**
   - Python's four types, with tables gone: closest to Python, but metatables, modules, and `_ENV`
     would need new designs, and so would every Lua idiom built on tables.
@@ -1186,9 +1189,9 @@ it is `Proposed`, and no code may depend on it.
   - Bad: `[ [1, 2] ]` needs its space, and `a, b = (1, 2)` doesn't unpack, unlike Python.
   - Bad: a truth test on a table reads its metatable as well as its count of entries.
   - Follow-up: M1.2 lexes the `f` prefix; M1.5 parses fields and collection literals; M2.5 builds
-    the declarations and the error for a read before assignment; M2.9 builds truth with `__bool`;
-    M2.18 builds the collections' operators, hashing, and metatables; M3.4 builds `__format` and
-    `format`; M3.15 builds the `list`, `tuple`, and `set` libraries; M3.1 converts `Vec` and
+    the declarations and the error for a read before assignment; M2.10 builds truth with `__bool`;
+    M2.13 builds the collections' operators, hashing, and metatables; M3.8 builds `__format` and
+    `format`; M3.11 builds the `list`, `tuple`, and `set` libraries; M3.1 converts `Vec` and
     `HashSet`.
 - **Alternatives considered:**
   - `:` always starting the format spec, as in Python: simpler, but `{p:length()}` would fail.
@@ -1240,8 +1243,8 @@ it is `Proposed`, and no code may depend on it.
   - **A JIT wherever allowed.** An x86-64 backend and an AArch64 backend give a JIT on Linux,
     Windows, macOS, and Android. iOS and the web run the interpreter only.
   - **All six by the first release.** The interpreter builds and passes its tests on every
-    platform in CI from M3 on. A new milestone, M13, after M5, adds the AArch64 backend and the
-    executable memory of Windows, macOS, and Android, and the first release (M12) ships all six.
+    platform in CI from M3 on. A new milestone, M18, after M17, adds the AArch64 backend and the
+    executable memory of Windows, macOS, and Android, and the first release (M10) ships all six.
   - **A browser test harness of Lunite's own.** An `xtask` command builds the tests to
     WebAssembly, serves them from a local server written with the standard library, and runs them
     in the headless browser on the CI runner. The browser is the web platform itself, so the
@@ -1265,17 +1268,17 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a math library of Lunite's own, whose last bit can differ from the C library's that
     PUC-Rio uses, so conformance scripts print math results with fewer digits than a float holds.
   - Bad: iOS and web hosts run only interpreted, far from the JIT's budgets.
-  - Follow-up: M2.19 builds the math functions; M3.16 lets a host give a clock and a hash seed
-    where the standard library has none; M3.17 builds the test runners for Android, iOS, and the
-    web; M3.18 runs CI on every target; M13 builds the AArch64 backend and the executable memory of
-    each operating system; M11's optimizing tier targets both backends; this change widens the
+  - Follow-up: M2.6 builds the math functions; M3.15 lets a host give a clock and a hash seed
+    where the standard library has none; M3.25 builds the test runners for Android, iOS, and the
+    web; M3.26 runs CI on every target; M18 builds the AArch64 backend and the executable memory of
+    each operating system; M19's optimizing tier targets both backends; this change widens the
     platform in `.claude/rules/dependencies.md`.
 - **Alternatives considered:**
   - A JIT on desktop only: less `unsafe` code, but Android hosts, many of them games, would lose
     it.
   - A WebAssembly JIT for the web: hot code would compile there too, at the cost of a third
     backend.
-  - Desktop first, or Linux first, with the rest after the first release: less work before M12,
+  - Desktop first, or Linux first, with the rest after the first release: less work before M10,
     but platform bugs would surface late, in code written without them in mind.
   - A WebAssembly runtime such as Node.js or Wasmtime: less code to write, but an exception to
     ADR-0002 (no third-party code).
@@ -1359,9 +1362,9 @@ it is `Proposed`, and no code may depend on it.
   - Bad: `string.pack` can still tell processors apart through a NaN's bits.
   - Bad: within one unit in the last place, not correctly rounded, so Lunite's math can differ
     from another correct library in the last bit.
-  - Follow-up: M2.19 builds `lunite-math` and its stored results; M3.16 adds `Options::clock`;
-    M3.4 prints NaN as `nan`; M3.17 builds the runners; M13.2 builds the executable memory of each
-    operating system; M13.5 builds the fallback and the question the host asks.
+  - Follow-up: M2.6 builds `lunite-math` and its stored results; M3.15 adds `Options::clock`;
+    M3.8 prints NaN as `nan`; M3.25 builds the runners; M18.2 builds the executable memory of each
+    operating system; M18.5 builds the fallback and the question the host asks.
 - **Alternatives considered:**
   - Refusing `JitMode::On` where the system refuses executable memory: a host learns at once, but
     a hardened macOS host without the entitlement couldn't run at all.
@@ -1413,8 +1416,8 @@ it is `Proposed`, and no code may depend on it.
   - Bad: debug information grows by a span for each instruction, in memory and in precompiled
     chunks.
   - Bad: each hint is code that must stay right, because a wrong hint misleads; each has a test.
-  - Follow-up: M2.20 records the spans and builds the hints; M2.21 prints them in `lunite run`;
-    M10.3 shows them in the debugger.
+  - Follow-up: M2.15 records the spans and builds the hints; M2.20 prints them in `lunite run`;
+    M16.3 shows them in the debugger.
 - **Alternatives considered:**
   - The hint inside the message string: every tool would show it, but scripts that match messages
     would break, and so would the comparison with PUC-Rio's wording.
@@ -1446,7 +1449,7 @@ it is `Proposed`, and no code may depend on it.
     `instruction limit of 1000000000 reached in one call (Limits::instructions)`.
   - `lunite run` uses `Options::trusted()`, because a person runs their own scripts there, and
     `lunite run --sandbox` uses the defaults.
-  - M5.1's benchmarks check that no benchmark script reaches a default limit, and the numbers are
+  - M6.8's benchmarks check that no benchmark script reaches a default limit, and the numbers are
     revisited with those measurements.
 - **Consequences:**
   - Good: a host that forgets the limits still bounds every script, so a hostile one ends with an
@@ -1454,8 +1457,8 @@ it is `Proposed`, and no code may depend on it.
   - Good: a host reads the defaults in one place and raises the one it needs.
   - Bad: a host that embeds its own long-running scripts with the defaults gets a limit error, and
     must choose `Options::trusted()` or a higher limit.
-  - Bad: the instruction counter runs by default; M5.1 measures what it costs.
-  - Follow-up: M3.20 sets the defaults, `Options::trusted()`, and the messages.
+  - Bad: the instruction counter runs by default; M6.8 measures what it costs.
+  - Follow-up: M3.22 sets the defaults, `Options::trusted()`, and the messages.
 - **Alternatives considered:**
   - No limits by default, as today: no surprise for trusted code, but every forgetful host is open.
   - `Options` with no default, so every host must choose: nothing is forgotten, but every example
@@ -1501,7 +1504,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: many more opcodes, each specialized form tested against its generic one.
   - Bad: a prototype's code changes as it runs, so sharing compiled prototypes between states, which
     the backlog holds, needs a copy of the code in each state.
-  - Follow-up: M5.10 builds it and measures it with M5.1's benchmarks; the differential tests also
+  - Follow-up: M6.9 builds it and measures it with M6.8's benchmarks; the differential tests also
     compare a run that specializes with one that doesn't.
 - **Alternatives considered:**
   - A fast generic interpreter only: simpler, but every check runs every time.
@@ -1509,7 +1512,7 @@ it is `Proposed`, and no code may depend on it.
     annotations, and the VM never trusts them (ADR-0006).
   - A side table of caches without rewriting the opcode: the code stays fixed, but each
     instruction pays an extra lookup to find its cache.
-- **Revisit when:** M5.10 measures the interpreted benchmarks less than 10% faster, or a bug traces
+- **Revisit when:** M6.9 measures the interpreted benchmarks less than 10% faster, or a bug traces
   to a specialized form that disagrees with its generic one.
 
 ## ADR-0032 — Grow strings and lists in place when only one place holds them
@@ -1545,8 +1548,8 @@ it is `Proposed`, and no code may depend on it.
     table also holds stays slow; the lint rule stays for those cases.
   - Bad: the interpreter and the JIT must agree on the rule exactly, which the differential tests
     check.
-  - Follow-up: M4.9 builds it in the VM, with a benchmark in `benches/lua/` that checks the time
-    grows linearly; M5.5 and M13.3 apply it in compiled code.
+  - Follow-up: M8.1 builds it in the VM, with a benchmark in `benches/lua/` that checks the time
+    grows linearly; M17.4 and M18.3 apply it in compiled code.
 - **Alternatives considered:**
   - Ropes, strings kept as trees of pieces: fast joins in every case, but every other string
     operation gets slower and more complex.
@@ -1590,7 +1593,7 @@ it is `Proposed`, and no code may depend on it.
     tool of their own.
   - Bad: a line at the prompt assigns into the session's table, while the same line in a file makes
     a local of its chunk.
-  - Follow-up: M3.19 builds it; the backlog row for the prompt becomes one for line editing.
+  - Follow-up: M3.24 builds it; the backlog row for the prompt becomes one for line editing.
 - **Alternatives considered:**
   - Keep the prompt in the backlog: no work now, but learners have nowhere to try code.
   - Each line's names lost, as Lua's prompt loses `local x`: simplest, but almost useless with
@@ -1637,7 +1640,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a handle kept inside a userdata's Rust data is a reference the loop collector can't see,
     so a loop through it lives until the state is dropped. A userdata's user values, which the
     collector sees, are the way to hold Lua values in one.
-  - Follow-up: M2.14 builds the minimal API's handles this way, and M3.1 the rest.
+  - Follow-up: M2.18 builds the minimal API's handles this way, and M3.1 the rest.
 - **Alternatives considered:**
   - Keep the lifetimes: the compiler catches every use after drop, at the cost of lifetimes in
     every host type.
@@ -1645,7 +1648,7 @@ it is `Proposed`, and no code may depend on it.
     wants them, but two of every type to learn.
   - Registry keys only: no new type, but every stored value becomes a lookup.
 - **Revisit when:** a host reports a bug that a lifetime would have caught at compile time, or the
-  check on each use shows above 2% of a host call's time in M5.1's benchmarks.
+  check on each use shows above 2% of a host call's time in M6.8's benchmarks.
 
 ## ADR-0035 — Describe the host's API once, for its bindings, its declarations, and strict mode
 
@@ -1659,7 +1662,7 @@ it is `Proposed`, and no code may depend on it.
     ([`specs/types.md`](specs/types.md#declarations)), which drift from the Rust code they
     describe.
   - `lunite.md` leaves open how a host lists the globals it registers, so that strict mode and
-    the type checker know them, and M4.6 must decide it.
+    the type checker know them, and M8.3 must decide it.
   - On 2026-11-24 the owner asked the agent to draft this record as one of four improvements to
     embedding, and accepted it the same day.
 - **Decision** (the owner accepted the agent's proposal on 2026-11-24):
@@ -1669,7 +1672,7 @@ it is `Proposed`, and no code may depend on it.
     type implements, gives each Rust type its Lunite type: `String` is `string`, `i64` is
     `integer`, `Vec<T>` is `list<T>`, and `Option<T>` is `T?`.
   - `lua.install(&api)` registers the bindings, and `api.declarations()` writes the same API as a
-    declaration file, in the syntax M6.6 settles, which `lunite check`, the linter, and the
+    declaration file, in the syntax M12.6 settles, which `lunite check`, the linter, and the
     language server read through `declarations` in `.lunite.lua`.
   - Strict mode takes the names an installed `Api` defines as the host's globals, which answers
     the open question in `lunite.md`.
@@ -1682,8 +1685,8 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a second way to register functions beside `create_function`.
   - Bad: a host function's types are only as precise as its Rust signature; a function that takes
     a `Value` shows as `any` unless the host says more.
-  - Follow-up: M3.21 builds `Api`, `TypeInfo`, and `install`; M6.12 writes declarations from an
-    `Api`; M4.6 reads the names.
+  - Follow-up: M3.3 builds `Api`, `TypeInfo`, and `install`; M12.7 writes declarations from an
+    `Api`; M8.3 reads the names.
 - **Alternatives considered:**
   - Declaration files by hand: nothing to build, but they drift from the code.
   - An attribute macro such as `#[lunite::export]` on Rust functions: the tidiest syntax, but a
@@ -1726,7 +1729,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: `require` exists in sandboxed states, so a script can test which module names its host
     added.
   - Bad: two places modules come from when `package` is granted, which the order above settles.
-  - Follow-up: M3.23 builds host modules, after M3.10.
+  - Follow-up: M3.18 builds host modules, after M3.17.
 - **Alternatives considered:**
   - Globals only, as today: nothing to build, but every API shares one namespace.
   - `package` with a loader the host writes, which already works: no new API, but every host
@@ -1774,8 +1777,8 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a paused script may stop between any two instructions, so state it shares with other
     scripts can be half updated; a host turns pausing on only for tasks that can bear it.
   - Bad: a task the host never resumes or drops holds its memory, until the state is dropped.
-  - Follow-up: M3.22 builds yielding host functions, tasks, and pausing in the interpreter; M5.7
-    and M13.3 pause compiled code at the same instruction.
+  - Follow-up: M3.14 builds yielding host functions, tasks, and pausing in the interpreter; M17.6
+    and M18.3 pause compiled code at the same instruction.
 - **Alternatives considered:**
   - Rust `async` functions as host functions: idiomatic Rust, but they need an executor, which
     Lunite would write itself, and every host would have to drive it.
@@ -1857,12 +1860,12 @@ it is `Proposed`, and no code may depend on it.
   - Bad: the manifest is a public interface, so a released key keeps its meaning, and a key
     renamed or removed is a breaking change.
   - Bad: Lunite writes, tests, and fuzzes a TOML parser and an editable TOML document of its
-    own, beside its Lua parser (M14.9).
+    own, beside its Lua parser (M4.1).
   - Bad: a name in `require` means different modules in different packages, so a tool must read
     the manifest to know what a `require` loads.
   - Bad: `.lunite.lua` goes away before any tool reads it, and with it ADR-0016's data-only
     Lua file.
-  - Follow-up: M14.9 builds `lunite-toml`, the rest of M14 builds packages, and M6.3 reads the
+  - Follow-up: M4.1 builds `lunite-toml`, the rest of M4 builds packages, and M12.3 reads the
     manifest and links files through the module graph.
 - **Alternatives considered:**
   - Lua's `package.path` only, as today: nothing to build, but every file can reach every other,
@@ -1956,7 +1959,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a tag's owner can move it to another commit. A locked build keeps its commit, but the
     next `lunite update` follows the tag.
   - Bad: path and vendored dependencies have no hash to check, because there is no commit.
-  - Follow-up: M14.2 to M14.8 build versions, resolution, the lock file, fetching, and vendoring;
+  - Follow-up: M4's other tasks build versions, resolution, the lock file, fetching, and vendoring;
     the backlog holds the registry, checksums, and HTTPS downloads.
 - **Alternatives considered:**
   - A registry over HTTPS now, as crates.io is: what Cargo users know, but it needs a TLS client
@@ -1997,14 +2000,14 @@ it is `Proposed`, and no code may depend on it.
     that mentions both can't be misread.
   - Bad: a Rust programmer must learn one more word for a familiar idea.
   - Bad: until the rename, the documents use "package" for what will be a crater.
-  - Follow-up: M14.1, which builds the manifest and waits on ADR-0038's acceptance, settles with the
+  - Follow-up: M4.2, which builds the manifest and waits on ADR-0038's acceptance, settles with the
     owner which names change with the term: the `[package]` table and its keys, the commands, the
     messages such as `module 'x' is private to package 'y'`, and the name of `lunite-package`.
 - **Alternatives considered:**
   - Keep "package", ADR-0038's word: one less term, but the owner chose crater.
   - Call the workspace's Rust crates craters: the owner chose the packages instead, and Cargo,
     crates.io, and `Cargo.toml` would still call those crates.
-- **Revisit when:** M14.1 settles which names in the manifest, the commands, and the messages
+- **Revisit when:** M4.2 settles which names in the manifest, the commands, and the messages
   change, or a user's issue shows the name confused with Rust's crates.
 
 ## ADR-0041 — Bound the parser at 197 levels of nesting everywhere, and the lexer by a host's limit
@@ -2078,7 +2081,7 @@ it is `Proposed`, and no code may depend on it.
     script that calls `load` on 16 MB of dense code makes the host allocate gigabytes.
   - ADR-0021 (bytes counted alike on all targets) counts a state's bytes by fixed charges for each
     kind of object and for each element of each buffer, with each buffer sized by Lunite's own
-    growth rule, so the count is the same on every target. M2.2 sets those charges, and M3.2
+    growth rule, so the count is the same on every target. M2.2 sets those charges, and M3.5
     enforces the memory limit.
   - On 2026-11-29 the agent put three budgets to the owner: 160 bytes per byte, from changes to
     how the parser stores its events, which a prototype measured at 116 bytes per byte for dense
@@ -2107,12 +2110,12 @@ it is `Proposed`, and no code may depend on it.
     into, with each list sized by its own growth rule, against a budget of bytes in `Limits`, and
     refuses a source with an error of its own when a charge would pass the budget. The VM passes
     the bytes its state has left, and reports the refusal as its memory limit error.
-  - M3.24 builds the budget and the charges, after M2.2 sets the memory spec's charges and growth
-    rule, and before M3.2 enforces the memory limit.
+  - M3.4 builds the budget and the charges, after M2.2 sets the memory spec's charges and growth
+    rule, and before M3.5 enforces the memory limit.
 - **Consequences:**
   - Good: 16 MB of every source measured reads in at most 2.6 GiB, where it took up to 13.75 GiB,
     and 16 MB of dense code in 1.3 GiB, 84 bytes per byte.
-  - Good: from M3.24, a sandboxed script can't make the host allocate past its state's memory
+  - Good: from M3.4, a sandboxed script can't make the host allocate past its state's memory
     limit by calling `load`, and the count is the same on every target.
   - Bad: an `Event::Error` holds a `Box<ParseError>`, so code that matches a `ParseError` inside the
     event changes. No crate is published yet.
@@ -2123,8 +2126,8 @@ it is `Proposed`, and no code may depend on it.
     word, with the kind of event in two bits of it, and the compact tree's builder counts the
     events before it builds, keeps a block's statements apart, and splits its items into forms
     of at most 24 bytes.
-  - Follow-up: M3.24 builds the budget and the charges, M3.2 counts them in the memory limit, and
-    M2.14's `Lua::load` passes the budget with the source limit. The backlog holds an `Event` of
+  - Follow-up: M3.4 builds the budget and the charges, M3.5 counts them in the memory limit, and
+    M2.18's `Lua::load` passes the budget with the source limit. The backlog holds an `Event` of
     2 bytes, which would halve the memory of reading most sources.
 - **Alternatives considered:**
   - 160 bytes per byte, the owner's first choice: `f{}` repeated reads at 165. Keeping it needs an
@@ -2188,7 +2191,7 @@ it is `Proposed`, and no code may depend on it.
     few strings under fixed seeds, so that any change to them fails.
   - Each probe step past the first in the intern table counts as one work unit, as a table's does
     under ADR-0020. M2.4, which builds that count for tables, builds it for the intern table too,
-    and M3.2 enforces the instruction limit on both.
+    and M3.5 enforces the instruction limit on both.
 - **Consequences:**
   - Good: under a random seed, a script can't tell which strings collide, in the intern table or
     in a Lua table. Under a fixed seed, every target and every Rust release gives the same hashes,
@@ -2200,8 +2203,8 @@ it is `Proposed`, and no code may depend on it.
     collisions.
   - Bad: the seed has 64 bits, so the key holds 64 bits of randomness, not 128.
   - Bad: how SipHash-1-3's speed compares with PUC-Rio's hash isn't measured yet.
-  - Follow-up: M2.4 counts the intern table's probe steps with a table's; M3.2 enforces the limit
-    on both and tests it against crafted strings; M3.16 passes a host's seed through; M5.1's
+  - Follow-up: M2.4 counts the intern table's probe steps with a table's; M3.5 enforces the limit
+    on both and tests it against crafted strings; M3.15 passes a host's seed through; M6.8's
     benchmark scripts, which time Lunite against PUC-Rio, show what the hash costs in scripts
     that make strings.
 - **Alternatives considered:**
@@ -2216,7 +2219,7 @@ it is `Proposed`, and no code may depend on it.
     from finding collisions, which would leave only ADR-0020's counting.
   - Leave the intern table's probes uncounted: under a seed a script knows, making strings could
     be made to run long.
-- **Revisit when:** M5.1's benchmarks show string hashing among the costs that keep a budget out of
+- **Revisit when:** M6.8's benchmarks show string hashing among the costs that keep a budget out of
   reach, or someone publishes a way to find SipHash-1-3 collisions without its key.
 
 ## ADR-0044 — Settle what name resolution leaves open about declarations and self-recursion
@@ -2245,14 +2248,14 @@ it is `Proposed`, and no code may depend on it.
     upvalue of the function for its own name, that would make the loop that `SELF` exists to avoid
     (ADR-0018: a deterministic loop collector on top of reference counting).
   - On 2026-11-30 the agent asked the owner three questions, which the owner answered then: what
-    M2.5 ships as the compiler's first public API, since no code generator exists until M2.6; the
+    M2.5 ships as the compiler's first public API, since no code generator exists until M2.7; the
     wording of the two errors Lunite's scoping adds; and how the compiler finds the line PUC-Rio
     names for an assignment to a `<const>` variable, and the token its limit errors quote.
 - **Decision** (the owner chose the first answer to each of the three questions on 2026-11-30, and
   accepted the rest, the agent's proposal, on 2026-12-01):
   - The compiler's first public API is `resolve`, which gives a `Resolution`: what each name means,
-    each function's function-wide locals, and each function's upvalues. The code generator of M2.6
-    and M2.7 reads it. `resolve` takes the source and its tokens as well as the compact tree.
+    each function's function-wide locals, and each function's upvalues. The code generator of M2.7
+    and M2.8 reads it. `resolve` takes the source and its tokens as well as the compact tree.
   - Lunite's two scoping errors read `no enclosing variable for nonlocal 'x'` and
     `global 'x' declared after its use on line N` (or `nonlocal ...`), in the style of PUC-Rio's
     `label 'x' already defined on line N`.
@@ -2289,13 +2292,13 @@ it is `Proposed`, and no code may depend on it.
     the loop collector frees it.
   - Bad: the compiler's API takes three inputs where the compact tree alone would do for most of
     the work.
-  - Follow-up: M2.6 and M2.7 build the code generator from the resolution, load `SELF` for the
-    nested closures that capture it, and emit `CHECKASSIGNED` where a read needs it; M2.14 runs
-    `tests/conformance/compile_errors.lua` and the extension scripts of the scoping rules; M7.2's
+  - Follow-up: M2.7 and M2.8 build the code generator from the resolution, load `SELF` for the
+    nested closures that capture it, and emit `CHECKASSIGNED` where a read needs it; M2.18 runs
+    `tests/conformance/compile_errors.lua` and the extension scripts of the scoping rules; M13.2's
     porting rules can point at the declarations these rules refuse.
 - **Alternatives considered:**
   - For the API, the owner was offered a `compile` function that emitted prototypes only for the
-    statements the tests need, with an error for every other statement until M2.6 and M2.7.
+    statements the tests need, with an error for every other statement until M2.7 and M2.8.
   - For the wording, Python's: `no binding for nonlocal 'x' found` and
     `name 'x' is used prior to global declaration`.
   - For the line, a field in each assignment target of the compact tree with the offset of the
@@ -2311,172 +2314,172 @@ it is `Proposed`, and no code may depend on it.
     ported chunk's assignments miss the locals of the functions around them.
   - An ordinary upvalue for nested closures: simpler, but it makes the loop `SELF` exists to avoid.
 - **Revisit when:** a port of a Lua 5.5 program meets one of the declarations these rules refuse,
-  or M2.14's conformance scripts show a compile error whose message or line differs from
+  or M2.18's conformance scripts show a compile error whose message or line differs from
   PUC-Rio's.
 
-## ADR-0045 — Ship a partial `compile` in M2.6, check folding with an evaluator in the test, and fold joins up to 40 bytes
+## ADR-0045 — Ship a partial `compile` in M2.7, check folding with an evaluator in the test, and fold joins up to 40 bytes
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
 - **Context:**
-  - M2.6 builds the compiler's code generator for expressions, its register allocation, and
-    constant folding ([`specs/compiler.md`](specs/compiler.md#registers-and-expressions)). M2.7
+  - M2.7 builds the compiler's code generator for expressions, its register allocation, and
+    constant folding ([`specs/compiler.md`](specs/compiler.md#registers-and-expressions)). M2.8
     compiles the statements that control flow: `if`, `while`, `repeat`, both `for` loops, `goto`,
     labels, `break`, and `<close>` variables. An expression can't be compiled on its own: it sits in
-    a statement, and a function expression holds a body of statements, so M2.6 must compile some
+    a statement, and a function expression holds a body of statements, so M2.7 must compile some
     statements too. ADR-0044 (the rules for declarations and self-recursion that name resolution
     settled) made `resolve` the compiler's first public API, after the owner turned down a
     `compile` that emitted prototypes for part of the language, because no code generator existed
     yet.
-  - M2.6's `Accept` line says folded and unfolded constant expressions give the same values, at
+  - M2.7's `Accept` line says folded and unfolded constant expressions give the same values, at
     overflow, division by zero, and `**` of integers. Nothing runs bytecode until the interpreter
-    loop of M2.8 and the operators of M2.9.
+    loop of M2.9 and the operators of M2.10.
   - [`specs/compiler.md`](specs/compiler.md#registers-and-expressions) folds `+` on string
     constants, which PUC-Rio Lua 5.5.1 never does for its `..`. With no limit on the result, a
     `<const>` local can join another with itself, `local b <const> = a + a`, so each line doubles a
     string, and 30 lines of source build gigabytes while the chunk compiles. A chain such as
     `"a" + "a" + "a"` copies the whole string at each step, so its cost grows with the square of its
     length.
-  - On 2026-12-01 the agent asked the owner three questions: what M2.6 ships as the code
-    generator's API, how M2.6 checks folding before anything runs bytecode, and what limit string
+  - On 2026-12-01 the agent asked the owner three questions: what M2.7 ships as the code
+    generator's API, how M2.7 checks folding before anything runs bytecode, and what limit string
     folding takes.
 - **Decision** (the owner chose the first answer to each of the three questions on 2026-12-01):
-  - M2.6 ships a public `compile`, which takes a chunk's source, tokens, and compact tree and
+  - M2.7 ships a public `compile`, which takes a chunk's source, tokens, and compact tree and
     returns its main `Prototype`. It compiles every expression, and the statements that only
     evaluate and store values: `local`, `global`, assignment, calls, `return`, `do`, and the three
-    function statements. Each statement that M2.7 builds returns an error of a kind of its own until
-    then, and M2.7 removes that kind.
+    function statements. Each statement that M2.8 builds returns an error of a kind of its own until
+    then, and M2.8 removes that kind.
   - A property test compiles each generated constant expression twice: as written, which folds,
     and with each literal read from a local that isn't `<const>`, which can't fold. A small
     evaluator in the test, written from [`specs/language.md`](specs/language.md#meanings) apart
     from the folder, runs the code that didn't fold, and the test compares the values or errors.
-    M2.9 runs the same comparison through the VM's operators.
+    M2.10 runs the same comparison through the VM's operators.
   - `+` on two string constants folds only when the joined string is 40 bytes or fewer, the length
     of the short strings that the VM interns ([`specs/vm.md`](specs/vm.md#strings)). A longer join
     runs when the code runs.
 - **Consequences:**
   - Good: the tests drive the entry point that `load` will call, and read the prototypes it
-    returns, so M2.7 adds statements to working code instead of moving tests.
+    returns, so M2.8 adds statements to working code instead of moving tests.
   - Good: the folder is checked against code that computes the same values another way before the
-    VM exists, and M2.9 checks it again against the VM.
+    VM exists, and M2.10 checks it again against the VM.
   - Good: folding a string costs at most 40 bytes for each `+` in the source, however `<const>`
     locals combine.
-  - Bad: until M2.7, `compile` refuses chunks that use the statements M2.7 builds, and its error
-    enum has a kind that M2.7 removes. No crate is published, so the removal breaks no one.
+  - Bad: until M2.8, `compile` refuses chunks that use the statements M2.8 builds, and its error
+    enum has a kind that M2.8 removes. No crate is published, so the removal breaks no one.
   - Bad: the evaluator in the test is a second model of the arithmetic, which can share a misreading
-    of the spec with the folder; M2.9's run through the VM catches that.
+    of the spec with the folder; M2.10's run through the VM catches that.
   - Bad: a join longer than 40 bytes of two constants runs each time its code runs.
-  - Follow-up: M2.7 builds the rest of the statements and removes the error kind; M2.9 reruns the
+  - Follow-up: M2.8 builds the rest of the statements and removes the error kind; M2.10 reruns the
     folding comparison through the VM.
 - **Alternatives considered:**
-  - For the API, building every statement in M2.6 as well, which merges M2.7 into it; or keeping
-    `compile` inside the crate until M2.7, with unit tests in `src/`.
-  - For the check, moving the comparison with run time to M2.9, with M2.6 checking the folder only
+  - For the API, building every statement in M2.7 as well, which merges M2.8 into it; or keeping
+    `compile` inside the crate until M2.8, with unit tests in `src/`.
+  - For the check, moving the comparison with run time to M2.10, with M2.7 checking the folder only
     against a model of each expression's value.
   - For strings, folding no joins, as PUC-Rio folds no `..`.
-- **Revisit when:** M2.9's run of the folding comparison through the VM finds a value that the
-  evaluator in the test and the folder agreed on and the VM doesn't, or M5.1's benchmarks show
+- **Revisit when:** M2.10's run of the folding comparison through the VM finds a value that the
+  evaluator in the test and the folder agreed on and the VM doesn't, or M6.8's benchmarks show
   joins of constants longer than 40 bytes among the costs that keep a budget out of reach.
 
-## ADR-0046 — Run every instruction but the operators in M2.8, with native functions that can't call back
+## ADR-0046 — Run every instruction but the operators in M2.9, with native functions that can't call back
 
 - **Status:** Accepted
 - **Date:** 2026-12-01
 - **Context:**
-  - M2.8 builds the interpreter loop, frames, calls, returns, multiple results, varargs, named
+  - M2.9 builds the interpreter loop, frames, calls, returns, multiple results, varargs, named
     vararg tables, and proper tail calls ([`specs/vm.md`](specs/vm.md#the-interpreter)). Later
-    tasks build the rest of what the instructions mean: M2.9 the operators and the tests of truth,
-    M2.10 metamethods, M2.11 errors as values with their positions and variable names, and M2.18
+    tasks build the rest of what the instructions mean: M2.10 the operators and the tests of truth,
+    M2.11 metamethods, M2.14 errors as values with their positions and variable names, and M2.13
     lists and tuples. The loop must do something with every opcode before those tasks land.
-  - M2.8's first `Accept` line asks that 10,000,000 tail calls in a loop use the stack of one. A
-    Lua loop that counts down needs `-` and a comparison, which M2.9 builds.
+  - M2.9's first `Accept` line asks that 10,000,000 tail calls in a loop use the stack of one. A
+    Lua loop that counts down needs `-` and a comparison, which M2.10 builds.
   - [`specs/vm.md`](specs/vm.md#the-interpreter) says the interpreter calls native functions, the
-    ones written in Rust, but no task names building them, and M2.13's base library needs them.
-  - ADR-0045 (a partial `compile` in M2.6) settled the same kind of split for the compiler, with an
-    error of a kind of its own for each statement M2.7 built.
-  - On 2026-12-01 the agent asked the owner two questions: what M2.8's loop does with the
-    instructions later tasks own, and how much of native functions M2.8 builds.
+    ones written in Rust, but no task names building them, and M2.17's base library needs them.
+  - ADR-0045 (a partial `compile` in M2.7) settled the same kind of split for the compiler, with an
+    error of a kind of its own for each statement M2.8 built.
+  - On 2026-12-01 the agent asked the owner two questions: what M2.9's loop does with the
+    instructions later tasks own, and how much of native functions M2.9 builds.
 - **Decision** (the owner chose the first answer to each question on 2026-12-01):
-  - M2.8's interpreter runs every instruction but the operators, from `ADD` to `LEN`; the tests,
+  - M2.9's interpreter runs every instruction but the operators, from `ADD` to `LEN`; the tests,
     from `EQ` to `TESTSET`, and `NOT`; the f-string instructions `REPR`, `FORMAT`, and `JOIN`; and
     the list instructions `NEWLIST`, `APPEND`, and `TUPLE`. Each of those raises
-    `Error::NotRunYet`, which names its opcode, until M2.9 or M2.18 builds it; M2.18 removes the
+    `Error::NotRunYet`, which names its opcode, until M2.10 or M2.13 builds it; M2.13 removes the
     kind. Tables are read and written without metamethods, so indexing a value that isn't a table
     or calling one that isn't a function raises PUC-Rio Lua 5.5.1's message without the variable's
     name, and a `<close>` variable takes only `nil` and `false`.
-  - M2.8 builds native functions as calls that run to their end: a `NativeFunction` is a Rust
+  - M2.9 builds native functions as calls that run to their end: a `NativeFunction` is a Rust
     `fn` that gets a `NativeCall`, which holds its arguments and the heap, and pushes its results.
-    It can't call back into Lua until M2.11 and M2.12 settle how `pcall` calls a function and how a
+    It can't call back into Lua until M2.14 and M2.16 settle how `pcall` calls a function and how a
     coroutine yields across a native call. The test of tail calls counts down with a native
     function.
 - **Consequences:**
   - Good: each later task adds meanings to a loop that already runs every other instruction, and
     its tests already have a way to run code.
-  - Good: the test of tail calls runs with M2.8 alone.
+  - Good: the test of tail calls runs with M2.9 alone.
   - Good: a native function never runs the interpreter inside itself, so nested calls never use
     the Rust stack, and no limit on nested native calls is needed until natives can call back.
-  - Bad: until M2.9, a script can't compute, compare, or branch on a value, so M2.8's tests reach
+  - Bad: until M2.10, a script can't compute, compare, or branch on a value, so M2.9's tests reach
     their results with loops, tables, and native functions.
-  - Bad: the native function API changes when M2.11 and M2.12 let natives call Lua. No crate is
+  - Bad: the native function API changes when M2.14 and M2.16 let natives call Lua. No crate is
     published, so the change breaks no one.
-  - Follow-up: M2.9 runs the operators and the tests of truth, and M2.18 the list instructions,
-    each removing its opcodes from the error; M2.10 adds metamethods to indexing, calls, and
-    `<close>`; M2.11 adds positions and variable names to runtime errors; M2.11 and M2.12 let a
+  - Follow-up: M2.10 runs the operators and the tests of truth, and M2.13 the list instructions,
+    each removing its opcodes from the error; M2.11 adds metamethods to indexing, calls, and
+    `<close>`; M2.14 adds positions and variable names to runtime errors; M2.14 and M2.16 let a
     native function call Lua.
 - **Alternatives considered:**
-  - For the instructions, running the number-only forms of the operators and tests in M2.8, which
-    splits each operator between two tasks; or building every operator in M2.8, which merges M2.9
+  - For the instructions, running the number-only forms of the operators and tests in M2.9, which
+    splits each operator between two tasks; or building every operator in M2.9, which merges M2.10
     into it.
-  - For native functions, building none until M2.13, which leaves the test of tail calls needing
-    the operators of M2.9.
-- **Revisit when:** M2.11's `pcall` or M2.12's coroutines need a native function to call Lua in a
+  - For native functions, building none until M2.17, which leaves the test of tail calls needing
+    the operators of M2.10.
+- **Revisit when:** M2.14's `pcall` or M2.16's coroutines need a native function to call Lua in a
   way that `NativeCall` can't grow to allow.
 
-## ADR-0047 — Check M2.9's scripts in the VM's tests, leave what needs later tasks to them, keep `**`'s IEEE results, and record the operators' messages
+## ADR-0047 — Check M2.10's scripts in the VM's tests, leave what needs later tasks to them, keep `**`'s IEEE results, and record the operators' messages
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Context:**
-  - M2.9 builds the operators, truth, `in`, `is`, and number-to-string conversion
+  - M2.10 builds the operators, truth, `in`, `is`, and number-to-string conversion
     ([`specs/language.md`](specs/language.md#meanings), [`specs/vm.md`](specs/vm.md#the-interpreter)).
-    Its `Verify` line runs `cargo test -p lunite --test conformance`, the runner that M2.14
-    builds, and its scripts print with `print`, which M2.13 builds. M2.14 depends on M2.13, and
-    M2.13 on M2.11, M2.10, and M2.9, so M2.9 can't run its own `Verify` line. M1.6 and M2.4 met the
-    same problem by checking their scripts in their own crate's tests until M2.14.
-  - Three of M2.9's parts need later tasks. Truth calls `__bool` (ADR-0026: the details of truth),
-    which needs metatables, which M2.10 builds. The f-string instruction `FORMAT` needs Python's
-    format-spec language, which M3.4 builds with `format` and `__format`. `JOIN` writes `tostring` of
-    each part and `REPR` a string quoted as `string.format("%q")` quotes it; `tostring` of a table,
-    a function, or a native function prints an object ID (ADR-0019: objects print as IDs, never
-    addresses), which M2.13 assigns, or calls `__tostring`, which M2.10 builds.
+    Its `Verify` line runs `cargo test -p lunite --test conformance`, the runner that M2.18
+    builds, and its scripts print with `print`, which M2.17 builds. M2.18 depends on M2.17, and
+    M2.17 on M2.10, M2.11, and M2.14, so M2.10 can't run its own `Verify` line. M1.6 and M2.4 met
+    the same problem by checking their scripts in their own crate's tests until M2.18.
+  - Three of M2.10's parts need later tasks. Truth calls `__bool` (ADR-0026: the details of truth),
+    which needs metatables, which M2.11 builds. The f-string instruction `FORMAT` needs Python's
+    format-spec language, which M3.8 builds with `format` and `__format`. `JOIN` writes `tostring`
+    of each part and `REPR` a string quoted as `string.format("%q")` quotes it; `tostring` of a
+    table, a function, or a native function prints an object ID (ADR-0019: objects print as IDs,
+    never addresses), which M2.17 assigns, or calls `__tostring`, which M2.11 builds.
   - [`specs/math.md`](specs/math.md#accuracy-and-method) says the VM decides which of
     `lunite_math::pow`'s results raise an error, such as zero raised to a negative power, while
     [`specs/language.md`](specs/language.md#meanings) names division-by-zero errors only for `/`,
     `//`, and `%`. Python raises an error for `0.0 ** -1` and for a finite `**` whose result
     overflows; PUC-Rio Lua 5.5.1 gives `inf` for both.
-  - ADR-0023 (Python's operators) asks M2.9 to record the operators' messages. On 2026-12-01, PUC-Rio
-    Lua 5.5.1 gave these for errors that Lunite shares with it: `attempt to perform arithmetic on
-    a nil value`; `attempt to add a 'string' with a 'number'` for `"abc" + 1`, from its string
-    library; `attempt to divide by zero` for an integer `1 // 0`; `attempt to perform 'n%0'` for an
-    integer `1 % 0`; `number has no integer representation` for `3.5 | 1`; and `attempt to compare
-    number with nil` for `x > 1` when `x` is `nil`.
-  - On 2026-12-01 the agent asked the owner four questions: how M2.9 checks its scripts, where the
+  - ADR-0023 (Python's operators) asks M2.10 to record the operators' messages. On 2026-12-01,
+    PUC-Rio Lua 5.5.1 gave these for errors that Lunite shares with it:
+    `attempt to perform arithmetic on a nil value`; `attempt to add a 'string' with a 'number'` for
+    `"abc" + 1`, from its string library; `attempt to divide by zero` for an integer `1 // 0`;
+    `attempt to perform 'n%0'` for an integer `1 % 0`; `number has no integer representation` for
+    `3.5 | 1`; and `attempt to compare number with nil` for `x > 1` when `x` is `nil`.
+  - On 2026-12-01 the agent asked the owner four questions: how M2.10 checks its scripts, where the
     parts that need later tasks go, whether `**` raises errors, and which messages the operators
     give.
 - **Decision** (the owner chose the first answer to each of the four questions on 2026-12-02):
-  - **The scripts run in the VM's tests.** M2.9 adds `tests/conformance/arithmetic.lua` and
+  - **The scripts run in the VM's tests.** M2.10 adds `tests/conformance/arithmetic.lua` and
     `tests/conformance/tostring.lua`, with their twins and the twins' output recorded by PUC-Rio
     Lua 5.5.1, and `tests/extensions/operators.lua` and `tests/extensions/truth.lua`, with output
     written from the spec. A test in `crates/vm/tests/` compiles each script and runs it through
     `Vm`, with a `print` of the test's own that writes `nil`, booleans, numbers, and strings, and
-    compares what it prints with the `.out` file byte for byte. M2.9's `Verify` line becomes
-    `cargo test -p lunite-vm --locked`, and M2.14's runner takes the scripts over.
-  - **Each part that needs a later task moves to it.** M2.9 builds truth for every value without a
-    metatable, which is every value until M2.10, and `JOIN` and `REPR` for `nil`, booleans,
-    numbers, and strings. `__bool` moves to M2.10, `FORMAT` to M3.4, and `JOIN` and `REPR` of every
-    other value to M2.13. Until then each raises `Error::NotRunYet`, so M3.4, not M2.18, removes
-    that kind. The question offered M2.13 as the task that removes it, but `FORMAT` moves to M3.4,
-    which comes after M2.13.
+    compares what it prints with the `.out` file byte for byte. M2.10's `Verify` line becomes
+    `cargo test -p lunite-vm --locked`, and M2.18's runner takes the scripts over.
+  - **Each part that needs a later task moves to it.** M2.10 builds truth for every value without a
+    metatable, which is every value until M2.11, and `JOIN` and `REPR` for `nil`, booleans,
+    numbers, and strings. `__bool` moves to M2.11, `FORMAT` to M3.8, and `JOIN` and `REPR` of every
+    other value to M2.17. Until then each raises `Error::NotRunYet`, so M3.8, not M2.13, removes
+    that kind. The question offered M2.17 as the task that removes it, but `FORMAT` moves to M3.8,
+    which comes after M2.17.
   - **`**` keeps the results of IEEE 754.** No pair of numbers makes `**` raise an error: `0 ** -1`
     and `10.0 ** 400` are both `inf`, as `lunite_math::pow` gives them by Annex F of the C
     standard, and as PUC-Rio Lua 5.5.1 gives them.
@@ -2500,51 +2503,51 @@ it is `Proposed`, and no code may depend on it.
     | `1 in "abc"` | `attempt to test membership of a number value in a string` |
 
 - **Consequences:**
-  - Good: M2.9 is checked and ticked in its own milestone's order, and M2.10 is unblocked.
+  - Good: M2.10 is checked and ticked in its own milestone's order, and M2.11 is unblocked.
   - Good: each part is built once, by the task that has what it needs, instead of as a stand-in
     that a later task replaces.
   - Good: `**` agrees with PUC-Rio Lua 5.5.1, so the twin of `arithmetic.lua` checks it, and a
     script never needs to guard a power against an error.
   - Good: a script that matches on a message Lua 5.5 shares gets PUC-Rio's text.
-  - Bad: until M2.14, the scripts run with a `print` written in the test rather than the base
+  - Bad: until M2.18, the scripts run with a `print` written in the test rather than the base
     library's, so a difference between the two shows up only then.
-  - Bad: until M2.10, `__bool` has no effect, because no value has a metatable; until M2.13, an
-    f-string field that holds a table or a function raises `Error::NotRunYet`; and until M3.4, so
+  - Bad: until M2.11, `__bool` has no effect, because no value has a metatable; until M2.17, an
+    f-string field that holds a table or a function raises `Error::NotRunYet`; and until M3.8, so
     does a field with a spec.
   - Bad: `0 ** -1` gives `inf` where Python raises an error, so a Python programmer can miss a
     power of zero.
   - Bad: the message for `"10" + 1` names an addition, where the script may have meant to join
     strings.
-  - Follow-up: M2.10 adds `__bool` and its cases to `tests/extensions/truth.lua`; M2.13 runs `JOIN`
-    and `REPR` on every value; M3.4 runs `FORMAT` and removes `Error::NotRunYet`; M2.14's runner runs
-    the four scripts; M2.11 adds the variable's name, such as `(local 'x')`, to each message.
+  - Follow-up: M2.11 adds `__bool` and its cases to `tests/extensions/truth.lua`; M2.17 runs `JOIN`
+    and `REPR` on every value; M3.8 runs `FORMAT` and removes `Error::NotRunYet`; M2.18's runner
+    runs the four scripts; M2.14 adds the variable's name, such as `(local 'x')`, to each message.
 - **Alternatives considered:**
-  - For the checks, leaving M2.9 unticked until M2.14's runner runs its scripts, which blocks every
+  - For the checks, leaving M2.10 unticked until M2.18's runner runs its scripts, which blocks every
     later task of M2.
-  - For the scope, moving every f-string instruction to M3.4, so that no f-string runs until then.
+  - For the scope, moving every f-string instruction to M3.8, so that no f-string runs until then.
   - For `**`, Python's errors: zero raised to a negative power raises the division-by-zero error,
     and a finite power that overflows raises an overflow error.
   - For the messages, Python's wording for the errors Lua lacks, such as
     `unsupported operand type(s) for |: 'float' and 'int'` and `negative shift count`.
 - **Revisit when:** a user reports a bug that Python's error for `0 ** -1` would have caught, or
-  M2.14's runner prints something different from what the VM's tests printed for the same script.
+  M2.18's runner prints something different from what the VM's tests printed for the same script.
 
-## ADR-0048 — Check M2.10's scripts in the VM's tests, build the metamethods the VM reads, read `__mode` at `setmetatable`, and send warnings to a host sink
+## ADR-0048 — Check M2.11's scripts in the VM's tests, build the metamethods the VM reads, read `__mode` at `setmetatable`, and send warnings to a host sink
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Context:**
-  - M2.10 builds metatables, metamethods, finalizers, and weak tables
+  - M2.11 builds metatables, metamethods, finalizers, and weak tables
     ([`specs/vm.md`](specs/vm.md#metamethods), [`specs/memory.md`](specs/memory.md)). Its `Verify`
-    line runs `cargo test -p lunite --test conformance`, the runner that M2.14 builds after it,
-    and its scripts need `print`, `setmetatable`, `collectgarbage`, and `pcall`, which M2.13 and
-    M2.11 build. M2.9 met the same problem, and ADR-0047 (M2.9's scripts checked in the VM's tests)
-    ran its scripts in `crates/vm/tests/scripts.rs` with a `print` of the test's own.
+    line runs `cargo test -p lunite --test conformance`, the runner that M2.18 builds after it,
+    and its scripts need `print`, `setmetatable`, `collectgarbage`, and `pcall`, which M2.14 and
+    M2.17 build. M2.10 met the same problem, and ADR-0047 (M2.10's scripts checked in the VM's
+    tests) ran its scripts in `crates/vm/tests/scripts.rs` with a `print` of the test's own.
   - Some events of §2.4 of the manual are read only by library functions that don't exist yet:
     `__tostring` and `__name` by `tostring`, `__metatable` by `getmetatable` and `setmetatable`, and
-    `__pairs` by `pairs`, all in M2.13, and `__format` by the f-string instruction `FORMAT`, which
-    M3.4 builds (ADR-0047). `__close` gets the error object when an error closes a variable, and
-    errors become Lua values in M2.11.
+    `__pairs` by `pairs`, all in M2.17, and `__format` by the f-string instruction `FORMAT`, which
+    M3.8 builds (ADR-0047). `__close` gets the error object when an error closes a variable, and
+    errors become Lua values in M2.14.
   - Reference counting must know, at each store into a table, whether the table holds the reference
     weakly, so that it counts it or not. PUC-Rio Lua 5.5.1 reads a table's `__mode` only when it
     collects, so a script there may set `__mode` in a metatable after `setmetatable` has given it
@@ -2554,7 +2557,7 @@ it is `Proposed`, and no code may depend on it.
     function. The standalone `lua` drops warnings until a script calls `warn("@on")`. Lunite had
     no warning system, and the memory spec has a state's finalizers run when the state is dropped,
     when nothing else of the state can reach the host.
-  - On 2026-12-02 the agent asked the owner four questions: how M2.10 checks its scripts, which
+  - On 2026-12-02 the agent asked the owner four questions: how M2.11 checks its scripts, which
     metamethods it builds, when `__mode` takes effect, and where warnings go.
 - **Decision** (the owner chose the first answer to each of the four questions on 2026-12-02):
   - **The scripts run in the VM's tests.** `crates/vm/tests/scripts.rs` runs
@@ -2562,25 +2565,25 @@ it is `Proposed`, and no code may depend on it.
     with test-written `print`, `setmetatable`, `getmetatable`, `rawget`, `rawset`, `rawequal`, and
     `rawlen`, and a `collectgarbage` that does nothing but let the safe point after its call run the
     pending finalizers. The scripts call no `pcall`, so Rust tests in `crates/vm/tests/` check the
-    errors that metamethods raise, and M2.11's `tests/conformance/errors.lua` prints them. M2.10's
-    `Verify` line becomes `cargo test -p lunite-vm --locked`, and M2.14's runner takes the scripts
+    errors that metamethods raise, and M2.14's `tests/conformance/errors.lua` prints them. M2.11's
+    `Verify` line becomes `cargo test -p lunite-vm --locked`, and M2.18's runner takes the scripts
     over.
-  - **M2.10 builds the events the VM reads.** These are the arithmetic and bitwise events,
+  - **M2.11 builds the events the VM reads.** These are the arithmetic and bitwise events,
     `__len`, `__eq`, `__lt`, `__le`, `__index`, `__newindex`, `__call`, `__close` when a block, a
     loop, or a return closes a variable, `__contains`, `__bool`, `__gc`, and `__mode`, with a
     metatable for each table and one for each other type, which the string library and
     `debug.setmetatable` will set. `__tostring`, `__name`, `__metatable`, and `__pairs` move to
-    M2.13, with the functions that read them; `__format` stays with M3.4; and `__close` when an
-    error closes a variable moves to M2.11.
+    M2.17, with the functions that read them; `__format` stays with M3.8; and `__close` when an
+    error closes a variable moves to M2.14.
   - **`__mode` takes effect at `setmetatable`.** A table's weak mode is read when `setmetatable`
     gives it a metatable, as an object is marked for finalization then (§2.5.3 of the manual). A
     later change to the metatable's `__mode` takes effect at the table's next `setmetatable`.
   - **Warnings go to a sink the host sets.** A state holds an optional warning sink, a Rust closure
     that gets each whole warning, such as `error in __gc (attempt to call a nil value)`. A state
     without one drops its warnings, as `lua` does until `warn("@on")`. Warnings raised while the
-    state is dropped still reach the sink. M2.13's `warn` and M3.1's embedding API build on it.
+    state is dropped still reach the sink. M2.17's `warn` and M3.1's embedding API build on it.
 - **Consequences:**
-  - Good: M2.10 is checked and ticked in its milestone's order, and M2.17, M2.18, and M2.11 are
+  - Good: M2.11 is checked and ticked in its milestone's order, and M2.12, M2.13, and M2.14 are
     unblocked.
   - Good: each event is built by the task that has what reads it, and no helper lands before
     anything calls it.
@@ -2588,63 +2591,63 @@ it is `Proposed`, and no code may depend on it.
     the tables that share a metatable.
   - Good: a host sees every warning, those of the finalizers that run when a state is dropped
     included, without draining a list.
-  - Bad: until M2.14, the scripts run with test-written functions rather than the base library's,
+  - Bad: until M2.18, the scripts run with test-written functions rather than the base library's,
     so a difference between the two shows up only then.
   - Bad: a script that sets `__mode` after `setmetatable` keeps a strong table, where PUC-Rio Lua
     5.5.1 makes it weak at its next collection. This is a new intended difference from PUC-Rio,
     which [`specs/memory.md`](specs/memory.md#weak-tables) records.
-  - Bad: until M2.11, an error doesn't call `__close`, so a `<close>` variable stays open when an
+  - Bad: until M2.14, an error doesn't call `__close`, so a `<close>` variable stays open when an
     error leaves its block.
   - Bad: the `Vm` holds a boxed closure, so it implements `Debug` by hand.
-  - Follow-up: M2.11 calls `__close` with the error object when an error leaves a block; M2.13
+  - Follow-up: M2.14 calls `__close` with the error object when an error leaves a block; M2.17
     builds `tostring` with `__tostring` and `__name`, `getmetatable` and `setmetatable` with
     `__metatable`, `pairs` with `__pairs`, and `warn` on the sink; M3.1 gives the sink to hosts
-    through `lunite`; M2.14's runner runs the scripts.
+    through `lunite`; M2.18's runner runs the scripts.
 - **Alternatives considered:**
-  - For the checks, leaving M2.10 unticked until M2.14's runner runs its scripts, which blocks every
+  - For the checks, leaving M2.11 unticked until M2.18's runner runs its scripts, which blocks every
     later task of M2.
   - For the scope, building heap helpers for `__tostring`, `__name`, `__metatable`, and `__pairs`
-    now, for M2.13 to wrap.
+    now, for M2.17 to wrap.
   - For `__mode`, converting every table that uses a metatable when a store changes its `__mode`,
     which matches PUC-Rio but keeps a list of tables for each metatable.
   - For warnings, a list the state keeps and the host drains, which loses the warnings raised while
-    the state is dropped; or dropping them until M2.13.
+    the state is dropped; or dropping them until M2.17.
 - **Revisit when:** a user reports a script that sets `__mode` after `setmetatable` and expects a
   weak table, or a host needs warnings in a form a closure can't give.
 
-## ADR-0049 — Check M2.17's scripts and collection logs in the VM's tests, follow §2.5.4 for every finalized object, and count the collector's lists
+## ADR-0049 — Check M2.12's scripts and collection logs in the VM's tests, follow §2.5.4 for every finalized object, and count the collector's lists
 
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Context:**
-  - M2.17 builds the loop collector ([`specs/memory.md`](specs/memory.md#the-loop-collector)). Its
-    `Verify` line runs `cargo test -p lunite --test conformance`, the runner that M2.14 builds,
-    and M2.14 depends on M2.17, so the line can't pass before M2.17 is ticked. Its scripts need
-    `collectgarbage`, which M2.13 builds, and it asks the runner to compare each script's collection
-    log with a stored one. M2.9 and M2.10 met the same problem, and ADR-0047 and ADR-0048 (their
+  - M2.12 builds the loop collector ([`specs/memory.md`](specs/memory.md#the-loop-collector)). Its
+    `Verify` line runs `cargo test -p lunite --test conformance`, the runner that M2.18 builds,
+    and M2.18 depends on M2.12, so the line can't pass before M2.12 is ticked. Its scripts need
+    `collectgarbage`, which M2.17 builds, and it asks the runner to compare each script's collection
+    log with a stored one. M2.10 and M2.11 met the same problem, and ADR-0047 and ADR-0048 (their
     scripts checked in the VM's tests) ran their scripts in `crates/vm/tests/scripts.rs`.
   - §2.5.4 of the Lua 5.5 manual says that resurrected objects, those being finalized and those
     only they reach, leave weak values before their finalizers run, and leave weak keys only at the
     next collection after. On 2026-12-02 a finalizer on PUC-Rio Lua 5.5.1 found its object gone from
-    a table of weak values and still in a table of weak keys, after `collectgarbage()`. M2.10's
-    counting kept a finalized object in both until it was freed, and left this case to M2.17.
+    a table of weak values and still in a table of weak keys, after `collectgarbage()`. M2.11's
+    counting kept a finalized object in both until it was freed, and left this case to M2.12.
   - The collector records each candidate in a list, and needs a list of the state's weak tables:
     the ephemeron rule of [`specs/memory.md`](specs/memory.md#weak-tables) keeps an entry's value
     alive only while its table and its key both are, which only a look at every table with weak
     keys finds, and a collection removes the dead entries of every weak table. The memory spec
     counts every allocation a state makes, so that the memory limit bounds it, and the VM's tests
     assert exact counts of bytes.
-  - On 2026-12-02 the agent asked the owner three questions: how M2.17 checks its scripts and logs,
+  - On 2026-12-02 the agent asked the owner three questions: how M2.12 checks its scripts and logs,
     which rule finalized objects follow in weak tables, and whether the collector's lists count.
 - **Decision** (the owner chose the first answer to each of the three questions on 2026-12-02):
   - **The scripts and logs are checked in the VM's tests.** `crates/vm/tests/scripts.rs` runs
     `tests/conformance/gc.lua` and the new scripts in `tests/extensions/gc/` through `Vm`, with a
-    test-written `collectgarbage` over the VM's operation for each option; M2.13 builds the library
+    test-written `collectgarbage` over the VM's operation for each option; M2.17 builds the library
     function, with its argument checks. The VM records collection logs. The logs of the conformance
     scripts the VM's tests run are stored in `tests/conformance/logs/`, each script runs twice with
     seed 0, and both runs must match the stored log; running the tests with
-    `LUNITE_RECORD_LOGS=1` writes the logs again. M2.17's `Verify` line becomes
-    `cargo test -p lunite-vm --locked`, and M2.14's runner takes the scripts and logs over and
+    `LUNITE_RECORD_LOGS=1` writes the logs again. M2.12's `Verify` line becomes
+    `cargo test -p lunite-vm --locked`, and M2.18's runner takes the scripts and logs over and
     stores the logs of the other conformance scripts.
   - **Finalized objects follow §2.5.4, whatever queued them.** Before a finalizer runs, its object
     and every object only finalized objects reach leave every table of weak values; they leave
@@ -2656,23 +2659,23 @@ it is `Proposed`, and no code may depend on it.
     entry, a handle. The tests whose expected bytes change are listed with the change that makes
     them.
 - **Consequences:**
-  - Good: M2.17 is checked and ticked in its milestone's order, and M2.18 and M2.11 are unblocked.
-  - Good: a stored log catches a change in what a script allocates, frees, or counts, from M2.17 on.
+  - Good: M2.12 is checked and ticked in its milestone's order, and M2.13 and M2.14 are unblocked.
+  - Good: a stored log catches a change in what a script allocates, frees, or counts, from M2.12 on.
   - Good: a finalizer sees weak tables as it does on PUC-Rio Lua 5.5.1, so the intended difference
-    that M2.10 recorded is gone.
+    that M2.11 recorded is gone.
   - Good: the memory limit bounds the lists that grow between collections.
-  - Bad: until M2.14, the scripts run with test-written functions, and the logs hold the
+  - Bad: until M2.18, the scripts run with test-written functions, and the logs hold the
     instructions of the test's own setup, so the runner records them again.
   - Bad: before each batch of finalizers, the VM looks at every entry of every table of weak values,
     and at what the finalized objects reach, which costs time when a state keeps large weak caches
     and finalizes often. A state with no table of weak values pays nothing.
   - Bad: a state's bytes include the list of candidates between collections, so a program that
-    drops copies of its references counts more than it did after M2.10.
-  - Follow-up: M2.13 builds `collectgarbage` on the VM's operations; M2.14's runner runs `gc.lua`
+    drops copies of its references counts more than it did after M2.11.
+  - Follow-up: M2.17 builds `collectgarbage` on the VM's operations; M2.18's runner runs `gc.lua`
     and the gc extension scripts, compares the stored logs, and records the logs of the rest; M3.1
     gives hosts `Lua::collect` and the collector's options.
 - **Alternatives considered:**
-  - For the checks, moving the stored logs and their comparison to M2.14, which leaves the counted
+  - For the checks, moving the stored logs and their comparison to M2.18, which leaves the counted
     bytes unguarded until then.
   - For §2.5.4, keeping Lunite's rule, so a finalized object stays in weak keys and values until
     it is freed, as a new intended difference; or PUC-Rio's rule only for the objects a collection
@@ -2680,7 +2683,7 @@ it is `Proposed`, and no code may depend on it.
   - For the lists, not counting them, as the compiler's working memory isn't counted, which leaves
     them outside the memory limit.
 - **Revisit when:** a host measures more time in the look at weak tables before finalizers than in
-  the finalizers themselves, or M2.14's runner prints something different from what the VM's tests
+  the finalizers themselves, or M2.18's runner prints something different from what the VM's tests
   printed for the same script.
 
 ## ADR-0050 — Compare collections' elements with their metamethods, loop over collections in the `TFOR` instructions, hash tuples that hold `nil`, and use Python's messages
@@ -2688,7 +2691,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-02
 - **Context:**
-  - M2.18 builds lists, tuples, and sets (ADR-0025: lists, tuples, and sets beside tables; ADR-0026:
+  - M2.13 builds lists, tuples, and sets (ADR-0025: lists, tuples, and sets beside tables; ADR-0026:
     the details of collections). The language spec says `in` tests a list's values with `==`, and
     that `==` and the orderings compare lists and tuples element by element. `==` of two different
     tables calls `__eq`, and an ordering of two tables calls `__lt` or `__le`, so a comparison of
@@ -2696,7 +2699,7 @@ it is `Proposed`, and no code may depend on it.
     metamethod that is a Lua function in a frame of its own, never by recursion in Rust, so an
     instruction that needs several calls must keep its progress while each one runs.
   - `TFORLOOP` ends a generic `for` at the first `nil`, but a list or a tuple may hold `nil`, and the
-    roadmap left M2.18 to settle how such a loop runs, in the `TFOR` instructions or in an
+    roadmap left M2.13 to settle how such a loop runs, in the `TFOR` instructions or in an
     instruction of its own (M2.1).
   - ADR-0026 says a tuple "whose elements can all be keys" hashes by value. `nil` and NaN can't be
     keys, so read literally, `(1, nil)` couldn't be a key, where Python's `(1, None)` can.
@@ -2708,7 +2711,7 @@ it is `Proposed`, and no code may depend on it.
     integer value is accepted; a key that isn't a number goes through the collection's shared
     metatable, as a string's key does; `#` of a collection never calls `__len`; and
     `tests/extensions/collections.lua` runs in `crates/vm/tests/scripts.rs`, as ADR-0047 to
-    ADR-0049 ran M2.9's, M2.10's, and M2.17's scripts. The owner kept those defaults. The agent
+    ADR-0049 ran M2.10's, M2.11's, and M2.12's scripts. The owner kept those defaults. The agent
     had also named weak tables holding tuples weakly, and found afterward that it can't work: a
     table finds a tuple key by its value, so a hash part must read a key's hash to place a node,
     and a freed tuple's value is gone. Tuples are held strongly in weak tables instead, as strings
@@ -2742,7 +2745,7 @@ it is `Proposed`, and no code may depend on it.
   - Good: `obj in xs` and `xs == ys` give what a Python programmer expects for objects with `__eq`,
     and no later task changes what they return.
   - Good: a loop over a collection costs no new instruction, no compiler change, and no new
-    format, and a chunk compiled before M2.18 runs the same loops.
+    format, and a chunk compiled before M2.13 runs the same loops.
   - Good: argument tuples that hold `nil` can key a memo table.
   - Bad: the interpreter keeps a list of comparisons waiting for a metamethod, which an error must
     clean up as it unwinds frames, and a comparison whose elements have no metamethods pays a
@@ -2751,13 +2754,13 @@ it is `Proposed`, and no code may depend on it.
     function pays for one more check each pass.
   - Bad: a weak table keeps a tuple alive as it keeps a string, so a tuple of objects in a weak
     table keeps those objects too.
-  - Follow-up: M2.13 builds `type`, which names the three types, and the error of `setmetatable` on
-    a collection; M2.11 makes the waiting comparisons unwind with `pcall`; M2.20 adds a hint with
-    the length to the index error (ADR-0029); M3.15 builds the base functions `list`, `tuple`, and
+  - Follow-up: M2.17 builds `type`, which names the three types, and the error of `setmetatable` on
+    a collection; M2.14 makes the waiting comparisons unwind with `pcall`; M2.15 adds a hint with
+    the length to the index error (ADR-0029); M3.11 builds the base functions `list`, `tuple`, and
     `set`, and the libraries the shared metatables name, whose `index`, `count`, and `remove`
     compare elements as `==` does.
 - **Alternatives considered:**
-  - For elements, comparing them without metamethods in M2.18 and calling them in a later task,
+  - For elements, comparing them without metamethods in M2.13 and calling them in a later task,
     which would change what scripts with `__eq` elements print when that task lands.
   - For loops, an opcode of its own from byte 93 on, which the compiler would have to emit for
     every generic `for`, since it can't know which values are collections.
@@ -2769,28 +2772,28 @@ it is `Proposed`, and no code may depend on it.
 - **Revisit when:** a host measures the check of waiting comparisons in a profile of `==` or `in`,
   or a script needs a weak table to let go of a tuple key.
 
-## ADR-0051 — Check M2.11's script in the VM's tests, run protected calls as frames of the one loop, keep runtime errors typed, and let `pcall` catch all but internal errors
+## ADR-0051 — Check M2.14's script in the VM's tests, run protected calls as frames of the one loop, keep runtime errors typed, and let `pcall` catch all but internal errors
 
 - **Status:** Accepted; ADR-0069 adds a protected call of a native function's own arguments, where
   they lie, which `pcall` and `xpcall` make
 - **Date:** 2026-12-02
 - **Context:**
-  - M2.11 builds errors as values, `pcall` and `xpcall`, `__close` when an error closes a variable,
+  - M2.14 builds errors as values, `pcall` and `xpcall`, `__close` when an error closes a variable,
     and the variable descriptions of PUC-Rio Lua 5.5.1's runtime messages, such as `(global 'x')`
     ([`specs/vm.md`](specs/vm.md#errors)). Its `Verify` line runs
-    `cargo test -p lunite --test conformance`, the runner that M2.14 builds after it, and its
-    script needs `pcall`, `error`, and `print`, which M2.13 builds. ADR-0047 to ADR-0050 met the
-    same problem for M2.9, M2.10, M2.17, and M2.18 by running their scripts in
+    `cargo test -p lunite --test conformance`, the runner that M2.18 builds after it, and its
+    script needs `pcall`, `error`, and `print`, which M2.17 builds. ADR-0047 to ADR-0050 met the
+    same problem for M2.10, M2.11, M2.12, and M2.13 by running their scripts in
     `crates/vm/tests/scripts.rs`.
-  - ADR-0046 (native functions that can't call back) left M2.11 to settle how `pcall` calls a
+  - ADR-0046 (native functions that can't call back) left M2.14 to settle how `pcall` calls a
     function. The interpreter runs Lua calls and metamethods in one loop, without recursion in
-    Rust, and the coroutine spec says a coroutine may yield across `pcall` and `xpcall` (M2.12).
+    Rust, and the coroutine spec says a coroutine may yield across `pcall` and `xpcall` (M2.16).
     PUC-Rio's `lua_pcallk` takes a continuation for the same reason.
   - `lunite_vm::Error` holds a kind for each runtime error, which the VM's tests match on and
-    which M2.20's hints need (ADR-0029: runtime errors with a source line, a caret, and a hint). In
+    which M2.15's hints need (ADR-0029: runtime errors with a source line, a caret, and a hint). In
     PUC-Rio every error is a Lua value, and a runtime error is the string of its message, with
     `chunk:line:` before it and the variable's description after it.
-  - The sandbox spec says `pcall` can't catch a limit error, which M3.2 builds. `Error` also has
+  - The sandbox spec says `pcall` can't catch a limit error, which M3.5 builds. `Error` also has
     internal errors, `StaleHandle` and `InvalidCode`, which only a bug in Lunite or code that
     breaks the bytecode's rules raises.
   - PUC-Rio Lua 5.5.1's source and its `lua`, read and run on 2026-12-02, gave the behavior the VM
@@ -2801,15 +2804,15 @@ it is `Proposed`, and no code may depend on it.
     frames, and an error in it replaces the error object; an error a C function raises itself, such
     as `invalid key to 'next'`, has no `chunk:line:`; and the variable descriptions come from
     PUC-Rio's symbolic execution of the bytecode in `ldebug.c`.
-  - On 2026-12-02 the agent asked the owner four questions: how M2.11 checks its script, how
+  - On 2026-12-02 the agent asked the owner four questions: how M2.14 checks its script, how
     `pcall` calls a function, what error the host gets for a runtime error, and which errors
     `pcall` catches.
 - **Decision** (the owner chose the first answer to each of the four questions on 2026-12-02):
   - **The script runs in the VM's tests.** `crates/vm/tests/scripts.rs` runs
     `tests/conformance/errors.lua` with test-written `pcall`, `xpcall`, `error`, and the base
     functions the earlier scripts use, compares what it prints with its twin's recorded output, and
-    checks its stored collection log. M2.11's `Verify` line becomes
-    `cargo test -p lunite-vm --locked`, and M2.14's runner takes the script over.
+    checks its stored collection log. M2.14's `Verify` line becomes
+    `cargo test -p lunite-vm --locked`, and M2.18's runner takes the script over.
   - **A protected call is a frame of the one loop.** A native function can end its call by handing
     the VM a protected call of the values it pushed, with an optional message handler. The VM runs
     the callee as a frame of its loop, and an error unwinds only to the innermost protected call:
@@ -2830,7 +2833,7 @@ it is `Proposed`, and no code may depend on it.
     for `pcall`'s result, a handler's argument, or `__close`'s second argument.
   - **`pcall` catches all but internal errors.** `pcall` and `xpcall` catch every runtime error,
     every error value, and `Error::OutOfMemory`, which becomes `not enough memory`. `StaleHandle`
-    and `InvalidCode` pass through every protected call to the host, as M3.2's limit errors will.
+    and `InvalidCode` pass through every protected call to the host, as M3.5's limit errors will.
   - The agent chose the rest, as PUC-Rio does it where Lua 5.5 has the same behavior: Lunite's
     own errors whose messages end with the type of an operand, such as
     `attempt to test membership in a number value`, name the operand's variable as PUC-Rio's type
@@ -2841,11 +2844,11 @@ it is `Proposed`, and no code may depend on it.
     error whose message string the system refuses to allocate has the value `nil`, where PUC-Rio
     keeps a `not enough memory` string made in advance, which would change every state's bytes.
 - **Consequences:**
-  - Good: M2.11 is checked and ticked in its milestone's order, and M2.12, M2.13, and M2.20 are
+  - Good: M2.14 is checked and ticked in its milestone's order, and M2.15, M2.16, and M2.17 are
     unblocked.
   - Good: nested `pcall`s, handlers, and `__close` calls use no native stack for Lua code, and
-    M2.12 can let a coroutine yield across a protected call without rebuilding it.
-  - Good: a host, a test, and M2.20 match on an error's kind and read its position from fields,
+    M2.16 can let a coroutine yield across a protected call without rebuilding it.
+  - Good: a host, a test, and M2.15 match on an error's kind and read its position from fields,
     never from a message's text, and no message string is made for an error that reaches the host.
   - Good: a script can't hide a bug in Lunite, or in hand-built bytecode, from the host.
   - Bad: the VM keeps a list of protected calls, which an error and a return must keep in step with
@@ -2854,21 +2857,21 @@ it is `Proposed`, and no code may depend on it.
     `Error::Value` without releasing its value leaks the value until the state is dropped.
   - Bad: the VM's tests that compared a runtime error with a kind now compare the error's kind,
     and new tests check positions and descriptions.
-  - Follow-up: M2.12 lets a coroutine yield across a protected call; M2.13 builds `pcall`, `xpcall`,
+  - Follow-up: M2.16 lets a coroutine yield across a protected call; M2.17 builds `pcall`, `xpcall`,
     `error`, `assert`, and the argument errors on this API, and adds plain calls from natives if
-    `assert` and `tostring` need them; M2.14's runner runs `errors.lua`; M2.20 adds the span and
+    `assert` and `tostring` need them; M2.18's runner runs `errors.lua`; M2.15 adds the span and
     the hints to `Error::Runtime`; M3.1's `lunite::Error` carries the kind and the Lua value;
-    M3.2 makes the limit errors pass through protected calls.
+    M3.5 makes the limit errors pass through protected calls.
 - **Alternatives considered:**
-  - For the checks, leaving M2.11 unticked until M2.14's runner runs its script, which blocks every
+  - For the checks, leaving M2.14 unticked until M2.18's runner runs its script, which blocks every
     later task of M2.
   - For `pcall`, a `NativeCall::call` that runs a nested interpreter loop in Rust, up to 200 deep,
-    which is smaller now but can't let a coroutine yield across it, so M2.12 would rebuild `pcall`.
+    which is smaller now but can't let a coroutine yield across it, so M2.16 would rebuild `pcall`.
   - For the error type, making each runtime error its message string when it is raised, as PUC-Rio
-    does, which loses the kind for hosts and for M2.20's hints.
+    does, which loses the kind for hosts and for M2.15's hints.
   - For what `pcall` catches, every error, internal ones included, which would let a script hide a
     bug from the host.
-- **Revisit when:** M2.12's coroutines need a protected call to keep state that a frame of the loop
+- **Revisit when:** M2.16's coroutines need a protected call to keep state that a frame of the loop
   can't hold, or a host reports a need to catch an internal error in a script.
 
 ## ADR-0052 — Publish every crate at 0.1.0 from a version tag, to reserve its name on crates.io
@@ -2882,11 +2885,11 @@ it is `Proposed`, and no code may depend on it.
     the tag, as in the owner's Nadir project. crates.io gives a name to whoever publishes it
     first. That day its API answered 404 for each of the 22 names in the crate map, so all of them
     were free.
-  - No crate set `version`, so Cargo gave each one 0.0.0 and refused to publish it. M12 planned the
-    first publication: M12.1 the release document, M12.2 the READMEs and docs.rs settings, and
-    M12.4 a workflow that runs dry runs on each tag without a token, while the owner publishes by
+  - No crate set `version`, so Cargo gave each one 0.0.0 and refused to publish it. M10 planned the
+    first publication: M10.1 the release document, M10.3 the READMEs and docs.rs settings, and
+    M10.5 a workflow that runs dry runs on each tag without a token, while the owner publishes by
     hand.
-  - `lunite-toml` and `lunite-package` weren't in the workspace: M14.9 and M14.1 add them
+  - `lunite-toml` and `lunite-package` weren't in the workspace: M4.1 and M4.2 add them
     once ADR-0038 (packages and modules, as Cargo has them) is accepted, and it is still proposed.
   - `rust.md` counts every published crate as public API, and `commits.md` makes a break in that
     API a breaking change, with a `BREAKING CHANGE:` trailer and a decision record. Six crates hold
@@ -2902,9 +2905,9 @@ it is `Proposed`, and no code may depend on it.
     `lunite-fuzz`, `lunite-webtest`, and `xtask`, set `publish = false`, as the crate map
     keeps them off crates.io.
   - `lunite-toml` and `lunite-package` join the workspace now with only their crate docs, so
-    their names are reserved too. M14.9 and M14.1 still build them once ADR-0038 is accepted.
+    their names are reserved too. M4.1 and M4.2 still build them once ADR-0038 is accepted.
   - Version 0.1.x only reserves the names. Each crate goes up with the code it holds at the tag,
-    but for `rust.md` and `commits.md` its API counts as published only from M12's first release.
+    but for `rust.md` and `commits.md` its API counts as published only from M10's first release.
     Until then, a change to it isn't a breaking change and needs no record.
   - `.github/workflows/release.yml` runs on each pushed tag `v*`. Its `gate` job stops the run
     unless the tag is `v` and the workspace's version, the tag's commit is on `main`, and CI passed
@@ -2917,10 +2920,10 @@ it is `Proposed`, and no code may depend on it.
     coming too soon (status 429), or a crate is slow to show in its index, the job waits and tries
     again, up to 25 times, leaving out the crates already there. Each crate gets a `description`
     and the workspace's `repository`; READMEs, license files, keywords, and categories wait for
-    M12.2.
+    M10.3.
 - **Consequences:**
   - Good: no one else can publish a crate under any of the 19 names.
-  - Good: the path that M12's releases will take exists and runs once before it matters, and it
+  - Good: the path that M10's releases will take exists and runs once before it matters, and it
     uses only `actions/checkout`, Cargo, and the runner's `curl` and `python3`.
   - Good: `cargo publish --workspace` packages every crate and builds each from its package before
     it uploads any, so a crate that won't build from crates.io stops the release with nothing
@@ -2934,25 +2937,25 @@ it is `Proposed`, and no code may depend on it.
   - Bad: `lunite-toml` and `lunite-package` exist before ADR-0038 is accepted. If the owner
     rejects it, their names stay reserved with nothing to fill them.
   - Follow-up: the owner sets up the token and the environment and pushes the tag, as
-    `docs/05-release.md` describes. M12.1 completes `docs/05-release.md`; M12.2 adds the READMEs,
-    license files, and docs.rs settings; M12.4 adds the release checks that can run in CI to the
-    workflow; and M14.9 and M14.1 build the two new crates.
+    `docs/05-release.md` describes. M10.1 completes `docs/05-release.md`; M10.3 adds the READMEs,
+    license files, and docs.rs settings; M10.5 adds the release checks that can run in CI to the
+    workflow; and M4.1 and M4.2 build the two new crates.
 - **Alternatives considered:**
   - Publishing by hand from the owner's machine: no secret in GitHub, but each release would
     depend on that machine's state, and the owner asked for a tag to start it.
   - Publishing packages the workflow makes, holding only a notice: no unfinished API on crates.io,
-    but the workflow would serve this release alone, and M12 would build another.
-  - Waiting for M14 to add `lunite-toml` and `lunite-package`: keeps the plan as written, but
+    but the workflow would serve this release alone, and M10 would build another.
+  - Waiting for M4 to add `lunite-toml` and `lunite-package`: keeps the plan as written, but
     leaves two names open.
   - Publishing the test tools too: reserves three more names, but puts crates on crates.io that the
     crate map keeps off it.
-  - Counting 0.1.0 as fully published: every change to the API of the six crates with code, through
-    M2 to M11, would need a breaking-change trailer and a record.
+  - Counting 0.1.0 as fully published: every change to the API of the six crates with code, until
+    M10's first release, would need a breaking-change trailer and a record.
   - crates.io's trusted publishing, which trades the workflow's GitHub identity for a token that
     lasts minutes: no stored secret, but it is set up on an existing crate's settings page, so it
     can't publish a new crate, and the usual action for it, `rust-lang/crates-io-auth-action`, is
     third party.
-- **Revisit when:** M12's first release ends the reservation, or the owner moves publishing to
+- **Revisit when:** M10's first release ends the reservation, or the owner moves publishing to
   trusted publishing once the crates exist.
 
 ## ADR-0053 — Run coroutines as states the one loop switches between, and let native functions make plain calls
@@ -2961,13 +2964,13 @@ it is `Proposed`, and no code may depend on it.
   `coroutine.wrap`'s functions
 - **Date:** 2026-12-02
 - **Context:**
-  - M2.12 builds threads, `resume`, `yield`, and `close` inside the VM, and the rules for yielding
+  - M2.16 builds threads, `resume`, `yield`, and `close` inside the VM, and the rules for yielding
     across a native function's call ([`specs/vm.md`](specs/vm.md#coroutines)). Its second `Accept`
     line asks for PUC-Rio's error for a yield inside `table.sort`'s comparator. `table.sort` comes
-    in M3.6, and a native function can't call Lua and go on afterward: ADR-0046 (native functions
+    in M3.10, and a native function can't call Lua and go on afterward: ADR-0046 (native functions
     that can't call back) and ADR-0051 (protected calls as frames of the one loop) left these plain
-    calls to the tasks that need them, which are M2.13's `assert` with `__bool` and `tostring`
-    with `__tostring`, and M3.6's comparator.
+    calls to the tasks that need them, which are M2.17's `assert` with `__bool` and `tostring`
+    with `__tostring`, and M3.10's comparator.
   - The interpreter runs Lua calls, metamethods, and protected calls as frames of one loop, without
     recursion in Rust, so a coroutine can be suspended by saving its frames, with no native stack
     of its own. PUC-Rio Lua 5.5.1 lets a coroutine yield across `pcall`, `xpcall`, metamethods, and
@@ -2986,9 +2989,9 @@ it is `Proposed`, and no code may depend on it.
     `__close` a `nil` error, an error in a `__close` replaces the error for the rest, and
     `close` of the running coroutine closes it and ends it, so its `resume` returns `true`, or
     `false` and the error.
-  - On 2026-12-02 the agent asked the owner how M2.12 meets the `table.sort` line: build plain calls
+  - On 2026-12-02 the agent asked the owner how M2.16 meets the `table.sort` line: build plain calls
     from native functions now, or check the same error through the calls the VM already makes that
-    can't yield and move the `table.sort` check to M3.6.
+    can't yield and move the `table.sort` check to M3.10.
   - Built that way, a plain call ran a loop of the interpreter inside the native's call, which took
     2,704 bytes of stack for each level in a release build and 13,600 in a debug build on the
     x86-64 Linux development machine, so PUC-Rio's 200 levels need about 541 KB and 2.7 MB.
@@ -3003,14 +3006,14 @@ it is `Proposed`, and no code may depend on it.
   - **Stacks.** Plain calls keep PUC-Rio's limit of 200 levels. The rule of ADR-0028 that the tests
     at a nesting limit also run on a 256 KB stack covers the parser and the compiler, and a thread
     that runs a state needs about 600 KB of stack for 200 levels of plain calls in a release build;
-    M3.18 checks that each target's threads hold them.
+    M3.26 checks that each target's threads hold them.
   - The agent chose the rest, as PUC-Rio does it where Lua 5.5 has the same behavior:
   - **Threads.** A thread is an object of the threads arena, `Value::Thread`, of type `thread`,
     which `Heap::create_thread` makes from a function. It holds its register stack, its frames,
     its open cells, its `<close>` variables, its protected calls, and its comparisons of
     collections in progress. The state holds the running thread's in its own fields, so the
     interpreter runs a coroutine exactly as it runs the main thread, and `resume` and `yield`
-    exchange the two sets. The main thread has no object yet; M3.8 decides how
+    exchange the two sets. The main thread has no object yet; M3.13 decides how
     `coroutine.running` names it.
   - **Requests.** As `pcall` ends its call with a protected call (ADR-0051), a native function ends
     its call with `NativeCall::resume`, `NativeCall::yield_values`, or `NativeCall::close_thread`.
@@ -3043,7 +3046,7 @@ it is `Proposed`, and no code may depend on it.
 - **Consequences:**
   - Good: a coroutine runs and yields in the one loop, across `pcall`, `xpcall`, and metamethods,
     with no native stack of its own, and a switch moves no values but the ones passed.
-  - Good: M2.13's `assert` and `tostring`, and M3.6's `table.sort`, have the plain calls they need.
+  - Good: M2.17's `assert` and `tostring`, and M3.10's `table.sort`, have the plain calls they need.
   - Bad: a plain call uses the Rust stack, up to 200 loops of the interpreter deep, which ADR-0046
     had avoided. On the x86-64 Linux development machine a level took 2,704 bytes in a release
     build and 13,600 in a debug build on 2026-12-02, so 200 levels take about 541 KB and 2.7 MB:
@@ -3053,13 +3056,13 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a state's fields for the running thread are exchanged with a thread's on every `resume` and
     `yield`, and a thread's object counts 304 bytes, as many as the fields it holds. An open cell
     names its thread in the same 40-byte slot, with its slot cut to 32 bits.
-  - Follow-up: M2.13 builds `assert` and `tostring` on plain calls; M3.6 builds `table.sort` on
-    them; M3.8 builds the `coroutine` library, with `wrap`, `running`, `isyieldable`, and the main
-    thread's value; M3.18 checks the stack that 200 levels of plain calls take on each target;
-    M3.22 builds host functions that yield and tasks on the same switch.
+  - Follow-up: M2.17 builds `assert` and `tostring` on plain calls; M3.10 builds `table.sort` on
+    them; M3.13 builds the `coroutine` library, with `wrap`, `running`, `isyieldable`, and the main
+    thread's value; M3.26 checks the stack that 200 levels of plain calls take on each target;
+    M3.14 builds host functions that yield and tasks on the same switch.
 - **Alternatives considered:**
   - For the `table.sort` line, checking the error through the calls the VM already makes that can't
-    yield, and moving the `table.sort` check to M3.6: smaller, but M2.13 would still need plain
+    yield, and moving the `table.sort` check to M3.10: smaller, but M2.17 would still need plain
     calls.
   - For plain calls, a continuation that the native function gives the VM, as `lua_callk` takes:
     no Rust recursion, but every library function that calls Lua would be written as steps.
@@ -3069,26 +3072,26 @@ it is `Proposed`, and no code may depend on it.
     out of its loop before deciding, which is a refactor of the hot loop and may still not fit a
     debug build in 256 KB; a lower limit on plain calls than PUC-Rio's 200, which is a new
     difference for deeply nested sorts and `__tostring` chains; and continuations, as above.
-- **Revisit when:** M3.22's host functions need to yield from inside a plain call, a benchmark
-  shows the exchange of fields on `resume` and `yield` costs more than M5.1's budgets allow, or a
-  target's threads can't hold 200 levels of plain calls (M3.18).
+- **Revisit when:** M3.14's host functions need to yield from inside a plain call, a benchmark
+  shows the exchange of fields on `resume` and `yield` costs more than M6.8's budgets allow, or a
+  target's threads can't hold 200 levels of plain calls (M3.26).
 
-## ADR-0054 — Check M2.13's scripts in the standard library's tests, compile `load`'s text in the VM, move `dofile` and `loadfile` to M3.9, and call `__pairs` by a plain call
+## ADR-0054 — Check M2.17's scripts in the standard library's tests, compile `load`'s text in the VM, move `dofile` and `loadfile` to M3.16, and call `__pairs` by a plain call
 
 - **Status:** Accepted
 - **Date:** 2026-12-03
 - **Context:**
-  - M2.13 builds the base library of [`specs/stdlib.md`](specs/stdlib.md#libraries), object IDs
+  - M2.17 builds the base library of [`specs/stdlib.md`](specs/stdlib.md#libraries), object IDs
     ([`specs/memory.md`](specs/memory.md#object-ids)), and their scripts. Its `Verify` line runs
-    `cargo test -p lunite --test conformance`, the runner that M2.14 builds, and M2.14 depends on
-    M2.13, so the runner can't exist first. ADR-0047 to ADR-0051 met the same problem for M2.9,
-    M2.10, M2.17, M2.18, and M2.11 by running their scripts in `crates/vm/tests/scripts.rs`.
+    `cargo test -p lunite --test conformance`, the runner that M2.18 builds, and M2.18 depends on
+    M2.17, so the runner can't exist first. ADR-0047 to ADR-0051 met the same problem for M2.10,
+    M2.11, M2.12, M2.13, and M2.14 by running their scripts in `crates/vm/tests/scripts.rs`.
   - `load` compiles source text, with PUC-Rio Lua 5.5.1's message for the first syntax error,
     which `lunite-syntax` gives (M1.6) and `tests/conformance/syntax_errors.lua` prints. The
     crate map gives `lunite-stdlib` only `lunite-vm` and `lunite-math`, and plans a
     dependency of `lunite-vm` on `lunite-compiler`, drawn dashed, which no task had built.
   - `dofile` and `loadfile` read files. The sandbox spec gives them only to a state granted file
-    access, whose policies M3.9 builds.
+    access, whose policies M3.16 builds.
   - PUC-Rio's `pairs` calls `__pairs` with `lua_callk`, so a coroutine can yield inside it. A
     native function calls Lua only by a plain call, inside which a yield raises
     `attempt to yield across a C-call boundary` (ADR-0053: plain calls from native functions).
@@ -3100,21 +3103,21 @@ it is `Proposed`, and no code may depend on it.
     `tostring`'s text for each type, which writes `function: ` before the address of a Lua
     function and a C function alike, `select`'s and `ipairs`'s rules, `load`'s reader, and
     `collectgarbage`, which returns `fail` for every option inside a finalizer.
-  - On 2026-12-03 the agent asked the owner four questions: how M2.13 checks its scripts, where
+  - On 2026-12-03 the agent asked the owner four questions: how M2.17 checks its scripts, where
     `load`'s text is compiled, when `dofile` and `loadfile` are built, and how `pairs` calls
     `__pairs`.
 - **Decision** (the owner chose the first answer to each of the four questions on 2026-12-03):
   - **The scripts run in the standard library's tests.** `crates/stdlib/tests/scripts.rs` runs
     `tests/conformance/base.lua`, `tests/extensions/object_ids.lua`, and
     `tests/extensions/positions.lua` with the base library, compares what each prints with its
-    `.out` file, and checks `base.lua`'s stored collection log. M2.13's `Verify` line becomes
-    `cargo test -p lunite-vm -p lunite-stdlib --locked`, and M2.14's runner takes the scripts
+    `.out` file, and checks `base.lua`'s stored collection log. M2.17's `Verify` line becomes
+    `cargo test -p lunite-vm -p lunite-stdlib --locked`, and M2.18's runner takes the scripts
     over.
   - **The VM compiles `load`'s text.** `lunite-vm` depends on `lunite-compiler`, as the crate
     map plans, and on `lunite-syntax`, and loads a chunk of source text into a function with a
     chosen `_ENV`, or gives PUC-Rio's message for its first error. Base `load` calls it, and
-    M2.14's `Lua::load` will.
-  - **`dofile` and `loadfile` move to M3.9,** which builds them under the file access policy. M2.13
+    M2.18's `Lua::load` will.
+  - **`dofile` and `loadfile` move to M3.16,** which builds them under the file access policy. M2.17
     builds every other base function.
   - **`pairs` calls `__pairs` by a plain call,** and keeps its first four results, as PUC-Rio does.
     A yield inside `__pairs` raises `attempt to yield across a C-call boundary`, where PUC-Rio
@@ -3124,8 +3127,8 @@ it is `Proposed`, and no code may depend on it.
     of the slot's `collector` field says that the object has an entry, so freeing the object
     removes it. The slot has no padding left, and a native function's 24-byte charge is its whole
     slot, so a field of its own would raise charges. The loop collector's entries stop below
-    2^31, which no state reaches. Each entry counts 32 bytes. M2.13 gives IDs to the objects that
-    `tostring` names: tables, Lua and native functions, and threads; M3.4 adds the rest for `%p`.
+    2^31, which no state reaches. Each entry counts 32 bytes. M2.17 gives IDs to the objects that
+    `tostring` names: tables, Lua and native functions, and threads; M3.8 adds the rest for `%p`.
   - **`tostring`'s text.** `table: #1`, `function: #2` for Lua and native functions alike, and
     `thread: #3`, with the metatable's `__name` in place of the type when it is a string. A
     `__tostring` is called by a plain call, and its result must be a string or a number, as
@@ -3140,7 +3143,7 @@ it is `Proposed`, and no code may depend on it.
   - **A registry.** A state has a registry, a table it makes the first time something asks for it,
     as PUC-Rio's `LUA_REGISTRYINDEX` holds library data. The base library keeps `_LOADED` there,
     with `_G` naming the table of globals, and the iteration functions that `pairs` and `ipairs`
-    return, so that each call returns the same function, as PUC-Rio's C functions are. M3.10's
+    return, so that each call returns the same function, as PUC-Rio's C functions are. M3.17's
     `package.loaded` is `_LOADED`.
   - **Argument errors.** A base function's argument error is an error value, the message string
     that `luaL_argerror` writes, with the chunk and line of the Lua function that called it. The
@@ -3148,41 +3151,41 @@ it is `Proposed`, and no code may depend on it.
     key in a table of `_LOADED`, without `_G.`, or `?`. A float where an integer is expected raises
     `number has no integer representation` when it has no integer value, as in PUC-Rio, and
     `integer expected, got float` when it has one, such as `3.0`, which ADR-0024 rejects.
-  - **`load`** reads text only until M3.12: a chunk that starts with the byte 27, as a precompiled
+  - **`load`** reads text only until M3.20: a chunk that starts with the byte 27, as a precompiled
     chunk does, gives `attempt to load a binary chunk`, with the mode without its `b`. An error a
     reader function raises, or a piece that isn't a string, becomes `load`'s `nil` and message.
   - **Positions.** `select(i, ...)` gives the arguments from position i, counting from 0, and from
     the end for a negative i, and `ipairs` gives `t[0]`, `t[1]`, and so on, starting from the
     control value -1.
   - **Collections.** `pairs`, `ipairs`, `rawlen`, and `tostring` of a list, a tuple, or a set stay
-    with M3.15, which builds the collection libraries; until then `tostring` of one raises
+    with M3.11, which builds the collection libraries; until then `tostring` of one raises
     `Error::NotRunYet`.
 - **Consequences:**
-  - Good: M2.13 is checked and ticked in its milestone's order, and M2.14, M3.6, M3.7, and M3.8 are
-    unblocked.
+  - Good: M2.17 is checked and ticked in its milestone's order, and M2.18, M3.10, M3.12, and M3.13
+    are unblocked.
   - Good: one path compiles text for `load` and the host, with the state's limits and memory beside
-    it for M3.2 and M3.24.
+    it for M3.5 and M3.4.
   - Good: no base function reads a file before the policy that guards files exists.
   - Good: a state that never prints an object, never names an argument error, and never calls
     `pairs` or `ipairs` counts the same bytes as before, so the stored collection logs of
     `crates/vm/tests/scripts.rs` don't change.
-  - Bad: a coroutine can't yield inside `__pairs`. A host function that yields (M3.22) can't be
+  - Bad: a coroutine can't yield inside `__pairs`. A host function that yields (M3.14) can't be
     called from one.
   - Bad: `lunite-vm` now builds the parser and the compiler, which a host that loads only
-    precompiled chunks (M3.12) doesn't need.
+    precompiled chunks (M3.20) doesn't need.
   - Bad: the loop collector's table holds at most 2^31 − 2 entries, half what it held, which still
     needs more memory than any state has.
-  - Follow-up: M2.14's runner runs `base.lua`, `object_ids.lua`, and `positions.lua`, and its
-    `Lua::load` uses the VM's load of text; M3.4 gives IDs to strings and collections for `%p`;
-    M3.9 builds `dofile` and `loadfile`; M3.10 builds `package.loaded` on `_LOADED`; M3.12 reads
-    precompiled chunks; M3.15 builds `pairs`, `ipairs`, `rawlen`, and `tostring` of collections.
+  - Follow-up: M2.18's runner runs `base.lua`, `object_ids.lua`, and `positions.lua`, and its
+    `Lua::load` uses the VM's load of text; M3.8 gives IDs to strings and collections for `%p`;
+    M3.16 builds `dofile` and `loadfile`; M3.17 builds `package.loaded` on `_LOADED`; M3.20 reads
+    precompiled chunks; M3.11 builds `pairs`, `ipairs`, `rawlen`, and `tostring` of collections.
 - **Alternatives considered:**
-  - For the checks, leaving M2.13 unticked until M2.14's runner, which M2.14's dependence on M2.13
+  - For the checks, leaving M2.17 unticked until M2.18's runner, which M2.18's dependence on M2.17
     rules out.
   - For `load`, a `lunite-stdlib` that depends on the compiler, which leaves the VM's planned
     dependency unbuilt and puts the limits of a source apart from the state's; or a compile hook
     that the host installs, one more API that every state must wire up.
-  - For `dofile` and `loadfile`, reading files now with no policy, which M3.9 and M3.13 would
+  - For `dofile` and `loadfile`, reading files now with no policy, which M3.16 and M3.21 would
     restrict later.
   - For `__pairs`, a request that ends `pairs`' call by calling `__pairs` as a frame of the loop, so
     a yield works, but `pairs` returns all of `__pairs`'s results instead of four, and `error(m, 2)`
@@ -3190,25 +3193,25 @@ it is `Proposed`, and no code may depend on it.
   - For the iteration functions, a new native function from each call of `pairs` and `ipairs`,
     which allocates on every call, and makes `pairs({}) == next` false.
 - **Revisit when:** a host reports a `__pairs` that needs to yield, a host needs a state without the
-  compiler, or M3.4's `%p` needs IDs for objects whose slots can't hold the flag.
+  compiler, or M3.8's `%p` needs IDs for objects whose slots can't hold the flag.
 
-## ADR-0055 — Run every script through the embedding API with the real base library, build `set` ahead of M3.15, give hosts the collection log, and write warnings into the runner's output as `lua -W` does
+## ADR-0055 — Run every script through the embedding API with the real base library, build `set` ahead of M3.11, give hosts the collection log, and write warnings into the runner's output as `lua -W` does
 
 - **Status:** Accepted; ADR-0057 adds `Chunk::args` to the minimal API, for `lunite run`, and
   ADR-0063 makes `set` the `set` library's table, which builds a set when called, and ADR-0092 has
   the runner read `.lua` in a twin's output as `.lit`
 - **Date:** 2026-12-03
 - **Context:**
-  - M2.14 builds a minimal embedding API and the conformance runner,
+  - M2.18 builds a minimal embedding API and the conformance runner,
     `crates/lunite/tests/conformance.rs`, as [`04-quality.md`](04-quality.md#conformance-scripts)
-    describes. Until it existed, ADR-0047 to ADR-0051 (M2.9's to M2.11's scripts checked in the VM's
-    tests) ran their scripts in `crates/vm/tests/scripts.rs`, with base functions written in the
-    test, and ADR-0054 ran M2.13's in `crates/stdlib/tests/scripts.rs`, with the base library. The
-    two files store the collection logs of six conformance scripts, and each log counts the bytes
-    of its own test's setup, so only one setup can match a stored log.
+    describes. Until it existed, ADR-0047 to ADR-0051 (M2.10's to M2.14's scripts checked in the
+    VM's tests) ran their scripts in `crates/vm/tests/scripts.rs`, with base functions written in
+    the test, and ADR-0054 ran M2.17's in `crates/stdlib/tests/scripts.rs`, with the base library.
+    The two files store the collection logs of six conformance scripts, and each log counts the
+    bytes of its own test's setup, so only one setup can match a stored log.
   - On 2026-12-03 every script in `tests/conformance/` and `tests/extensions/`, run with the base
     library, printed its recorded or written output but two: `tests/extensions/collections.lua`
-    and `tests/extensions/truth.lua` call `set`, a base function that M3.15 builds, and stopped
+    and `tests/extensions/truth.lua` call `set`, a base function that M3.11 builds, and stopped
     with `attempt to call a nil value (global 'set')`. Lunite has no literal for a set, so
     `set` is the only way to make one
     ([`specs/language.md`](specs/language.md#lists-tuples-and-sets-adr-0025)).
@@ -3217,15 +3220,15 @@ it is `Proposed`, and no code may depend on it.
   - PUC-Rio's `lua`, as `cargo xtask record` runs it, starts with warnings off and writes them to
     standard error, which the `.out` files don't hold. `tests/extensions/gc/finalizers.out` holds
     two `Lua warning: ` lines, and `tests/conformance/base.lua` calls `warn("@off")`, which
-    `base.out` doesn't show. M2.10 left where the runner sends warnings to M2.14 (ADR-0048:
+    `base.out` doesn't show. M2.11 left where the runner sends warnings to M2.18 (ADR-0048:
     warnings go to a sink the host sets).
-  - On 2026-12-03 the agent asked the owner four questions: how M2.14 runs the two scripts that
+  - On 2026-12-03 the agent asked the owner four questions: how M2.18 runs the two scripts that
     call `set`, what happens to the two files of script tests, how the runner reads the log, and
     where the runner sends warnings.
 - **Decision** (the owner chose the first answer to each of the four questions on 2026-12-03):
-  - **`set` is built now.** The base function `set(c)` moves from M3.15 to M2.14: `set()` and
+  - **`set` is built now.** The base function `set(c)` moves from M3.11 to M2.18: `set()` and
     `set(c)` from a list, a tuple, a set, or a table's sequence 0 to `#t - 1`, as
-    [`specs/stdlib.md`](specs/stdlib.md#lists-tuples-and-sets) defines it, with its tests. M3.15
+    [`specs/stdlib.md`](specs/stdlib.md#lists-tuples-and-sets) defines it, with its tests. M3.11
     keeps `list`, `tuple`, the methods of the collection libraries, and `tostring` of a collection.
   - **The runner takes over every script.** `crates/vm/tests/scripts.rs` and
     `crates/stdlib/tests/scripts.rs` are removed. The runner runs every script with the real base
@@ -3241,7 +3244,7 @@ it is `Proposed`, and no code may depend on it.
   - The agent chose the rest, as PUC-Rio Lua 5.5.1 does it where Lua 5.5 has the same behavior:
   - **`set(c)`.** `nil` or no argument gives an empty set. A list or a tuple gives a set of its
     elements, a set a copy, and a table its values at the keys 0 to `#t - 1`, read without
-    metamethods, as `rawlen` and `rawget` read them; M3.15 settles whether `list`, `tuple`, and
+    metamethods, as `rawlen` and `rawget` read them; M3.11 settles whether `list`, `tuple`, and
     `set` read `__index` and `__len`. Any other value raises
     `bad argument #1 to 'set' (list, tuple, set, or table expected, got number)`, as
     `luaL_typeerror` writes it, and an element that can't be a member raises the error a set raises
@@ -3267,12 +3270,12 @@ it is `Proposed`, and no code may depend on it.
     without a script, an extension script without written output, and an output without a script
     each fail the runner.
 - **Consequences:**
-  - Good: M2.14 is checked with every script run through the API that hosts use, with the real
+  - Good: M2.18 is checked with every script run through the API that hosts use, with the real
     base library and no base function written in a test.
   - Good: one runner stores and checks every conformance script's log, so the logs count what a
     host's state counts.
   - Good: a host can see where each collection ran and what it freed.
-  - Bad: `set` comes before the library of its methods, so M3.15 must keep what it does, or change
+  - Bad: `set` comes before the library of its methods, so M3.11 must keep what it does, or change
     it with a record of its own.
   - Bad: the API carries a log that exists mostly for tests, and its memory isn't counted.
   - Bad: a conformance script whose twin raises a warning prints it on Lunite but not on `lua`
@@ -3282,18 +3285,18 @@ it is `Proposed`, and no code may depend on it.
     a script's wrong output. One line of the VM, `Heap::collect` inside a finalizer, which only the
     test-written `collectgarbage` reached, needed a test of its own in
     `crates/vm/tests/collector.rs`.
-  - Follow-up: M3.15 builds `list`, `tuple`, the collection libraries, and `tostring` of a
+  - Follow-up: M3.11 builds `list`, `tuple`, the collection libraries, and `tostring` of a
     collection; M3.1 builds handles, `IntoLua`, more of `FromLua`, and errors with their kinds;
-    M2.15's `lunite run` writes warnings to standard error, as `lua` does.
+    M2.19's `lunite run` writes warnings to standard error, as `lua` does.
 - **Alternatives considered:**
   - For `set`, leaving the two scripts in `crates/vm/tests/scripts.rs`, with its own `set`, until
-    M3.15, and having the runner skip them by name.
+    M3.11, and having the runner skip them by name.
   - For the two files of script tests, keeping both without their stored logs, which runs every
     script three times on each test run.
   - For the log, a method hidden from the documentation, which hosts can still call.
   - For warnings, starting them off, as `lua` without `-W` does, which needs a `warn("@on")` in
     `finalizers.lua` and moves its line numbers.
-- **Revisit when:** M3.15 needs `set` to behave differently, a host measures the collection log's
+- **Revisit when:** M3.11 needs `set` to behave differently, a host measures the collection log's
   memory, or a conformance script's twin raises a warning.
 
 ## ADR-0056 — Point a runtime error at the value at fault, gather its hint when it leaves the script, and give hosts a `RuntimeError` with its location and hint
@@ -3301,10 +3304,10 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted; ADR-0084 adds a traceback to `RuntimeError`
 - **Date:** 2026-12-03
 - **Context:**
-  - M2.20 builds what ADR-0029 (runtime errors with their source line, a caret, and a hint)
+  - M2.15 builds what ADR-0029 (runtime errors with their source line, a caret, and a hint)
     decided: each instruction's span in the debug information, and the span and a hint beside an
     unchanged message in `lunite::Error`. ADR-0029 left three things open.
-  - **Which span.** A call's instruction comes from the whole call, `pirnt("hi")`, but M2.21's
+  - **Which span.** A call's instruction comes from the whole call, `pirnt("hi")`, but M2.20's
     `Accept` line wants carets under `pirnt` alone. The message names a value, `a nil value (global
     'pirnt')`, and the VM already finds the instruction that put that value in its register, to
     name it ([`specs/vm.md`](specs/vm.md#errors)).
@@ -3336,7 +3339,7 @@ it is `Proposed`, and no code may depend on it.
   - **Each instruction's span.** The compiler gives each word of code the span of the expression it
     evaluates, or for the code of a statement, the part of the statement it runs, as
     [`specs/compiler.md`](specs/compiler.md#spans) lists. A span counts 8 bytes in a prototype's
-    charge, as M2.8 set it, so the ten stored collection logs change once: each counts 8 more
+    charge, as M2.9 set it, so the ten stored collection logs change once: each counts 8 more
     bytes for each instruction, and a scheduled collection that frees nothing may move or go.
   - **The hints**, each worked out by `lunite-vm` and written by the `Display` of
     `lunite_vm::Hint`:
@@ -3365,7 +3368,7 @@ it is `Proposed`, and no code may depend on it.
     coroutine or a finalizer gets no hint, since `resume` or the finalizer's warning catches it, and
     a syntax error, whose message names its line, keeps `Error::Syntax`.
 - **Consequences:**
-  - Good: the carets point at what the message talks about, which M2.21 prints as its `Accept` line
+  - Good: the carets point at what the message talks about, which M2.20 prints as its `Accept` line
     wants.
   - Good: `pcall`, and every error a script catches, cost only one test more, since the search
     that names a variable also finds the span, and no value lives longer.
@@ -3377,11 +3380,11 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a hint reads the frame as it is when the error is raised, so a closure that changed the
     indexed table's local between the read and the error would make it look in the new table.
   - Bad: every test that compared `Error::Runtime` with a message now compares the message field.
-  - Follow-up: M2.21 prints the location and the hint in `lunite run`; M10.3 shows them in the
+  - Follow-up: M2.20 prints the location and the hint in `lunite run`; M16.3 shows them in the
     debugger; M3.1 adds the kind and the Lua value.
 - **Alternatives considered:**
   - For the span, always the span of the instruction that raised the error: one rule, but the
-    carets would sit under `pirnt("hi")`, and M2.21's `Accept` line would change.
+    carets would sit under `pirnt("hi")`, and M2.20's `Accept` line would change.
   - For a hint's data, working out hints after the call returns from what is still alive, the
     globals and the debug information, which gives no hint for a field, a method, or a list; or a
     counted reference to the indexed value in every runtime error, which keeps objects alive longer
@@ -3396,16 +3399,16 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-03
 - **Context:**
-  - M2.15 builds `lunite run <script> [args...]`, "with the `arg` table set as PUC-Rio's `lua`
+  - M2.19 builds `lunite run <script> [args...]`, "with the `arg` table set as PUC-Rio's `lua`
     sets it". PUC-Rio's `lua.c` sets the global `arg` to a table that holds each command-line
     argument at its position less the script's (`createargtable`), and calls the script with the
     arguments after it as `...` (`pushargs`). It reads the script with `luaL_loadfilex`, which skips
     a UTF-8 byte order mark and a first line that starts with `#`, such as
     `#!/usr/bin/env lua`.
-  - M2.14's minimal API (ADR-0055: every script runs through the embedding API) has no tables and
+  - M2.18's minimal API (ADR-0055: every script runs through the embedding API) has no tables and
     runs a chunk with no arguments, so a host can do neither. M3.1's full API, with handles to
     tables and functions (ADR-0034: handles with no lifetime), will.
-  - On 2026-12-03 the agent asked the owner how M2.15 sets `arg` and `...`: with one new method,
+  - On 2026-12-03 the agent asked the owner how M2.19 sets `arg` and `...`: with one new method,
     `Chunk::args`, and a chunk of the command-line tool's own that builds `arg`; with `Chunk::args`
     and a second method that sets a global to a table of strings; or with no change to the API,
     building `arg` from a generated chunk of escaped string literals and leaving `...` empty until
@@ -3437,7 +3440,7 @@ it is `Proposed`, and no code may depend on it.
     the warnings `@on` and `@off` turn them on and off (ADR-0048: warnings go to a sink the host
     sets).
   - **Errors.** A script that doesn't compile or raises an error ends with `lunite:` and the
-    message on standard error, as `lua` writes it without its traceback, and status 1. M2.21 adds
+    message on standard error, as `lua` writes it without its traceback, and status 1. M2.20 adds
     the source line, the carets, and the hint.
   - **The options** come before the script, and every argument after the script goes to it, as in
     `lua`. After `--`, the next argument is the script. A lone `-` names a file, not standard input,
@@ -3453,9 +3456,9 @@ it is `Proposed`, and no code may depend on it.
     finalizers, as `lua` does when `SIGPIPE` ends it.
   - Bad: the bytes of a message that aren't valid UTF-8 show as U+FFFD on standard error, where
     `lua` writes them as they are.
-  - Follow-up: M2.21 prints runtime errors in the text format; M3.14 adds `-e`, `-l`, and
+  - Follow-up: M2.20 prints runtime errors in the text format; M3.23 adds `-e`, `-l`, and
     `LUNITE_INIT`, which run before the script, so `run` then reads the script's arguments back
-    from the global `arg`, as `lua`'s `pushargs` does; M3.20 gives `run` `Options::trusted()`.
+    from the global `arg`, as `lua`'s `pushargs` does; M3.22 gives `run` `Options::trusted()`.
 - **Alternatives considered:**
   - `Chunk::args` and a method that sets a global to a table of strings at integer keys, so that
     `run` builds `arg` in Rust as `lua.c` builds it in C: no Lua code runs before the script, but
@@ -3472,7 +3475,7 @@ it is `Proposed`, and no code may depend on it.
   another form, or a user reports that `run` stopped a script whose output closed before it was
   done.
 
-## ADR-0058 — Keep a state on one thread, move limits to M3.2, and build userdata in a task of its own
+## ADR-0058 — Keep a state on one thread, move limits to M3.5, and build userdata in a task of its own
 
 - **Status:** Accepted
 - **Date:** 2026-12-04
@@ -3488,36 +3491,36 @@ it is `Proposed`, and no code may depend on it.
     each handle's clone and drop. The VM's native functions are plain `fn` pointers, and its output
     and warning sinks are `FnMut` closures that needn't be `Send`.
   - M3.1's `Do` line also asks for "a way to change the limits between calls (ADR-0021)", but no
-    limit exists until M3.2 (vm: limits) adds and enforces them, so in M3.1 such a method could only
+    limit exists until M3.5 (vm: limits) adds and enforces them, so in M3.1 such a method could only
     store numbers that nothing checks.
   - M3.1's `Do` line also asks for `UserData`, which needs a new kind of value in the VM, with its
     arena and charge, its place in the loop collector and in weak tables, its metatable and `__gc`,
     and its `type` and `tostring`, besides the host's trait.
   - On 2026-12-04 the agent asked the owner three questions: whether `Lua` implements `Send`, with
     the options of not `Send`, `Send` through `Arc` and a `Mutex`, or a `send` feature as mlua has;
-    whether `Limits` and `Lua::set_limits` land in M3.1 or with their enforcement in M3.2; and
+    whether `Limits` and `Lua::set_limits` land in M3.1 or with their enforcement in M3.5; and
     whether userdata stays in M3.1 or becomes a task of its own.
 - **Decision** (the owner chose the agent's recommendation for each on 2026-12-04):
   - **`Lua` isn't `Send`,** and neither is any handle. A state and every value taken from it stay
     on the thread that made the state. Rust functions, sinks, and userdata need not be `Send`. A host
     that runs scripts on several threads makes one state per thread, as
     [`01-architecture.md`](01-architecture.md#threads) says.
-  - **`Limits`, the limits in `Options`, and `Lua::set_limits` move to M3.2,** which builds them
+  - **`Limits`, the limits in `Options`, and `Lua::set_limits` move to M3.5,** which builds them
     with the checks that enforce them.
-  - **Userdata becomes M3.26 (lunite: userdata),** listed after M3.1 and before M3.21,
+  - **Userdata becomes M3.2 (lunite: userdata),** listed after M3.1 and before M3.3,
     whose `Api` registers userdata types. M3.1 builds the rest of its `Do` line: handles, `IntoLua`
     and `FromLua`, Rust functions, the registry, `Lua::collect`, the loop collector's options and
     the hash seed, and errors with their kinds.
 - **Consequences:**
   - Good: a handle's clone and drop cost one `Rc` count, and a call into a state takes no lock.
   - Good: a host's closures may hold `Rc` and `RefCell`, as the crate's examples do for output.
-  - Good: each of M3.1 and M3.26 is a change a reviewer can read in one sitting.
+  - Good: each of M3.1 and M3.2 is a change a reviewer can read in one sitting.
   - Bad: a host can't build a state on one thread and hand it to another, such as a worker pool
     that runs each script where it is free. It keeps each state on its own thread instead.
   - Bad: adding `Send` later changes the handles' representation and adds bounds to
     `Lua::create_function`, a break in the public API.
-  - Follow-up: M3.2 builds `Limits`, `Options`' limits, and `Lua::set_limits`; M3.26 builds
-    userdata; M3.9 and M3.21 depend on M3.26.
+  - Follow-up: M3.5 builds `Limits`, `Options`' limits, and `Lua::set_limits`; M3.2 builds
+    userdata; M3.3 and M3.16 depend on M3.2.
 - **Alternatives considered:**
   - `Send` through `Arc`, `Weak`, and a `Mutex` around the VM: a state could move between threads,
     at the cost of a lock per call and atomic counts per handle, with `Send` bounds on everything a
@@ -3525,10 +3528,10 @@ it is `Proposed`, and no code may depend on it.
   - A `send` feature, as mlua has: both at once, but every build twice to test and cover, and a
     feature that adds trait bounds, which breaks a crate in the same build that passes a closure
     that isn't `Send`.
-  - `Lua::set_limits` in M3.1, storing limits that M3.2 enforces: the API takes its final shape
+  - `Lua::set_limits` in M3.1, storing limits that M3.5 enforces: the API takes its final shape
     sooner, but for one task it accepts limits that it doesn't check.
   - Userdata in M3.1: one task as the roadmap first wrote it, and one very large change.
-- **Revisit when:** a host asks to move a state between threads, or M5.1's benchmarks show that
+- **Revisit when:** a host asks to move a state between threads, or M6.8's benchmarks show that
   keeping a state per thread costs a host more than a lock per call would.
 
 ## ADR-0059 — Run no Lua code after a limit stops a call, hold its finalizers, bound a dropped state's, and keep PUC-Rio's call depth
@@ -3536,7 +3539,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-04
 - **Context:**
-  - M3.2 (vm: limits) builds the memory and instruction limits of
+  - M3.5 (vm: limits) builds the memory and instruction limits of
     [`specs/sandbox.md`](specs/sandbox.md#limits). ADR-0014 (the VM is the sandbox), which the owner
     accepted on 2026-12-04, makes a limit error pass every `pcall` and `xpcall` to the host.
   - When a limit stops a call, the blocks it leaves may hold `<close>` variables, whose `__close` an
@@ -3582,7 +3585,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: when a limit stops a dropped state's finalizers, the rest never run.
   - Bad: with automatic collections off, held finalizers wait for the host's next `Lua::collect`,
     and keep their objects' memory until then.
-  - Follow-up: M3.2 builds all four, and the sandbox, memory, and VM specs record them.
+  - Follow-up: M3.5 builds all four, and the sandbox, memory, and VM specs record them.
 - **Alternatives considered:**
   - Run the `__close` calls and the pending finalizers with a small reserve of instructions after
     the stop: friendlier to cleanup code, but a script gets bounded work past its limit, and the
@@ -3591,7 +3594,7 @@ it is `Proposed`, and no code may depend on it.
     alone.
   - Run a dropped state's finalizers with no limit, as `lua_close` does: one that loops forever
     hangs the host.
-  - Run no finalizer when a state is dropped: it can't hang, but it changes M2.10's behavior and
+  - Run no finalizer when a state is dropped: it can't hang, but it changes M2.11's behavior and
     Lua's, whose scripts may count on `__gc` running at the end.
   - A host setting for the call depth: one more setting, and a second error, which `pcall` couldn't
     catch, for the same overflow.
@@ -3603,9 +3606,9 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-05
 - **Context:**
-  - M3.3 (stdlib: strings and patterns) builds the `string` library's functions from `byte` to
-    `upper`, apart from `dump`, `format`, `pack`, `packsize`, and `unpack`, which M3.12, M3.4, and
-    M3.5 build, and the pattern matching of §6.4.1 of the Lua 5.5 manual.
+  - M3.7 (stdlib: strings and patterns) builds the `string` library's functions from `byte` to
+    `upper`, apart from `dump`, `format`, `pack`, `packsize`, and `unpack`, which M3.20, M3.8, and
+    M3.9 build, and the pattern matching of §6.4.1 of the Lua 5.5 manual.
   - PUC-Rio Lua 5.5.1's `string.gmatch` returns a C closure whose upvalues hold the subject, the
     pattern, and where the next search starts. A Lunite native function holds no Lua value:
     `Heap::create_native` takes a Rust function, and `Heap::create_native_closure` a Rust closure,
@@ -3615,9 +3618,9 @@ it is `Proposed`, and no code may depend on it.
   - The sandbox spec counts one work unit for each byte `string.rep` makes and each step of the
     pattern matcher. A copy of an existing string counts nothing, so one call of `string.upper` on
     a string of 100 MB does 100 MB of work for one instruction, and a loop of such calls does work
-    far past what the instruction limit means to allow. M3.25 found the same gap in joins with `+`
+    far past what the instruction limit means to allow. M3.6 found the same gap in joins with `+`
     and in f-strings.
-  - M3.25's note says the `interpreter` fuzz target opens only the base library, so the fuzzer
+  - M3.6's note says the `interpreter` fuzz target opens only the base library, so the fuzzer
     can't reach the pattern matcher, which reads patterns that scripts write.
   - PUC-Rio's `string.gsub` writes the text of a number that a replacement function or table
     returns, and takes a number as the replacement itself. ADR-0023 says no library function
@@ -3644,7 +3647,7 @@ it is `Proposed`, and no code may depend on it.
     `bad argument #3 to 'gsub' (string/function/table expected, got number)`, as Python's `re.sub`
     raises for a replacement that isn't a string.
 - **Consequences:**
-  - Good: `gmatch` needs no table or Lua function of its own, and M3.8's `coroutine.wrap` can keep
+  - Good: `gmatch` needs no table or Lua function of its own, and M3.13's `coroutine.wrap` can keep
     its coroutine in a value of its function, as PUC-Rio's does.
   - Good: the instruction limit bounds the work of every string function, so no call of one does
     work in proportion to a string's size without paying for it.
@@ -3656,10 +3659,10 @@ it is `Proposed`, and no code may depend on it.
     port writes `tostring(...)` around the result.
   - Bad: a script runs fewer string operations under the same instruction limit than the sandbox
     spec promised before.
-  - Follow-up: M3.3 builds the native functions' values, the public `Heap::spend`,
+  - Follow-up: M3.7 builds the native functions' values, the public `Heap::spend`,
     `Heap::work_left`, and `Heap::make_room` that the library counts its work and memory with, the
     library, and the fuzz target's change, and updates the sandbox, memory, VM, and standard
-    library specs. M3.8 keeps `coroutine.wrap`'s coroutine in a value of its function.
+    library specs. M3.13 keeps `coroutine.wrap`'s coroutine in a value of its function.
 - **Alternatives considered:**
   - `gmatch`'s iterator as a Lua function, loaded once by the library, that closes over a table of
     the state and calls a native step function: no change to the VM, but each iterator is a Lua
@@ -3680,7 +3683,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-05
 - **Context:**
-  - M3.4 (stdlib: `string.format` and number formatting) builds the format specification
+  - M3.8 (stdlib: `string.format` and number formatting) builds the format specification
     mini-language of Python's `format`, which an f-string field's spec, the base function
     `format(value, spec)`, and a `__format` metamethod use (ADR-0025: f-strings; ADR-0026: their
     details). The standard library spec's invariant 7 says `format` gives the string Python gives
@@ -3689,7 +3692,7 @@ it is `Proposed`, and no code may depend on it.
     `format("é", "<3")` gives `é` and two spaces. A Lunite string holds bytes, as a Lua string
     does: `#s` and `string.format("%3s")` count bytes, so the same spec counting bytes would give
     one space, and a fill such as `★`, three bytes in UTF-8, would not parse as one character.
-  - The standard library spec leaves the messages of a bad spec for M3.4 to record. CPython 3.12
+  - The standard library spec leaves the messages of a bad spec for M3.8 to record. CPython 3.12
     words them as sentences with capitals and, for some, a final period, such as
     `Unknown format code 'd' for object of type 'float'` and `Cannot specify ',' with 's'.`, while
     every Lunite message is lowercase with no final period, as PUC-Rio's are.
@@ -3697,7 +3700,7 @@ it is `Proposed`, and no code may depend on it.
     f-string's `JOIN` joins its parts, and a field with `!r` or a spec when it is evaluated. So in
     `f"{t} {u!r}"`, `u`'s `__tostring` runs, and `u` takes its object ID, before `t`'s, and in
     `f"{t} {change(t)}"`, `t` is written after `change` ran. Python writes each field when it is
-    evaluated, left to right. M2.13's note on M3.4 left the order for this task to settle.
+    evaluated, left to right. M2.17's note on M3.8 left the order for this task to settle.
   - On 2026-12-05 the agent asked the owner three questions, one for each point above.
 - **Decision** (the owner chose the agent's recommendation for each on 2026-12-05):
   - **Widths count UTF-8 characters.** In the mini-language, the width, the precision, and the
@@ -3725,7 +3728,7 @@ it is `Proposed`, and no code may depend on it.
     `string.format("%5s", s)` pad a string of two-byte characters differently.
   - Bad: a field that another field follows costs one more instruction, and one more string when
     its value isn't a string.
-  - Follow-up: M3.4 builds the mini-language, its messages, and the compiler's `JOIN`, and records
+  - Follow-up: M3.8 builds the mini-language, its messages, and the compiler's `JOIN`, and records
     them in the standard library, language, VM, and compiler specs.
 - **Alternatives considered:**
   - Counting bytes, as Lua's strings do: one rule for both kinds of format, but Python's results
@@ -3743,7 +3746,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-06
 - **Context:**
-  - M3.6 (stdlib: the `table` library) builds §6.6 of the Lua 5.5 manual: `table.create`,
+  - M3.10 (stdlib: the `table` library) builds §6.6 of the Lua 5.5 manual: `table.create`,
     `concat`, `insert`, `move`, `pack`, `remove`, `sort`, and `unpack`, with the positions of the
     standard library spec, and `sort` following PUC-Rio Lua 5.5.1's algorithm.
   - ADR-0023 (Python's operators and 0-based indexes) says every library position counts from 0,
@@ -3770,7 +3773,7 @@ it is `Proposed`, and no code may depend on it.
     PUC-Rio's minus 1, so a negative position names a negative key, as in Lua. `table.insert` takes
     0 to `#t`, and `table.remove` 0 to `#t` besides its default, `#t - 1`; any other position
     raises `position out of bounds`, negative ones included. Python's negative indexes are left to
-    lists, whose library M3.15 builds.
+    lists, whose library M3.11 builds.
   - **`table.sort` takes its random pivots from the state's seed.** Wherever PUC-Rio's `sort` calls
     `luaL_makeseed`, Lunite's takes the low 32 bits of the next output of a SplitMix64 stream
     that the heap starts from its seed, after the three outputs that make the hash key and the
@@ -3797,9 +3800,9 @@ it is `Proposed`, and no code may depend on it.
     orders, as two runs of PUC-Rio can, so conformance scripts avoid sorting such arrays.
   - Bad: a script runs fewer table operations under the same instruction limit than the sandbox
     spec promised before, and a `__len` that returns `2.0` works in PUC-Rio and fails here.
-  - Follow-up: M3.6 builds the library, the heap's stream of pivot bits, and the plain-call
+  - Follow-up: M3.10 builds the library, the heap's stream of pivot bits, and the plain-call
     operations a native function needs for `__newindex`, `__len`, `<`, and `==`, and updates the
-    standard library, sandbox, and VM specs. M3.15 gives lists Python's negative indexes.
+    standard library, sandbox, and VM specs. M3.11 gives lists Python's negative indexes.
 - **Alternatives considered:**
   - Counting back from the end in `insert` and `remove` only, as Python's `list.pop` and
     `list.insert` do: useful where PUC-Rio raises an error, but the two functions would follow a
@@ -3824,15 +3827,15 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-06
 - **Context:**
-  - M3.15 (stdlib: the `list`, `tuple`, and `set` libraries) builds each collection's methods, the
+  - M3.11 (stdlib: the `list`, `tuple`, and `set` libraries) builds each collection's methods, the
     base functions `list`, `tuple`, and `set`, `string.join`, and the text of a collection, and
     settles each signature in the standard library spec, whose section on collections names
     Python's methods and meanings and leaves the signatures to this task.
   - The standard library spec says that `xs:append(v)` calls `list.append(xs, v)`, and that the
     base function `list(c)` builds a list. One global name can't hold both a function and a table
-    of methods. Python's `list` is a type that can be called and that holds the methods. M2.14
+    of methods. Python's `list` is a type that can be called and that holds the methods. M2.18
     built `set` as a base function, whose `type` is `"function"` (ADR-0055: `set` built ahead of
-    M3.15), and the sandbox spec lists `list`, `tuple`, and `set` as libraries a host grants apart
+    M3.11), and the sandbox spec lists `list`, `tuple`, and `set` as libraries a host grants apart
     from the base library.
   - Python's `list.sort` takes `key` and `reverse` by keyword and is stable: elements that compare
     equal keep their order. `table.sort` is PUC-Rio Lua 5.5.1's quicksort, which isn't
@@ -3843,7 +3846,7 @@ it is `Proposed`, and no code may depend on it.
     for collections are Python's (ADR-0050: Python's messages for collections), and its spec errors
     are CPython 3.12's, lowercased, with Lunite's type names (ADR-0061).
   - `ipairs` reads `t[0]`, `t[1]`, and so on to the first `nil`, through `__index` (ADR-0054:
-    M2.13's choices), and `pairs` gives `next`, which takes tables only. A list can hold `nil`, and
+    M2.17's choices), and `pairs` gives `next`, which takes tables only. A list can hold `nil`, and
     `for v in xs` visits each of its elements, `nil` included.
   - On 2026-12-06 the agent asked the owner four questions, one for each point above, and listed
     the smaller choices below beside them.
@@ -3852,7 +3855,7 @@ it is `Proposed`, and no code may depend on it.
   - **`list`, `tuple`, and `set` are callable libraries.** Each global is its library's table,
     whose metatable's `__call` builds a collection, so `list(c)`, `list.append(xs, v)`, and
     `xs:append(v)` all work, as they do in Python. `type(set)` is `"table"`, where it was
-    `"function"` since M2.14. Each library comes from its own opener, `open_list`, `open_tuple`,
+    `"function"` since M2.18. Each library comes from its own opener, `open_list`, `open_tuple`,
     and `open_set`, so `set` leaves `open_base`, and the type's shared metatable, whose `__index`
     is the library, comes with it.
   - **`list.sort` is Python's.** `xs:sort([key [, reverse]])` is a stable merge sort that compares
@@ -3874,7 +3877,7 @@ it is `Proposed`, and no code may depend on it.
       `nil` stands for the default.
     - The constructors, `extend`, the set methods that take another collection, and `string.join`
       read their values from a list, a tuple, a set, or a table's sequence 0 to `#t - 1` read
-      without metamethods, as `set(c)` has since M2.14.
+      without metamethods, as `set(c)` has since M2.18.
     - `set.pop()` removes and returns the member that `next` would visit first.
     - `tostring` of a collection writes each element as an f-string's `!r` does, `set()` for an
       empty set, and Python's `[...]`, `(...)`, or `set(...)` where a collection holds itself. Each
@@ -3893,7 +3896,7 @@ it is `Proposed`, and no code may depend on it.
   - Good: raising a missing value's error never runs Lua code, so it can't fail in turn.
   - Good: `ipairs(xs)` and `for v in xs` visit the same elements.
   - Bad: `type(set)` changes from `"function"` to `"table"`, and a state without the `set` library
-    has no `set` function, though `open_base` had one since M2.14.
+    has no `set` function, though `open_base` had one since M2.18.
   - Bad: a call of `list` goes through `__call`, so its argument errors are written by the library,
     which names the function as its call names it or by its type, as in
     `bad argument #1 to 'list'`.
@@ -3901,8 +3904,8 @@ it is `Proposed`, and no code may depend on it.
     buffer of the list's length while it sorts.
   - Bad: `list.index(x): x not in list` doesn't say which value, unlike CPython's
     `3 is not in list`.
-  - Follow-up: M3.15 builds the libraries and records each signature in the standard library spec;
-    M3.13's allowlist grants `list`, `tuple`, and `set` as the sandbox spec lists them.
+  - Follow-up: M3.11 builds the libraries and records each signature in the standard library spec;
+    M3.21's allowlist grants `list`, `tuple`, and `set` as the sandbox spec lists them.
 - **Alternatives considered:**
   - For the constructors, base functions with the methods reachable only through each type's
     metatable: `type(set)` stays `"function"`, but `list.append(xs, v)` raises
@@ -3921,7 +3924,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-06
 - **Context:**
-  - M3.7 (stdlib: `math` and `utf8`) builds §6.7 and §6.5 of the Lua 5.5 manual. The standard
+  - M3.12 (stdlib: `math` and `utf8`) builds §6.7 and §6.5 of the Lua 5.5 manual. The standard
     library spec says that `math.random` uses xoshiro256** seeded as PUC-Rio seeds it, and that
     `math.randomseed()` with no argument takes its seed from `RandomState`, or from the host's
     seed. It doesn't say where the generator's first seed comes from when a state opens the
@@ -3981,8 +3984,8 @@ it is `Proposed`, and no code may depend on it.
   - Good: `utf8.offset`'s n names a character as an index from 0, as every other position does.
   - Bad: Lua code that calls `utf8.offset(s, n)` with n > 0 must pass n − 1 when it is ported.
   - Bad: `math.tointeger` of a numeric string gives `fail` where PUC-Rio gives an integer.
-  - Follow-up: M3.7 builds `Heap::make_seed` and the two libraries, and records each rule in the
-    standard library spec; M3.16 brings the host's seed, which `make_seed` then draws from with no
+  - Follow-up: M3.12 builds `Heap::make_seed` and the two libraries, and records each rule in the
+    standard library spec; M3.15 brings the host's seed, which `make_seed` then draws from with no
     change of its own.
 - **Alternatives considered:**
   - For the seed, new bits from `RandomState` each time the library opens and each time
@@ -4003,9 +4006,9 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-07
 - **Context:**
-  - M3.8 (stdlib: the `coroutine` library) builds §6.2 of the Lua 5.5 manual on the VM's threads
+  - M3.13 (stdlib: the `coroutine` library) builds §6.2 of the Lua 5.5 manual on the VM's threads
     (ADR-0053: coroutines as states the one loop switches between). ADR-0053 gave the main thread
-    no object, and left to M3.8 how `coroutine.running` names it.
+    no object, and left to M3.13 how `coroutine.running` names it.
   - In PUC-Rio Lua 5.5.1, read on 2026-12-07 in `lcorolib.c` and `ldo.c`, `coroutine.running()` on
     the main thread returns the main thread, a thread value, and `true`. `coroutine.status` names
     it `running` on the main thread and `normal` while a coroutine runs, `coroutine.resume` refuses
@@ -4064,8 +4067,8 @@ it is `Proposed`, and no code may depend on it.
     until it is dropped, and can raise the memory limit's error.
   - Bad: a state holds one more value, and `NativeCall` has one more request for a native function
     to end its call with.
-  - Follow-up: M3.8 builds the library and records these rules in the VM and standard library specs.
-    M3.22 builds host functions that yield and tasks on the same switch.
+  - Follow-up: M3.13 builds the library and records these rules in the VM and standard library
+    specs. M3.14 builds host functions that yield and tasks on the same switch.
 - **Alternatives considered:**
   - For the main thread, `nil` and `true`, as above.
   - For `wrap`, a native function that calls `coroutine.resume` by a plain call and raises the
@@ -4075,7 +4078,7 @@ it is `Proposed`, and no code may depend on it.
     rejected by ADR-0053.
   - For memory errors, a position before every string, as for any other error: simpler, but
     `wrap` would differ from PUC-Rio for a memory error, whose message is a fixed string.
-- **Revisit when:** M3.22's host functions need a continuation after a resume of their own, or a
+- **Revisit when:** M3.14's host functions need a continuation after a resume of their own, or a
   host needs a state that never makes the main thread's object.
 
 ## ADR-0066 — Run tasks only from the host, give each resume one result type, close a dropped task at the next operation, and let a pause hold a task's whole chain of coroutines
@@ -4083,7 +4086,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted
 - **Date:** 2026-12-07
 - **Context:**
-  - M3.22 (lunite: host functions that yield, and tasks) builds ADR-0037 (scripts that wait on
+  - M3.14 (lunite: host functions that yield, and tasks) builds ADR-0037 (scripts that wait on
     the host, and a budget that pauses a script instead of stopping it). ADR-0037 names `Yield`,
     `Lua::spawn`, `Task::resume`, `Poll`, and `pause_on_limit`, and leaves open their signatures,
     which errors a resume returns and which it gives as `Poll::Failed`, when a dropped task's
@@ -4098,7 +4101,7 @@ it is `Proposed`, and no code may depend on it.
   - The VM switches coroutines in one loop of the interpreter (ADR-0053: coroutines as states the
     one loop switches between). A coroutine that a task resumed with `coroutine.resume`, such as a
     generator, runs inside the task, and a budget can run out in it.
-  - The agent made these choices on 2026-12-07 while working M3.22, in a session that couldn't stop
+  - The agent made these choices on 2026-12-07 while working M3.14, in a session that couldn't stop
     to ask the owner, and drafted this record as proposed. The owner accepted it the same day, once
     the code was built.
 - **Decision** (the owner accepted it on 2026-12-07):
@@ -4149,7 +4152,7 @@ it is `Proposed`, and no code may depend on it.
     such as `Table::raw_get`, and their errors are lost.
   - Bad: a generator that a paused task resumed loses its `<close>` variables when the task is
     dropped before it goes on.
-  - Follow-up: M5.7 and M13.3 pause compiled code at the same instruction, as ADR-0037 says.
+  - Follow-up: M17.6 and M18.3 pause compiled code at the same instruction, as ADR-0037 says.
 - **Alternatives considered:**
   - `Task::resume` taking any `State`: a Rust function could run a task, but its resume would run
     inside the call's budget, so a pause would stop the host's whole call; refused.
@@ -4165,29 +4168,29 @@ it is `Proposed`, and no code may depend on it.
   dropped task's close, or reports that a paused generator's lost `<close>` variables leaked a
   resource.
 
-## ADR-0067 — Give a state the host's clock as a `Clock` trait, count the standard clock's processor time from the state's start, and leave the `os` time functions to M3.9
+## ADR-0067 — Give a state the host's clock as a `Clock` trait, count the standard clock's processor time from the state's start, and leave the `os` time functions to M3.16
 
 - **Status:** Accepted
 - **Date:** 2026-12-07
 - **Context:**
-  - M3.16 (lunite: a clock and a hash seed from the host) builds what ADR-0028 (the targets,
+  - M3.15 (lunite: a clock and a hash seed from the host) builds what ADR-0028 (the targets,
     host services, math, and tests of the six platforms) asks of a browser's host:
     `Options::clock`, which gives a state its wall clock and its processor clock, and a fixed seed
     for a state given no `hash_seed` on `wasm32-unknown-unknown`, where the standard library has
     neither a clock nor a source of randomness. ADR-0028 doesn't give the clock's shape.
-  - M3.16's acceptance checked that `os.time` is absent on the web without a clock and gives the
-    host's time with one. The `os` library is M3.9's, which depends on M3.16, and M3.16's own note
-    says M3.9's time functions are the ones that use the clock.
+  - M3.15's acceptance checked that `os.time` is absent on the web without a clock and gives the
+    host's time with one. The `os` library is M3.16's, which depends on M3.15, and M3.15's own note
+    says M3.16's time functions are the ones that use the clock.
   - Rust's standard library has a wall clock, `SystemTime`, and a clock that only moves forward,
     `Instant`, which counts wall time. It has no clock of the processor time a program uses, which
     C's `clock` reads and PUC-Rio Lua 5.5.1's `os.clock` returns.
-  - Rust's test harness can't run in a browser until M3.17 builds the web runner.
+  - Rust's test harness can't run in a browser until M3.25 builds the web runner.
   - On 2026-12-07 the agent asked the owner four questions, each with a recommended option.
 - **Decision** (the owner chose the recommended option for each of the four questions on
   2026-12-07):
-  - **Scope.** M3.16 builds the clock and the seed, and M3.9 builds `os.time`, `os.clock`,
+  - **Scope.** M3.15 builds the clock and the seed, and M3.16 builds `os.time`, `os.clock`,
     `os.date`, and `os.difftime` on the clock. The check that `os.time` is absent on the web without
-    a clock and gives the host's time with one moves to M3.9, which also decides how `os.date` and
+    a clock and gives the host's time with one moves to M3.16, which also decides how `os.date` and
     `os.time` with a table find the local time zone.
   - **A trait.** `lunite_vm::Clock`, which `lunite` re-exports, has two methods:
     `time(&self) -> i64`, the whole seconds since the Unix epoch, rounded down, as C's `time` gives
@@ -4201,7 +4204,7 @@ it is `Proposed`, and no code may depend on it.
     default, which gives a state a `SystemClock` made as the state is made, so its processor clock
     counts from the state's start. On `wasm32-unknown-unknown`, `SystemClock` doesn't exist, and
     `None` leaves the state without a clock.
-  - **A check by hand.** Until M3.17's runner, the web behavior is checked in a headless browser on
+  - **A check by hand.** Until M3.25's runner, the web behavior is checked in a headless browser on
     the development machine, with a WebAssembly module written for the check and kept out of the
     repository.
   - The agent chose the rest the same day, as the conventional options: the trait has `Debug` as a
@@ -4212,7 +4215,7 @@ it is `Proposed`, and no code may depend on it.
 - **Consequences:**
   - Good: a host that replays a recorded run gives a clock that returns the recorded times, a web
     host gives one that reads the browser's, and a native host needs no code.
-  - Good: M3.9's time functions read the clock in one place, `NativeCall::clock`, on every target.
+  - Good: M3.16's time functions read the clock in one place, `NativeCall::clock`, on every target.
   - Bad: the standard clock's processor time counts wall time, so `os.clock` will keep counting
     while a script waits on the host or other threads run, where PUC-Rio's counts only the
     processor time its process uses. The stdlib spec lists it as an intended difference from
@@ -4221,12 +4224,12 @@ it is `Proposed`, and no code may depend on it.
   - Bad: on the web, a state given no seed hashes every string alike in every run, so a script
     there can choose keys that collide; the instruction limit still bounds the work they cost
     (ADR-0020: the probe steps of table operations are bounded and counted).
-  - Bad: the web check is by hand until M3.17 builds the web runner, which M3.18 runs in CI.
-  - Follow-up: M3.9 builds the time functions on `NativeCall::clock` and decides the local time
-    zone, by a method of `Clock` with a default body or another way; M3.17's web runner checks the
-    fixed seed and the missing clock, on every change once M3.18 runs it in CI.
+  - Bad: the web check is by hand until M3.25 builds the web runner, which M3.26 runs in CI.
+  - Follow-up: M3.16 builds the time functions on `NativeCall::clock` and decides the local time
+    zone, by a method of `Clock` with a default body or another way; M3.25's web runner checks the
+    fixed seed and the missing clock, on every change once M3.26 runs it in CI.
 - **Alternatives considered:**
-  - The four `os` time functions in M3.16: the acceptance as first written could be checked here,
+  - The four `os` time functions in M3.15: the acceptance as first written could be checked here,
     but local time would have to be decided now, and the standard library has no time zones.
   - A struct of two closures, `Clock::new(time, processor_time)`: shorter for a web host that wraps
     two JavaScript functions, but a stateful clock would share its state between two closures, and
@@ -4236,9 +4239,9 @@ it is `Proposed`, and no code may depend on it.
     another.
   - A `SystemClock` in `Options::default()`: its processor clock would count from when the options
     were made, and states made from clones of the options would share it.
-  - Leaving the web check to M3.17: no work by hand, but M3.16 would stay unticked until then.
+  - Leaving the web check to M3.25: no work by hand, but M3.15 would stay unticked until then.
 - **Revisit when:** a host asks `os.clock` for the processor time its process used, the standard
-  library gains a clock of processor time, or M3.9's local time needs a method of `Clock` that a
+  library gains a clock of processor time, or M3.16's local time needs a method of `Clock` that a
   default body can't give.
 
 ## ADR-0068 — Grant `io` and the rest of `os` with interim options, route the standard streams through the host, give local time from the clock, and stop a script with `os.exit`
@@ -4249,14 +4252,14 @@ it is `Proposed`, and no code may depend on it.
   unless a flag grants them
 - **Date:** 2026-12-08
 - **Context:**
-  - M3.9 (stdlib: `io` and `os`, under the file access policy) builds §6.8 and §6.9 of the Lua 5.5
+  - M3.16 (stdlib: `io` and `os`, under the file access policy) builds §6.8 and §6.9 of the Lua 5.5
     manual, `dofile`, and `loadfile`. The sandbox spec grants `io` with one of four file access
     policies and keeps the rest of `os` off by default, but the switches that grant libraries come
-    with M3.13's allowlist, which depends on M3.9's dependents.
+    with M3.21's allowlist, which depends on M3.16's dependents.
   - PUC-Rio Lua 5.5.1's `io.stdin`, `io.stdout`, and `io.stderr` are the process's C streams. A
     `lunite` state sends `print` to the host's output sink, which drops it when the host sets
     none, and the conformance runner checks what a script prints through that sink.
-  - ADR-0067 (the host's clock as a `Clock` trait) left M3.9 to decide how `os.date` and `os.time`
+  - ADR-0067 (the host's clock as a `Clock` trait) left M3.16 to decide how `os.date` and `os.time`
     with a table find the local time zone. Rust's standard library has no time zones, and reading
     the system's needs a reader of TZif files and POSIX `TZ` rules on Linux and macOS, and system
     calls that take `unsafe` on Windows.
@@ -4266,12 +4269,12 @@ it is `Proposed`, and no code may depend on it.
   - On 2026-12-08 the agent asked the owner four questions, each with a recommended option.
 - **Decision** (the owner chose the recommended option for each of the four questions on
   2026-12-08):
-  - **Granting.** Until M3.13, two options of `lunite::Options` grant the libraries that are off
+  - **Granting.** Until M3.21, two options of `lunite::Options` grant the libraries that are off
     by default. `Options::file_access(FileAccess)` grants `io`, `dofile`, and `loadfile` under one
     of four policies: `FileAccess::NoFiles`, `ReadOnly(dir)`, `ReadWrite(dir)`, or `Unrestricted`.
     `Options::os(Os::All)` grants the rest of `os`, whose `remove`, `rename`, and `tmpname` follow
     the same policy, and reach no file when the host gave none. `io.popen` works only under
-    `Unrestricted`. M3.13 moves both switches into `Libraries` and keeps `FileAccess`.
+    `Unrestricted`. M3.21 moves both switches into `Libraries` and keeps `FileAccess`.
   - **Streams through the host.** `io.stdout` and `io.write` write to the output sink that `print`
     uses, `io.stderr` writes to a new error sink, and `io.stdin` reads from a new input source,
     which the host sets with `Lua::set_error_sink` and `Lua::set_input_source`. Without a sink,
@@ -4282,7 +4285,7 @@ it is `Proposed`, and no code may depend on it.
     zone's name, which `%Z` writes. `SystemClock` keeps the default, so local time is UTC unless a
     host's clock gives another zone, an intended difference from PUC-Rio that the stdlib spec
     lists.
-  - **One task, with the command-line tool.** M3.9 builds everything its `Do` lines list, and
+  - **One task, with the command-line tool.** M3.16 builds everything its `Do` lines list, and
     `lunite run` grants unrestricted file access and the rest of `os`, and exits with the status
     of `os.exit`.
   - The agent chose the rest the same day, as the conventional options or as PUC-Rio does:
@@ -4326,7 +4329,7 @@ it is `Proposed`, and no code may depend on it.
     - **Recording.** `cargo xtask record` runs PUC-Rio with `TZ=UTC`, so a twin's local time is
       UTC, as the conformance runner's state has it, on any machine.
 - **Consequences:**
-  - Good: a host grants `io` or the rest of `os` today, and M3.13 changes only the switches' names.
+  - Good: a host grants `io` or the rest of `os` today, and M3.21 changes only the switches' names.
   - Good: what a script writes to `io.stdout` reaches the host in order with `print`, the
     conformance runner checks it in the same process, and a sandboxed script can't make its host
     wait on the process's standard input.
@@ -4335,19 +4338,19 @@ it is `Proposed`, and no code may depend on it.
     host's clock gives it.
   - Bad: a `dofile` chunk can't yield, and a blocked read can't be stopped by the instruction limit.
   - Bad: the task is large: four crates, two conformance scripts, and the web check by hand.
-  - Follow-up: M3.13 moves `Options::file_access` and `Options::os` into `Libraries`; M3.14's
+  - Follow-up: M3.21 moves `Options::file_access` and `Options::os` into `Libraries`; M3.23's
     `--sandbox` refuses `io.open` with them.
 - **Alternatives considered:**
   - One switch, `FileAccess` alone, whose `Unrestricted` also grants the rest of `os`: no host could
-    have `os.exit` without unrestricted files until M3.13.
-  - `Libraries` pulled forward with `io` and `os` flags: settles part of M3.13's design now.
+    have `os.exit` without unrestricted files until M3.21.
+  - `Libraries` pulled forward with `io` and `os` flags: settles part of M3.21's design now.
   - The process's own streams, as PUC-Rio has them: `io.write` would skip the host's sink and land
     out of order with `print`, and only the binary pass could check it.
   - `SystemClock` reading the system's zone from `TZ` and `/etc/localtime`: about 800 lines more,
     a reader of files from outside the program, and still UTC on Windows, Android, and the web.
   - Splitting `os` into a task of its own: two smaller changes, but the owner had moved the web
-    check of `os.time` into M3.9 (ADR-0067).
-- **Revisit when:** a host asks for the system's time zone without writing a clock, M3.13 builds
+    check of `os.time` into M3.16 (ADR-0067).
+- **Revisit when:** a host asks for the system's time zone without writing a clock, M3.21 builds
   `Libraries`, or a script needs to yield inside `dofile`.
 
 ## ADR-0069 — Let a native function make a protected call of its own arguments where they lie, and use it in `pcall` and `xpcall`
@@ -4367,7 +4370,7 @@ it is `Proposed`, and no code may depend on it.
     value more made each return `false` and `stack overflow`. From 499,996 values on, the copy
     itself overflowed the stack before the protected call began, so that `pcall` didn't catch the
     error, and only a protected call around it did.
-  - M3.9 (the `io` and `os` libraries) found the difference, and its roadmap note left it for a
+  - M3.16 (the `io` and `os` libraries) found the difference, and its roadmap note left it for a
     task of its own. `select`, `assert`, `coroutine.resume`, `coroutine.yield`, and the functions
     that `coroutine.wrap` makes push copies of their arguments too.
   - On 2026-12-09 the agent asked the owner two questions, each with a recommended option.
@@ -4408,12 +4411,12 @@ it is `Proposed`, and no code may depend on it.
   `Options::loader`, and ADR-0092 makes the default path `./?.lit;./?/init.lit`
 - **Date:** 2026-12-09
 - **Context:**
-  - M3.10 (stdlib: `package` and `require`) builds `require` with the preload and Lua searchers
+  - M3.17 (stdlib: `package` and `require`) builds `require` with the preload and Lua searchers
     "through the host's loader", and `package.loadlib` returning an error (ADR-0017: no Lua C
     API). The sandbox spec grants `package` "with a module loader the host supplies", and ADR-0028
     (the services a browser lacks come from the host) says that file-based `require` exists on the
     web only through a host's loader, but no document said what that loader is.
-  - The switches that grant libraries come with M3.13's allowlist, as `io`'s and `os`'s do until
+  - The switches that grant libraries come with M3.21's allowlist, as `io`'s and `os`'s do until
     then (ADR-0068: interim options that grant `io` and the rest of `os`).
   - PUC-Rio Lua 5.5.1's `package.path` comes from `LUA_PATH_5_5` or `LUA_PATH`, or else from
     `/usr/local/share/lua/5.5/?.lua;/usr/local/share/lua/5.5/?/init.lua;/usr/local/lib/lua/5.5/?.lua;/usr/local/lib/lua/5.5/?/init.lua;./?.lua;./?/init.lua`
@@ -4426,8 +4429,8 @@ it is `Proposed`, and no code may depend on it.
     `open(&self, path: &[u8]) -> io::Result<Box<dyn Read>>`, which opens the file a template of
     `package.path` names, as PUC-Rio's `fopen` does. `FileAccess` implements it under its policy,
     and a path that the policy refuses fails to open, so the searcher reads it as a missing file. A
-    web host implements it over sources it holds. Until M3.13, `Options::package(loader)` grants
-    `package` and `require`, as `Options::file_access` grants `io`; M3.13 moves the switch into
+    web host implements it over sources it holds. Until M3.21, `Options::package(loader)` grants
+    `package` and `require`, as `Options::file_access` grants `io`; M3.21 moves the switch into
     `Libraries`.
   - **The default path** is `./?.lua;./?/init.lua` on every target, so Lunite looks for its own
     modules only, in the current folder, or a directory policy's folder. No environment variable
@@ -4456,15 +4459,15 @@ it is `Proposed`, and no code may depend on it.
   - Good: no module from a Lua 5.5 installation is loaded by mistake.
   - Bad: a `module 'x' not found` message lists fewer files than PUC-Rio's, so a conformance twin
     removes PUC-Rio's two C searchers and sets the same path to print the same message.
-  - Bad: a second interim option for M3.13 to replace.
+  - Bad: a second interim option for M3.21 to replace.
   - Bad, found while building it: modules that require each other with no end raise
     `C stack overflow` when 200 plain calls are nested, but PUC-Rio's parser counts its nesting
     against the same limit and reaches it first, so PUC-Rio's message names the module it was
     loading: `error loading module 'b' from file './b.lua':`, a line feed, a tab, and
     `C stack overflow`. Matching it would count the parser's depth, which has a limit of its own
     (M1.8), against the plain calls' limit.
-  - Follow-up: M3.13 moves `Options::package` into `Libraries`; M3.23 adds the host's modules
-    that `require` finds first, and `require` in every state; M14.5 builds `Packages`, whose loader
+  - Follow-up: M3.21 moves `Options::package` into `Libraries`; M3.18 adds the host's modules
+    that `require` finds first, and `require` in every state; M4.4 builds `Packages`, whose loader
     trait may reuse this one.
 - **Alternatives considered:**
   - `Options::package(FileAccess)` with no trait: a smaller API, but no file-based `require` on the
@@ -4473,14 +4476,14 @@ it is `Proposed`, and no code may depend on it.
     couldn't grant `package` without `io`, which the sandbox spec keeps as separate switches.
   - PUC-Rio's default path: its messages word for word, but folders of Lua 5.5 code searched.
 - **Revisit when:** a host asks for `require` to read `LUA_PATH`-style variables, for a loader
-  that lists a folder, or M14.5's `Packages` needs a loader of another shape.
+  that lists a folder, or M4.4's `Packages` needs a loader of another shape.
 
 ## ADR-0071 — Keep the host's modules in a cache of their own, and raise `module 'x' not found` as an error kind that carries its hint
 
 - **Status:** Accepted
 - **Date:** 2026-12-09
 - **Context:**
-  - M3.23 (lunite: modules a host adds for `require`) builds what ADR-0036 decided:
+  - M3.18 (lunite: modules a host adds for `require`) builds what ADR-0036 decided:
     `Lua::add_module`, `Lua::add_source_module`, and `require` in every state, which finds the
     host's modules first and raises `module 'x' not found` with a hint that names the closest
     module the host added (ADR-0029: runtime errors with a hint). ADR-0036 left two things open,
@@ -4539,7 +4542,7 @@ it is `Proposed`, and no code may depend on it.
       since a module's name may hold dots.
 - **Consequences:**
   - Good: a host's module is the same in every state, whatever a script does to `package.loaded`,
-    as M14.5's packages will be.
+    as M4.4's packages will be.
   - Good: a host tells a missing module from other errors by its kind, and a learner gets a hint
     for a misspelled module.
   - Good: a state without host modules holds no more bytes than before, so no stored collection
@@ -4549,8 +4552,8 @@ it is `Proposed`, and no code may depend on it.
   - Bad: one error has two forms, by whether the script can catch it, though both have the same
     message. A host's message, and a `__close` handler's argument, show a byte of the name that
     isn't valid UTF-8 as U+FFFD, as the messages of other runtime error kinds do.
-  - Follow-up: M3.11's `debug.getregistry` shows `_HOST_MODULES`; M3.13's `Libraries::SAFE` keeps
-    `require` on; M14.5 looks for the packages' modules after the host's.
+  - Follow-up: M3.19's `debug.getregistry` shows `_HOST_MODULES`; M3.21's `Libraries::SAFE` keeps
+    `require` on; M4.4 looks for the packages' modules after the host's.
 - **Alternatives considered:**
   - The registry's `_LOADED` as the one cache, as in PUC-Rio: `require("string")` in every state,
     but a script with `package` could replace a host's module, and the sandbox and package specs
@@ -4567,7 +4570,7 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted; ADR-0074 replaces `Options::debug` with `Libraries::DEBUG`
 - **Date:** 2026-12-10
 - **Context:**
-  - M3.11 (stdlib: the `debug` library) builds §6.10 of the Lua 5.5 manual on Lunite's frames,
+  - M3.19 (stdlib: the `debug` library) builds §6.10 of the Lua 5.5 manual on Lunite's frames,
     with locals and upvalues numbered from 0 (ADR-0024: what Python's operators and 0-based indexes
     leave open) and `debug.upvalueid` returning an integer (ADR-0019: object IDs, never memory
     addresses).
@@ -4579,20 +4582,20 @@ it is `Proposed`, and no code may depend on it.
     one lives in the interpreter's loop, not in the list of suspended frames.
   - `debug.sethook` and `debug.gethook` need the VM to call a hook on each call, each return, each
     new line, and every n instructions, which [`specs/vm.md`](specs/vm.md#debug-hooks) describes and
-    M10.1's debugger builds on. They reach the bytecode, compiler, VM, stdlib, `lunite`, and cli
+    M16.1's debugger builds on. They reach the bytecode, compiler, VM, stdlib, `lunite`, and cli
     crates, more than the task names.
   - The sandbox spec keeps `debug` off by default, because it reads and changes any local and
-    upvalue. M3.13 builds the allowlist of libraries, and until then each library a host grants
+    upvalue. M3.21 builds the allowlist of libraries, and until then each library a host grants
     has an option of its own (ADR-0068, ADR-0070).
   - PUC-Rio's `lua` runs a script's main chunk inside its C function `pmain`, so a traceback of the
     main thread ends with `[C]: in ?`, and `debug.getinfo` finds one C level past the main chunk. A
     C host that calls `lua_pcall` from `main` gets no such level.
   - On 2026-12-10 the agent asked the owner three questions, each with a recommended option.
 - **Decision** (the owner chose the recommended option for all three on 2026-12-10):
-  - **All of §6.10 in M3.11, hooks included.** A hook runs as a plain call of its function, as
+  - **All of §6.10 in M3.19, hooks included.** A hook runs as a plain call of its function, as
     PUC-Rio's `hookf` calls it with `lua_call`, so a hook can't yield, and no hook runs inside a
     hook in the same thread.
-  - **`Options::debug()`** grants `debug` until M3.13 moves the switch into `Libraries`.
+  - **`Options::debug()`** grants `debug` until M3.21 moves the switch into `Libraries`.
     `lunite run` and the conformance runner grant it, as `lua` has it.
   - **The host is the main thread's last level.** Below the first function the host called, the
     main thread has one level for the host, a native one with no function, which a traceback shows
@@ -4625,7 +4628,7 @@ it is `Proposed`, and no code may depend on it.
       `(C temporary)`. A function-wide local that no assignment has reached reads as `nil`.
     - **`ftransfer` counts from 0,** as the numbers of locals do, so `debug.getlocal(2, ftransfer)`
       in a hook reads the first value transferred.
-    - **User values count from 0** too, as `Heap::user_value` counts them (M3.26), so
+    - **User values count from 0** too, as `Heap::user_value` counts them (M3.2), so
       `debug.getuservalue` and `debug.setuservalue` take user value 0 when they're given no number,
       where PUC-Rio takes 1.
     - **A local function that calls itself is named as an upvalue.** Its body loads its running
@@ -4648,22 +4651,22 @@ it is `Proposed`, and no code may depend on it.
   - Good: tracebacks and `debug.getinfo` give `lua`'s output for the conformance script, levels of
     native functions and of the host included, and a message handler's traceback shows the native
     function that raised the error.
-  - Good: hooks exist for M10.1's debugger, per thread, and never nest in one thread.
+  - Good: hooks exist for M16.1's debugger, per thread, and never nest in one thread.
   - Good: an error in a local function that calls itself names the function as PUC-Rio's does.
   - Bad: each native function's call pushes and pops an entry of its thread's list, and each
     thread's object grows by the list and the hook's state, from 304 bytes to 392, and each
     prototype's by its two lines and its running closure's name, from 232 bytes to 256, so every
     stored collection log changes.
   - Bad: a hook can't yield, where PUC-Rio's C hooks can, and no host sets a hook of its own until
-    M10.1.
+    M16.1.
   - Bad: the intended differences above: no `_HOOKKEY`, a number as `traceback`'s message, and
     counts of instructions where Lunite's code differs.
-  - Follow-up: M3.13 moves `Options::debug` into `Libraries`; M3.12's chunk format carries the two
-    new line fields; M5.7 runs a function with hooks interpreted; M10.1 builds its debugger on the
+  - Follow-up: M3.21 moves `Options::debug` into `Libraries`; M3.20's chunk format carries the two
+    new line fields; M17.6 runs a function with hooks interpreted; M16.1 builds its debugger on the
     hooks.
 - **Alternatives considered:**
   - Hooks in a task of their own: a smaller change now, but §6.10 would stay incomplete.
-  - `debug` in every state until M3.13: no new option, against the sandbox spec.
+  - `debug` in every state until M3.21: no new option, against the sandbox spec.
   - Tracebacks that end at the function the host called: true to a C host's `lua_pcall`, but no
     script's traceback would match `lua`'s.
   - Levels found from the records the VM keeps already, the protected calls and the resumes,
@@ -4679,11 +4682,11 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted; ADR-0074 replaces `Options::binary_chunks` with `Libraries::BINARY_CHUNKS`
 - **Date:** 2026-12-10
 - **Context:**
-  - M3.12 (bytecode: precompiled chunks and the verifier) builds the chunk format of
+  - M3.20 (bytecode: precompiled chunks and the verifier) builds the chunk format of
     [`specs/bytecode.md`](specs/bytecode.md#chunk-format), `string.dump`, binary `load`, the
     verifier, and the `chunk` fuzz target. ADR-0010 (Lunite's own register bytecode, with every
     precompiled chunk verified) and ADR-0014 (the VM is the sandbox) keep precompiled chunks off
-    unless the host turns them on, and M3.13, which builds the allowlist of libraries, depends on
+    unless the host turns them on, and M3.21, which builds the allowlist of libraries, depends on
     this task, so a host needs a switch before the allowlist exists.
   - The task reaches the bytecode, VM, standard library, `lunite`, cli, compiler, and fuzz
     crates, because the `Do` line names `string.dump`, binary `load`, and a fuzz target.
@@ -4701,7 +4704,7 @@ it is `Proposed`, and no code may depend on it.
     (ADR-0013).
   - On 2026-12-10 the agent asked the owner four questions, each with a recommended option.
 - **Decision** (the owner chose the recommended option for all four on 2026-12-10):
-  - **`Options::binary_chunks()`** grants precompiled chunks to a state's scripts until M3.13 moves
+  - **`Options::binary_chunks()`** grants precompiled chunks to a state's scripts until M3.21 moves
     the switch into `Libraries`: `load`, `loadfile`, and `dofile` with a mode that allows `b`, a
     binary module file that `require`'s Lua searcher finds, and `string.dump`, which a state
     without the switch doesn't have. Without it, `load` keeps giving
@@ -4734,7 +4737,7 @@ it is `Proposed`, and no code may depend on it.
       pass 64 bytes per byte is truncated, since a chunk whose counts are true needs at most 24
       bytes per byte; one that would pass the memory given is over budget, which the VM reports as
       the memory limit's error after a loop collection. The fuzz target and the tests check the
-      bound through this count, as M3.24 checks the parser's memory, in place of a counting
+      bound through this count, as M3.4 checks the parser's memory, in place of a counting
       allocator.
     - **Prototypes nest at most 200 levels** in a chunk, as many as PUC-Rio's C calls, more than
       the 197 that `load` parses.
@@ -4775,12 +4778,12 @@ it is `Proposed`, and no code may depend on it.
     rules of this kind are that `TUPLE` reads a list, `SETLIST` a table, and `FORMAT` a string spec,
     that a numeric loop's registers keep what its `FORPREP` put there, and that no `TAILCALL` leaves
     a `<close>` variable open.
-  - Follow-up: M3.13 moves `Options::binary_chunks` into `Libraries`; M4.3's hints and M4.7's
-    arity checks add their fields to the format, under a new format version; M5's JIT relies on
+  - Follow-up: M3.21 moves `Options::binary_chunks` into `Libraries`; M8.2's hints and M8.5's
+    arity checks add their fields to the format, under a new format version; M17's JIT relies on
     the verifier's rules (ADR-0013), so it must check what a register holds where the VM does.
 - **Alternatives considered:**
-  - Scripts without binary chunks until M3.13: no interim option, but the task's `string.dump` and
-    binary `load` would move to M3.13.
+  - Scripts without binary chunks until M3.21: no interim option, but the task's `string.dump` and
+    binary `load` would move to M3.21.
   - One switch for the host's chunks and the scripts', with text or binary by default, as
     `luaL_loadbuffer` reads: closer to PUC-Rio, but a host that passes a script's bytes would load
     a binary chunk once the switch is on.
@@ -4799,14 +4802,14 @@ it is `Proposed`, and no code may depend on it.
 - **Status:** Accepted; ADR-0075 lets `Options::trusted()` reach every file
 - **Date:** 2026-12-11
 - **Context:**
-  - M3.13 (lunite: the library allowlist) builds the library selection of
+  - M3.21 (lunite: the library allowlist) builds the library selection of
     [`specs/sandbox.md`](specs/sandbox.md#libraries), with `Libraries::SAFE`, the libraries on by
     default, and `Libraries::ALL`, every library, which `lunite run` uses. ADR-0014 (the VM is
     the sandbox) has a host pick each state's libraries from an allowlist, and no document said
     what type `Libraries` is.
   - Five interim options grant the libraries that are off by default: `Options::file_access` and
     `Options::os` (ADR-0068), `Options::package` (ADR-0070), `Options::debug` (ADR-0072), and
-    `Options::binary_chunks` (ADR-0073). Each record says M3.13 moves its switch into `Libraries`,
+    `Options::binary_chunks` (ADR-0073). Each record says M3.21 moves its switch into `Libraries`,
     and ADR-0068 says it keeps `FileAccess`.
   - `io` needs a file access policy, and `package` a `Loader`, which a host gives as an
     `Rc<dyn Loader>`. The conformance runner gives them different folders: `io` reads and writes
@@ -4861,8 +4864,8 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a state without `BASE` has no `print` or `pcall`, and one without `STRING` has strings
     without methods; the host chooses that.
   - Bad: `Options` changes for every host that used an interim option.
-  - Follow-up: M3.14's `lunite run --sandbox` gives `Libraries::SAFE`; M3.20's
-    `Options::trusted()` grants `Libraries::ALL` and decides which files it reaches; M14.5's
+  - Follow-up: M3.23's `lunite run --sandbox` gives `Libraries::SAFE`; M3.22's
+    `Options::trusted()` grants `Libraries::ALL` and decides which files it reaches; M4.4's
     package tests run in a `SAFE` state.
 - **Alternatives considered:**
   - A struct with a field for each library, `io` holding an `Option<FileAccess>` and `package` an
@@ -4886,11 +4889,11 @@ it is `Proposed`, and no code may depend on it.
   - ADR-0030 (finite limits by default) gives `Options::default()` 256 MB of memory, 1,000,000,000
     instructions for each call from the host, and 16 MB of source for one chunk. It adds
     `Options::trusted()`, which grants every library and sets no limits, and `Limits::none()`, and
-    has each limit error name the setting that raises it. M3.20 (lunite: finite limits by
+    has each limit error name the setting that raises it. M3.22 (lunite: finite limits by
     default) builds it.
   - ADR-0074 (libraries granted with a set of flags, beside one file access policy and a loader)
     made granting `IO`, `OS_SYSTEM`, and `PACKAGE` and choosing the files they reach two settings,
-    so `Libraries::ALL` alone reaches no file, and left M3.20 to decide which files
+    so `Libraries::ALL` alone reaches no file, and left M3.22 to decide which files
     `Options::trusted()` reaches. `lunite run` grants `Libraries::ALL` with
     `FileAccess::Unrestricted`, as PUC-Rio Lua 5.5.1's `lua` reaches every file.
   - `lunite::Limits` is `lunite_vm::Limits`, re-exported. Its `Limits::default()` set no
@@ -4943,8 +4946,8 @@ it is `Proposed`, and no code may depend on it.
     host, since no protected call catches them.
   - Bad: the VM's and the standard library's test helpers change from `Limits::default()` to
     `Limits::none()` wherever they mean no limit.
-  - Follow-up: M3.14's `lunite run --sandbox` uses the defaults with the standard streams, as
-    ADR-0030 has it; M5.1's benchmarks check that no benchmark script reaches a default limit.
+  - Follow-up: M3.23's `lunite run --sandbox` uses the defaults with the standard streams, as
+    ADR-0030 has it; M6.8's benchmarks check that no benchmark script reaches a default limit.
 - **Alternatives considered:**
   - `FileAccess::NoFiles` in `Options::trusted()`: keeps ADR-0074's two settings, but a host that
     trusts its scripts gets `no file access` for every file until it sets a policy too. The owner
@@ -4968,7 +4971,7 @@ it is `Proposed`, and no code may depend on it.
   - ADR-0028 (the targets, host services, math, and tests of the six platforms) has a harness of
     Lunite's own run the conformance and extension scripts, the saved fuzz inputs, and the
     stored collection logs in a browser, through `lunite`'s API, since Rust's test harness
-    can't run there. M3.17 (test runners for Android, iOS, and the web) builds it, with its test
+    can't run there. M3.25 (test runners for Android, iOS, and the web) builds it, with its test
     module in `lunite-webtest`.
   - Every crate forbids `unsafe` (ADR-0013, still proposed, would allow it only in the JIT). A
     WebAssembly module usually hands data to its page through a function it exports with
@@ -5024,7 +5027,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: the web doesn't test the functions of `io` and `os` that reach files, so the invariant
     that every conformance script prints its recorded output holds there for all but `io.lua` and
     `os.lua`.
-  - Follow-up: M3.18 runs `cargo xtask test` for every target in CI. The roadmap's backlog holds a
+  - Follow-up: M3.26 runs `cargo xtask test` for every target in CI. The roadmap's backlog holds a
     file system in memory for web hosts.
 - **Alternatives considered:**
   - An exported function with `#[unsafe(no_mangle)]`, or a function imported from the page: the
@@ -5048,7 +5051,7 @@ it is `Proposed`, and no code may depend on it.
     its tests on every platform in CI from M3 on, and counts eleven Rust targets tested there.
     ADR-0028 (the targets, host services, math, and tests of the six platforms) has `xtask` run
     the Android tests in the Android emulator through `adb`, and the owner run them on a device
-    before each release. M3.18 (CI on every target) adds the jobs, and every CI job fails after
+    before each release. M3.26 (CI on every target) adds the jobs, and every CI job fails after
     30 minutes (M0.6).
   - The Android emulator runs at the processor's speed only with KVM, the Linux kernel's hardware
     virtualization. GitHub's x86-64 Linux runners give it, and its AArch64 Linux runners, as of
@@ -5082,8 +5085,8 @@ it is `Proposed`, and no code may depend on it.
     up at the next device run before a release at the latest.
   - Bad: the invariants of [`03-platforms.md`](03-platforms.md) are checked on
     `aarch64-linux-android` only on a device.
-  - Follow-up: M13.6 (the JIT on every JIT target) decides how the JIT's forced pass runs on
-    AArch64 Android, which CI can't run either. M12.1 (the release document) puts the AArch64
+  - Follow-up: M18.6 (the JIT on every JIT target) decides how the JIT's forced pass runs on
+    AArch64 Android, which CI can't run either. M10.1 (the release document) puts the AArch64
     Android run in the release checklist.
 - **Alternatives considered:**
   - Running them translated on each pull request, as a required job: every pull request would
@@ -5107,7 +5110,7 @@ it is `Proposed`, and no code may depend on it.
     `os.exit`) has `lunite` end with the status that a script gives `os.exit(n)`. Until now, the
     binary ended through `std::process::exit(n)`, so Unix kept the low 8 bits of n, as it keeps
     those of C's `exit`, and Windows kept all 32 bits, as PUC-Rio's `lua` does there.
-  - M3.18 (CI on every target) measures coverage on Windows. In CI run 49362968692, on
+  - M3.26 (CI on every target) measures coverage on Windows. In CI run 49362968692, on
     2026-12-14, Windows coverage counted none of the lines that only the `lunite` binary runs,
     its `main` included. On Windows, Rust 1.100.0's `std::process::exit` flushes standard output
     and calls `ExitProcess`, which runs none of the functions registered with C's `atexit`. LLVM's
@@ -5261,7 +5264,7 @@ it is `Proposed`, and no code may depend on it.
   - ADR-0038 (packages and modules, as Cargo has) and ADR-0039 (dependencies from paths and Git,
     pinned in a lock file, proposed) copied Cargo's design into a package manager of Lunite's own: a
     manifest, `Lunite.toml`, a lock file, `Lunite.lock`, a resolver, a Git fetcher, and a cache.
-    ADR-0040 named its unit a crater. Of that plan, only the TOML crate is built (M14.9).
+    ADR-0040 named its unit a crater. Of that plan, only the TOML crate is built (M4.1).
   - That design had no registry and no checksums, because the standard library has no Transport
     Layer Security (TLS) and no cryptographic hash, and Lunite adds no third-party code (ADR-0002).
     Cargo has both, and crates.io is a public registry that Rust programmers, who write every host,
@@ -5309,7 +5312,7 @@ it is `Proposed`, and no code may depend on it.
     project's scripts depend on are that project's choice.
 - **Consequences:**
   - Good: Lunite doesn't write, test, fuzz, or secure a resolver, a lock file, a fetcher, or a
-    cache, and three tasks of M14 go away (M14.2, M14.3, and M14.7).
+    cache, and three tasks of M4 go away.
   - Good: script crates get a public registry, documentation pages, checksums in `Cargo.lock`,
     yanked versions, and HTTPS downloads, none of which ADR-0039 could give.
   - Good: a host's scripts and its Rust code share one manifest, one lock file, and one set of
@@ -5326,7 +5329,7 @@ it is `Proposed`, and no code may depend on it.
     must take care where it starts Cargo. ADR-0082, proposed, says how.
   - Bad: crates.io's team could decide that script crates don't belong there. Paths, Git, and
     another registry would still work.
-  - Follow-up: ADR-0082, proposed, settles what this record leaves open, and M14 builds it. Before
+  - Follow-up: ADR-0082, proposed, settles what this record leaves open, and M4 builds it. Before
     the first script crate is published, the owner asks crates.io's team whether crates made mostly
     of scripts are welcome.
 - **Alternatives considered:**
@@ -5388,17 +5391,17 @@ it is `Proposed`, and no code may depend on it.
   - Good: the author writes each fact once, in `Cargo.toml` or as a file, and a stale list is an
     error with a command that fixes it.
   - Good: checking an untrusted project runs none of its programs.
-  - Good: loose scripts keep their settings file, and `lunite-toml` (M14.9) reads it.
+  - Good: loose scripts keep their settings file, and `lunite-toml` (M4.1) reads it.
   - Bad: a generated file is committed to each script crate, and changes with its modules.
   - Bad: every script crate in one program must use compatible versions of `lunite-package`, or the
     program doesn't compile. A breaking release of Lunite needs a new release of each script crate.
   - Bad: a project that vendors its crates with `cargo vendor` names the folder in its
     `.cargo/config.toml`, which the tools that only read don't apply. They report the crates they
     can't find, unless Cargo has them in its cache.
-  - Bad: nothing planned uses `lunite-toml`'s writer, which M14.9 built for the lock file. Its
+  - Bad: nothing planned uses `lunite-toml`'s writer, which M4.1 built for the lock file. Its
     `Document` still has a use, in `lunite init`.
-  - Follow-up: M14.1, M14.4, M14.5, M14.10, M14.6, and M14.8 build it. M14.10 needs the JSON crate,
-    so M6.9 is done before it.
+  - Follow-up: M4.2, M4.3, M4.4, M4.5, M4.6, and M4.7 build it. M4.5 needs the JSON crate,
+    so M12.9 is done before it.
 - **Alternatives considered:**
   - A macro that lists the modules by hand, such as `package! { modules: ["rules"] }`: no generated
     file, but nothing tells the author that the list is stale.
@@ -5448,12 +5451,12 @@ it is `Proposed`, and no code may depend on it.
 - **Consequences:**
   - Good: a wrong first attempt shows its own correction, and no script sees a different message.
   - Good: the hints for `len`, `str`, and `range` stop naming functions that do something else.
-  - Bad: in code that isn't strict, a silent `True` stays silent until the linter exists (M7.8). The
-    primer names the habit before then (M15.7).
+  - Bad: in code that isn't strict, a silent `True` stays silent until the linter exists (M13). The
+    primer names the habit before then (M5.7).
   - Bad: each habit is a special case that needs a test and a near miss, because a wrong hint
     misleads.
-  - Follow-up: M15.1 builds the notes and fixes for syntax, M15.2 the hints for names, M4.6 the
-    strict-mode errors, and M7.8 the lint rule.
+  - Follow-up: M5.1 builds the notes and fixes for syntax, M5.2 the hints for names, M8.3 the
+    strict-mode errors, and a task of M13 the lint rule.
 - **Alternatives considered:**
   - New messages, as Lua's `..` and `~=` have (`P0025` and `P0026`): those operators aren't in
     Lunite's syntax, while these errors are in syntax that Lua shares, so their messages would stop
@@ -5507,8 +5510,8 @@ it is `Proposed`, and no code may depend on it.
     fixed seed needs the instruction limit, which `--sandbox` sets (ADR-0020).
   - Bad: standard error holds the script's own output there as well, so a reader must pick out the
     lines that are JSON objects.
-  - Follow-up: M15.3 builds the flags, M15.4 the traceback, and M15.5 the JSON, with the JSON crate
-    of M6.9. `lunite check` reuses its writer (M6.10).
+  - Follow-up: M5.3 builds the flags, M5.4 the traceback, and M5.5 the JSON, with the JSON crate
+    of M12.9. `lunite check` reuses its writer (M12.10).
 - **Alternatives considered:**
   - The JSON on standard output: one stream to read, but a script's own output would mix with it,
     and `lunite run f.lua | next` would send errors to the next program.
@@ -5553,7 +5556,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: one file is one result, so a file that checks ten things reports only the first failure.
   - Bad: the pages sit apart from `docs/`, so a change to the language must update them too. The
     tests of their examples catch most of what someone forgets.
-  - Follow-up: M15.6 builds `explain`, M15.7 the primer, and M15.8 `test`.
+  - Follow-up: M5.6 builds `explain`, M5.7 the primer, and M5.9 `test`.
 - **Alternatives considered:**
   - Named test functions, such as each global that starts with `test_`: finer results, but it needs
     rules for setup, order, and shared state. It can be added later without breaking a file that
@@ -5578,7 +5581,7 @@ it is `Proposed`, and no code may depend on it.
     switches: a first line of `--!strict`, and a host option.
   - ADR-0004 made the checks a choice so that every Lua 5.5 script ran unchanged. ADR-0023 gave up
     that promise, so the reason for the choice is gone.
-  - Neither check is built yet: M4.6 builds the first and M4.7 the second. No script, host, or
+  - Neither check is built yet: M8.3 builds the first and M8.5 the second. No script, host, or
     settings file uses the switches.
   - On 2026-12-22 the owner asked for the language to be strict only.
   - The same day, the agent counted what the checks would refuse, by running the 37 conformance and
@@ -5607,21 +5610,20 @@ it is `Proposed`, and no code may depend on it.
     tests for `nil`; in Lunite, the function marks that parameter with `?`.
   - Bad: a script can't move to the checks one file at a time.
   - Bad: every call of a Lunite function pays for a comparison, where only calls of strict functions
-    would have. M5.1's benchmarks measure the cost.
+    would have. M6.8's benchmarks measure the cost.
   - Bad: a conformance script can't show PUC-Rio's behavior where the checks refuse the code, so
     those lines move or change, and the difference from PUC-Rio Lua 5.5.1 is an intended one.
-  - Follow-up: M4.6 builds the undeclared-variable errors, and brings the scripts, the tests' own
-    chunks, and the program generator into line. M4.7 builds the argument count, after M4.3 parses
-    `?`. M6.8 checks counts statically in every file. M7.8 loses its rule for an undeclared `True`,
-    `False`, or `None`, and the linter its rule for an undeclared global, since the compiler reports
-    both.
+  - Follow-up: M8.3 builds the undeclared-variable errors, and brings the scripts, the tests' own
+    chunks, and the program generator into line. M8.5 builds the argument count, after M8.2 parses
+    `?`. M12.8 checks counts statically in every file. M13 loses its rules for an undeclared `True`,
+    `False`, or `None` and for an undeclared global, since the compiler reports both.
 - **Alternatives considered:**
   - The switches of ADR-0008: a project could move one file at a time, but every tool and every
     reader would have to know which mode a file is in.
   - Strict by default, with a way to opt out: it helps a port, but it keeps two sets of rules, and
     code that opts out can still hand its mistakes to code that doesn't.
 - **Revisit when:** a host reports a script that it can't port because of one of the checks, or
-  M5.1's benchmarks show that the argument count keeps the interpreter from a budget in
+  M6.8's benchmarks show that the argument count keeps the interpreter from a budget in
   [`00-overview.md`](00-overview.md#budgets).
 
 ## ADR-0087 — Drop the extra arguments of a call that no script wrote
@@ -5652,7 +5654,7 @@ it is `Proposed`, and no code may depend on it.
     `pcall` makes the call.
   - Bad: a function that names more than it always gets must mark the rest optional. `__close` gets
     no error value when its block ends without one, so a function that takes it writes `e?`.
-  - Follow-up: M4.7 builds the rule, and M6.8 follows it in the type checker.
+  - Follow-up: M8.5 builds the rule, and M12.8 follows it in the type checker.
 - **Alternatives considered:**
   - The error for every call: one rule, but every metamethod and callback would list parameters it
     doesn't use, each marked with `?`.
@@ -5689,7 +5691,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: the linter, the type checker, and the language server run no state, so they know only the
     standard library's names and those that `globals` and `declarations` in `Lunite.toml` list. They
     can disagree with the compiler where a project leaves one out.
-  - Follow-up: M4.6 builds the rule.
+  - Follow-up: M8.3 builds the rule.
 - **Alternatives considered:**
   - Only the names of the standard library and of an installed `Api`: whether a chunk compiles
     wouldn't depend on what ran before it, but every script would have to declare a global that its
@@ -5723,7 +5725,7 @@ it is `Proposed`, and no code may depend on it.
     its functions, with no other declaration.
   - Bad: `global *` means less than in Lua 5.5, so a ported chunk that reads a global another chunk
     sets later must declare it by name.
-  - Follow-up: M4.6 builds the rule.
+  - Follow-up: M8.3 builds the rule.
 - **Alternatives considered:**
   - Lua 5.5's meaning, where `global *` allows any name: a port needs one line, but that line turns
     the check off, and the language would no longer be strict only.
@@ -5747,7 +5749,7 @@ it is `Proposed`, and no code may depend on it.
   - Good: compiling a chunk runs no script code, and no environment turns the check off.
   - Bad: a host or a script that makes names on demand, such as one that loads a module when its
     name is first read, needs a `global` declaration in each chunk that uses them.
-  - Follow-up: M4.6 builds the rule.
+  - Follow-up: M8.3 builds the rule.
 - **Alternatives considered:**
   - Every name declared under such an environment: those chunks would need no declarations, but one
     `setmetatable` call would turn the check off.
@@ -5756,42 +5758,42 @@ it is `Proposed`, and no code may depend on it.
 
 ## ADR-0091 — Release once the language is complete, then build the analysis tools, and the JIT last
 
-- **Status:** Accepted; ADR-0097 moves M5.1 and M5.10 ahead of the dense syntax
+- **Status:** Accepted; ADR-0097 moves M6.8 and M6.9 ahead of the dense syntax
 - **Date:** 2026-12-22
 - **Context:**
-  - The roadmap put the first release (M12) at its end, after the type checker, the linter, the
+  - The roadmap put the first release (M10) at its end, after the type checker, the linter, the
     formatter, the security scanner, the language server, the debugger, and the just-in-time (JIT)
     compiler. The overview sizes the type checker and each of the JIT's two tiers at more than three
     months of work.
-  - ADR-0027 (six platforms) placed the JIT's other platforms (M13) after its first one (M5), both
+  - ADR-0027 (six platforms) placed the JIT's other platforms (M18) after its first one (M17), both
     ahead of the tools, and had the first release ship all six platforms with a JIT on each one that
     allows it.
   - The JIT is optional. It sits behind the `jit` feature of `lunite`, off by default (ADR-0022),
     and a script must give the same results with it and without it.
   - Every task of M0 through M3 is ticked, so the interpreter runs scripts with the standard
-    libraries and the limits a host sets. M4 still changes the language: its strict checks
+    libraries and the limits a host sets. M8 still changes the language: its strict checks
     (ADR-0086) refuse some scripts that run today.
-  - Three tasks of M5 need no JIT: the benchmarks against PUC-Rio Lua (M5.1), the specialized
-    instructions (M5.10), and the budget checks (M5.9), which the language server's budget check
-    (M9.6) builds on.
+  - Three tasks that were in M17 need no JIT: the benchmarks against PUC-Rio Lua (M6.8), the
+    specialized instructions (M6.9), and the budget checks (M11.1), which the language server's
+    budget check (M15.6) builds on.
   - On 2026-12-22 the owner asked to move the JIT to the end of the roadmap, because it is optional,
     and for an initial release once the interpreter works, before all of the tools are built. The
     agent asked where the release should go, and where those three tasks should.
 - **Decision** (the owner's on 2026-12-22, who chose the release's place from three options and the
-  place of M5's three tasks from three):
-  - **The first release follows the language.** M14 (script crates), M15 (help in the binary), and
-    M4 (the rest of the language) come first, in the order they had, and then M12. The release holds
+  place of those three tasks from three):
+  - **The first release follows the language.** M4 (script crates), M5 (help in the binary), and
+    M8 (the rest of the language) come first, in the order they had, and then M10. The release holds
     the whole language, the standard libraries, the embedding API, script crates, and the commands
     built by then, and runs scripts interpreted on all six platforms.
   - **The interpreter's benchmarks, specialized instructions, and budget checks come next,** in a
-    new milestone, M16. The three tasks keep their IDs.
-  - **The tools follow,** M6 through M10, in the order they had.
-  - **The JIT comes last:** M5, M13, and then M11.
+    new milestone, M11.
+  - **The tools follow,** M12 through M16, in the order they had.
+  - **The JIT comes last:** M17, M18, and then M19.
   - This changes the order in ADR-0027. Its six platforms, and its JIT on each one that allows it,
     stay in the plan, but the first release has no JIT.
-  - The agent chose the rest. M5.9 checks the interpreter's budgets, and a new task, M5.11, adds the
-    baseline JIT's. The check that a breakpoint stops with the JIT on moves from M10.1 to M5.7. The
-    user guide (M12.3) covers what the release holds, and later tasks add to it.
+  - The agent chose the rest. M11.1 checks the interpreter's budgets, and a new task, M17.8, adds
+    the baseline JIT's. The check that a breakpoint stops with the JIT on moves from M16.1 to M17.6.
+    The user guide (M10.4) covers what the release holds, and later tasks add to it.
 - **Consequences:**
   - Good: users can embed Lunite, and report what they need, before the tools and the JIT are built.
   - Good: the first release holds no `unsafe` code, since only `lunite-jit` may use it (ADR-0013,
@@ -5799,27 +5801,27 @@ it is `Proposed`, and no code may depend on it.
   - Good: no task planned after the release changes the language, so scripts written for it keep
     running.
   - Bad: the first release runs at the interpreter's speed, and nobody has compared that speed with
-    PUC-Rio's by then. M5.1 also checks the default limits against the benchmarks (ADR-0030), so a
+    PUC-Rio's by then. M6.8 also checks the default limits against the benchmarks (ADR-0030), so a
     default may change after the release.
   - Bad: from the release on, a break in a published crate's API needs a `BREAKING CHANGE:` trailer
     and a record (ADR-0052), while the tools and the JIT still add to those crates.
   - Bad: eight crates will hold no code in the first release, and crates.io's policy forbids a
     package that only reserves a name (ADR-0081).
-  - Bad: fuzzing that compares the interpreter with the JIT (M5.8) starts late, so until then only
+  - Bad: fuzzing that compares the interpreter with the JIT (M17.7) starts late, so until then only
     the conformance scripts, their twins, and the other tests can show a wrong result.
-  - Follow-up: M12.2 asks the owner whether to publish the eight empty crates, and corrects the
-    descriptions that name a JIT; M12.3 adds the guide to the update map in `CONTRIBUTING.md`.
+  - Follow-up: M10.3 asks the owner whether to publish the eight empty crates, and corrects the
+    descriptions that name a JIT; M10.4 adds the guide to the update map in `CONTRIBUTING.md`.
 - **Alternatives considered:**
-  - A release before M4: only M12's four tasks come first, but M4's strict checks would then break
+  - A release before M8: only M10's four tasks come first, but M8's strict checks would then break
     users' scripts in a later release.
-  - A release after M4, with M14 and M15 after it: about 14 tasks come first where this order has
+  - A release after M8, with M4 and M5 after it: about 14 tasks come first where this order has
     28, but the release would lack script crates, `lunite test`, and the primer.
   - The benchmarks before the release: its speed and memory would be known, for three more tasks,
     one of which needs PUC-Rio Lua 5.5.1 on the benchmark machine.
-  - The benchmarks at the end, with the JIT: M5 stays whole, but nothing would measure the
-    interpreter until then, and M9.6 would have to move too.
-- **Revisit when:** a host reports that it can't use Lunite without the JIT's speed, or M5.1 and
-  M5.10 leave the interpreter over its run-time budget in
+  - The benchmarks at the end, with the JIT: M17 stays whole, but nothing would measure the
+    interpreter until then, and M15.6 would have to move too.
+- **Revisit when:** a host reports that it can't use Lunite without the JIT's speed, or M6.8 and
+  M6.9 leave the interpreter over its run-time budget in
   [`00-overview.md`](00-overview.md#budgets).
 
 ## ADR-0092 — End the names of Lunite's files in `.lit`, and of precompiled chunks in `.litc`
@@ -5906,7 +5908,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a person who reviews an agent's code gets less help from the language.
   - Bad: each change of syntax also changes the parser, the scripts, the pages in the binary, and
     the documents.
-  - Follow-up: ADR-0094 gives the syntax, ADR-0095 says how a model learns it, and M17 builds both.
+  - Follow-up: ADR-0094 gives the syntax, ADR-0095 says how a model learns it, and M7 builds both.
 - **Alternatives considered:** none: the owner set the goal.
 - **Revisit when:** people, and not agents, turn out to write most Lunite code.
 
@@ -5980,8 +5982,8 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a conformance script no longer looks like its Lua twin, so checking the pair by eye is
     harder. The twins' recorded output still checks the behavior that Lunite keeps from Lua.
   - Follow-up: this replaces the syntax in ADR-0023 and ADR-0025, the class syntax that ADR-0007
-    proposed, and M4's tasks for compound assignment and classes. M17, which the owner approved on
-    2026-12-25, runs the test in M17.3 and builds the syntax after it.
+    proposed, and M8's tasks for compound assignment and classes. M7, which the owner approved on
+    2026-12-25, runs the test in M6.3 and builds the syntax after it.
 - **Alternatives considered:**
   - A language of symbols, as APL and K are: replacing the keywords alone saved less than removing
     spaces did. Operators that each do more might save further, but models have seen little such
@@ -6001,7 +6003,7 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - No model has seen the new syntax in its training, so each session must read about it first.
     ADR-0093 asks that any model can get what it needs from Lunite itself.
-  - `lunite primer` (M15.7) is 4,384 tokens of `o200k_base`, and it explains Lunite by how it
+  - `lunite primer` (M5.7) is 4,384 tokens of `o200k_base`, and it explains Lunite by how it
     differs from Lua and Python. The language spec is 14,840 tokens, and the library's 27,068.
   - ADR-0094's programs save 251 tokens of Python's 1,060. At that rate, a reference of 4,384
     tokens pays for itself after about 18,500 tokens of Python, and one of 1,500 after about 6,300.
@@ -6012,7 +6014,7 @@ it is `Proposed`, and no code may depend on it.
     language.
   - **An agent asks for the rest by name.** `lunite api` lists the library's modules, and
     `lunite api list.sort` prints one signature and one example. Both cover a host's own functions,
-    from the description it gives (M3.21).
+    from the description it gives (M3.3).
   - **`lunite outline <file>` prints a file's signatures without its bodies,** so that an agent
     reads a large file in few tokens.
   - **Each error says what to write instead,** in the fewest tokens, and `--fix` applies each fix
@@ -6022,10 +6024,10 @@ it is `Proposed`, and no code may depend on it.
 - **Consequences:**
   - Good: an agent starts with a small, exact reference, and pays for details only when it needs
     them.
-  - Good: hints, `explain`, JSON errors, and the traceback (M15) carry over.
+  - Good: hints, `explain`, JSON errors, and the traceback (M5) carry over.
   - Bad: 1,500 tokens leave out most of the library, so an agent must know to ask for it.
-  - Bad: the page of M15.7 is rewritten. Its command and the way its examples are tested stay.
-  - Follow-up: M17.9 builds the reference, `api`, and `outline`, and M17.10 the errors, `--fix`, and
+  - Bad: the page of M5.7 is rewritten. Its command and the way its examples are tested stay.
+  - Follow-up: M7.6 builds the reference, `api`, and `outline`, and M7.7 the errors, `--fix`, and
     `AGENTS.md`. The count of tokens needs a vocabulary, which is a third party's file, so the check
     in CI limits bytes instead.
 - **Alternatives considered:**
@@ -6043,11 +6045,12 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - ADR-0093 makes coding agents the language's users and ends likeness to Lua as a goal, and
     ADR-0094 replaces the syntax, so Lunite will read no Lua code.
-  - M6.7 would have read types from LuaCATS comments, such as `---@param`, which ADR-0006 kept for
-    code ported from Lua 5.5.
-  - M7.8 would have warned about calls that are right in Lua, whose positions count from 1, and mean
-    something else in Lunite, such as `s:sub(1, j)`. The owner asked for it on 2026-12-21 as one of
-    seven improvements for coding agents, because a model that knows Lua may bring the habit along.
+  - A task of M12 would have read types from LuaCATS comments, such as `---@param`, which ADR-0006
+    kept for code ported from Lua 5.5.
+  - A task of M13 would have warned about calls that are right in Lua, whose positions count from 1,
+    and mean something else in Lunite, such as `s:sub(1, j)`. The owner asked for it on 2026-12-21
+    as one of seven improvements for coding agents, because a model that knows Lua may bring the
+    habit along.
   - Neither task was started.
 - **Decision** (the owner's on 2026-12-25): drop both tasks. Types are written inline only, and no
   lint rule looks for positions that count from 1.
@@ -6056,13 +6059,13 @@ it is `Proposed`, and no code may depend on it.
     build, document, and test.
   - Bad: a model that counts from 1 out of habit gets a wrong result with no warning, because such a
     call raises no error.
-  - The porting rules of M7.2 stay in the plan. This record doesn't decide them.
+  - The porting rules of M13.2 stay in the plan. This record doesn't decide them.
   - Follow-up: the table of Lua's habits stays in [`specs/lint.md`](specs/lint.md#library-positions)
-    until M17.9 rewrites the primer, whose test reads it.
+    until M7.6 rewrites the primer, whose test reads it.
 - **Alternatives considered:**
-  - Keeping M7.8 for agents alone: its rules find habits from Lua, and the new syntax looks less
-    like Lua, so a test with real models should show the need first.
-- **Revisit when:** the test of M17.3 or M17.11 shows a model counting positions from 1, or
+  - Keeping the second for agents alone: its rules find habits from Lua, and the new syntax looks
+    less like Lua, so a test with real models should show the need first.
+- **Revisit when:** the test of M6.3 or M7.10 shows a model counting positions from 1, or
   expecting a range to hold its end.
 
 ## ADR-0097 — Speed up the interpreter before the language changes
@@ -6090,10 +6093,10 @@ it is `Proposed`, and no code may depend on it.
     instructions, in place of after each one, saved about 5%, and link-time optimization saved
     nothing. The machine has no profiler.
 - **Decision** (the owner accepted the agent's proposal on 2026-12-25):
-  - **A profile comes first.** M18.1 finds where the time goes, and fixes what it finds.
-  - **M5.1 (benchmarks) and M5.10 (specialized instructions) move ahead of the dense syntax,** to
-    M18. This changes their place in ADR-0091.
-  - **M5.9, the check of the agreed budgets, stays in M16,** after the first release. The proposal
+  - **A profile comes first.** M6.7 finds where the time goes, and fixes what it finds.
+  - **M6.8 (benchmarks) and M6.9 (specialized instructions) move ahead of the dense syntax,** to
+    M6. This changes their place in ADR-0091.
+  - **M11.1, the check of the agreed budgets, stays in M11,** after the first release. The proposal
     didn't name it, and the owner hasn't agreed the budgets.
 - **Consequences:**
   - Good: the first release runs scripts faster, and iOS and the web, which never get a JIT, gain
@@ -6102,14 +6105,14 @@ it is `Proposed`, and no code may depend on it.
     away.
   - Bad: the dense syntax starts later, unless both are worked on at the same time. Neither depends
     on the other.
-  - Bad: M5.1 needs PUC-Rio Lua 5.5.1, which the development machine doesn't have, and M5.10 waits
-    for M5.1.
+  - Bad: M6.8 needs PUC-Rio Lua 5.5.1, which the development machine doesn't have, and M6.9 waits
+    for M6.8.
 - **Alternatives considered:**
   - Keeping ADR-0091's order: the language comes sooner, but the first release would be several
     times slower than Python.
   - Building the JIT sooner: faster on hot code, but it brings `unsafe`, and does nothing for iOS
     and the web.
-- **Revisit when:** the profile of M18.1 shows that the time goes to something that safe Rust can't
+- **Revisit when:** the profile of M6.7 shows that the time goes to something that safe Rust can't
   avoid.
 
 ## ADR-0098 — Make the standard library read-only
@@ -6150,14 +6153,14 @@ it is `Proposed`, and no code may depend on it.
     host gives the state a clock.
   - Bad: this is one more difference from Lua 5.5. No conformance script replaces a library function
     today, but `hostile_sandbox.rs` does, to show that states share nothing.
-  - Follow-up: M18.2 builds it. M17 designs the dense syntax with it.
+  - Follow-up: M6.10 builds it. M7 designs the dense syntax with it.
 - **Alternatives considered:**
   - A copy of the library for each script crate: a crate could change its own, but each copy costs
     memory and time, and the compiler could still rely on nothing.
   - A setting that a host turns on: most hosts would leave it off, and an agent couldn't tell which
     kind of state its code runs in.
   - A lint rule: it warns the author, and stops nobody.
-- **Revisit when:** M17.3 or M17.11 shows models trying to add methods to the library's types and
+- **Revisit when:** M6.3 or M7.10 shows models trying to add methods to the library's types and
   failing the task for it.
 
 ## ADR-0099 — Give `lunite run` no files and no shell unless a flag grants them
@@ -6183,7 +6186,7 @@ it is `Proposed`, and no code may depend on it.
     its user for that flag alone.
   - `--sandbox` stays, and changes nothing that the default doesn't already do.
   - What a script gets without any flag beyond this, such as the modules in its own folder, is
-    settled with the owner before M18.4 starts.
+    settled with the owner before M6.12 starts.
 - **Consequences:**
   - Good: the shortest command is the safe one, for a person and for an agent.
   - Good: a user sees in the command line what a script can reach.
@@ -6192,13 +6195,13 @@ it is `Proposed`, and no code may depend on it.
   - Bad: a script that runs past the default limit stops, and its user raises the limit with
     `--instructions` or `--memory`.
   - Bad: `lunite run` no longer grants what PUC-Rio's `lua` grants.
-  - Follow-up: M18.4 builds it. `Options::trusted()` and `Options::default()` stay as they are.
+  - Follow-up: M6.12 builds it. `Options::trusted()` and `Options::default()` stay as they are.
 - **Alternatives considered:**
   - Keeping full access, with `--sandbox` for careful users: an agent types the shortest command, so
     the careful one is the one it leaves out.
   - Asking the user at each access, as some runtimes do: an agent has no one at the terminal to
     answer.
-- **Revisit when:** M17.11 shows agents passing `--trust` by habit, which would mean that the narrow
+- **Revisit when:** M7.10 shows agents passing `--trust` by habit, which would mean that the narrow
   flags don't cover what tasks need.
 
 ## ADR-0100 — Limit a script's output, and let the host check on a running script
@@ -6237,7 +6240,7 @@ it is `Proposed`, and no code may depend on it.
   - Bad: the closure runs between instructions, so a library call that is running ends first. The
     instruction limit bounds how much work one call can do.
   - Bad: a script stopped by the clock stops at a different place on each run.
-  - Follow-up: M18.3 builds both. The owner agrees the default number of bytes first.
+  - Follow-up: M6.11 builds both. The owner agrees the default number of bytes first.
 - **Alternatives considered:**
   - Counting a work unit for each byte printed: no new limit, but 1,000,000,000 bytes is still far
     too much output.
@@ -6259,7 +6262,7 @@ it is `Proposed`, and no code may depend on it.
   - Agents add dependencies often, and a package that turns hostile is a common way to attack a
     project.
   - The VM knows which crate a function belongs to: `require` already uses it to find a crate's own
-    modules (`Owner`, M14.5).
+    modules (`Owner`, M4.4).
   - A crate can be handed a function that it can't reach itself, as the sandbox spec says of
     `require`, so a check of the caller alone isn't enough.
 - **Decision** (the owner accepted the agent's proposal on 2026-12-25):
@@ -6268,7 +6271,7 @@ it is `Proposed`, and no code may depend on it.
   - **The host approves it for each crate.** A crate gets what it declares, its host approves, and
     the state itself is granted, and nothing else. A crate that declares nothing gets none of it.
   - The names of the permissions, how `lunite run` approves them, and how the VM enforces them are
-    settled with the owner before M19.1 starts.
+    settled with the owner before M9.1 starts.
 - **Consequences:**
   - Good: a JSON parser that suddenly asks for files shows it in its `Cargo.toml`, where a reviewer
     sees it.
@@ -6279,7 +6282,7 @@ it is `Proposed`, and no code may depend on it.
     at all gives it a state of its own.
   - Bad: it covers a crate's Lunite modules only. Its Rust code, and its build script, do what any
     Rust code can.
-  - Follow-up: M19.1 and M19.2 build it, after ADR-0098, without which a crate could replace a
+  - Follow-up: M9.1 and M9.2 build it, after ADR-0098, without which a crate could replace a
     library function that another crate calls.
 - **Alternatives considered:**
   - A state for each crate: complete isolation, but crates could no longer share tables and
@@ -6304,13 +6307,13 @@ it is `Proposed`, and no code may depend on it.
   - **`Options::trusted()` turns the JIT on** where the feature is on and the target has one. A host
     can set `Options::jit` in either kind of state.
   - **The owner decides on ADR-0012 and ADR-0013 with the interpreter's speed measured,** after
-    M5.10, so M5.3 waits for it.
+    M6.9, so M17.2 waits for it.
 - **Consequences:**
   - Good: a host that sets nothing runs code it doesn't trust with no `unsafe` code of Lunite's.
   - Good: if the interpreter gets fast enough, the JIT may not be worth its risk, and the owner
     decides that with numbers.
   - Bad: a script that isn't trusted runs at the interpreter's speed.
-  - Follow-up: M5.4 and M13.5 set the defaults, and M5.8 gives `lunite run` the JIT with `--trust`
+  - Follow-up: M17.3 and M18.5 set the defaults, and M17.7 gives `lunite run` the JIT with `--trust`
     or `--jit`.
 - **Alternatives considered:**
   - The JIT on everywhere: faster for every script, but its risk falls on the scripts most likely to
@@ -6329,7 +6332,7 @@ it is `Proposed`, and no code may depend on it.
     `xs:push`, `lenght`, and `string.upcase`, stopped at the first, so finding all three takes three
     runs. A file with three syntax errors showed one under `lunite run`, though the parser finds all
     three.
-  - M4.6 makes a read of an undeclared name an error before the chunk runs (ADR-0086, ADR-0088). It
+  - M8.3 makes a read of an undeclared name an error before the chunk runs (ADR-0086, ADR-0088). It
     doesn't say how many it reports, and it doesn't cover a field of a library, such as
     `string.upcase`.
   - ADR-0098 makes the library read-only, so the compiler can know what it holds.
@@ -6343,16 +6346,16 @@ it is `Proposed`, and no code may depend on it.
   - The first error keeps PUC-Rio's message where Lunite shares it, because `load` returns that one.
 - **Consequences:**
   - Good: an agent fixes every wrong name after one run.
-  - Good: it needs no type checker, so it comes before the first release. `lunite check` (M6.10)
+  - Good: it needs no type checker, so it comes before the first release. `lunite check` (M12.10)
     comes after it.
   - Bad: a method called on a value, such as `xs.push(4)`, is still found only as it runs, because
     the compiler doesn't know the type of `xs`.
-  - Follow-up: M4.10 builds it, after M4.6.
+  - Follow-up: M8.4 builds it, after M8.3.
 - **Alternatives considered:**
   - Waiting for the type checker: it finds more, but it comes after the first release, and it is a
     separate command that an agent must know to run.
   - Checking every field that is read: it would refuse a script that asks whether a function exists.
-- **Revisit when:** M17.11 shows models spending retries on a kind of mistake that the compiler
+- **Revisit when:** M7.10 shows models spending retries on a kind of mistake that the compiler
   could have named.
 
 ## ADR-0104 — Serve three tools over the Model Context Protocol, from the `lunite` binary
@@ -6399,8 +6402,8 @@ it is `Proposed`, and no code may depend on it.
   - Bad: messages from a client are one more input that can be hostile, so the server needs tests
     with hostile input, and a fuzz target.
   - Bad: a script stopped by the time limit can stop at a different place on each run.
-  - Follow-up: M17.13 builds the server. M17.11 measures what it costs an agent, compared with the
-    shell. M9.1 adds the header of the editor protocols to the same code for messages.
+  - Follow-up: M7.8 builds the server. M7.10 measures what it costs an agent, compared with the
+    shell. M15.1 adds the header of the editor protocols to the same code for messages.
 - **Alternatives considered:**
   - No server: nothing to keep up, but agents without a shell are left out.
   - One tool for each command: complete, but the descriptions would cost every session tokens for
@@ -6408,7 +6411,7 @@ it is `Proposed`, and no code may depend on it.
   - A server over HTTP: it could serve several people at once, but it opens a port, and needs
     authentication and encryption, which Rust's standard library doesn't have.
   - A library for MCP in the language: it would give a script a way out of the sandbox.
-- **Revisit when:** M17.11 shows that agents with a shell also spend fewer tokens through the
+- **Revisit when:** M7.10 shows that agents with a shell also spend fewer tokens through the
   server, or a revision of the protocol can't be served over standard input and output.
 
 ## ADR-0105 — Teach coding agents Lunite with an Agent Skill, kept in this repository
@@ -6446,8 +6449,8 @@ it is `Proposed`, and no code may depend on it.
     tests fail until the skill agrees.
   - Bad: a copy that someone installed doesn't change with the command, so an old copy can teach
     syntax that a newer command refuses. That is why the skill says that the command is right.
-  - Follow-up: M17.8 converts the skill to the dense syntax, M17.9 shortens it once the reference
-    and `lunite api` exist, and M17.10 decides whether the `AGENTS.md` of `lunite new` names it.
+  - Follow-up: M7.5 converts the skill to the dense syntax, M7.6 shortens it once the reference
+    and `lunite api` exist, and M7.7 decides whether the `AGENTS.md` of `lunite new` names it.
 - **Alternatives considered:**
   - Only the binary, as ADR-0095 has it: nothing to keep in agreement, but an agent has to be told
     that the command exists.
@@ -6471,7 +6474,7 @@ it is `Proposed`, and no code may depend on it.
     task costs one. ADR-0094 accepted a denser syntax to lower that cost. It asks for a test with
     real models before the parser changes, and for a new look if a model spends more tokens on a
     finished task in that syntax than in Python.
-  - M17.3 ran the test on 2026-12-27. Seven models of five makers did eight tasks, each with a
+  - M6.3 ran the test on 2026-12-27. Seven models of five makers did eight tasks, each with a
     hidden check, in eight forms: Python, a Python without the parts that Lunite would lack (the
     Python subset), Lua 5.5, today's syntax, the dense syntax, and three variants of it. The compact
     variant drops optional spaces, the indented one has indentation in place of braces, and the
@@ -6523,7 +6526,7 @@ it is `Proposed`, and no code may depend on it.
   - On 2026-12-27 the agent gave the owner four ways to go on: a limited Python, which it
     recommended, today's syntax, Lua 5.5, and the dense syntax.
 - **Decision** (the owner chose the last of the four on 2026-12-27):
-  - **Lunite goes on with the dense syntax of ADR-0094.** M17.4 to M17.13, and every task that
+  - **Lunite goes on with the dense syntax of ADR-0094.** M7.1 to M7.10, and every task that
     depends on one of them, stay as planned and in the same order. The overview's goals stay too.
   - **It keeps its braces, its words, and its optional spaces,** because no variant was better for
     every model. ADR-0094 has `lunite fmt` leave out the optional spaces if the test shows that
@@ -6537,7 +6540,7 @@ it is `Proposed`, and no code may depend on it.
     whole programs in Python, the first answers held no named argument, no such map, and one `def`.
   - **Two more mistakes get an error that says what to write:** a function with more parameters than
     `sort` gives it, and a field that a type's first line doesn't name.
-  - **Six details that the grammar left open are settled as M17.2's translator has them,** and
+  - **Six details that the grammar left open are settled as M6.2's translator has them,** and
     [`specs/dense.md`](specs/dense.md) now states them. No answer depends on one:
     - `type` gives `"type"` for a type, and `"null"` for `json.null`.
     - A type prints as `type Vec`.
@@ -6548,8 +6551,8 @@ it is `Proposed`, and no code may depend on it.
   - **The 1,500 tokens of ADR-0095 stand for 4,200 bytes,** which a check in CI can count. The page
     that the models read has 1,483 tokens in 4,149 bytes.
 - **Consequences:**
-  - Good: the grammar, the library's design, and a translator with tests for both exist, and M17.4
-    to M17.7 build from them.
+  - Good: the grammar, the library's design, and a translator with tests for both exist, and M7.1
+    to M7.4 build from them.
   - Good: programs get shorter. This test's solutions are 32% shorter than in today's syntax, and 8%
     shorter than in Python. That is worth more in a large project than in these tasks of one file,
     because an agent reads more code there than it writes.
@@ -6558,15 +6561,15 @@ it is `Proposed`, and no code may depend on it.
   - Bad: goal 12 of the overview, fewer tokens for a task than in Python, isn't met by any model of
     the test.
   - Bad: for the other four models, a session costs up to 10% more than in today's syntax, and
-    M17.4 to M17.8 change the parser, the library, and every script.
+    M7.1 to M7.5 change the parser, the library, and every script.
   - Bad: the smallest models fail more often than in Python, so an agent that runs on one needs more
     tries, or doesn't finish.
   - Bad: a better page and better errors can take away only a part of the difference. For five of
     the seven models, more than half of it is what the model thinks before it writes a language that
     it has never seen.
-  - Follow-up: M17.4 to M17.8 build the syntax and its library with the details above. M17.9 keeps
-    its page within the limit, and M17.10 gives the mistakes that the test recorded an error that
-    corrects them. M17.11 repeats the test with the finished binary, and the owner decides from it
+  - Follow-up: M7.1 to M7.5 build the syntax and its library with the details above. M7.6 keeps
+    its page within the limit, and M7.7 gives the mistakes that the test recorded an error that
+    corrects them. M7.10 repeats the test with the finished binary, and the owner decides from it
     whether the first release goes ahead.
 - **Alternatives considered:**
   - **A limited Python,** which the agent recommended: a subset of Python 3.12 with Python's
@@ -6585,7 +6588,7 @@ it is `Proposed`, and no code may depend on it.
   - **Starlark,** the smaller Python of build tools: by its
     [specification](https://github.com/bazelbuild/starlark/blob/master/spec.md), it has no classes,
     exceptions, or `while`. Of the 128 answers that passed in Python, 80 use one of them.
-- **Revisit when:** M17.11 finds that a session costs a median of more than 1.77 times Python's
+- **Revisit when:** M7.10 finds that a session costs a median of more than 1.77 times Python's
   price, this test's result, although the models then have the finished errors and page.
 
 ## ADR-0107 — Count one work unit for each 64 bytes that the VM copies or compares, and count compiling, collections, and caught errors
@@ -6595,9 +6598,9 @@ it is `Proposed`, and no code may depend on it.
 - **Context:**
   - The instruction limit bounds a script's time only if every operation whose work grows with its
     data counts that work. The library's functions count a work unit for each byte or element they
-    touch (ADR-0060, ADR-0062 to ADR-0064), and tables count their probe steps (ADR-0020). M3.25
+    touch (ADR-0060, ADR-0062 to ADR-0064), and tables count their probe steps (ADR-0020). M3.6
     found that joining strings with `+` counts nothing. On 2026-12-26 the agent found more
-    operations like it, for which the owner added M18.6.
+    operations like it, for which the owner added M6.4.
   - The agent measured the gap on 2026-12-27, in a release build on x86-64 Linux with a Core
     i7-11800H. A limit of 10,000,000 stops a plain loop after 0.22 s, about 21 ns for each
     instruction. Under far smaller limits, these scripts ran much longer than a plain loop would:
@@ -6615,7 +6618,7 @@ it is `Proposed`, and no code may depend on it.
   - Joining, comparing, searching, or quoting 64 bytes of a string of 64 KB or 1 MB took 3 to 140 ns
     there. So one unit for each 64 bytes makes a limit mean about the same time, whatever a script
     does.
-  - Until M4.9, a loop that appends to a string copies the whole string on each pass. Under the
+  - Until M8.1, a loop that appends to a string copies the whole string on each pass. Under the
     default limit of 1,000,000,000, a loop that appends one byte at a time stops near 44,000 bytes
     with a unit for each byte, near 357,000 with one for each 64, and near 715,000 with one for each
     256.
@@ -6672,7 +6675,7 @@ it is `Proposed`, and no code may depend on it.
       list, goes on as long as the call has taken no more than twice its limit when the work starts;
     - work that can make far more than it is given, such as `*` on a list or the padding of an
       f-string's field, runs again with one whole budget of its own;
-    - the functions that counted before M18.6, such as `string.rep`, still end the task.
+    - the functions that counted before M6.4, such as `string.rep`, still end the task.
   - **The embedding API counts what it copies out of a state for a Rust function:** one unit for
     each 64 bytes of a string, and one for each element of a collection. What the function does
     itself, the values it returns, and the host's own calls count nothing.
@@ -6699,13 +6702,13 @@ it is `Proposed`, and no code may depend on it.
     already holds, before it pauses.
   - Bad: a loop that does nothing but compare short strings with `==` runs about 5% slower. Seven
     other programs together changed by less than 1%.
-  - Follow-up: M18.7 bounds the memory that these operations hold while they run, such as the text
+  - Follow-up: M6.5 bounds the memory that these operations hold while they run, such as the text
     of an f-string before it becomes a string.
 - **Alternatives considered:**
   - **One unit for each byte in operators too,** as the library counts: one rule for everything, but
     a limit would stop a script that joins strings of 64 KB to 1 MB after 1/320 to 1/24 of the time
     that it allows a loop.
-  - **One unit for each 256 bytes:** appending to a string could go further before M4.9, but a
+  - **One unit for each 256 bytes:** appending to a string could go further before M8.1, but a
     search with `in` or a `!r` could then run for about 25 times as long as the same limit allows a
     loop.
   - **A limit on time instead:** it bounds everything without counting, but a script would stop at a
@@ -6714,7 +6717,7 @@ it is `Proposed`, and no code may depend on it.
     later call would stop at the same point.
   - **Counting every collection in full:** one rule fewer, but whether a call reaches a tight limit
     would depend on whether a collection happens to fall in it.
-- **Revisit when:** M5.9's benchmarks find that counting costs a budgeted benchmark more than 1% of
+- **Revisit when:** M11.1's benchmarks find that counting costs a budgeted benchmark more than 1% of
   its time, or a script stops at the default limit because of an operator that ran for less than a
   tenth of the time that a loop of as many instructions takes.
 
@@ -6794,7 +6797,7 @@ it is `Proposed`, and no code may depend on it.
   - The memory limit applies to a count made from fixed charges (ADR-0021: bytes count alike on
     every target), not to the memory that the process takes. ADR-0021 asks to look at its decision
     again when a state's real memory is more than twice its counted bytes. The agent measured such a
-    state on 2026-12-26, and the owner added M18.7.
+    state on 2026-12-26, and the owner added M6.5.
   - The count left out three kinds of memory whose size a script decides: the buffers in which
     operators and library functions build a result, the memory that the compiler takes for a source
     that it has read, and the slots that an arena, the pool that holds a state's objects of one

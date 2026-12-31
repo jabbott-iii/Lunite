@@ -1,6 +1,6 @@
 //! Hostile-input tests of the interpreter: prototypes built by hand that break the rules the
 //! bytecode verifier checks, which the compiler never emits. The interpreter must raise
-//! `Error::InvalidCode`, or read `nil`, and never panic. The verifier of M3.12 refuses such code in
+//! `Error::InvalidCode`, or read `nil`, and never panic. The verifier of M3.20 refuses such code in
 //! a precompiled chunk before it runs.
 
 use lunite_bytecode::{Constant, I24, Instruction, Prototype, U24, UpvalueDesc};

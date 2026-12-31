@@ -6,7 +6,7 @@ Lunite uses it for the tools' settings, in `Lunite.toml`
 ([`diagnostics.md`](diagnostics.md#configuration-lints-and-tools-in-lunitetoml)), and to read and
 edit the `Cargo.toml` of a script crate ([`package.md`](package.md#the-manifest-cargotoml)). It
 exists because ADR-0002 (no third-party code) rules out TOML crates, and ADR-0038 (packages and
-modules, as Cargo has) chose TOML. M14.9 built
+modules, as Cargo has) chose TOML. M4.1 built
 it as this spec describes, and the crate's API reference gives each item's details.
 
 ## Why a TOML crate of Lunite's own
@@ -38,7 +38,7 @@ pub struct Table { /* keys in the order they appear, each with its item and the 
 
 Tables keep their keys in order, and every value keeps the byte range it was parsed from, so a
 tool can report an `M` diagnostic at the value that is wrong
-([`diagnostics.md`](diagnostics.md#codes)). M14.9 settled these details:
+([`diagnostics.md`](diagnostics.md#codes)). M4.1 settled these details:
 
 - A value written after `=` or in an array spans its text, quotes and brackets included. A table
   that a header defines spans the header, `[` to `]`, and each table of an array of tables its own
@@ -107,12 +107,12 @@ impl Document {
 `Document` keeps the text of a file with its table: comments, blank lines, whitespace, the order
 of keys, and the form each value was written in, such as `0x1F` or a literal string. A tool can
 change one value, add a key, or remove one, and every other byte of the file stays as it was.
-`lunite init` edits a `Cargo.toml` through it (M14.6).
+`lunite init` edits a `Cargo.toml` through it (M4.6).
 
 Each edit works out the bytes to change from the spans and from how each table was written,
 splices the text, and parses the result again under the document's limits, so the table always
 matches the text. An edit that would make the document too long or too deep fails with
-`EditError::Parse`, and a failed edit leaves the document as it was. M14.9 settled where each
+`EditError::Parse`, and a failed edit leaves the document as it was. M4.1 settled where each
 edit goes:
 
 - `set` on a key with a value replaces only the value's bytes, written as the writer writes
@@ -134,9 +134,9 @@ edit goes:
 The writer turns a `Table` into a file in one fixed layout: plain keys before subtables, each
 table under its header, arrays of tables as `[[name]]` sections, strings in double quotes with
 the escapes TOML requires, and floats in the shortest form that reads back the same, so the same
-value gives the same bytes on every platform. M14.9 built it for a lock file of Lunite's own, which
+value gives the same bytes on every platform. M4.1 built it for a lock file of Lunite's own, which
 ADR-0081 (packages are Rust crates, managed by Cargo) dropped, and nothing planned uses it now.
-M14.9 settled these details:
+M4.1 settled these details:
 
 - A table gets a header only when it holds a plain value or nothing, so a table that holds only
   tables is left to the headers inside it, and a blank line comes before each header.

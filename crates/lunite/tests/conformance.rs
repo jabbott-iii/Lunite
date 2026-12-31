@@ -34,7 +34,7 @@
 //! each twin an empty standard input. What a script writes to `io.stderr` goes nowhere here, and
 //! to the terminal under `lua`, so a script writes nothing there. The clock is the standard
 //! library's, whose zone is UTC, as `cargo xtask record` runs each twin with `TZ=UTC` (ADR-0068).
-//! The pass with the JIT forced on comes with the JIT (M5).
+//! The pass with the JIT forced on comes with the JIT (M17).
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;

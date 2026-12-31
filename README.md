@@ -9,7 +9,7 @@ each script may reach and how much it may use.
 them. A new, shorter syntax will replace today's before that release. In December 2026, seven AI
 models did eight tasks in it and in Python, and [each one cost less in
 Python](experiments/tasks/README.md). The project's owner chose to go on with the new syntax all the
-same. The next step in the [roadmap](docs/roadmap.md) is its task M18.8: making deeply nested calls
+same. The next step in the [roadmap](docs/roadmap.md) is its task M6.6: making deeply nested calls
 fit in the stack (the memory of calls in progress) that the documents promise.
 
 ## What it looks like
@@ -229,13 +229,13 @@ The [embedding spec](docs/specs/lunite.md) describes the rest of the API, and th
 ## What comes next
 
 1. **A safer and faster interpreter.** Limits will cover what they miss today, and `lunite run` will
-   give a script files or the shell only when you say so (milestone M18).
+   give a script files or the shell only when you say so (milestone M6).
 2. **The new syntax,** then optional types, and errors for undeclared variables and wrong argument
-   counts (M17 and M4). A second test with AI models follows, on the finished command.
-3. **The first release on crates.io,** after a security review (M12).
+   counts (M7 and M8). A second test with AI models follows, on the finished command.
+3. **The first release on crates.io,** after a security review (M10).
 4. **The tools:** the type checker, linter, formatter, security scanner, language server, and
-   debugger (M6 to M10).
-5. **The JIT compiler** (M5, M13, and M11).
+   debugger (M12 to M16).
+5. **The JIT compiler** (M17 to M19).
 
 The [roadmap](docs/roadmap.md) lists every task, and how each one is checked.
 

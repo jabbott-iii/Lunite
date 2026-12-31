@@ -37,27 +37,27 @@ describes; the `lunite` crate's scope is `lunite`.
 | :- | :- | :- | :- | :- | :- |
 | `lunite-syntax` | Lexer, parser, syntax trees, spans, and the shared diagnostic type | — | Yes | [syntax](specs/syntax.md) | M1 |
 | `lunite-bytecode` | Instruction set, function prototypes, chunk format, and verifier | — | Yes | [bytecode](specs/bytecode.md) | M2.1 |
-| `lunite-math` | Floating-point functions with the same bits on every target (ADR-0027) | — | Yes | [math](specs/math.md) | M2.19 |
+| `lunite-math` | Floating-point functions with the same bits on every target (ADR-0027) | — | Yes | [math](specs/math.md) | M2.6 |
 | `lunite-compiler` | Compact tree to bytecode: scopes, registers, strict checks | syntax, bytecode, math | Yes | [compiler](specs/compiler.md) | M2.5 |
 | `lunite-vm` | Heap and loop collector, values, tables, interpreter, metamethods, coroutines, loading source text, limits, debug hooks | bytecode, compiler, syntax, math | Yes | [vm](specs/vm.md) | M2.2 |
-| `lunite-jit` | x86-64 and AArch64 encoders, executable memory, baseline and optimizing tiers | vm, bytecode, math | Yes | [jit](specs/jit.md) | M5 |
-| `lunite-stdlib` | The standard libraries, Lua 5.5's with positions from 0 | vm, math | Yes | [stdlib](specs/stdlib.md) | M2.13 |
-| `lunite` | The embedding API that hosts depend on | vm, stdlib, package; jit with its `jit` feature | Yes | [lunite](specs/lunite.md) | M2.14 |
-| `lunite-analysis` | Semantic model: scopes, symbols, control flow, data flow, modules | syntax | Yes | [analysis](specs/analysis.md) | M6.1 |
-| `lunite-types` | Gradual type checker | analysis, syntax | Yes | [types](specs/types.md) | M6.4 |
-| `lunite-lint` | Lint rules | analysis, types | Yes | [lint](specs/lint.md) | M7.1 |
-| `lunite-fmt` | Formatter | syntax | Yes | [fmt](specs/fmt.md) | M7.4 |
-| `lunite-sast` | Taint analysis and security rules, with SARIF output | analysis, types, json | Yes | [sast](specs/sast.md) | M8.1 |
-| `lunite-json` | JSON values, parser, writer, and protocol message framing | — | Yes | [json](specs/json.md) | M6.9 |
-| `lunite-toml` | TOML values, parser, writer, and a document that keeps comments for editing, for `Lunite.toml` and `Cargo.toml` (ADR-0038, ADR-0082) | — | Yes | [toml](specs/toml.md) | M14.9 |
-| `lunite-package` | The type that a script crate exposes, module names, and the module graph (ADR-0081, ADR-0082) | json | Yes | [package](specs/package.md) | M14.1 |
-| `lunite-lsp` | Language server | json, analysis, types, lint, fmt, sast | Yes | [lsp](specs/lsp.md) | M9 |
-| `lunite-dap` | Debug adapter | json, lunite | Yes | [dap](specs/dap.md) | M10 |
+| `lunite-jit` | x86-64 and AArch64 encoders, executable memory, baseline and optimizing tiers | vm, bytecode, math | Yes | [jit](specs/jit.md) | M17 |
+| `lunite-stdlib` | The standard libraries, Lua 5.5's with positions from 0 | vm, math | Yes | [stdlib](specs/stdlib.md) | M2.17 |
+| `lunite` | The embedding API that hosts depend on | vm, stdlib, package; jit with its `jit` feature | Yes | [lunite](specs/lunite.md) | M2.18 |
+| `lunite-analysis` | Semantic model: scopes, symbols, control flow, data flow, modules | syntax | Yes | [analysis](specs/analysis.md) | M12.1 |
+| `lunite-types` | Gradual type checker | analysis, syntax | Yes | [types](specs/types.md) | M12.4 |
+| `lunite-lint` | Lint rules | analysis, types | Yes | [lint](specs/lint.md) | M13.1 |
+| `lunite-fmt` | Formatter | syntax | Yes | [fmt](specs/fmt.md) | M13.4 |
+| `lunite-sast` | Taint analysis and security rules, with SARIF output | analysis, types, json | Yes | [sast](specs/sast.md) | M14.1 |
+| `lunite-json` | JSON values, parser, writer, and protocol message framing | — | Yes | [json](specs/json.md) | M12.9 |
+| `lunite-toml` | TOML values, parser, writer, and a document that keeps comments for editing, for `Lunite.toml` and `Cargo.toml` (ADR-0038, ADR-0082) | — | Yes | [toml](specs/toml.md) | M4.1 |
+| `lunite-package` | The type that a script crate exposes, module names, and the module graph (ADR-0081, ADR-0082) | json | Yes | [package](specs/package.md) | M4.2 |
+| `lunite-lsp` | Language server | json, analysis, types, lint, fmt, sast | Yes | [lsp](specs/lsp.md) | M15 |
+| `lunite-dap` | Debug adapter | json, lunite | Yes | [dap](specs/dap.md) | M16 |
 | `lunite-cli` | The `lunite` command, including asking Cargo for a project's crates | all of the above | Yes | [cli](specs/cli.md) | M1.10 |
 | `lunite-testkit` | Seeded random generator, property tests, source generators, what a conformance script must print | — | No: a dependency of tests and test tools only | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.2 |
 | `lunite-fuzz` | The fuzzer and its targets, in `fuzz/` | testkit, the crates it targets | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.4 |
-| `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite, testkit, fixture | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.17 |
-| `lunite-fixture` | The script crate that the browser harness runs, in `xtask/webtest/fixture/` | package | No | [04-quality](04-quality.md#lunite-webtest) | M14.8 |
+| `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite, testkit, fixture | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.25 |
+| `lunite-fixture` | The script crate that the browser harness runs, in `xtask/webtest/fixture/` | package | No | [04-quality](04-quality.md#lunite-webtest) | M4.7 |
 | `xtask` | `cargo xtask apps`, `coverage`, `fuzz`, `record`, `site`, `test`, and `bench` | — | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.3 |
 
 Four specs cover contracts that span crates: [`language.md`](specs/language.md) (Lunite's
@@ -95,24 +95,24 @@ flowchart TB
   classDef planned stroke-dasharray: 5 5
 
   cli["lunite-cli<br/>(M1.10)"]
-  lsp["lunite-lsp<br/>(M9)"]:::planned
-  dap["lunite-dap<br/>(M10)"]:::planned
-  api["lunite<br/>(M2.14)"]
-  lint["lunite-lint<br/>(M7.1)"]:::planned
-  sast["lunite-sast<br/>(M8.1)"]:::planned
-  fmt["lunite-fmt<br/>(M7.4)"]:::planned
-  types["lunite-types<br/>(M6.4)"]:::planned
-  analysis["lunite-analysis<br/>(M6.1)"]:::planned
-  jit["lunite-jit<br/>(M5)"]:::planned
-  stdlib["lunite-stdlib<br/>(M2.13)"]
+  lsp["lunite-lsp<br/>(M15)"]:::planned
+  dap["lunite-dap<br/>(M16)"]:::planned
+  api["lunite<br/>(M2.18)"]
+  lint["lunite-lint<br/>(M13.1)"]:::planned
+  sast["lunite-sast<br/>(M14.1)"]:::planned
+  fmt["lunite-fmt<br/>(M13.4)"]:::planned
+  types["lunite-types<br/>(M12.4)"]:::planned
+  analysis["lunite-analysis<br/>(M12.1)"]:::planned
+  jit["lunite-jit<br/>(M17)"]:::planned
+  stdlib["lunite-stdlib<br/>(M2.17)"]
   vm["lunite-vm<br/>(M2.2)"]
   compiler["lunite-compiler<br/>(M2.5)"]
   bytecode["lunite-bytecode<br/>(M2.1)"]
   syntax["lunite-syntax<br/>(M1)"]
-  json["lunite-json<br/>(M6.9)"]
-  toml["lunite-toml<br/>(M14.9)"]
-  pkg["lunite-package<br/>(M14.1)"]
-  math["lunite-math<br/>(M2.19)"]
+  json["lunite-json<br/>(M12.9)"]
+  toml["lunite-toml<br/>(M4.1)"]
+  pkg["lunite-package<br/>(M4.2)"]
+  math["lunite-math<br/>(M2.6)"]
 
   cli --> api
   cli -.-> lsp
@@ -180,7 +180,7 @@ benches/python/       the same programs in Python, of which ADR-0097 timed five;
 benches/ruby/         the same programs in Ruby, with others in perl/ and javascript/
 benches/embed/        C programs that embed other languages, to time a state and a call in each
 benches/compare.py    measures them all, and writes the numbers that the website's graphs show
-experiments/          the reference and the programs for the test of the dense syntax (M17.1–M17.3)
+experiments/          the reference and the programs for the test of the dense syntax (M6.1–M6.3)
   dense/              the translator that runs them, a package outside the workspace
   tasks/              the test on AI models: its tasks, its checks, and every answer
 docs/                 these documents
@@ -200,7 +200,7 @@ skills/lunite/        the skill that teaches coding agents to write Lunite (ADR-
    `input:3: unexpected symbol near 'end'`.
 3. `lunite-compiler` resolves names under the scoping rules of
    [`specs/language.md`](specs/language.md#scoping-adr-0025), allocates registers, and emits a
-   function prototype in `lunite-bytecode`'s format. From M4.6 on, it also applies the strict checks
+   function prototype in `lunite-bytecode`'s format. From M8.3 on, it also applies the strict checks
    that every chunk gets (ADR-0086).
 4. `lunite-vm` runs the prototype in its interpreter. Each value is reference counted
    ([`specs/memory.md`](specs/memory.md)); when a count reaches zero, the value is freed, and a
@@ -218,8 +218,8 @@ skills/lunite/        the skill that teaches coding agents to write Lunite (ADR-
 ## Using script crates
 
 A Rust host and `lunite run` reach the same modules by two paths (ADR-0081: Lunite packages are Rust
-crates, managed by Cargo and published on crates.io). M14.5 built the host's path, and M14.10 and
-M14.6 that of `lunite run`.
+crates, managed by Cargo and published on crates.io). M4.4 built the host's path, and M4.5 and
+M4.6 that of `lunite run`.
 
 In a host:
 
@@ -265,10 +265,10 @@ No crate starts a thread or an async runtime. A Lua state is used from one threa
 coroutines run on the thread that resumes them, in the same loop of the interpreter, with no native
 stack of their own. A native function's plain calls do nest in Rust, so that thread needs about 600
 KB of stack for their 200 levels in a release build (ADR-0053), and more for some library functions,
-which M18.8 measures. A host that needs scripts in parallel creates one state per thread; states
+which M6.6 measures. A host that needs scripts in parallel creates one state per thread; states
 share nothing. A state can't move between threads either: `Lua` and its handles aren't `Send`
 (ADR-0058: a state stays on one thread), so a host's Rust functions and sinks need not be `Send`.
-The debug server in a host (M10.4) waits for messages inside the VM's debug hook instead of on a
+The debug server in a host (M16.4) waits for messages inside the VM's debug hook instead of on a
 thread of its own.
 
 ## Configuration

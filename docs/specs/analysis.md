@@ -5,7 +5,7 @@ the language server share. For each file, it resolves every name, builds each fu
 flow graph, and computes which definitions reach each use. For a project, it reads the settings in
 `Lunite.toml` with `lunite-toml`, and links files through `require` calls, in a script crate through
 the module graph of `lunite-package` (ADR-0081: Lunite packages are Rust crates). It works on
-the lossless tree, so files with syntax errors still get a model. It lands in M6.1–M6.3.
+the lossless tree, so files with syntax errors still get a model. It lands in M12.1–M12.3.
 
 ## Why one shared model
 

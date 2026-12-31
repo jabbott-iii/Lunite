@@ -1,14 +1,14 @@
-//! Folded and unfolded constant expressions give the same values (task M2.6, and invariant 4 of
+//! Folded and unfolded constant expressions give the same values (task M2.7, and invariant 4 of
 //! the compiler spec: folding a constant gives the value the VM would compute, or isn't done).
 //!
-//! No VM runs bytecode before task M2.8, so the test runs the code in an evaluator of its own,
+//! No VM runs bytecode before task M2.9, so the test runs the code in an evaluator of its own,
 //! written from the language spec's "Meanings" apart from the compiler's folder (ADR-0045: folding
 //! is checked with an evaluator in the test). Each case is an expression of literals. The test
 //! compiles it twice: as written, where the operations on constants fold, and with each literal in
 //! a local that isn't `<const>`, where nothing folds and every operation runs. Both programs must
 //! give the same value, or raise the same error. The written form must also fold exactly where the
 //! folding rules of the compiler spec say it does: to one constant load when every operation
-//! folds, and to code that runs otherwise. Task M2.9 runs the same comparison through the VM's own
+//! folds, and to code that runs otherwise. Task M2.10 runs the same comparison through the VM's own
 //! operators.
 
 use lunite_bytecode::{Constant, Instruction, Prototype};

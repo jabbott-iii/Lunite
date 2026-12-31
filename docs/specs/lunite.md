@@ -6,13 +6,13 @@ functions and Rust types for scripts to use; and exposes the debugger interface.
 compiler, the VM, and the standard library together, and the JIT too when its `jit` feature is on,
 which it is not by default (ADR-0022: the JIT is an optional feature of `lunite`, off by
 default). It adds no third-party crate to the host's build. Its API holds Rust's guarantees: a
-value can't outlive its state or be used with another state. M2.14 built a minimal API, which
+value can't outlive its state or be used with another state. M2.18 built a minimal API, which
 [The minimal API](#the-minimal-api) describes, and M3.1 built the core of the full one, which
-[The API as M3.1 built it](#the-api-as-m31-built-it) describes, M3.26 built userdata, which
-[Userdata as M3.26 built it](#userdata-as-m326-built-it) describes, M3.21 built the host's API
-described once, which [The host's API as M3.21 built it](#the-hosts-api-as-m321-built-it)
-describes, M3.22 built host functions that yield and tasks, which
-[Tasks as M3.22 built them](#tasks-as-m322-built-them) describes, and M3.16 built the clock and the
+[The API as M3.1 built it](#the-api-as-m31-built-it) describes, M3.2 built userdata, which
+[Userdata as M3.2 built it](#userdata-as-m32-built-it) describes, M3.3 built the host's API
+described once, which [The host's API as M3.3 built it](#the-hosts-api-as-m33-built-it)
+describes, M3.14 built host functions that yield and tasks, which
+[Tasks as M3.14 built them](#tasks-as-m314-built-them) describes, and M3.15 built the clock and the
 hash seed a host gives a state, which [The API](#the-api) describes; later tasks build the rest of
 what that section sketches.
 
@@ -34,27 +34,27 @@ instead, which the collector sees.
 
 ## The minimal API
 
-Built in M2.14, with the base library in every state, as the crate's documentation describes
-(ADR-0055: every script runs through the embedding API), the string library too since M3.3, the
-table library since M3.6, the `list`, `tuple`, and `set` libraries since M3.15, the `math` and
-`utf8` libraries since M3.7, and the `coroutine` library since M3.8:
+Built in M2.18, with the base library in every state, as the crate's documentation describes
+(ADR-0055: every script runs through the embedding API), the string library too since M3.7, the
+table library since M3.10, the `list`, `tuple`, and `set` libraries since M3.11, the `math` and
+`utf8` libraries since M3.12, and the `coroutine` library since M3.13:
 
 - `Lua::new(Options)` makes a state and opens the base, string, table, `list`, `tuple`, `set`,
-  `math`, `utf8`, and `coroutine` libraries, and since M3.9 the time functions of `os`, and `io`,
-  `dofile`, `loadfile`, and the rest of `os` when the options grant them, and since M3.10
-  `package` and `require` when they grant a loader. Since M3.13 it opens the `Libraries` that
+  `math`, `utf8`, and `coroutine` libraries, and since M3.16 the time functions of `os`, and `io`,
+  `dofile`, `loadfile`, and the rest of `os` when the options grant them, and since M3.17
+  `package` and `require` when they grant a loader. Since M3.21 it opens the `Libraries` that
   `Options::libraries` grants, `Libraries::SAFE` by default, and `require` in every state.
   `Options` is `#[non_exhaustive]`, so a host starts from `Options::default()`; its first field,
   `hash_seed`, is `None` for a random seed, and `Options::hash_seed(seed)` fixes it, which fixes
-  `math.random`'s sequence too (ADR-0064). M3.1 added `gc`, M3.2 `limits`, and M3.16 `clock`, after which
-  `Options` is still `Clone` but no longer `Copy` or `Eq` (ADR-0067: the host's clock as a `Clock`
-  trait).
+  `math.random`'s sequence too (ADR-0064). M3.1 added `gc`, M3.5 `limits`, and M3.15 `clock`, after
+  which `Options` is still `Clone` but no longer `Copy` or `Eq` (ADR-0067: the host's clock as a
+  `Clock` trait).
 - `Lua::set_output_sink` and `Lua::set_warning_sink` take closures that get what `print` writes,
   in the pieces it writes, and each whole warning, control messages such as `@on` included, which
-  the host decides on. A state without a sink drops what would go to it. Since M3.9, `io.stdout`
+  the host decides on. A state without a sink drops what would go to it. Since M3.16, `io.stdout`
   and `io.write` write to the output sink too, and `Lua::set_error_sink` and
   `Lua::set_input_source` give `io.stderr` a closure and `io.stdin` a `Read` (ADR-0068). Since
-  M3.18, the output sink returns `()` or a `ControlFlow<()>`, both of the trait `SinkFlow`,
+  M3.26, the output sink returns `()` or a `ControlFlow<()>`, both of the trait `SinkFlow`,
   re-exported from `lunite-vm`, and `ControlFlow::Break` stops the script with
   `Error::Stopped`, which passes every protected call as `Error::Exit` does (ADR-0079: an output
   sink may stop the script).
@@ -65,10 +65,10 @@ table library since M3.6, the `list`, `tuple`, and `set` libraries since M3.15, 
   `Chunk::exec` compiles and runs the chunk, and `Chunk::eval` returns its first result, or `nil`
   for none, converted through `FromLua`. M3.1 made `Chunk::eval` convert every result through
   `FromLuaMulti`, so one `FromLua` type still takes the first.
-- `Chunk::args(values)`, which M2.15 added for `lunite run` (ADR-0057: a chunk's arguments),
+- `Chunk::args(values)`, which M2.19 added for `lunite run` (ADR-0057: a chunk's arguments),
   gives the chunk the `Value`s it gets as `...`, in place of any given before; without it, a chunk
   gets none. The API releases each string it made for them once the call ends.
-- `Chunk::mode(ChunkMode)`, which M3.12 added, says which kinds of chunk the source may be:
+- `Chunk::mode(ChunkMode)`, which M3.20 added, says which kinds of chunk the source may be:
   `ChunkMode::Text`, the default, `ChunkMode::Binary`, or `ChunkMode::TextOrBinary`, as
   `lua_load`'s mode `t`, `b`, or `bt`. A source of the wrong kind fails with PUC-Rio's
   `attempt to load a binary chunk (mode is 't')` or `attempt to load a text chunk (mode is 'b')`,
@@ -76,19 +76,19 @@ table library since M3.6, the `list`, `tuple`, and `set` libraries since M3.15, 
   `<name>: bad binary format (<why>)`, each as a syntax error. A host's chunk reads as binary only
   when the host asks, whatever `Libraries::BINARY_CHUNKS` grants scripts (ADR-0073: precompiled
   chunks only when the host grants them).
-- `Chunk::env(table)`, which M3.19 added for the interactive prompt
+- `Chunk::env(table)`, which M3.24 added for the interactive prompt
   ([`cli.md`](cli.md#the-interactive-prompt-adr-0033)), gives the chunk `table` as its `_ENV`, in
   place of the state's globals, for source text and precompiled chunks alike, as `load`'s fourth
   argument does. A table of another state fails with `Error::WrongState`, and one of a state
   dropped with `Error::StateDropped`, when the chunk loads.
-- `Chunk::top_level(TopLevel)`, which M3.19 added, says what the names that a chunk of source text
+- `Chunk::top_level(TopLevel)`, which M3.24 added, says what the names that a chunk of source text
   assigns in its main function become: `TopLevel::Locals`, the default, locals by default as in
   any chunk (ADR-0025: locals by default, for the whole function), or `TopLevel::Globals`, globals,
   as if `global *` covered the main function but not the functions in it. The prompt compiles each
   chunk with `TopLevel::Globals` and the session's table as its `env`, so a name one chunk assigns
   is there on the next (ADR-0033). The crate re-exports `TopLevel` from `lunite-compiler`.
-- `Options::binary_chunks()`, which M3.12 added, let the state's scripts load precompiled chunks
-  with `load`, `loadfile`, `dofile`, and `require`, and write them with `string.dump`, until M3.13
+- `Options::binary_chunks()`, which M3.20 added, let the state's scripts load precompiled chunks
+  with `load`, `loadfile`, `dofile`, and `require`, and write them with `string.dump`, until M3.21
   replaced it with `Libraries::BINARY_CHUNKS` (ADR-0074). `lunite run` and the conformance
   runner grant it.
 - `Value` holds `nil`, a boolean, an integer, a float, or a copy of a string's bytes, so the
@@ -101,7 +101,7 @@ table library since M3.6, the `list`, `tuple`, and `set` libraries since M3.15, 
   `FromLua`, which names the Lua type and the Rust type. M3.1 added `Memory`, `Internal`,
   `StateDropped`, and `WrongState`, gave a `RuntimeError` its kind and its Lua value, and boxed
   it.
-- `RuntimeError`, built in M2.20 as ADR-0056 decided (a struct with the message, its location, and
+- `RuntimeError`, built in M2.15 as ADR-0056 decided (a struct with the message, its location, and
   a hint), holds the `message`, the text `lua` writes; its `location`, if an instruction raised the
   error: a `Location` with the chunk's name as the host gave it, the line, and the byte offsets
   `start` and `end` of the span in that chunk's source, as [`vm.md`](vm.md#errors) picks it; and
@@ -117,7 +117,7 @@ table library since M3.6, the `list`, `tuple`, and `set` libraries since M3.15, 
 Built in M3.1, on top of the minimal API, as the crate's documentation on docs.rs describes item by
 item. ADR-0058 (a state stays on one thread) decided that neither `Lua` nor any handle is `Send`,
 so a state and the values taken from it stay on the thread that made it, and moved the limits to
-M3.2 and userdata to M3.26.
+M3.5 and userdata to M3.2.
 
 ### Every operation takes its state
 
@@ -135,7 +135,7 @@ it.
 ### Values and handles
 
 - `Value` is `Nil`, `Boolean`, `Integer`, `Float`, `String`, or a handle: `Table`, `Function`,
-  `List`, `Tuple`, `Set`, or `Thread`, and since M3.26 `UserData`, which holds a `UserDataRef`. A
+  `List`, `Tuple`, `Set`, or `Thread`, and since M3.2 `UserData`, which holds a `UserDataRef`. A
   string crosses as a copy of its bytes, as in the minimal API, because a string never changes and
   a copy can be read without its state.
 - A handle holds a counted reference to its object, which keeps it alive, and a weak link to its
@@ -180,8 +180,8 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
 | `HashSet<T>` | a set | a new set |
 | `HashMap<K, V>` | a table | a new table |
 | `Table`, `Function`, `List`, `Tuple`, `Set`, `Thread` | a value of its type | itself |
-| `UserDataRef`, since M3.26 | a userdata | itself |
-| A `UserData` type, since M3.26 | none | a new userdata |
+| `UserDataRef`, since M3.2 | a userdata | itself |
+| A `UserData` type, since M3.2 | none | a new userdata |
 
 - `Vec<u8>` is a string's bytes, as in Rust's own byte strings, so a host that wants a list of
   small integers converts a `Vec<i64>`.
@@ -192,7 +192,7 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
 - `FromLuaMulti` and `IntoLuaMulti` convert the values of calls: one `FromLua` type takes the first
   value, `nil` when there is none; a tuple of up to 8 takes one value for each; `()` takes none; and
   `Variadic<T>` takes all that are left. `Values` holds the values a `FromLuaMulti` type takes.
-- Since M18.7, what the API copies out of a state needs room under the memory limit beside what the
+- Since M6.5, what the API copies out of a state needs room under the memory limit beside what the
   state holds, until the conversion ends. A script decides how many copies there are and how long,
   such as those of a list that holds one long string many times (ADR-0109: a state's process takes
   at most 3 times its memory limit). `crates/lunite/src/copies.rs` counts them:
@@ -219,14 +219,14 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
   `lunite_stdlib::argument_error`, with the Rust type's name:
   `bad argument #1 to 'greet' (String expected, got number)`, or `got no value` for a missing
   argument. A method call counts the arguments after `self`.
-- Since M18.6, what the API copies out of the state for the function counts work units: one for each
+- Since M6.4, what the API copies out of the state for the function counts work units: one for each
   64 bytes of its strings, and one for each element of a `Vec`, a `HashSet`, or a `HashMap` that a
   conversion reads (ADR-0107: one work unit for each 64 bytes in the VM). That covers its arguments,
   a value that it reads from a handle, and the results of a call that it makes. A copy that the
   limit refuses fails with `Error::Limit`, so a script whose argument is too long stops before the
   function runs. What the host copies outside a call, and what the function returns, counts nothing.
   Nor does the work that the function does itself, in Rust, which the API gives it no way to count.
-- Since M18.7, the copies of a function's arguments keep their room under the memory limit until the
+- Since M6.5, the copies of a function's arguments keep their room under the memory limit until the
   function returns, because the function holds them while it calls back into the script. What it
   allocates itself, in Rust, isn't counted.
 - An error the function returns is raised where it was called. A `RuntimeError` is raised as it
@@ -250,12 +250,12 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
 - `RuntimeError` adds `value`, the error's Lua value as a `pcall` in the script would get it, and
   `kind()`, the VM's error for one that an instruction or the VM raised, and `None` for an error
   value.
-- Since M15.4, `RuntimeError` has a `traceback`: a `TraceFrame` for each call the error left, the
+- Since M5.4, `RuntimeError` has a `traceback`: a `TraceFrame` for each call the error left, the
   innermost first, with its `chunk`, `line`, and `function`, as [`vm.md`](vm.md#errors) describes
   (ADR-0084: a traceback in `RuntimeError`). A host gets it without granting the `debug` library,
   and an error value, which has no `location`, has one too. The chunk and the function are bytes, as
   the message is. The struct is `#[non_exhaustive]`, so the new field breaks no host.
-- Since M18.7, the parts of a runtime error need room under the memory limit too: its message, the
+- Since M6.5, the parts of a runtime error need room under the memory limit too: its message, the
   chunk's name in its location, and the words of its hint, each of which a script can make as long
   as its source. An error without that room reaches the host as `Error::Limit`, and one whose parts
   the system refuses as `Error::Memory`.
@@ -264,9 +264,9 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
   of the script would catch the error, and an error made with `Error::runtime` gets the frames of
   the Rust function's own call once the function returns it.
 
-## Userdata as M3.26 built it
+## Userdata as M3.2 built it
 
-Built in M3.26, which ADR-0058 (a state stays on one thread) split from M3.1, as the crate's
+Built in M3.2, which ADR-0058 (a state stays on one thread) split from M3.1, as the crate's
 documentation on docs.rs describes item by item. A userdata is a host's Rust value that scripts
 use as a Lua value, such as a window or an entity: `type` gives `userdata`, and `tostring` writes
 it with its type's name and its object ID, as in `Point: #1` (ADR-0019: objects print as IDs,
@@ -315,7 +315,7 @@ never addresses). [`memory.md`](memory.md) gives its charge and its place in the
 - A method, a getter, a setter, or a metamethod borrows the value for its call only, so it can call
   back into the script. One that borrows a value that a running method holds, mutably or, for a
   mutable borrow, at all, raises `the Point value is already borrowed`, the message of
-  `Error::Borrowed(name)`, an error that M3.26 added.
+  `Error::Borrowed(name)`, an error that M3.2 added.
 - `UserDataRef::borrow::<T>()` and `UserDataRef::borrow_mut::<T>()` give the host the value, with
   the same rule. They take no state, because the value isn't in the heap, so they read it even after
   the state is dropped. A value of another type returns `Error::FromLua { from: "userdata", to }`,
@@ -338,16 +338,16 @@ never addresses). [`memory.md`](memory.md) gives its charge and its place in the
   as a table in a user value that holds the userdata, once the host drops its handles: the first
   collection runs the userdata's `__gc` once, and the next frees the loop.
 
-## The host's API as M3.21 built it
+## The host's API as M3.3 built it
 
-Built in M3.21, as ADR-0035 (the host's API described once) decided and as the crate's
+Built in M3.3, as ADR-0035 (the host's API described once) decided and as the crate's
 documentation on docs.rs describes item by item. A host describes what it gives scripts once, in
 an `Api`, and the same description makes the bindings now and is meant to write the declaration
-file (M6.12). The names it installs are globals, so the undeclared-variable check of M4.6 counts
+file (M12.7). The names it installs are globals, so the undeclared-variable check of M8.3 counts
 them as declared (ADR-0088: a name counts as declared when the chunk's environment holds it). On
-2026-12-04 the owner chose three points the design left open, which the roadmap's note on M3.21
+2026-12-04 the owner chose three points the design left open, which the roadmap's note on M3.3
 records: `TypeInfo` is a supertrait of the conversion traits, installing a userdata type sets no
-global, and the doc comments of a userdata type's methods and fields wait for M6.12.
+global, and the doc comments of a userdata type's methods and fields wait for M12.7.
 
 ### Types from Rust signatures
 
@@ -424,9 +424,9 @@ global, and the doc comments of a userdata type's methods and fields wait for M6
 - An installed function raises the argument errors of a Rust function: a function in a module is
   named by its field, as in `bad argument #2 to 'spawn' (f64 expected, got no value)`.
 
-## Tasks as M3.22 built them
+## Tasks as M3.14 built them
 
-Built in M3.22, as ADR-0037 (scripts that wait on the host, and a budget that pauses a script
+Built in M3.14, as ADR-0037 (scripts that wait on the host, and a budget that pauses a script
 instead of stopping it) decided, with the choices of ADR-0066 (tasks run only from the host, each
 resume has one result type, a dropped task closes at the next operation, and a pause holds a
 task's whole chain of coroutines). [`vm.md`](vm.md#coroutines) describes the VM's side:
@@ -463,7 +463,7 @@ the host's resumes of coroutines, and their pauses.
   `string.rep`, or inside a plain call, a finalizer, a message handler, or the `__close` calls of
   an error or a close, stops the task with `Error::Limit` as `Poll::Failed`, as the memory limit
   does. A pause holds the call's waiting finalizers for the next collection, as a limit does. Since
-  M18.6, an operator, a chunk that a script loads, and the functions that began to count then, such
+  M6.4, an operator, a chunk that a script loads, and the functions that began to count then, such
   as `print`, don't end the task: a comparison of lists or tuples pauses partway, and the others
   finish what they began ([`sandbox.md`](sandbox.md#tasks-that-pause)).
 - **Dropping a task** queues its coroutine in the state's link, beside the values of dropped
@@ -488,7 +488,7 @@ let options = Options::default()
     .limits(Limits::default().memory(64 << 20).instructions(10_000_000))
     .libraries(Libraries::SAFE | Libraries::IO)  // the libraries scripts reach
     .file_access(FileAccess::ReadOnly("assets".into())); // the files they reach
-// Planned, a field of `Options`: the JIT mode (M5.4).
+// Planned, a field of `Options`: the JIT mode (M17.3).
 let mut lua = Lua::new(options)?;
 
 let greet = lua.create_function(|_cx, name: String| Ok(format!("hello, {name}")))?;
@@ -499,8 +499,8 @@ assert_eq!(result, "hello, world");
 ```
 
 - `Lua::load` returns a chunk builder with `name`, `args`, and `mode`, then `exec`, `eval`, or
-  `into_function`, as built; `mode` came with M3.12's precompiled chunks, and `env` and
-  `top_level` with M3.19. It will have no `strict`: every chunk gets the strict checks (ADR-0086:
+  `into_function`, as built; `mode` came with M3.20's precompiled chunks, and `env` and
+  `top_level` with M3.24. It will have no `strict`: every chunk gets the strict checks (ADR-0086:
   Lunite is strict only).
 - `Value` and typed handles such as `Table`, `Function`, `List`, and `Thread` count their
   references, and release them at the state's next operation once dropped; dropping one after its
@@ -511,17 +511,17 @@ assert_eq!(result, "hello, world");
   list's `xs[i]`, since both count from 0, and a `HashMap` to and from a table (ADR-0025: lists,
   tuples, and sets beside tables; ADR-0026). `FromLua` also reads a `Vec` from a table's
   keys 0 to `#t - 1`. None converts between strings and numbers.
-- Built in M3.26: `UserData` lets a Rust type become userdata with methods, fields, and
-  metamethods, as [Userdata as M3.26 built it](#userdata-as-m326-built-it) describes.
-- Built in M3.21: an `Api` builder describes the functions, constants, modules, and userdata
+- Built in M3.2: `UserData` lets a Rust type become userdata with methods, fields, and
+  metamethods, as [Userdata as M3.2 built it](#userdata-as-m32-built-it) describes.
+- Built in M3.3: an `Api` builder describes the functions, constants, modules, and userdata
   types a host gives scripts, each once, with its doc comment and parameter names (ADR-0035: the
   host's API described once). The types come from the Rust signatures through a `TypeInfo` trait,
   which every `FromLua` and `IntoLua` type implements: `String` is `string`, `Vec<T>` is
   `list<T>`, and `Option<T>` is `T?`. `lua.install(&api)` registers the bindings, as
-  [The host's API as M3.21 built it](#the-hosts-api-as-m321-built-it) describes. Planned:
+  [The host's API as M3.3 built it](#the-hosts-api-as-m33-built-it) describes. Planned:
   `api.declarations()` writes the declaration file that the type checker and the language server
-  read (M6.12). `create_function` stays, for functions a host makes on the fly.
-- Built in M3.23: `Lua::add_module(name, value)` and `Lua::add_source_module(name, source)` add
+  read (M12.7). `create_function` stays, for functions a host makes on the fly.
+- Built in M3.18: `Lua::add_module(name, value)` and `Lua::add_source_module(name, source)` add
   modules that `require` finds in every state, even without `package`, before any module of
   `package`, and that load once per state (ADR-0036: modules a host adds for `require`). They load
   into a cache in the registry that no script reaches, and a name that no module answers raises
@@ -529,7 +529,7 @@ assert_eq!(result, "hello, world");
   `ErrorKind::ModuleNotFound`, and `RuntimeError::hint` names the closest module the host added
   (ADR-0071: the host's modules' cache, and the error of a module not found), as
   [`sandbox.md`](sandbox.md#modules) describes.
-- Built in M14.5: `ModuleGraph` holds the script crates a host uses, which Cargo compiles into its
+- Built in M4.4: `ModuleGraph` holds the script crates a host uses, which Cargo compiles into its
   binary (ADR-0081: Lunite packages are Rust crates, managed by Cargo). `ModuleGraph::of` builds it
   from each crate's `PACKAGE`, `Lua::add_packages(graph)` installs it, once per state, and
   `Chunk::package(id)` makes a chunk the host loads belong to a crate of it, whose ID
@@ -541,18 +541,18 @@ assert_eq!(result, "hello, world");
   crate, which `add_packages`, `add_module`, and `add_source_module` each refuse;
   `Error::PackagesInstalled` refuses a second graph; and `Error::UnknownPackage` refuses a chunk of
   a crate the state doesn't have.
-- Built in M15.8: `Lua::add_packages_for_tests(graph, package)` installs the graph for a state that
+- Built in M5.9: `Lua::add_packages_for_tests(graph, package)` installs the graph for a state that
   runs a test of the crate `package`, as `lunite test` does. Code outside every crate then sees the
   crates as a script in that crate's `tests/` does, dev-dependencies included
   ([`package.md`](package.md#how-a-state-uses-the-graph)). An ID that the graph lacks gives
   `Error::UnknownPackage`.
-- Built in M3.22: a Rust function returns `Yield(values)` to suspend the coroutine that called
+- Built in M3.14: a Rust function returns `Yield(values)` to suspend the coroutine that called
   it, and `Lua::spawn(&function, args)` starts a `Task` that the host runs with
   `Task::resume(&mut lua, args)`, which gives `Poll::Yielded`, `Poll::Done`, `Poll::Failed`, or,
   for a task made with `pause_on_limit`, `Poll::OutOfBudget` when a call's instruction budget runs
   out (ADR-0037: scripts that wait on the host). Dropping a task closes its coroutine, as
-  [Tasks as M3.22 built them](#tasks-as-m322-built-them) describes.
-- Built in M3.13 (ADR-0074: libraries granted with a set of flags, beside one file access
+  [Tasks as M3.14 built them](#tasks-as-m314-built-them) describes.
+- Built in M3.21 (ADR-0074: libraries granted with a set of flags, beside one file access
   policy and a loader): `Libraries`, a `Copy` set of 15 flags, one for each row of the sandbox
   spec's table of libraries, which `|` and `union` combine, `-` and `difference` take apart, and
   `contains` tests, with the sets `Libraries::NONE`, `SAFE`, and `ALL`, each a constant. Its
@@ -560,54 +560,54 @@ assert_eq!(result, "hello, world");
   state's, `SAFE` by default, and `Lua::new` opens them in the order of the table, with `require`
   in every state, as [`sandbox.md`](sandbox.md#libraries) describes. `Options::file_access` sets
   the policy of every function that names a file, and `Options::loader` gives `package` a loader
-  other than that policy. The interim options of M3.9, M3.10, M3.11, and M3.12 are gone, and
+  other than that policy. The interim options of M3.16, M3.17, M3.19, and M3.20 are gone, and
   `lunite` no longer re-exports `Os`.
-- Built in M3.9 (ADR-0068: interim options that grant `io` and the rest of `os`, the standard
+- Built in M3.16 (ADR-0068: interim options that grant `io` and the rest of `os`, the standard
   streams through the host, and `os.exit` as an error): `io`, `dofile`, and `loadfile` under one of
   the file access policies of [`sandbox.md`](sandbox.md#file-access), `FileAccess::NoFiles`,
   `ReadOnly(dir)`, `ReadWrite(dir)`, or `Unrestricted`, and the rest of `os`, whose file functions
   follow the same policy and reach no file without one, each granted with an option of its own until
-  M3.13's `Libraries::IO` and `Libraries::OS_SYSTEM`. `FileAccess` is re-exported from
+  M3.21's `Libraries::IO` and `Libraries::OS_SYSTEM`. `FileAccess` is re-exported from
   `lunite-stdlib`, and `Zone` from `lunite-vm`. `os.exit` stops the script with
   `Error::Exit { status, close }`, which no protected call catches and after which the state takes
   another call; the host decides whether to end its process and whether to drop the state first,
   which runs its finalizers, as `lunite run` does when `close` is true.
-- Built in M3.10 (ADR-0070: the host's loader, the default path, and two searchers): `package`
+- Built in M3.17 (ADR-0070: the host's loader, the default path, and two searchers): `package`
   and `require`, with a loader of the `Loader` trait, re-exported from `lunite-stdlib`, whose
   one method, `open(&self, path: &[u8])`, opens the file a template of `package.path` names and
   returns a reader of it. A `FileAccess` policy is a loader, and a host's own type can be one,
-  such as one over sources compiled into its binary on the web. Since M3.13,
+  such as one over sources compiled into its binary on the web. Since M3.21,
   `Libraries::PACKAGE` grants `package`, and `Options::loader` gives the loader, or else the
-  `Options::file_access` policy is the loader. Since M3.23, a state without `package` has a
+  `Options::file_access` policy is the loader. Since M3.18, a state without `package` has a
   `require` that finds the host's modules alone.
-- Built in M3.11 (ADR-0072: the `debug` library, granted with `Options::debug`): the `debug`
-  library, every function of §6.10, which `Libraries::DEBUG` grants since M3.13. It reads and
+- Built in M3.19 (ADR-0072: the `debug` library, granted with `Options::debug`): the `debug`
+  library, every function of §6.10, which `Libraries::DEBUG` grants since M3.21. It reads and
   changes any local, upvalue, and metatable, so a host that runs untrusted scripts leaves it off
   ([`sandbox.md`](sandbox.md)). `lunite run` and the conformance runner grant it, as `lua` has
   it.
 - `Lua::collect`, built in M3.1, runs the loop collector and the finalizers it queues, at a point
-  the host chooses ([`memory.md`](memory.md#schedule)). It is a call like any other: since M3.2,
+  the host chooses ([`memory.md`](memory.md#schedule)). It is a call like any other: since M3.5,
   its finalizers count against the instruction limit, and if the limit stops them, it returns the
   limit error and the rest run first in the next collection (ADR-0021: instructions are limited
   per call, a collection's finalizers included, and bytes are counted alike on every target). Since
-  M18.6, the collection itself counts nothing here, so the finalizers have the whole budget
+  M6.4, the collection itself counts nothing here, so the finalizers have the whole budget
   ([`memory.md`](memory.md#schedule)).
-- Built in M3.2: `Limits` holds a state's memory limit in bytes, its instruction limit for each
+- Built in M3.5: `Limits` holds a state's memory limit in bytes, its instruction limit for each
   call from the host, and the longest source it reads, each set with a builder method, as in
   `Limits::default().memory(1 << 20)`; it is `lunite_vm::Limits`, re-exported.
   `Options::limits` sets them when the state is made, after the libraries, whose bytes count
   toward the memory limit. `Lua::set_limits` changes them between calls, and `Lua::limits`
   returns them. The instruction limit applies to each call from the host on its own: `exec`,
   `eval`, a call of a `Function`, and `Lua::collect` ([`sandbox.md`](sandbox.md#limits)).
-- Built in M3.2: a limit that stops a script gives `Error::Limit`, with a `Limit` that names it:
+- Built in M3.5: a limit that stops a script gives `Error::Limit`, with a `Limit` that names it:
   `Limit::Memory(bytes)` or `Limit::Instructions(count)`, the limit that was set. Its text is the
-  VM's, which since M3.20 names the setting that raises the limit,
+  VM's, which since M3.22 names the setting that raises the limit,
   `memory limit of 1048576 bytes reached (Limits::memory)` or
   `instruction limit of 1000 reached in one call (Limits::instructions)` (ADR-0075: a limit's error
   names its setting). Every operation that allocates can return it, the host's own, such as
   `Lua::create_table`, included. A Rust function that returns `Error::Limit` raises the limit's
   error, which no protected call catches. A source longer than
-  the source length gives `Error::Syntax` with the syntax crate's message and, since M3.20, the
+  the source length gives `Error::Syntax` with the syntax crate's message and, since M3.22, the
   setting, as `source of 17 bytes is longer than the limit of 16 bytes (Limits::source_len)`, and
   one whose reading would pass the memory limit gives `Error::Limit`.
 - `JitMode` and `Options::jit` exist in both builds, so turning the `jit` feature on changes no
@@ -618,15 +618,15 @@ assert_eq!(result, "hello, world");
   the operating system refuses executable memory, a state in `JitMode::On` runs interpreted, and
   `Lua::jit_running` tells the host (ADR-0028: the targets, host services, math, and tests of the
   six platforms).
-- Built in M3.16 (ADR-0067: the host's clock as a `Clock` trait, whose standard processor clock
+- Built in M3.15 (ADR-0067: the host's clock as a `Clock` trait, whose standard processor clock
   counts from the state's start): `Options::clock(clock)` gives a state a clock, any type that
   implements `Clock`, whose `time()` gives the wall clock's whole seconds since the Unix epoch,
   rounded down, and whose `processor_time()` gives a `Duration` of which only the difference
   between two readings has a meaning. The state holds it as an `Rc<dyn Clock>`, so states made
   from clones of one `Options` share it, and `Lua::clock` returns it. `os.time`, `os.clock`, and
-  `os.date`, which M3.9 built, read it, through `NativeCall::clock`, and since M3.9 its `zone(time)`
-  gives local time, UTC unless the clock gives another zone ([`vm.md`](vm.md#the-hosts-clock);
-  ADR-0068).
+  `os.date`, which M3.16 built, read it, through `NativeCall::clock`, and since M3.16 its
+  `zone(time)` gives local time, UTC unless the clock gives another zone
+  ([`vm.md`](vm.md#the-hosts-clock); ADR-0068).
   Without one, `Options::clock` is `None`, and the state makes a `SystemClock` as it is made: the
   system's time from `SystemTime`, and the time since the state was made, from `Instant`, as its
   processor clock, because the standard library has no clock of the processor time a program
@@ -639,7 +639,7 @@ assert_eq!(result, "hello, world");
   them (ADR-0108: the website's web apps run in its front page).
 - The crate builds for every target in [`03-platforms.md`](../03-platforms.md#targets) (ADR-0027:
   six platforms).
-- Built in M3.20 (ADR-0030: finite limits by default): `Options::default()` sets 256 MB of memory,
+- Built in M3.22 (ADR-0030: finite limits by default): `Options::default()` sets 256 MB of memory,
   1,000,000,000 instructions for each call, and 16 MB of source for one chunk, the limits that
   `Limits::default()` holds and a new heap starts with. `Options::trusted()` gives every library,
   no limits, and every file, `Libraries::ALL`, `Limits::none()`, and `FileAccess::Unrestricted`,
@@ -651,10 +651,10 @@ assert_eq!(result, "hello, world");
   a hint), as [The minimal API](#the-minimal-api) describes.
 - `Error` covers syntax errors, runtime errors with their Lua value, a refused allocation,
   internal errors, conversions, and handles of another state, as built in M3.1, and limit errors,
-  as built in M3.2, and `Error::Exit`, with the status of `os.exit` and whether to close the
-  state, as built in M3.9, and `Error::Stopped`, when the output sink stops the script, as built
-  in M3.18; then a JIT mode asked for without the `jit` feature or on a target
-  without a JIT (M5.4).
+  as built in M3.5, and `Error::Exit`, with the status of `os.exit` and whether to close the
+  state, as built in M3.16, and `Error::Stopped`, when the output sink stops the script, as built
+  in M3.26; then a JIT mode asked for without the `jit` feature or on a target
+  without a JIT (M17.3).
 
 A host function that makes a script wait, and the task that runs it, look like this:
 
@@ -696,7 +696,7 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
 
 - The minimal API: `crates/lunite/tests/api.rs` checks each operation, output and warnings, the
   name a chunk gets, its arguments of each type and their release, each conversion of `FromLua` and
-  each it refuses, each error, a state's drop, and the collection log. Since M3.19, it checks
+  each it refuses, each error, a state's drop, and the collection log. Since M3.24, it checks
   `Chunk::env` with source text and with a precompiled chunk, and with a table of another state and
   of a state dropped, and `Chunk::top_level`, alone and with a session's table that falls back to
   the globals, as the prompt uses them.
@@ -706,7 +706,7 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   `crates/lunite/tests/numeric_for.rs` checks invariant 4 of
   [`language.md`](language.md#invariants) for the numeric `for`. `crates/lunite/tests/hints.rs`
   checks the location and the hint of runtime errors, each hint with scripts that get it and near
-  misses that get none. Since M15.4, `crates/lunite/tests/tracebacks.rs` checks their frames: of a
+  misses that get none. Since M5.4, `crates/lunite/tests/tracebacks.rs` checks their frames: of a
   failed `assert`, an instruction, `error`, library functions, and a function of `coroutine.wrap`;
   against `debug.traceback` at the same point, in functions, methods, metamethods, a hook, and calls
   from the library; of a stack overflow, on the main thread and in a task; and of the errors that a
@@ -719,17 +719,17 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   [the table of conversions](#conversions) and each it refuses, and the values of calls.
   `crates/lunite/tests/functions.rs` checks Rust functions: their arguments and results, the
   argument errors, each kind of error they return, their calls back into the state, and what their
-  closures capture. Since M18.6, it also checks the work units that each value handed to a Rust
+  closures capture. Since M6.4, it also checks the work units that each value handed to a Rust
   function counts, that a value that the limit refuses is released, and that what the host converts
   itself counts nothing. `crates/vm/tests/interpreter.rs` checks that a native closure keeps what it
   captures until the VM frees it.
-- Userdata, built in M3.26: `crates/lunite/tests/userdata.rs` checks that scripts read and write
+- Userdata, built in M3.2: `crates/lunite/tests/userdata.rs` checks that scripts read and write
   fields, call methods, and use metamethods, and that `type` gives `userdata`; the `__index` and
   `__newindex` metamethods of a type; each error a method, a field, or a borrow raises; the host's
   borrows; user values; and that `Lua::collect` frees a loop through a user value that the host
   dropped and runs its `__gc` once. `crates/vm/tests/userdata.rs` checks the VM's userdata: its
   charges, metatable, user values, metamethods, truth, equality, finalizers, weak tables, and loops.
-- The host's API, built in M3.21: `crates/lunite/tests/install.rs` checks that an `Api` with a
+- The host's API, built in M3.3: `crates/lunite/tests/install.rs` checks that an `Api` with a
   function, a constant, a module, and a userdata type installs bindings that scripts use; the
   argument errors and raised errors of installed functions; that a userdata type's metatable is
   built once for each state; that one `Api` installs in several states, which share its
@@ -740,7 +740,7 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   `Types` of a call's values for tuples of every size, `()`, and `Variadic`, and that each type
   admits the value its conversion makes, which converts back unchanged. A unit test in
   `crates/lunite/src/userdata.rs` checks that a method's types start with its userdata type.
-- Tasks, built in M3.22: `crates/lunite/tests/tasks.rs` checks a script that calls a host
+- Tasks, built in M3.14: `crates/lunite/tests/tasks.rs` checks a script that calls a host
   `wait()` three times, which yields three times and runs to its end; a task made with
   `pause_on_limit` that runs a slice of 25 instructions at a time, through loops, a generator, and
   a protected call, prints what one run prints, and pauses at the same points every time; a task
@@ -751,35 +751,35 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   finalizer after a task returns, which is the resume's error; the close of a dropped task at the
   next operation, from the host and from inside a Rust function, with its errors dropped and their
   values released; a paused task's close, which leaves the coroutine it resumed dead; and the
-  states a task is checked against. Since M18.6, it also checks a comparison that pauses partway,
+  states a task is checked against. Since M6.4, it also checks a comparison that pauses partway,
   goes on, and is freed when its task is dropped; the operators and formatted fields that get one
   whole budget; how far work can pass a slice's budget; and a pause among finalizers.
   `crates/vm/tests/coroutines.rs` checks `Vm::resume_coroutine` and `Vm::close_coroutine`: each end
   of a resume, each refusal, an internal error, pauses and the statuses scripts see meanwhile, the
   close of a paused coroutine, and a coroutine the host resumed that closes itself.
-- Precompiled chunks, built in M3.12: `crates/lunite/tests/chunks.rs` checks that each
+- Precompiled chunks, built in M3.20: `crates/lunite/tests/chunks.rs` checks that each
   `ChunkMode` reads the kinds of chunk it allows and refuses the other with its message, that a
   refused chunk's message names it as PUC-Rio's does, and that only a state with
   `Libraries::BINARY_CHUNKS` gives its scripts `string.dump` and binary `load`.
   `crates/lunite/tests/hostile_sandbox.rs` checks that a script in a state without the grant
   loads no binary chunk in any mode, and that a chunk whose code breaks a rule of the verifier
   never runs.
-- The clock and the hash seed, built in M3.16: `crates/lunite/tests/clock.rs` checks that
+- The clock and the hash seed, built in M3.15: `crates/lunite/tests/clock.rs` checks that
   `Options` start with no clock, that a state reads the clock its host gave, that states made from
   clones of one `Options` share its clock, and that a state given no clock reads the system's time
   and counts processor time from its own start. Unit tests in `crates/vm/src/clock.rs` check that
   `SystemClock` counts whole seconds and rounds a time before the epoch down, and
   `crates/vm/tests/clock.rs` checks that a native function reads the host's clock each time it
   asks, and none when the host gave none. On `wasm32-unknown-unknown`, where Rust's test harness
-  can't run, M3.17's web runner will check that a state given no seed takes the seed 0 and one
+  can't run, M3.25's web runner will check that a state given no seed takes the seed 0 and one
   given no clock has none; until then a module built for the check runs in a headless browser by
   hand (ADR-0067).
-- The libraries, built in M3.13: `crates/lunite/tests/libraries.rs` checks that `SAFE` is the
+- The libraries, built in M3.21: `crates/lunite/tests/libraries.rs` checks that `SAFE` is the
   default, that no two flags overlap, that `SAFE` and `ALL` hold the flags the sandbox spec lists,
   and how sets combine, come apart, contain each other, and print.
   `crates/lunite/tests/hostile_sandbox.rs` checks the names each set gives a state, as
   [`sandbox.md`](sandbox.md#tests) describes for its invariant 1.
-- The host's modules, built in M3.23: `crates/lunite/tests/modules.rs` checks that `require`
+- The host's modules, built in M3.18: `crates/lunite/tests/modules.rs` checks that `require`
   returns a module the host added, in a state without `package` and before `package.preload`,
   `package.loaded`, and files in one with it; that a source module runs once, gets its name and
   `:host:`, and returns `:host:` the first time; that `nil` loads as `true` and `false` stays
@@ -790,10 +790,10 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   state; and a source module under the memory limit, the instruction limit, and the source
   length. `crates/vm/src/error.rs` checks `Error::ModuleNotFound`'s message with and without what
   the searchers said, and with a name that isn't valid UTF-8.
-- The script crates of a state, built in M14.5, and since M15.8 those of a state for a crate's
+- The script crates of a state, built in M4.4, and since M5.9 those of a state for a crate's
   tests: `crates/lunite/tests/packages.rs`, as [`package.md`](package.md#tests) describes for its
   invariant 2.
-- The room that the API's copies need under the memory limit, built in M18.7:
+- The room that the API's copies need under the memory limit, built in M6.5:
   `crates/lunite/tests/room.rs` checks how many bytes each conversion counts, the first 1,024 that
   need none, how the copies of a list, of a call's values, and of a runtime error's message add up,
   and that each copy gives its room back when its conversion ends or fails, or when the Rust
@@ -804,7 +804,7 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
 - Invariant 1: `using_a_handle_after_its_state_is_dropped_returns_state_dropped` in
   `crates/lunite/tests/handles.rs` keeps a value, a table, a function, a list, and a set, drops
   their state, and checks that each use returns `Error::StateDropped` and each drop does nothing.
-  Since M3.22 it keeps a task too, which it resumes and spawns with the other state, and drops.
+  Since M3.14 it keeps a task too, which it resumes and spawns with the other state, and drops.
   `a_userdata_handle_is_checked_against_its_state` in
   `crates/lunite/tests/userdata.rs` does the same for a userdata's user values.
 - Invariant 2: `using_a_handle_with_another_state_returns_wrong_state` in
@@ -815,4 +815,4 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
 - Invariant 3: the `api` fuzz target calls API functions with generated values and scripts.
 - Invariant 4: the `cargo tree` check in [`../04-quality.md`](../04-quality.md#automated-checks).
 - Invariant 5: `cargo tree -p lunite --edges normal --prefix none` lists no `lunite-jit`, a
-  check that M5.4 adds to the automated checks.
+  check that M17.3 adds to the automated checks.

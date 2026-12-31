@@ -6,12 +6,12 @@ library that goes with it. Coding agents are its readers and writers (ADR-0093: 
 for AI coding agents), so each choice is judged by the tokens it costs and the mistakes it causes. A
 token is a piece of text that a language model reads or writes as one unit.
 
-**No crate reads this syntax yet.** M17.4 to M17.7 build it, and M17.8 moves it into `language.md`
+**No crate reads this syntax yet.** M7.1 to M7.4 build it, and M7.5 moves it into `language.md`
 and deletes this document. Until then, a [translator to today's
 syntax](../../experiments/dense/README.md) runs programs in it. The text describes the language in
 the present tense, as it will be after those tasks.
 
-In M17.3's [test on seven models](../../experiments/tasks/README.md), each one did the tasks for
+In M6.3's [test on seven models](../../experiments/tasks/README.md), each one did the tasks for
 less in Python than in this syntax. On 2026-12-27 the owner chose to go on with it all the same
 (ADR-0106: Lunite keeps the dense syntax). That record also settles the details that were still
 open, and this document holds them.
@@ -23,7 +23,7 @@ open, and this document holds them.
   and says how it is settled here, and what else it could be.
 - A model learns the language from [`experiments/reference.md`](../../experiments/reference.md), a
   page of at most 1,500 tokens, and not from this document. That page is the one that the models of
-  the test read, so it still calls `sum`, `min`, and `max` methods. M17.9 writes the final one.
+  the test read, so it still calls `sum`, `min`, and `max` methods. M7.6 writes the final one.
 
 ## Why this design
 
@@ -39,8 +39,8 @@ write. Four rules settled the rest, in this order:
 4. **When in doubt, refuse.** A form refused today can be allowed later without changing any
    program. A form allowed today can't be taken back.
 
-The cost is that a model's first guess is sometimes refused. The [answers of M17.3's
-test](../../experiments/tasks/README.md) hold each such guess, and M17.10 then allows it or gives it
+The cost is that a model's first guess is sometimes refused. The [answers of M6.3's
+test](../../experiments/tasks/README.md) hold each such guess, and M7.7 then allows it or gives it
 an error that says what to write.
 
 ## Reading the grammar
@@ -748,7 +748,7 @@ print(2 + v)                                  -- error: attempt to perform arith
 
 ## Type annotations
 
-M4.3 builds annotations after this syntax, so M17.3's test didn't use them. The types mean what
+M8.2 builds annotations after this syntax, so M6.3's test didn't use them. The types mean what
 [`types.md`](types.md) says.
 
 ```text
@@ -819,7 +819,7 @@ own metatable is asked before the methods that every map has.
 
 A row that starts with a value and a `.` is a method of that value's type, so `xs.tally()` is
 `list.tally(xs)`. The others are functions. What isn't listed stays as [`stdlib.md`](stdlib.md)
-says, such as `append`, `join`, `upper`, and `math`. M17.7 builds these functions. `dense/`, the
+says, such as `append`, `join`, `upper`, and `math`. M7.4 builds these functions. `dense/`, the
 first of the two dense forms of the [saved programs](../../experiments/programs/README.md), uses
 only `str` and `enum` of them.
 
@@ -916,7 +916,7 @@ print(json({a: fn() 1}))                            -- error: cannot write a fun
 - **Integers above 2^53.** A number without a `.` or an exponent is an integer when 64 bits hold it,
   so every digit of an ID survives. Any other number is the nearest float, as in Lunite's own
   numbers, and one too large for a float is an error. `lunite-json` holds every number as a float
-  today ([`json.md`](json.md#values)), so M17.7 gives it integers first.
+  today ([`json.md`](json.md#values)), so M7.4 gives it integers first.
 - **`null` is `nil`.** So `user.email == nil` is true for a `null` and for a missing key alike. A
   map can't hold `nil`, so its key is dropped, and writing the map again leaves it out. A script
   that must keep each `null` passes `json.null` as `parse`'s second argument.
@@ -929,9 +929,9 @@ print(json({a: fn() 1}))                            -- error: cannot write a fun
 
 ## The variants that were tested
 
-M17.3 gave each task to the models in Python and in this syntax, and to five of the seven in three
+M6.3 gave each task to the models in Python and in this syntax, and to five of the seven in three
 variants of it. No variant was better than this syntax for every model, so no task builds one
-(ADR-0106). The translator reads them all, and M17.2 settled the details below as it was written.
+(ADR-0106). The translator reads them all, and M6.2 settled the details below as it was written.
 ADR-0094 has the first counts of such forms.
 
 ### Indentation in place of braces
@@ -958,7 +958,7 @@ fn count(xs, limit):
 - An `fn` used as a value holds one expression, with or without the `:`. A longer one gets a name
   first, with an `fn` statement.
 - A function has no annotation for its result, because the `:` after its parameters starts its body.
-  M17.3 tested no annotations.
+  M6.3 tested no annotations.
 
 ### No optional spaces
 
@@ -1013,17 +1013,17 @@ one builds it:
 
 | Part | What it needs | Task |
 | :- | :- | :- |
-| `x.f(…)` | An instruction that decides, as it runs, whether `x` holds `f` or its type does | M17.5 |
-| One value for each call, and `a, b = f()` | An instruction that takes one value apart, or keeps a library function's several results | M17.5 |
-| `try` whose body returns or leaves a loop | A protected call that runs in its function's own frame, or a way to pass the exit on | M17.5 |
-| Errors for a field that a list or a string lacks | A check where `__index` finds nothing | M17.5 |
-| Types | [Types](#types), with a type's own name read through `self` | M17.6 |
-| Maps that keep their order, `#m`, their text, and their methods | A new layout for the table's hash part, and a shared metatable for tables that have none | M17.7 |
-| `s[i]`, slices, and `for` over a string | Indexing in the VM that takes an integer | M17.7 |
-| Integers in JSON | An integer value in `lunite-json` | M17.7 |
+| `x.f(…)` | An instruction that decides, as it runs, whether `x` holds `f` or its type does | M7.2 |
+| One value for each call, and `a, b = f()` | An instruction that takes one value apart, or keeps a library function's several results | M7.2 |
+| `try` whose body returns or leaves a loop | A protected call that runs in its function's own frame, or a way to pass the exit on | M7.2 |
+| Errors for a field that a list or a string lacks | A check where `__index` finds nothing | M7.2 |
+| Types | [Types](#types), with a type's own name read through `self` | M7.3 |
+| Maps that keep their order, `#m`, their text, and their methods | A new layout for the table's hash part, and a shared metatable for tables that have none | M7.4 |
+| `s[i]`, slices, and `for` over a string | Indexing in the VM that takes an integer | M7.4 |
+| Integers in JSON | An integer value in `lunite-json` | M7.4 |
 
 The new layout of maps is the largest. Every table in the VM uses it, so it changes the charge for
-each node that [`memory.md`](memory.md) lists. It needs a decision record of its own, and M18.1's
+each node that [`memory.md`](memory.md) lists. It needs a decision record of its own, and M6.7's
 measurements of the interpreter, which come before it in the roadmap.
 
 ## Choices for the owner
@@ -1073,7 +1073,7 @@ them, 36: `sum`, `min`, and `max` are functions, because models called them so.
 | 36 | Functions that ADR-0094 doesn't name, and which are methods | `str`, `map`, `range`, `min`, and `max` are functions, as ADR-0094's `sum` is. `keys`, `values`, `pop`, `pop_first`, `add`, `copy`, `split`, `trim`, `find_all`, and `replace` are methods | Leave them out: a loop or a pattern each time. `xs.max()`, as in the test: 25 first answers wrote `max(…)` |
 | 37 | What `xs.sort()` and `xs.reverse()` return | The list they changed | `nil`, as today and in Python: `xs = xs.sort()` then loses the list |
 | 38 | Are two maps with equal contents equal? | No, only a map and itself, as today | Compare the contents, as Python does: a map could then not be a key, because `==` and a lookup would disagree |
-| 39 | Named arguments, as in `f(x, n = 2)` | None. A parameter such as `{n, m}` takes a map apart | Add them: each call would check names as it runs. In M17.3's test, a model named one only where its answer was a whole program in Python |
+| 39 | Named arguments, as in `f(x, n = 2)` | None. A parameter such as `{n, m}` takes a map apart | Add them: each call would check names as it runs. In M6.3's test, a model named one only where its answer was a whole program in Python |
 | 40 | JSON | Exact 64-bit integers, `null` as `nil`, an error for a key given twice, 128 levels, and the map's order | See [JSON](#json) |
 
 ## Invariants
@@ -1097,9 +1097,9 @@ them, 36: `sum`, `min`, and `max` are functions, because models called them so.
   took out every optional space, and each example still had the same reading. The program isn't in
   the repository. The tests of [`experiments/dense/`](../../experiments/dense/README.md) now run
   each example and each dense program through the translator, with and without optional spaces, and
-  compare what it prints in the same way. M17.4's parser tests replace them.
+  compare what it prints in the same way. M7.1's parser tests replace them.
 - The variants: the same tests run the six programs in each one, and a script for each of the two
   with a form of its own.
-- Invariant 4: M17.5 adds `{` and `}` to the strings that today's test of `%q` reads back.
-- Invariant 5: M17.7 adds a property test, with the documents that `generate_json` in
+- Invariant 4: M7.2 adds `{` and `}` to the strings that today's test of `%q` reads back.
+- Invariant 5: M7.4 adds a property test, with the documents that `generate_json` in
   `lunite-testkit` writes.

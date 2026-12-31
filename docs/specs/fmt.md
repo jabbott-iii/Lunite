@@ -3,9 +3,9 @@
 `lunite-fmt` formats Lua and Lunite source into one consistent layout. It works on the
 lossless tree, keeps every comment, never changes what a program does, and gives the same output
 when run twice. `lunite fmt` rewrites files, and `lunite fmt --check` reports `F` diagnostics
-for files that aren't formatted, so CI can enforce the style. It lands in M7.4–M7.5, after M17.8
+for files that aren't formatted, so CI can enforce the style. It lands in M13.4–M13.5, after M7.5
 has converted every script to the dense syntax (ADR-0094). It writes that syntax's optional spaces,
-because M17.3's test didn't show that models handle the form without them as reliably (ADR-0106).
+because M6.3's test didn't show that models handle the form without them as reliably (ADR-0106).
 
 ## Why a formatter with few options
 

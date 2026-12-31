@@ -16,7 +16,7 @@ commits. Read the rule for each kind of file you touch.
 
 Design and the first test tools: the documents in `docs/` exist, and the Cargo workspace has every
 crate of the crate map in `docs/01-architecture.md` except `lunite-toml` and `lunite-package`,
-which M14.9 and M14.1 add once their decision records are accepted. Each crate holds only its crate
+which M4.1 and M4.2 add once their decision records are accepted. Each crate holds only its crate
 docs, except `lunite-syntax`, which holds source IDs, spans, and line maps (M1.1), the lexer
 (M1.2), the parser's events, the lossless tree built from them, and typed views of its nodes (M1.3),
 the parser, which reads every statement (M1.4) and every expression, with Python's operators and

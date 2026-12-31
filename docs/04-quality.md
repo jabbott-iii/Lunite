@@ -56,30 +56,30 @@ A feature only Lunite has, which Lua 5.5 has no twin for, gets an extension scri
 `tests/extensions/gc/weak.lit` and `weak.out`, written from the specs. An extension script without
 its output, or an output without a script, fails the runner too.
 
-The conformance runner, a Rust test in `crates/lunite/tests/conformance.rs` (M2.14), runs each
+The conformance runner, a Rust test in `crates/lunite/tests/conformance.rs` (M2.18), runs each
 script through the embedding API in a fresh state with hash seed 0 and the standard library, which
-is the base library until M3 builds the rest. Since M3.9, the state has every function of `os` and
+is the base library until M3 builds the rest. Since M3.16, the state has every function of `os` and
 `io` under a read-write file access policy on an empty folder of the run's own, so the files a
 script makes by name go there, as its twin's go to its folder under `lua`; local time is UTC, as
 the state's clock gives it (ADR-0068), and the state has no error sink and no input source, so
-what a script writes to `io.stderr` is dropped and `io.stdin` reads an empty file. Since M3.10,
+what a script writes to `io.stderr` is dropped and `io.stdin` reads an empty file. Since M3.17,
 it also has `package` and `require`, whose loader is a read-only file access policy on the
 script's folder, so a script finds its modules in a folder named after it beside it, such as
 `tests/conformance/require/`, and its twin finds copies of them in a folder beside the twin, such
-as `tests/conformance/reference/require/`, with the extension `.lua`. Since M3.20, it has no limits,
+as `tests/conformance/reference/require/`, with the extension `.lua`. Since M3.22, it has no limits,
 `Limits::none()`, as `lua` has none, so a script gets the `not enough memory` that its twin gets
 (ADR-0075). It names the chunk `@` and the script's file name, captures what the script prints,
 drops the state so that the finalizers that run then print too, and compares the bytes with the
 expected output. It writes each warning into the output as
 `lua -W` writes one to standard error, `Lua warning: ` and the warning, with `@on` and `@off`
 turning warnings on and off, and fails when the output holds `0x` and 12 or more hexadecimal
-digits, a memory address (ADR-0055: every script runs through the embedding API). From M5, it also
+digits, a memory address (ADR-0055: every script runs through the embedding API). From M17, it also
 runs each script with the JIT compiling every function on its first call. That run needs the
 `lunite` crate's `jit` feature, which is off by default (ADR-0022: the JIT is an optional
 feature), so CI will run the runner with the feature on.
 
 The runner's binary pass, `every_conformance_script_prints_what_puc_rio_printed_for_its_twin` in
-`crates/cli/tests/run.rs` (M2.15), runs each conformance script through `lunite run` instead,
+`crates/cli/tests/run.rs` (M2.19), runs each conformance script through `lunite run` instead,
 under the script's file name, as `cargo xtask record` runs each twin, from a copy of the script in
 a folder of its own, where the files it makes go, beside a copy of the folder of the modules it
 requires. It passes
@@ -139,7 +139,7 @@ git diff tests/conformance/logs/
 A state's process takes at most 3 times the state's memory limit
 ([`specs/sandbox.md`](specs/sandbox.md#what-the-memory-limit-bounds)). No test can count the bytes
 that Lunite asks the system for, because a counting allocator needs `unsafe`, which the workspace
-forbids. So `crates/lunite/tests/process_memory.rs` (M18.7) reads from Linux the most memory that a
+forbids. So `crates/lunite/tests/process_memory.rs` (M6.5) reads from Linux the most memory that a
 process ever had, `VmHWM` in `/proc/self/status`, and runs each script in a process of its own,
 because that number never falls.
 
@@ -190,18 +190,18 @@ published (M0.2):
   each nested expression counts against. The property tests of `lunite-syntax` and the fuzzer
   share it, and the fuzzer makes each `Source` it needs with `Source::from_seed`, which gives the
   choices of a property test's case with the same seed;
-- a generator of valid TOML documents, `generate_toml` (M14.9), which writes every kind of key,
+- a generator of valid TOML documents, `generate_toml` (M4.1), which writes every kind of key,
   string, number, date and time, array, and table that TOML 1.0.0 has, with comments, blank lines,
   and line feeds or carriage returns and line feeds between lines, under a depth limit of three.
   The property tests of `lunite-toml` and the `toml` fuzz target share it;
-- a generator of valid JSON documents, `generate_json` (M6.9), which writes every kind of value,
+- a generator of valid JSON documents, `generate_json` (M12.9), which writes every kind of value,
   escape, number, and whitespace that RFC 8259 has, with arrays and objects at most three levels
   deep and no key twice in an object. The property tests of `lunite-json` and the `json` fuzz target
   share it;
 - `expected_from_twin`, which gives what a conformance script must print from the output PUC-Rio
   recorded for its twin, with each `.lua` as `.lit` (ADR-0092). The conformance runner, its binary
   pass, and `lunite-webtest` share it;
-- `wrong_counts` (M18.6), which holds 14 scripts, each with the exact number of instructions and
+- `wrong_counts` (M6.4), which holds 14 scripts, each with the exact number of instructions and
   work units that it takes, and gives a line for each that takes another number. Between them, the
   scripts do every kind of work that counts work units
   ([`specs/sandbox.md`](specs/sandbox.md#work-units)). A test of `lunite` runs them on every target
@@ -292,7 +292,7 @@ counters while a program runs. It makes up for that in three ways:
   valid input
   reaches, such as the compact tree that the compiler reads, and an edited one reaches the parser's
   recovery from each error, or each refusal of the chunk reader and the verifier.
-- **Differential checks:** from M5.8, it will run each program interpreted and with the JIT forced
+- **Differential checks:** from M17.7, it will run each program interpreted and with the JIT forced
   on, and report any difference.
 
 A target fails an input when it panics, crashes the process, or runs longer than the time limit,
@@ -308,7 +308,7 @@ parent reads from `/proc/<pid>/stat` in steps of 10 ms. A child that the system 
 waits for the disk or while other programs use every processor, uses none of its limit, so a busy
 machine doesn't turn a fast input into a hang. By the wall clock, fast inputs once failed while
 swap kept the disk busy, most likely because a write that grows the progress file waited more than
-a second (see M2.16 in the [roadmap](roadmap.md)). A child that sleeps for 30 times the time limit
+a second (see M2.21 in the [roadmap](roadmap.md)). A child that sleeps for 30 times the time limit
 without progress, 30 s by default, is stopped too, and its input is reported as `stalled`, so a
 child that waits forever, for a lock or a read that never ends, can't stop the fuzzer. Only the time
 that `/proc/<pid>/stat` shows the child sleeping, in its state `S`, counts toward a stall. Time it
@@ -318,9 +318,9 @@ so a long gap while the parent itself was held up counts as no more than that. O
 limits count wall-clock time, because `std` can't read another process's CPU time or state there.
 
 The targets that check Lunite's code today are in `fuzz/src/syntax.rs` (M1.9),
-`fuzz/src/compiler.rs` (M2.16), `fuzz/src/interpreter.rs` (M3.25), `fuzz/src/chunk.rs`
-(M3.12), `fuzz/src/toml.rs` (M14.9), `fuzz/src/json.rs` (M6.9), and `fuzz/src/metadata.rs`
-(M14.10). Each target that reads Lua source or a precompiled chunk reads each input under the
+`fuzz/src/compiler.rs` (M2.21), `fuzz/src/interpreter.rs` (M3.6), `fuzz/src/chunk.rs`
+(M3.20), `fuzz/src/toml.rs` (M4.1), `fuzz/src/json.rs` (M12.9), and `fuzz/src/metadata.rs`
+(M4.5). Each target that reads Lua source or a precompiled chunk reads each input under the
 default limits of a sandbox, except that `interpreter` and `chunk` count the memory of reading it
 against their own memory limit:
 
@@ -333,7 +333,7 @@ against their own memory limit:
   byte, that each diagnostic and each edit of its fixes lies within the input, that the
   compact tree is built exactly when the input has no error, and that the compiler resolves the
   names of each compact tree it builds the same way twice (M2.5), and compiles it the same way
-  twice (M2.6).
+  twice (M2.7).
 - `compiler` lexes and parses the input as `parser` does, and compiles each input with no error.
   It checks every prototype of the code against the rules of the verifier, as
   [`specs/bytecode.md`](specs/bytecode.md#verifier) lists them, both itself and by running the
@@ -349,7 +349,7 @@ against their own memory limit:
 - `interpreter` runs the input in a new state with the base, string, table, `list`, `tuple`, `set`,
   `math`, `utf8`, `coroutine`, and `debug` libraries, the time functions of `os`, and `io` and
   `package` with no file access, under a memory limit of 1 MiB and an instruction limit of 40,000
-  instructions and work units for each call (M3.2, M18.6), so that a program that loops forever, as
+  instructions and work units for each call (M3.5, M6.4), so that a program that loops forever, as
   many generated programs do, stops at a limit. So does a pattern that makes the matcher backtrack,
   since each of its steps is a work unit (ADR-0060: the string functions count their work, and the
   fuzzer runs the string library), and so does a table function given a long range, since each
@@ -359,7 +359,7 @@ against their own memory limit:
   ready for another call however a call ends, releases each call's results or error value, releases
   the function, and runs a collection. It checks that no step gives an internal error, which only a
   bug in Lunite raises, and that the heap counts no more bytes than the memory limit after each call
-  and after the collection. A hang shows work that the instruction limit doesn't count. Since M18.6,
+  and after the collection. A hang shows work that the instruction limit doesn't count. Since M6.4,
   all work that grows with its data counts (ADR-0107: a work unit for each 64 bytes that an operator
   copies or compares, and counts for compiling, collections, and caught errors). In a debug build on
   an Intel Core i7-11800H, the slowest of 271 scripts, most of them a loop of one kind of operation,
@@ -440,7 +440,7 @@ next, because a child runs many inputs, and shrinking runs one again alone.
 
 ### `lunite-webtest`
 
-The WebAssembly test module of the browser harness, in `xtask/webtest/` (M3.17). Rust's test harness
+The WebAssembly test module of the browser harness, in `xtask/webtest/` (M3.25). Rust's test harness
 can't run in a browser, so this module, built for `wasm32-unknown-unknown`, runs the conformance and
 extension scripts, the saved fuzz inputs, the stored collection logs, the test kit's counted
 scripts, and a script crate through `lunite`'s API, and reports each result to the page that loaded
@@ -459,11 +459,11 @@ settles how it reports and what it leaves out:
   input of the `chunk` target as a precompiled chunk, and passes it when it doesn't trap. It
   reports the inputs of the fuzzer's two fixtures, and `io.lit`, `os.lit`, and `files.lit`, which
   open files, as skipped.
-- It runs the test kit's counted scripts as one case (M18.6), which it reports as
+- It runs the test kit's counted scripts as one case (M6.4), which it reports as
   `crates/testkit/src/units.rs`. It finds the least instruction limit under which each script ends,
   each time in a fresh state with the hash seed 0, every library, a clock fixed at the start of
   1970, and no other limit.
-- It uses a script crate last (M14.8): `lunite-fixture`, in `xtask/webtest/fixture/`, which it
+- It uses a script crate last (M4.7): `lunite-fixture`, in `xtask/webtest/fixture/`, which it
   depends on, as any host depends on a script crate, so Cargo compiles the crate's modules into it.
   A script requires the root module and the exported one, and is refused the private one. It runs
   twice, each time in a state with the default options and the hash seed 0, which has no file
@@ -511,7 +511,7 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
     (ADR-0079: an output sink may stop the script).
   - On `aarch64-pc-windows-msvc`, the toolchain's `llvm-profdata` merges none of the profiles that
     the target's programs write, so no CI job measures coverage there, and the tests in
-    `xtask/tests/coverage.rs` that measure a workspace are left out on it (M3.18).
+    `xtask/tests/coverage.rs` that measure a workspace are left out on it (M3.26).
 - `cargo xtask record [script]` (M0.5): runs PUC-Rio Lua 5.5.1 on the reference scripts in
   `tests/conformance/reference/`, or on the one script named, and saves what each prints to
   standard output in a `.out` file beside it, such as `goto.out` for `goto.lua`. It reads the
@@ -520,7 +520,7 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
   - It runs each script as `lua -E goto.lua` from that folder, so Lua names the chunk `goto.lua`,
     as the twins require. `-E` makes Lua ignore `LUA_INIT`, `LUA_PATH`, and its other
     environment variables, which could change what a script prints, and each script reads an empty
-    standard input. Since M3.9, it sets `TZ=UTC`, so a twin's local time is UTC, as the
+    standard input. Since M3.16, it sets `TZ=UTC`, so a twin's local time is UTC, as the
     conformance runner's state has it (ADR-0068).
   - A named script must be one of the `.lua` files in `tests/conformance/reference/`, so it
     refuses the Lunite script `tests/conformance/goto.lit`.
@@ -540,7 +540,7 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
 - `cargo xtask fuzz [arguments]` (M0.4): builds `lunite-fuzz` and runs it with the arguments
   after `fuzz`, as the section above describes, and exits with its status. Unlike the other tasks,
   it leaves the report to the fuzzer.
-- `cargo xtask test --target <triple>` (M3.17): runs the tests on any target in
+- `cargo xtask test --target <triple>` (M3.25): runs the tests on any target in
   [`03-platforms.md`](03-platforms.md#how-tests-run-on-each-target), natively, in the Android
   emulator or on a device, in the iOS simulator, or in a headless browser through the harness
   above, and exits with status 1 unless every test passes.
@@ -578,7 +578,7 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
     out, and the counts of cases passed, failed, and skipped. The run fails when a case fails, when
     the module traps, when the browser exits before the page posts the end, and when the browser
     sends nothing for 60 s, the time limit that stops a script that never ends.
-- `cargo xtask bench` (M5.1): runs each script in `benches/lua/` on Lunite, and its Lua 5.5
+- `cargo xtask bench` (M6.8): runs each script in `benches/lua/` on Lunite, and its Lua 5.5
   twin in `benches/lua/reference/` on PUC-Rio Lua 5.5.1, and reports the median of several runs.
 
 ## The website
@@ -635,7 +635,7 @@ The domain and the Pages source, "GitHub Actions", are in the repository's setti
 - **AI models:** the table's last four rows, in `<tbody id="agents">`, hold results of
   [the test on AI models](../experiments/tasks/README.md): how often the models were right in each
   language, on the first try and within five, the tokens in the tasks' solutions, and the price.
-  `data-planned` in a row holds the number of the syntax that M17 builds, whose bar is striped.
+  `data-planned` in a row holds the number of the syntax that M7 builds, whose bar is striped.
   These rows are written by hand, and `xtask/tests/site.rs` compares their graphs with that page.
 - **Layout:** each part of a section is as wide as the section, an example's window and its code
   included. Every text has a contrast of at least 4.5 to 1 with what is behind it, and no page is
@@ -744,7 +744,7 @@ cargo tree --workspace --edges normal,build,dev --target all --prefix none
 ```
 
 The last command must list only Lunite's own crates, and CI fails when it lists any other
-package. Once M7 lands, `lunite fmt --check` and
+package. Once M13 lands, `lunite fmt --check` and
 `lunite lint` also check every Lunite script in `tests/` and `benches/`, skipping the Lua 5.5
 twins in `reference/` folders.
 
@@ -794,7 +794,7 @@ covers `x86_64-unknown-linux-gnu`:
 | Coverage (Windows) | `windows-latest` | `cargo xtask coverage` |
 | Coverage (macOS) | `macos-latest` | `cargo xtask coverage` |
 
-The Fuzz job starts from seed 0 each time, so it makes nearly the same inputs on every run. M18.5
+The Fuzz job starts from seed 0 each time, so it makes nearly the same inputs on every run. M6.13
 adds a workflow that fuzzes each target every night from a new seed. GitHub turns off a scheduled
 workflow in a public repository after 60 days without activity there, so the owner turns it on again
 after a long break.
@@ -808,7 +808,7 @@ prints the emulator's log when a step fails. GitHub's AArch64 runners give no KV
 job only builds the test programs, and the owner runs them on a device before each release
 (ADR-0077: build the `aarch64-linux-android` tests in CI without running them), as
 [`03-platforms.md`](03-platforms.md#what-each-target-needs) explains. The iOS job boots the first
-iPhone simulator that Xcode lists. From M13.6 on, each JIT target also runs the forced pass and a
+iPhone simulator that Xcode lists. From M18.6 on, each JIT target also runs the forced pass and a
 short differential fuzz run. The owner makes each job required before a merge to `main`. CI never
 installs PUC-Rio Lua: it compares against the recorded `.out` files.
 

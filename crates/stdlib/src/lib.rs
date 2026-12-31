@@ -6,13 +6,13 @@
 //! `coroutine` libraries and the time functions of `os` in each state, and `io`, the rest of `os`,
 //! `package`, and `debug` in each state its host grants them.
 //!
-//! The base library is built (M2.13), with `format` (M3.4), the string library's functions from
-//! `byte` to `upper` (M3.3), with `format` (M3.4), `pack`, `packsize`, and `unpack` (M3.5), and
-//! `join` (M3.15), the table library (M3.6), the `math` and `utf8` libraries (M3.7), the
-//! `coroutine` library (M3.8), the `list`, `tuple`, and `set` libraries (M3.15), the `io` and
-//! `os` libraries, with `dofile` and `loadfile` (M3.9), the `package` library and `require`
-//! (M3.10), the modules a host adds for `require` (M3.23), the modules of script crates (M14.5),
-//! and the `debug` library (M3.11), as the [roadmap] lists.
+//! The base library is built (M2.17), with `format` (M3.8), the string library's functions from
+//! `byte` to `upper` (M3.7), with `format` (M3.8), `pack`, `packsize`, and `unpack` (M3.9), and
+//! `join` (M3.11), the table library (M3.10), the `math` and `utf8` libraries (M3.12), the
+//! `coroutine` library (M3.13), the `list`, `tuple`, and `set` libraries (M3.11), the `io` and
+//! `os` libraries, with `dofile` and `loadfile` (M3.16), the `package` library and `require`
+//! (M3.17), the modules a host adds for `require` (M3.18), the modules of script crates (M4.4),
+//! and the `debug` library (M3.19), as the [roadmap] lists.
 //!
 //! # The parts
 //!

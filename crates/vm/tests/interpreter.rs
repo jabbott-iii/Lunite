@@ -227,7 +227,7 @@ fn a_chunk_returns_its_values() {
 #[test]
 fn lfalseskip_puts_false_and_skips_the_next_instruction() {
     // The compiler emits `LFALSESKIP` only for a comparison used as a value, which can't run until
-    // M2.9, so the test builds the code by hand.
+    // M2.10, so the test builds the code by hand.
     let mut prototype = Prototype::default();
     prototype.code = [
         Instruction::LoadTrue { dst: 0 },
@@ -818,13 +818,13 @@ fn jumps_run_without_tests() {
 
 #[test]
 fn a_field_with_a_spec_is_formatted_by_its_spec() {
-    // M3.4 runs `FORMAT`, which raised `Error::NotRunYet` before it (ADR-0047, ADR-0061).
+    // M3.8 runs `FORMAT`, which raised `Error::NotRunYet` before it (ADR-0047, ADR-0061).
     returns(r#"local a = 1 return f"{a:>3}""#, &["\"  1\""]);
 }
 
 #[test]
 fn an_f_string_writes_a_collection_s_elements() {
-    // M3.15 writes the text of a list, a tuple, or a set (ADR-0063). M2.18 runs the instructions of
+    // M3.11 writes the text of a list, a tuple, or a set (ADR-0063). M2.13 runs the instructions of
     // lists and tuples.
     returns(r#"local xs = [1] return f"{xs}""#, &["\"[1]\""]);
     returns(r#"local t = (1,) return f"{t!r}""#, &["\"(1,)\""]);
@@ -832,7 +832,7 @@ fn an_f_string_writes_a_collection_s_elements() {
 
 #[test]
 fn an_f_string_names_a_table_or_a_function_by_its_object_id() {
-    // M2.13 gives each object its ID the first time its text is asked for (ADR-0019). Since M3.4,
+    // M2.17 gives each object its ID the first time its text is asked for (ADR-0019). Since M3.8,
     // each field is written when it is evaluated, from left to right, so `t` is asked first and
     // gets ID 1 (ADR-0061).
     returns(

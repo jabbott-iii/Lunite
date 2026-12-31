@@ -20,7 +20,7 @@
 //!   document: natively, on Android through `adb`, in the iOS simulator, or in a headless browser.
 //!   It exits with status 1 unless every test passes. The [`test`](mod@test) module describes how.
 //!
-//! The task that a later roadmap task adds is `bench` (M5.1), as the [roadmap] lists.
+//! The task that a later roadmap task adds is `bench` (M6.8), as the [roadmap] lists.
 //!
 //! # Output
 //!

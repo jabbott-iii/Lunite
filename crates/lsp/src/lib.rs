@@ -2,7 +2,7 @@
 //! Server Protocol (LSP) client auto complete, diagnostics, navigation, renaming, and formatting,
 //! as the [language server spec] describes.
 //!
-//! The crate holds no code yet. Milestone M9 of the [roadmap], which brings auto complete and live
+//! The crate holds no code yet. Milestone M15 of the [roadmap], which brings auto complete and live
 //! diagnostics to editors, builds it.
 //!
 //! [language server spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/lsp.md

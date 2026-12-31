@@ -1,5 +1,5 @@
 //! Folded and unfolded constant expressions give the same values when the VM runs them (ADR-0045:
-//! M2.6 checked folding with an evaluator of its own, and M2.9 runs the same comparison through
+//! M2.7 checked folding with an evaluator of its own, and M2.10 runs the same comparison through
 //! the VM's operators).
 //!
 //! Each case is an expression of literals, generated as `crates/compiler/tests/folding.rs`

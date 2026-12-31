@@ -6,7 +6,7 @@
 //! There, the toolchain's `llvm-profdata` merges no profile that a test program writes: it
 //! reports `malformed instrumentation profile data: symbol name is empty` for each one, and CI
 //! measures coverage on x86-64 Linux, x86-64 Windows, and macOS only. The owner chose to leave the
-//! tests that measure a workspace out there until a toolchain merges those profiles (M3.18).
+//! tests that measure a workspace out there until a toolchain merges those profiles (M3.26).
 
 use std::fs;
 use std::path::{Path, PathBuf};

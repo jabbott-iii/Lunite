@@ -5,7 +5,7 @@ memory alive by accident, in Lunite code. Each rule has an `L` code, a default
 severity, and a test, and reads the shared model of [`analysis.md`](analysis.md) and the types of
 [`types.md`](types.md). Users turn rules off or change their severity in the `[lints]` table of
 `Lunite.toml`, or suppress one line with a comment
-([`diagnostics.md`](diagnostics.md)). It lands in M7.1–M7.3.
+([`diagnostics.md`](diagnostics.md)). It lands in M13.1–M13.3.
 
 ## Why a linter separate from the type checker
 
@@ -36,10 +36,10 @@ data stays invisible to them; the loop collector frees those too
 No rule checks these habits (ADR-0096: drop the tools for Lua's comments and positions). Each is a
 call or an index that is right in Lua and runs without an error in Lunite, but means something else,
 because positions count from 0 and ranges stop before their end (ADR-0023). `lunite primer` names
-each one, and its test reads this table, which goes when M17.9 rewrites the primer.
+each one, and its test reads this table, which goes when M7.6 rewrites the primer.
 
-Python's `True`, `False`, and `None` need no rule: from M4.6 on, the compiler refuses a read of an
-undeclared name in every chunk (ADR-0086: Lunite is strict only), with M15.2's hint.
+Python's `True`, `False`, and `None` need no rule: from M8.3 on, the compiler refuses a read of an
+undeclared name in every chunk (ADR-0086: Lunite is strict only), with M5.2's hint.
 
 | What the code assumes | What the code writes | What Lunite does |
 | :- | :- | :- |

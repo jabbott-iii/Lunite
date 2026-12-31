@@ -2,8 +2,8 @@
 
 ADR-0094 replaces the syntax with a dense one made of constructs that models know. It counts the
 tokens of six small programs; a token is a piece of text that a model reads or writes as one unit.
-This folder holds the programs for the [roadmap](../../docs/roadmap.md)'s M17.1, which checked the
-grammar against them, and M17.2, whose [translator](../dense/README.md) runs them.
+This folder holds the programs for the [roadmap](../../docs/roadmap.md)'s M6.1, which checked the
+grammar against them, and M6.2, whose [translator](../dense/README.md) runs them.
 
 | Folder | What it holds |
 | :- | :- |
@@ -25,7 +25,7 @@ grammar against them, and M17.2, whose [translator](../dense/README.md) runs the
 
 ## Mistakes corrected in the dense forms
 
-ADR-0094 counted the dense forms before anything had parsed them. M17.1 found these mistakes and
+ADR-0094 counted the dense forms before anything had parsed them. M6.1 found these mistakes and
 corrected them on 2026-12-26:
 
 - Both copies of `path_search.txt` left out the check that a position isn't negative. A negative
@@ -61,7 +61,7 @@ changes made both dense forms longer, by 16 and 38 tokens.
 | `dense-library/` | 847 | 737 | 809 |
 | `python/` | 1,060 | | 1,060 |
 
-M17.2 also wrote the programs of `dense-library/` in the two variants that change the grammar, in
+M6.2 also wrote the programs of `dense-library/` in the two variants that change the grammar, in
 `experiments/dense/tests/programs/`, where they still call `sum` as a method. Neither saves a token
 on these six: indentation takes 855, and symbols take 851.
 

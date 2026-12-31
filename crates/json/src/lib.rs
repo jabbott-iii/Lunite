@@ -3,8 +3,8 @@
 //!
 //! It depends on nothing but the standard library, because Lunite uses no third-party code
 //! (ADR-0002). `lunite-package` reads the output of `cargo metadata` with it, and the command line
-//! will write its errors with it, from M15.5. It will also frame the messages of the Language
-//! Server Protocol and the Debug Adapter Protocol, from M9.1. Lunite's [design document] for the
+//! will write its errors with it, from M5.5. It will also frame the messages of the Language
+//! Server Protocol and the Debug Adapter Protocol, from M15.1. Lunite's [design document] for the
 //! crate says why it is built this way.
 //!
 //! # The parts

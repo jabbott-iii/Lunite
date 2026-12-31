@@ -30,7 +30,7 @@ const ID_SIZE: usize = 60;
 
 /// The options a state is made with.
 ///
-/// More will come, such as the JIT mode (M5.4), so a host starts from [`Options::default`] and
+/// More will come, such as the JIT mode (M17.3), so a host starts from [`Options::default`] and
 /// changes what it needs:
 ///
 /// ```

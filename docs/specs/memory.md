@@ -9,7 +9,7 @@ freed memory (ADR-0011: the heap is safe Rust, with generational handles). Bytes
 fixed charges, so collections fall at the same points on every target, and each collection's
 finalizers run in the call that ran it (ADR-0021: instructions are limited per call, a collection's
 finalizers included, and bytes are counted alike on every target). `lunite-vm` implements it:
-the counted heap in M2.2, and the loop collector in M2.17. `lunite-jit` and `lunite-stdlib`
+the counted heap in M2.2, and the loop collector in M2.12. `lunite-jit` and `lunite-stdlib`
 follow its rules.
 
 ## Why reference counting with a loop collector
@@ -44,13 +44,13 @@ list of dying ones, whose objects' counts have reached zero and wait to be freed
 | Threads | A coroutine's stack and frames | Yes |
 | Classes and instances | A class's methods and field layout, and an instance's fields (ADR-0007) | Yes |
 
-Built in M2.2 as `lunite_vm::Arena`, with this slot and handle. M2.10 keeps the mark for
+Built in M2.2 as `lunite_vm::Arena`, with this slot and handle. M2.11 keeps the mark for
 finalization in `link`, which a live slot doesn't otherwise use: while an object is marked, its
-`link` is the position, plus one, of its entry in the heap's list of marks. M2.17 added the loop
+`link` is the position, plus one, of its entry in the heap's list of marks. M2.12 added the loop
 collector's field, `collector`, which takes the 4 bytes of padding that every kind of object's slot
 had on a 64-bit target, so no object's charge changed: it is 0, or 1 while the object is in the
 list of candidates, or, during a collection, the position plus 2 of the object's entry in the
-collector's table. M2.13 keeps the flag for an object ID in the top bit of `collector`, because the
+collector's table. M2.17 keeps the flag for an object ID in the top bit of `collector`, because the
 slot has no padding left and a native function's 24-byte charge is its whole slot; the collector
 reads and writes its field without that bit, so a collection's table holds at most 2^31 − 2
 entries (ADR-0054).
@@ -106,18 +106,18 @@ enum Value {
 ```
 
 A `Value` is 16 bytes, the same size as PUC-Rio's. Lunite has no light userdata, because it has
-no C API (ADR-0017). Types and their instances appear as variants of their own in M17.6 (ADR-0094:
+no C API (ADR-0017). Types and their instances appear as variants of their own in M7.3 (ADR-0094:
 `type` declares a type).
 
 Built in M2.3 as `lunite_vm::Value`, with `Nil`, `Boolean`, `Integer`, `Float`, and `String`,
-and M2.4 added `Table`. M2.8 added `Function`, for a Lua closure; `Native`, for a native function,
+and M2.4 added `Table`. M2.9 added `Function`, for a Lua closure; `Native`, for a native function,
 which has an arena of its own, so a handle alone doesn't say which arena it names; and
 `Unassigned`, the mark that `UNASSIGN` puts in the register of a function-wide local that no
 assignment has reached yet. No script sees `Unassigned`: `CHECKASSIGNED` raises an error when it
 reads one ([`bytecode.md`](bytecode.md#function-wide-locals-and-global-declarations)), and it holds
-no object. M2.18 added `List`, `Tuple`, and `Set`; a list and a tuple name slots of the same arena.
-M2.12 added `Thread`, a coroutine (ADR-0053: coroutines as states the one loop switches between).
-M3.26 added `Userdata`, which holds a host's Rust value.
+no object. M2.13 added `List`, `Tuple`, and `Set`; a list and a tuple name slots of the same arena.
+M2.16 added `Thread`, a coroutine (ADR-0053: coroutines as states the one loop switches between).
+M3.2 added `Userdata`, which holds a host's Rust value.
 Each later task adds the variant of the object it builds, so the enum is `#[non_exhaustive]` until
 the last one joins. `lunite_vm::Heap` implements `Arenas` with
 `Value` as its counted reference.
@@ -136,8 +136,8 @@ Lunite shows the object's ID instead (ADR-0019: objects print as IDs, never addr
 - IDs depend only on the order of requests, so they repeat from run to run with the rest of the
   program (see "Determinism" below).
 
-Built in M2.13 as `Heap::object_id`, which `tostring`, `print`, and f-strings ask, as described
-here, for tables, Lua and native functions, and threads; M3.4 extended it to strings, lists,
+Built in M2.17 as `Heap::object_id`, which `tostring`, `print`, and f-strings ask, as described
+here, for tables, Lua and native functions, and threads; M3.8 extended it to strings, lists,
 tuples, and sets for `%p`, whose slots take the same flag. Two short strings with the same bytes are
 one interned string, so they share one ID, while two long strings are two objects with two IDs. The
 side table is a hash table keyed by the object, never walked, so its order never shows, and each
@@ -160,9 +160,9 @@ Copying a value into one of these increments its count, and overwriting or dropp
 it. The string intern table names its strings without counting them: a short string leaves it when
 its last counted reference goes ([`vm.md`](vm.md#strings)). So does the list of open upvalue cells:
 a cell that every closure let go of is freed while its local's frame still runs, and the next
-closure that captures the local gets a new cell (M2.8). Each closure holds a counted reference to
+closure that captures the local gets a new cell (M2.9). Each closure holds a counted reference to
 its prototype and to each of its cells, and each prototype to its constants and to the prototypes
-of the functions nested in it. Since M2.12, a cell open on a coroutine's local holds a counted
+of the functions nested in it. Since M2.16, a cell open on a coroutine's local holds a counted
 reference to the coroutine, whose stack holds the local, so the coroutine lives while a closure can
 read it; a cell open on the main thread's local holds none (ADR-0053). A thread holds a counted
 reference to each value of its stack and of its comparisons in progress, and to the error that
@@ -181,7 +181,7 @@ When a count reaches zero:
    clears its slot, raises the slot's generation, and puts the slot on the free list. Then it
    decrements each value the object held, which can add more objects to the dying lists.
 
-M2.2 built the second step, and M2.10 the first.
+M2.2 built the second step, and M2.11 the first.
 
 The dying lists are the freeing loop's work list. They link the dying slots through the slots
 themselves, so freeing uses no recursion and allocates nothing: freeing a linked list of ten million
@@ -192,9 +192,9 @@ to it is already stale.
 
 `lunite_vm::Heap` takes from its arenas in the order of the table in "Objects and arenas":
 strings, prototypes, tables, lists and tuples, sets, closures, native functions, upvalue cells,
-userdata, then threads (M2.4, M2.8, M2.12, M2.18, M3.26). A freed table decrements its metatable,
+userdata, then threads (M2.4, M2.9, M2.16, M2.13, M3.2). A freed table decrements its metatable,
 each value it held, and the key of each entry it hadn't deleted, apart from the weak ones it never
-counted (M2.10); a freed prototype its constants and its children; a freed closure its prototype and
+counted (M2.11); a freed prototype its constants and its children; a freed closure its prototype and
 its cells; a freed cell that was closed its value, and one that was open its coroutine; a freed
 userdata its metatable and its user values, and drops its hold on the host's Rust value; and a freed
 thread the values of its stack and its comparisons, and its error. No cell is open on a thread its
@@ -231,20 +231,20 @@ Two more rules hold for every finalizer:
   `error in __gc (attempt to call a number value)`. The warning goes to the warning sink the host
   set on the state, a closure that gets each whole warning, and a state without one drops it, as
   `lua` drops warnings until a script calls `warn("@on")` (ADR-0048: warnings go to a sink the host
-  sets). PUC-Rio's `luaE_warnerror` sends the same text in pieces. Since M18.7, the copy of the
+  sets). PUC-Rio's `luaE_warnerror` sends the same text in pieces. Since M6.5, the copy of the
   message needs room under the memory limit, and counts one work unit for each 64 bytes, with or
   without a sink.
 
-Built in M2.10 as described here, for objects freed by counting, and in M2.17 for the objects a
+Built in M2.11 as described here, for objects freed by counting, and in M2.12 for the objects a
 loop collection queues, which wait for the next safe point of the call that ran the collection: the
 safe point after the instruction that called `collectgarbage`, or after the instruction whose safe
-point ran the schedule, or before `Vm::collect` returns; and in M3.2 for the finalizers a limit
+point ran the schedule, or before `Vm::collect` returns; and in M3.5 for the finalizers a limit
 leaves. The code settled what the design left open:
 
 - **Marking.** `Heap::set_metatable` marks a table when the metatable's `__gc` isn't `nil` at that
-  moment, unless the table is marked already or the state is being dropped, and since M3.26 a
+  moment, unless the table is marked already or the state is being dropped, and since M3.2 a
   userdata the same way. The heap keeps a list of the marked objects in the order they were marked,
-  which dropping the state reads, and M2.17's collector will. An entry whose object was since queued
+  which dropping the state reads, and M2.12's collector will. An entry whose object was since queued
   or freed stays until the list is full, when the list drops such entries, if they are at least half
   of it, before it grows.
 - **The queue.** An object marked for finalization whose count reaches 0 loses its mark and goes to
@@ -259,7 +259,7 @@ leaves. The code settled what the design left open:
   Held entries stay at the front, and the safe points take only the entries behind them, so the
   objects a later call queues still run at its safe points. `Heap::collect` and `Vm::collect` let
   the held entries run again, first, and a limit that stops a finalizer holds the rest once more.
-  Since M18.7, the queue is held too when the system refuses the memory that running it needs before
+  Since M6.5, the queue is held too when the system refuses the memory that running it needs before
   a finalizer starts: for the list of suspended frames, or for the look at weak tables below. The
   call goes on then, since no script asked for that memory.
   `Vm::collect` runs the queue before its collection and again after it, so the held finalizers run
@@ -270,13 +270,13 @@ leaves. The code settled what the design left open:
   counts as one of the 200 nested calls of [`vm.md`](vm.md#metamethods), so one that a safe point
   meets at that limit gives the warning `error in __gc (C stack overflow)`. An error stops it,
   releases what its frames held, and becomes a warning; the script goes on.
-- **Work units.** Since M18.6, each finalizer counts one work unit before it runs, on top of its
+- **Work units.** Since M6.4, each finalizer counts one work unit before it runs, on top of its
   instructions, because a native one runs none (ADR-0107: one work unit for each 64 bytes in the VM,
   and counts for collections and finalizers). One that the limit has no unit for is held with the
   rest.
 - **No collection inside a finalizer.** While a finalizer runs, the schedule runs no collection and
   `Heap::collect` returns `false` without running one, as PUC-Rio Lua 5.5.1 runs no collector step
-  and makes `collectgarbage` return `fail` there (M2.17).
+  and makes `collectgarbage` return `fail` there (M2.12).
 - **Weak values first.** Before a finalizer runs, its object, the other objects waiting in the queue
   behind it, and every object that only those reach leave every table of weak values, as §2.5.4 of
   the manual says; they leave tables of weak keys only when they are freed (ADR-0049: §2.5.4 for
@@ -285,7 +285,7 @@ leaves. The code settled what the design left open:
   have left, so a batch of finalizers takes one look. Holding the queue forgets which have left, so
   the held finalizers take a look of their own when they run. A state with no table of weak values
   skips the look. The finalizers that run when the state is dropped take nothing out, as `lua_close`
-  takes nothing out. Since M18.7, an object leaves the queue only after its look, so one whose look
+  takes nothing out. Since M6.5, an object leaves the queue only after its look, so one whose look
   the system refuses is still there for the next collection.
 
 ### Recursion without a loop
@@ -349,20 +349,20 @@ counts in a table of its own, so the real counts never change during a collectio
 The collector needs no list of roots, because every place that holds a value holds a count. A value
 the host holds through the embedding API keeps its count, so the collector never frees it.
 
-Built in M2.17 as `Heap::collect` in `crates/vm/src/collector.rs`, as described here. The code
+Built in M2.12 as `Heap::collect` in `crates/vm/src/collector.rs`, as described here. The code
 settled what the design left open:
 
 - **Which objects.** Tables, lists, tuples, sets, Lua functions, native functions, the cells of
   captured locals, and threads can be in a loop, as `lunite_vm::Collectable` names them; a
-  native function refers to the values it holds, since M3.3 (ADR-0060: native functions hold
+  native function refers to the values it holds, since M3.7 (ADR-0060: native functions hold
   values), and can be an ephemeron key. A list or a tuple refers to its values, and a set
   to its members, and a tuple, which never changes, is in a loop only through a list or a table
-  that holds it. Strings and prototypes are never visited. Threads joined in M2.12: a thread refers
+  that holds it. Strings and prototypes are never visited. Threads joined in M2.16: a thread refers
   to its stack's values, its comparisons' values, and its error, while it waits, and a cell open on
   a coroutine's local refers to the coroutine, so a coroutine whose function refers to the
   coroutine is freed by a collection (ADR-0053). The running thread's parts are the state's own,
   so its object refers to nothing, and its values live on through their counts. Userdata joined in
-  M3.26: a userdata refers to its metatable and its user values, but never to a handle inside the
+  M3.2: a userdata refers to its metatable and its user values, but never to a handle inside the
   host's Rust value, which the collector can't see, so a host keeps the Lua values its Rust value
   needs in user values.
 - **The list of candidates.** A decrement that leaves an object's count above 0 records it, unless
@@ -374,16 +374,16 @@ settled what the design left open:
   allocation, records nothing, and the decrement still goes through: a decrement runs while counts
   and references are apart, so it can't fail or run a collection. The next collection then takes
   every live object that can be in a loop as a candidate, in the order of the table of arenas and
-  then by slot, so it misses no loop (M3.2). Until then, no decrement records anything, since the
-  list isn't read (M18.7).
+  then by slot, so it misses no loop (M3.5). Until then, no decrement records anything, since the
+  list isn't read (M6.5).
 - **The table of trial counts.** Each visited object gets an entry: its count, less one for each
   reference from a visited object, and its state. Its `collector` field names the entry while the
-  collection runs, so finding an object's entry takes no search. Since M18.7 this table is also the
+  collection runs, so finding an object's entry takes no search. Since M6.5 this table is also the
   queue of the objects whose references wait to be followed: an entry names the one that waits
   after it. The collector reads the references where the objects hold them and never recurses, so a
   loop of any length takes the same stack.
 - **What a collection takes.** Its working memory isn't counted, because it comes on top of the
-  memory limit: one runs when the limit is reached. So it takes little (M18.7, ADR-0109): 24 bytes
+  memory limit: one runs when the limit is reached. So it takes little (M6.5, ADR-0109): 24 bytes
   for each object that it visits, 32 for each ephemeron entry whose key and value are objects, and
   16 for each dead entry of a weak table that held a counted reference. When the system refuses this
   memory, the collection frees nothing and gives back every `collector` field, and the next one
@@ -423,11 +423,11 @@ The collector runs only at safe points, and only in these cases:
 `collectgarbage("stop")` turns off the runs by allocation count, and `collectgarbage("restart")`
 turns them back on. A collection with no candidates frees nothing.
 
-Built in M2.17 for the first two cases, and in M3.2 for the run before a memory error: each
+Built in M2.12 for the first two cases, and in M3.5 for the run before a memory error: each
 allocation that can be tried again whole, such as a string, a table, or a store in a table, runs
 inside `Heap::with_room`, and an allocation that hands over counted references, such as a closure
 taking its cells, makes room for its bytes with `Heap::make_room` before it takes them. An
-allocation that no system can give fails without a collection (M18.7): one of more than 2^47 bytes,
+allocation that no system can give fails without a collection (M6.5): one of more than 2^47 bytes,
 or, on a 32-bit target such as the web, of 2^31 bytes or more. The meter keeps the total of every
 charge since the heap was made, refunds left out, and the schedule compares it with the total and
 the bytes in use when the last collection ended. A new `Vm` starts the schedule from the bytes it
@@ -435,10 +435,10 @@ counts once it has made its table of globals, and the interpreter checks it afte
 before it runs the finalizers that wait, so a scheduled collection's finalizers run at the same safe
 point. No scheduled collection runs while a finalizer does.
 `Heap::set_automatic`, `Heap::set_collector_param` with `CollectorParam::Pause`, and `Vm::collect`
-are the operations behind the first two cases, which M2.13's `collectgarbage` and M3.1's
+are the operations behind the first two cases, which M2.17's `collectgarbage` and M3.1's
 `lunite::Options` and `Lua::collect` give scripts and hosts.
 
-Since M18.6, a collection counts work units against the instruction limit (ADR-0107):
+Since M6.4, a collection counts work units against the instruction limit (ADR-0107):
 
 - **What it counts.** Each object that it visits counts one unit, and one more for each 64 bytes of
   what the object holds, at its charges. A weak table counts the same each time the collection goes
@@ -486,13 +486,13 @@ freed and finalized in the same order.
   functions, threads, and userdata used as keys hash by their handles, which slots reused in a fixed
   order make the same in every run (ADR-0020).
 - In tests, the VM can record a collection log: each collection's position in the instruction
-  count, the counted bytes before and after it, and the handles it freed, in order. Built in M2.17:
+  count, the counted bytes before and after it, and the handles it freed, in order. Built in M2.12:
   `Heap::record_collections` starts it, `Heap::collections` returns each `lunite_vm::Collection`,
   and a collection's text is one line, such as
   `instruction 152: 9400 -> 8200 bytes, freed table 12.0 table 13.0`, where each object is its
   kind, its slot, and its generation. The position is the number of instructions the interpreter
   has run, the one that called `collectgarbage` included. Hosts read the same log through the
-  embedding API's `Lua::record_collections` and `Lua::collections` (M2.14; ADR-0055: hosts can read
+  embedding API's `Lua::record_collections` and `Lua::collections` (M2.18; ADR-0055: hosts can read
   the collection log).
 
 ## Weak tables
@@ -509,7 +509,7 @@ pair alive, and neither does a table that only the values it holds reach. When a
 its entry is removed and its value released at the next collection, or when the table next resizes,
 whichever comes first.
 
-Built in M2.10 as described here, and the collection in M2.17. The code settled what the design
+Built in M2.11 as described here, and the collection in M2.12. The code settled what the design
 left open:
 
 - **When `__mode` counts.** A table's weak mode is read from its metatable's `__mode` when
@@ -530,8 +530,8 @@ left open:
 - **Removal.** A dead entry is deleted when the table rehashes, before it counts its keys, so the new
   sizes are those PUC-Rio gives after its collector cleared the entry, and the counted part of the
   entry, a string key or a strong value, is released then.
-- **Objects being finalized.** Until M2.17, an object that counting queued for finalization stayed
-  in weak tables while its finalizer ran. Since M2.17 it leaves the tables of weak values first,
+- **Objects being finalized.** Until M2.12, an object that counting queued for finalization stayed
+  in weak tables while its finalizer ran. Since M2.12 it leaves the tables of weak values first,
   whatever queued it, as "Finalizers" above says (ADR-0049).
 - **The list of weak tables.** The heap keeps a list of its weak tables, whose entries hold no
   counts: `setmetatable`
@@ -583,7 +583,7 @@ and every buffer.
   its dying list, so a dying object counts until then.
 - Every allocation admits its charge before it allocates, and `Meter::admit` refuses a charge that
   would pass the host's memory limit, so the count never passes the limit, and a refused
-  allocation leaves the heap as it was (M3.2).
+  allocation leaves the heap as it was (M3.5).
 - `Arena::new` checks at compile time that a kind's charge is no smaller than
   `size_of::<Slot<T>>()`, the slot that holds an object of that kind, on the target being built. A
   kind whose charge is too small doesn't build.
@@ -593,7 +593,7 @@ and every buffer.
 - An arena's slots grow by the same rule, up to `u32::MAX` slots, and count nothing beyond the
   charges of the objects in them. An arena that can't grow, because it holds `u32::MAX` slots or
   the system refuses the allocation, returns `Error::OutOfMemory`, whose message is
-  `not enough memory`. Since M18.7, the strings' arena grows when fewer than two slots are free, so
+  `not enough memory`. Since M6.5, the strings' arena grows when fewer than two slots are free, so
   that it always has one for that message.
 
 Each task that builds a kind of object or a buffer records its charges here:
@@ -602,30 +602,30 @@ Each task that builds a kind of object or a buffer records its charges here:
 | :- | :- | :- |
 | A string | 48 bytes for its object, and 1 for each of its bytes | M2.3 |
 | An entry of the string intern table | 32 bytes for each short string the table holds: four thirds of a bucket of 24 bytes, the buckets each entry takes when the table is fullest, at 3/4 | M2.3 |
-| A table | 104 bytes for its object, 88 until M2.10 gave it its metatable; 16 for each slot of its array part, and 40 for each node of its hash part: two values and a link | M2.4, M2.10 |
-| A list or a tuple | 56 bytes for its object, and 16 for each slot of its buffer's capacity: a list's grows by the rule above, and a tuple's holds exactly its values | M2.18 |
-| A set | What a table with its members as keys counts: 104 bytes for its object, and its parts' slots and nodes | M2.18 |
-| The list of levels of the comparisons of collections in progress | 56 bytes for each entry of its capacity: the goal, the two values, the position, and the frame | M2.18 |
-| The list of comparisons that wait for a metamethod | 32 bytes for each entry of its capacity: the frame, the instruction, the first level, and the result | M2.18 |
-| A prototype | 256 bytes for its object, 232 until M3.11 gave its debug information the first and last lines of its function and the name of its running closure; 4 for each word of code, 16 for each constant, 8 for each child, and 2 for each upvalue description; and for its debug information, 1 for each byte of the chunk's name, 4 for each line, 8 for each span, 32 and the bytes of its name for each local, 16 and its bytes for each upvalue's name, and 1 for each byte of its running closure's name | M2.8, M3.11 |
-| A closure | 48 bytes for its object, and 8 for each of its cells | M2.8 |
-| A native function | 24 bytes for its object, and 16 for each of the values it holds, a number fixed when it is made; a Rust function's closure, which the object holds through an `Rc`, and what the closure captures aren't counted | M2.8, M3.1, M3.3 |
-| An upvalue cell | 40 bytes for its object; an open cell names its thread and a slot of 32 bits since M2.12, in the same slot | M2.8, M2.12 |
-| The register stack | 16 bytes for each slot of its capacity, which grows by the rule above, or to the slots a call needs when that is more, up to 1,000,000 slots, and 200 more while the error of an overflow is handled | M2.8, M2.11 |
-| The list of frames that wait for a call to return | 64 bytes for each frame of its capacity | M2.8 |
-| The list of open upvalue cells | 16 bytes for each entry of its capacity: a slot and a handle | M2.8 |
-| The list of objects marked for finalization | 16 bytes for each entry of its capacity: a value | M2.10 |
-| The queue of pending finalizers | 16 bytes for each entry of its capacity: a value | M2.10 |
-| The list of open `<close>` variables | 8 bytes for each entry of its capacity: a slot | M2.10 |
-| The list of native functions' calls in progress | 24 bytes for each entry of its capacity: the native function's slot and handle, how its call returns, and the `__call` metamethods its call went through (ADR-0072) | M3.11 |
-| The list of protected calls in progress | 48 bytes for each entry of its capacity: the slots of the native function and its callee, how the native's call returns, the frames below, and the counts of nested calls and of calls that can't yield (ADR-0051, ADR-0053) | M2.11, M2.12 |
-| A userdata | 64 bytes for its object, and 16 for each of its user values, a number fixed when it is made; the host's Rust value, which the object holds through an `Rc`, isn't counted, as a native function's closure isn't | M3.26 |
-| A thread | 392 bytes for its object, 304 until M3.11 gave it its list of native functions' calls in progress and its hook; its register stack and its lists of frames, open cells, `<close>` variables, protected calls, native functions' calls, levels, and waiting comparisons count by their capacities at the charges of the state's own, which a new thread's stack starts at 4 slots of (ADR-0053) | M2.12, M3.11 |
-| The name of each metamethod event the heap looks up, such as `__index` | A string's charges, from the first lookup of the event until the heap is dropped | M2.10 |
-| The list of candidates for the loop collector | 16 bytes for each entry of its capacity, a value's charge for an object's kind and handle, until a collection frees the list (ADR-0049) | M2.17 |
-| The list of weak tables | 8 bytes for each entry of its capacity: a handle (ADR-0049) | M2.17 |
-| An entry of the table of object IDs | 32 bytes for each object that has an ID, and since M3.11 for each upvalue of a native function that `debug.upvalueid` gave an ID: its kind and handle, its ID, and the hash table's room around them (ADR-0054) | M2.13, M3.11 |
-| The registry | A table's charges, from the first time something asks for it until the state is dropped (ADR-0054) | M2.13 |
+| A table | 104 bytes for its object, 88 until M2.11 gave it its metatable; 16 for each slot of its array part, and 40 for each node of its hash part: two values and a link | M2.4, M2.11 |
+| A list or a tuple | 56 bytes for its object, and 16 for each slot of its buffer's capacity: a list's grows by the rule above, and a tuple's holds exactly its values | M2.13 |
+| A set | What a table with its members as keys counts: 104 bytes for its object, and its parts' slots and nodes | M2.13 |
+| The list of levels of the comparisons of collections in progress | 56 bytes for each entry of its capacity: the goal, the two values, the position, and the frame | M2.13 |
+| The list of comparisons that wait for a metamethod | 32 bytes for each entry of its capacity: the frame, the instruction, the first level, and the result | M2.13 |
+| A prototype | 256 bytes for its object, 232 until M3.19 gave its debug information the first and last lines of its function and the name of its running closure; 4 for each word of code, 16 for each constant, 8 for each child, and 2 for each upvalue description; and for its debug information, 1 for each byte of the chunk's name, 4 for each line, 8 for each span, 32 and the bytes of its name for each local, 16 and its bytes for each upvalue's name, and 1 for each byte of its running closure's name | M2.9, M3.19 |
+| A closure | 48 bytes for its object, and 8 for each of its cells | M2.9 |
+| A native function | 24 bytes for its object, and 16 for each of the values it holds, a number fixed when it is made; a Rust function's closure, which the object holds through an `Rc`, and what the closure captures aren't counted | M2.9, M3.1, M3.7 |
+| An upvalue cell | 40 bytes for its object; an open cell names its thread and a slot of 32 bits since M2.16, in the same slot | M2.9, M2.16 |
+| The register stack | 16 bytes for each slot of its capacity, which grows by the rule above, or to the slots a call needs when that is more, up to 1,000,000 slots, and 200 more while the error of an overflow is handled | M2.9, M2.14 |
+| The list of frames that wait for a call to return | 64 bytes for each frame of its capacity | M2.9 |
+| The list of open upvalue cells | 16 bytes for each entry of its capacity: a slot and a handle | M2.9 |
+| The list of objects marked for finalization | 16 bytes for each entry of its capacity: a value | M2.11 |
+| The queue of pending finalizers | 16 bytes for each entry of its capacity: a value | M2.11 |
+| The list of open `<close>` variables | 8 bytes for each entry of its capacity: a slot | M2.11 |
+| The list of native functions' calls in progress | 24 bytes for each entry of its capacity: the native function's slot and handle, how its call returns, and the `__call` metamethods its call went through (ADR-0072) | M3.19 |
+| The list of protected calls in progress | 48 bytes for each entry of its capacity: the slots of the native function and its callee, how the native's call returns, the frames below, and the counts of nested calls and of calls that can't yield (ADR-0051, ADR-0053) | M2.14, M2.16 |
+| A userdata | 64 bytes for its object, and 16 for each of its user values, a number fixed when it is made; the host's Rust value, which the object holds through an `Rc`, isn't counted, as a native function's closure isn't | M3.2 |
+| A thread | 392 bytes for its object, 304 until M3.19 gave it its list of native functions' calls in progress and its hook; its register stack and its lists of frames, open cells, `<close>` variables, protected calls, native functions' calls, levels, and waiting comparisons count by their capacities at the charges of the state's own, which a new thread's stack starts at 4 slots of (ADR-0053) | M2.16, M3.19 |
+| The name of each metamethod event the heap looks up, such as `__index` | A string's charges, from the first lookup of the event until the heap is dropped | M2.11 |
+| The list of candidates for the loop collector | 16 bytes for each entry of its capacity, a value's charge for an object's kind and handle, until a collection frees the list (ADR-0049) | M2.12 |
+| The list of weak tables | 8 bytes for each entry of its capacity: a handle (ADR-0049) | M2.12 |
+| An entry of the table of object IDs | 32 bytes for each object that has an ID, and since M3.19 for each upvalue of a native function that `debug.upvalueid` gave an ID: its kind and handle, its ID, and the hash table's room around them (ADR-0054) | M2.17, M3.19 |
+| The registry | A table's charges, from the first time something asks for it until the state is dropped (ADR-0054) | M2.17 |
 
 The intern table's buckets grow by the rule above, before an entry would fill more than 3/4 of
 them, and never shrink. Like an arena's free slots, its empty buckets count nothing beyond the
@@ -645,7 +645,7 @@ of two of nodes, and every node counts, free or not.
 
 A host sets a memory limit to protect its process, so the limit counts more than
 `collectgarbage("count")` shows (ADR-0109: the memory limit counts the slots a state keeps, and
-bounds its process at 3 times the limit). Built in M18.7, it counts three numbers of
+bounds its process at 3 times the limit). Built in M6.5, it counts three numbers of
 `lunite_vm::Meter` together, and `Meter::left` is what the limit leaves beyond them:
 
 | Number | What it holds |
@@ -691,7 +691,7 @@ remembers, at most about as much as the parts of the keys take ([`vm.md`](vm.md#
 Every allocation whose size a script decides reports it when the system refuses its memory. One
 collection runs, the allocation is tried once more, and then the operation raises
 `not enough memory`, which `pcall` catches. However large the size is, a state without a memory
-limit never gives the error of one. Built in M2.2 for the heap's own buffers, and in M18.7 for the
+limit never gives the error of one. Built in M2.2 for the heap's own buffers, and in M6.5 for the
 rest:
 
 - **Memory taken in parts.** Some memory is taken in several allocations that can't report a
@@ -737,12 +737,12 @@ A script that observes freeing without calling it can differ, because counting f
 than PUC-Rio's collector does, and so can a script whose weak table of values held a strong key
 whose value counting freed (see "Weak tables" above).
 
-Built in M2.17 as operations on the heap, which M2.13's `collectgarbage` calls with its argument
+Built in M2.12 as operations on the heap, which M2.17's `collectgarbage` calls with its argument
 checks: `Heap::collect`, `Heap::bytes`, `Heap::set_automatic` and `Heap::is_automatic`,
 `Heap::set_collector_mode`, and `Heap::collector_param` and `Heap::set_collector_param`. Inside a
 finalizer, `Heap::collect` runs nothing and returns `false`, and `Heap::is_finalizing` says so,
 so that `collectgarbage` returns `fail` there for every option, and -1 for `"param"`, as PUC-Rio
-Lua 5.5.1's does; M2.13 built it so. A heap starts in the `"incremental"` mode, as PUC-Rio's
+Lua 5.5.1's does; M2.17 built it so. A heap starts in the `"incremental"` mode, as PUC-Rio's
 library does; the standalone `lua` switches to `"generational"` when it starts. The parameters
 start at PUC-Rio Lua 5.5.1's values, 20 for `"minormul"`, 50 for `"majorminor"`, 70 for
 `"minormajor"`, and 200 for `"stepmul"`, apart from `"pause"`, which is 100, and `"stepsize"`,
@@ -756,10 +756,10 @@ Dropping a state runs every pending finalizer, then the finalizers of every obje
 in the reverse of the order they were marked, as `lua_close` does. It then drops the arenas, which
 frees every value left.
 
-Built in M2.10 as `Drop` for `lunite_vm::Vm`: a marked object that something still holds is
+Built in M2.11 as `Drop` for `lunite_vm::Vm`: a marked object that something still holds is
 queued with a counted reference of its own, and no `setmetatable` marks an object from then on, as
 PUC-Rio's `GCSTPCLS` stops it. A finalizer's warning still reaches the state's warning sink. A
-`Heap` dropped alone runs no finalizer, because only the interpreter calls Lua code. Since M3.2,
+`Heap` dropped alone runs no finalizer, because only the interpreter calls Lua code. Since M3.5,
 the finalizers run as one call from the host under the state's limits (ADR-0059): the held ones
 first, then the waiting ones, then those of the marked objects, against one instruction budget.
 When a limit stops them, its error becomes the warning `error in __gc (` and its message and `)`,
@@ -805,18 +805,18 @@ and the rest don't run; the arenas still free every object.
   100,000 recursive local functions.
 - Invariant 3: tests build loops of each kind in the arena table, drop them, call
   `collectgarbage()`, and expect the heap back at its size before; `tests/conformance/gc.lit` does
-  the same through weak tables, with output recorded from PUC-Rio. Built in M2.17:
+  the same through weak tables, with output recorded from PUC-Rio. Built in M2.12:
   `crates/vm/tests/collector.rs` frees 100,000 tables that each refer to themselves with one
   collection and finds the heap at its size before, and frees loops of tables, Lua functions,
-  native functions, open and closed cells, and ephemerons. Since M2.18,
+  native functions, open and closed cells, and ephemerons. Since M2.13,
   `crates/vm/tests/collections.rs` frees a list that holds itself with one collection, and loops
   through tuples and sets, checks the collection log's names for each kind, and checks that a weak
-  table lets go of lists and sets but keeps tuples. Since M3.26, `crates/vm/tests/userdata.rs`
+  table lets go of lists and sets but keeps tuples. Since M3.2, `crates/vm/tests/userdata.rs`
   frees loops through a userdata's user values and its metatable, and
   `crates/lunite/tests/userdata.rs` frees one that the host dropped with `Lua::collect`.
 - Invariant 4: a property test builds random graphs of tables, holds random parts from registers,
   the registry, and the host, collects, and checks that exactly the unreachable objects are gone.
-  Built in M2.17 in `crates/vm/tests/collector.rs`, with tables of every weak mode: one collection
+  Built in M2.12 in `crates/vm/tests/collector.rs`, with tables of every weak mode: one collection
   frees every table the roots never reached, and once more collections change nothing, the live
   tables are exactly those that the roots reach in the heap as it is then, which a walk with `next`
   finds without a reference to a freed table. A host-held table stands in for the registry, which
@@ -826,18 +826,18 @@ and the rest don't run; the arenas still free every object.
   in `crates/vm/src/arena.rs` retires a slot at the last generation.
 - Invariant 6: `crates/vm/tests/heap.rs` releases a chain of 10,000,000 objects, and drops an arena
   that holds one, each on a thread with 256 KiB of stack, which freeing would overflow if it
-  recursed. M2.17 added `crates/vm/tests/collector.rs`'s collection of a loop of 1,000,000 tables
+  recursed. M2.12 added `crates/vm/tests/collector.rs`'s collection of a loop of 1,000,000 tables
   on the same stack, which a recursion a few thousand levels deep would overflow; a loop of
   10,000,000 tables would take about 3 GB of memory while it is built, where each link of the chain
   above is an object of 32 bytes, a sixth of a table with its array part.
 - Invariant 7: hostile-input tests allocate past limits of 0 bytes, 1 byte, and 1 MB, with and
-  without garbage loops the emergency collection can free. Built in M3.2:
+  without garbage loops the emergency collection can free. Built in M3.5:
   `crates/lunite/tests/hostile_sandbox.rs` runs scripts that allocate each kind of object
   without end under every limit from the bytes the state holds to 1,023 bytes more, finds the least
   limit a script runs within and checks that one byte less stops it, and runs 10,000 garbage loops
   within a limit of 64 KiB more than the state holds, which keeping them passes.
   `crates/vm/tests/coroutines.rs` does the same for threads, and `crates/vm/tests/collector.rs`
-  checks that a candidate the full list has no room for is still freed. Since M18.7, unit tests
+  checks that a candidate the full list has no room for is still freed. Since M6.5, unit tests
   check each part of [what the limit counts](#what-the-memory-limit-counts): in
   `crates/vm/src/arena.rs` and `crates/vm/src/string.rs`, a kept slot and a kept entry that the next
   object takes under a full limit, and that no other object can; in `crates/vm/src/heap.rs`, a
@@ -845,19 +845,19 @@ and the rest don't run; the arenas still free every object.
   `crates/vm/src/meter.rs`, the three numbers together.
 - Invariant 8: the conformance runner records the collection log of each script twice with a fixed
   seed, and once with the JIT forced on, and compares them; the `differential` fuzz target does the
-  same on generated programs (M5.8). Built in M2.14 without the JIT's run, which M5 adds:
+  same on generated programs (M17.7). Built in M2.18 without the JIT's run, which M17 adds:
   `crates/lunite/tests/conformance.rs` runs every script twice with seed 0 and compares the two
   logs, which it reads through `Lua::collections` (ADR-0055).
 - Invariant 9: `tests/extensions/gc/` covers resurrection, re-marking, errors in finalizers, the
-  order within a collection, and the order at state drop. Built in M2.10:
+  order within a collection, and the order at state drop. Built in M2.11:
   `tests/extensions/gc/finalizers.lit` covers each of them but the order within a collection, which
-  M2.17 added in `tests/extensions/gc/order.lit`, with §2.5.4 for objects that counting queues in
+  M2.12 added in `tests/extensions/gc/order.lit`, with §2.5.4 for objects that counting queues in
   `tests/extensions/gc/resurrected.lit`, and `crates/vm/tests/metamethods.rs` checks finalizers of
   each kind, their errors
   and warnings, a table marked twice, the list of marks that drops what it no longer needs, and the
   order at state drop. `tests/extensions/gc/weak.lit` and `crates/vm/tests/metatables.rs` check
   weak tables of each mode, a mode set after `setmetatable`, and the removal of dead entries. Since
-  M3.26, `crates/vm/tests/userdata.rs` and `crates/lunite/tests/userdata.rs` check that a
+  M3.2, `crates/vm/tests/userdata.rs` and `crates/lunite/tests/userdata.rs` check that a
   userdata's finalizer runs once, whether counting or a collection finds it, or the state is
   dropped, and `crates/vm/tests/userdata.rs` that a weak table lets go of a userdata.
 - Invariant 11: the workspace lint `unsafe_code = "forbid"` applies to `lunite-vm`.
@@ -867,35 +867,35 @@ and the rest don't run; the arenas still free every object.
   counts exactly the bytes its charges add up to. The conformance runner compares each script's
   collection log with the log stored for it in `tests/conformance/logs/`, on every target in
   [`../03-platforms.md`](../03-platforms.md): in CI on each target but `aarch64-linux-android`,
-  whose tests the owner runs on a device before each release (M3.18, ADR-0077); M2.14 built the
+  whose tests the owner runs on a device before each release (M3.26, ADR-0077); M2.18 built the
   comparison (ADR-0049, ADR-0055).
 - Invariant 14: `Arena::new` checks each object's charge against its slot at compile time, and the
   `compile_fail` example in its docs shows a charge that is too small failing to build. A unit test
   in `lunite-vm` compares each buffer element's charge with `size_of` of its type, and one in
   `crates/vm/src/userdata.rs` a user value's.
-- What a collection takes, since M18.7: unit tests in `crates/vm/src/collector.rs` check the bytes
+- What a collection takes, since M6.5: unit tests in `crates/vm/src/collector.rs` check the bytes
   that a collection asks for, for each object and each ephemeron entry, and that a list of
   candidates without room takes no more of them until a collection has looked at every object.
-- [When the system refuses memory](#when-the-system-refuses-memory), since M18.7: unit tests in
+- [When the system refuses memory](#when-the-system-refuses-memory), since M6.5: unit tests in
   `crates/vm/src/heap.rs`, `meter.rs`, and `string.rs` give the code a refusal, and check the
   collection and the second try, when the meter asks the system ahead, that a meter without a limit
   refuses no size, and that the string `not enough memory` still finds a slot and a bucket when
   neither table can grow.
   `crates/lunite/tests/process_memory.rs` gets real refusals on Linux
   ([`sandbox.md`](sandbox.md#tests)).
-- Invariant 16, since M18.7: `crates/lunite/tests/memory_limits.rs` runs each of 364 operators and
+- Invariant 16, since M6.5: `crates/lunite/tests/memory_limits.rs` runs each of 364 operators and
   library functions under many limits in one state, and compares what the state holds after each run
   with what it held after a run without a limit. `crates/vm/tests/chunks.rs` does the same for the
   load of a chunk, with every limit in steps of 8 bytes.
 - Invariant 15: `crates/lunite/tests/hostile_sandbox.rs` stops a collection at its instruction
   limit partway through its finalizers, and checks where the rest run
-  ([`sandbox.md`](sandbox.md#tests)). Built in M3.2, with a dropped state whose finalizers a limit
+  ([`sandbox.md`](sandbox.md#tests)). Built in M3.5, with a dropped state whose finalizers a limit
   stops, and finalizers that count against the call they run in.
-- The work units of collections and finalizers, since M18.6: `crates/vm/tests/collector.rs` checks
+- The work units of collections and finalizers, since M6.4: `crates/vm/tests/collector.rs` checks
   the units of each kind of object, of a weak table that a collection goes through three times, of a
   search through the list of weak tables, and of the walk over every object when the list of
   candidates is full; what the bytes allocated since the last collection pay for; that a script pays
   for the collections it asks for and `Vm::collect` leaves its finalizers the whole budget; and that
-  a finalizer with no unit left waits for the next collection. Since M18.7,
+  a finalizer with no unit left waits for the next collection. Since M6.5,
   `crates/vm/tests/errors.rs` checks the units of the warning of a finalizer's error, and that the
   warning gives the limit's error when the message has no room.

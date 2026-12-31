@@ -2,8 +2,8 @@
 
 This package runs programs in the dense syntax of [`docs/specs/dense.md`](../../docs/specs/dense.md)
 before Lunite's parser can read it. It translates each program to today's syntax, line by line. The
-[roadmap](../../docs/roadmap.md)'s M17.3 tested the new syntax on [AI models](../tasks/README.md)
-with it. M17.8, which moves Lunite to that syntax, deletes this folder.
+[roadmap](../../docs/roadmap.md)'s M6.3 tested the new syntax on [AI models](../tasks/README.md)
+with it. M7.5, which moves Lunite to that syntax, deletes this folder.
 
 The package stands outside the workspace and has no dependencies. The checks of the workspace, its
 coverage, and CI leave it out.

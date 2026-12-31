@@ -10,8 +10,8 @@ works on SSA form (ADR-0012, proposed: a method JIT with tiers). It is the only 
 (proposed). A host links it only by turning on the `lunite` crate's `jit` feature, which is off
 by default (ADR-0022: the JIT is an optional feature of `lunite`, off by default). Generated code
 always produces what the interpreter produces, and exits to the interpreter whenever a guard fails.
-The baseline tier lands in M5 for x86-64 on Linux and in M13 for every other target, and the
-optimizing tier in M11. All three come last in the roadmap, after the first release and the tools
+The baseline tier lands in M17 for x86-64 on Linux and in M18 for every other target, and the
+optimizing tier in M19. All three come last in the roadmap, after the first release and the tools
 (ADR-0091).
 
 ## Why a method JIT with exits to the interpreter
@@ -25,7 +25,7 @@ it has seen and leaves the rest to the interpreter. The cost is peak loop speed.
 
 ## The encoders
 
-`jit::asm` writes the subset of x86-64 (M5.2) and of AArch64 (M13.1) that the tiers use: moves,
+`jit::asm` writes the subset of x86-64 (M17.1) and of AArch64 (M18.1) that the tiers use: moves,
 loads and stores with base, index, and displacement, integer and scalar double arithmetic,
 comparisons, conditional and unconditional jumps with labels that are fixed up once the target is
 known, calls, and returns. It knows nothing about Lua, and it is ordinary Rust, so its tests run on
@@ -102,7 +102,7 @@ default is `Off`, and `Lua::new` refuses the other modes with an error that name
 the operating system refuses executable memory at run time, as macOS does for a hardened host
 without the `com.apple.security.cs.allow-jit` entitlement, a state in `JitMode::On` runs
 interpreted and tells the host that its JIT isn't running, and `JitMode::Forced` returns the error
-(ADR-0028). M13.5 builds both.
+(ADR-0028). M18.5 builds both.
 
 ## Invariants
 
@@ -123,7 +123,7 @@ interpreted and tells the host that its JIT isn't running, and `JitMode::Forced`
 
 - Invariant 1: the conformance and extension scripts in `JitMode::Forced`, and the `differential`
   fuzz target, which runs each generated program in both modes and compares the output.
-- Invariant 1: also every target's CI job, which runs the forced pass (M13.6).
+- Invariant 1: also every target's CI job, which runs the forced pass (M18.6).
 - Invariant 2: on Linux and Android, a test compiles functions and reads `/proc/self/maps` while the
   code exists, expecting no mapping with both `w` and `x`; on Windows, a test queries each buffer
   with `VirtualQuery`; on macOS for AArch64, a test checks that a thread can't write a buffer while
@@ -136,4 +136,4 @@ interpreted and tells the host that its JIT isn't running, and `JitMode::Forced`
   `JitMode::Forced`, and the `differential` fuzz target does the same.
 - Invariant 6: the limit tests of [`sandbox.md`](sandbox.md), run in `JitMode::Forced`.
 - Invariant 7: a test on each AArch64 target writes, runs, rewrites, and runs a buffer again, and
-  checks the second result (M13.2).
+  checks the second result (M18.2).

@@ -9,13 +9,15 @@ works is in [`specs/`](specs/).
 ## How to use this file
 
 - Work from the top down. A task is unblocked when every task in its `Depends` line is ticked.
-- A milestone or a task keeps its number when it moves, so the numbers here aren't in order.
+- Milestones and tasks are numbered in the order they are listed. The owner asked for that on
+  2026-12-30, so earlier commits use other numbers. [Old task numbers](#old-task-numbers) gives the
+  new number of each.
 - Tick a task only after its `Accept` results hold and its `Verify` commands ran and passed, along
   with every check in "Definition of done" in [`../CLAUDE.md`](../CLAUDE.md). Those checks apply to
   every task, so `Verify` lists only the commands that belong to the task itself.
 - A task with a `Decide first` line waits for the owner's answer before work starts.
 - A milestone's exit criteria are checked by a person, who closes the milestone.
-- Within each milestone, work happens on Linux on x86-64. From M3.18 on, CI also builds and tests
+- Within each milestone, work happens on Linux on x86-64. From M3.26 on, CI also builds and tests
   every target in [`03-platforms.md`](03-platforms.md), and a task's checks pass on each.
 - A task that needs PUC-Rio Lua 5.5.1 to record output, on a machine without it, leaves its box
   unticked with a `⏳ needs PUC-Rio Lua 5.5.1` line naming the check that remains.
@@ -160,7 +162,7 @@ fuzzer, and the conformance recorder, on an empty workspace, locally and in CI.
     child uses on an input, which the runner reads from `/proc/<pid>/stat`, in `fuzz/src/runner.rs`.
     A child that makes no progress for 30 times the limit by the wall clock is stopped, and its
     input is reported as `stalled`, which shrinks and replays as a hang. Wall-clock time had turned
-    other jobs' load and a disk busy with swap into false hangs in M2.16's million-run campaigns.
+    other jobs' load and a disk busy with swap into false hangs in M2.21's million-run campaigns.
     Other systems still count wall-clock time, because `std` can't read another process's CPU time
     there.
   - Note: 2026-12-06, the user's choice: on Linux, only the time a child sleeps counts toward a
@@ -529,7 +531,7 @@ builds on.
   - Note: `tests/conformance/syntax_errors.lua` loads 43 broken chunks, each a long string, and its
     twin is the same script. `cargo xtask record`, with `LUNITE_PUC_LUA` set to the `lua` built
     in `~/.local/share/lua/src/lua-5.5.1`, saved the twin's output, 43 lines, and a second run
-    reported it `unchanged`. Until the conformance runner (M2.14), `crates/syntax/tests/recovery.rs`
+    reported it `unchanged`. Until the conformance runner (M2.18), `crates/syntax/tests/recovery.rs`
     takes each chunk from the script and checks that the first of `source_errors` is the recorded
     line.
   - Note: Every message test of M1.2, M1.4, and M1.5 still passes with recovery. Their helper
@@ -641,7 +643,7 @@ builds on.
     lexes and parses in 10 s in a debug build, in proportion to its size (0.55 s per MB), and peaks
     at 4.6 GB, which M1.11 addresses. At the limit, a debug build needs at most 208 KB of stack,
     for tuples, after `sub_expr` was kept to one stack frame for each level.
-  - Note: 2026-12-01, found in M2.7: a conditional expression whose condition is in parentheses,
+  - Note: 2026-12-01, found in M2.8: a conditional expression whose condition is in parentheses,
     `x = y if (y if ( ... ) else z) else z`, which no test nested, needed 252 KB of stack one level
     past the limit in a debug build, so a caller's own frames could overflow a 256 KB thread. The
     expression parser's functions on the path of the deepest nesting now keep what they don't do
@@ -799,7 +801,7 @@ builds on.
   - Note: Conventions chosen, none of which changes a public API or a file format: the tree goes to
     standard output and the diagnostics and errors to standard error, as `rustc` and `luac` write
     them; `parse` reads under `Limits::default()`, so a file over 16 MB exits with 2, and reads at
-    most one byte past the limit; `lunite` with no arguments is a usage error until M3.19; and
+    most one byte past the limit; `lunite` with no arguments is a usage error until M3.24; and
     output that can't be written, such as to a closed pipe, exits with 2, which the exit-status
     table of [`specs/cli.md`](specs/cli.md#exit-status) now lists. The test that expected the
     empty binary to exit with 0 and print nothing now expects the usage error, with status 2.
@@ -842,7 +844,7 @@ builds on.
   - Note: 2026-11-29, the owner's choices, which ADR-0042 records: reading a source into a compact
     tree takes at most 176 bytes of heap at its peak for each byte of source, measured on the
     x86-64 Linux development machine; a state's memory limit counts that memory by fixed charges,
-    as ADR-0021 counts the heap; and M3.24, a task of its own, builds the charges, so this task
+    as ADR-0021 counts the heap; and M3.4, a task of its own, builds the charges, so this task
     cuts the memory and records the budget. The owner chose 160 bytes per byte first, then 176
     once `f{}` repeated still read at 165 after the cuts, rather than change `Event` further.
   - Note: Built on 2026-11-29. A scratch program that counts every allocation measured 16 MB of
@@ -893,9 +895,9 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
 
 - [x] **M2.1 — bytecode: instructions and prototypes**
   - Note: 2026-11-30, the owner accepted ADR-0010 (Lunite's own register bytecode, with every
-    precompiled chunk verified), and chose to leave the `ARITY` opcode and the class opcodes to
-    M4.7 and M4.5, because ADR-0008 (strict mode) and ADR-0007 (classes) are still proposed. So
-    `Prototype` leaves out `optional_params` and `strict_arity` until M4.7.
+    precompiled chunk verified), and chose to leave the `ARITY` opcode to M8.5 and the class opcodes
+    to the task on classes, because ADR-0008 (strict mode) and ADR-0007 (classes) are still
+    proposed. So `Prototype` leaves out `optional_params` and `strict_arity` until M8.5.
   - Note: Built on 2026-11-30, with 93 opcodes in the bytes 0 to 92, which
     [`specs/bytecode.md`](specs/bytecode.md#instructions) lists with their forms, operands, and
     effects. Bytes 93 to 127 are free, and 128 to 255 are kept for the specialized forms of
@@ -908,7 +910,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     byte, name, form, or operands drift from the code.
   - Note: 2026-12-01, the owner's choice: `FORPREP`, `FORLOOP`, `TFORPREP`, `TFORCALL`, and
     `TFORLOOP` take PUC-Rio Lua 5.5.1's registers, with one register of loop state fewer than the
-    Lua 5.4 layout they had at first, so the loops that M2.7 compiles keep the registers that
+    Lua 5.4 layout they had at first, so the loops that M2.8 compiles keep the registers that
     `luac -l` shows. Their bytes, forms, and operands are unchanged.
   - Depends: M0.1
   - Do:
@@ -960,13 +962,13 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     [`specs/vm.md`](specs/vm.md#strings) describes. `Value` has `Nil`, `Boolean`, `Integer`,
     `Float`, and `String` only, and is `#[non_exhaustive]` until each later task adds its object's
     variant. A seed is a `u64`, which SplitMix64 expands into SipHash's key; `Heap::new` takes one
-    from `RandomState`, and on `wasm32-unknown-unknown` that seed is predictable, so M3.16 passes
+    from `RandomState`, and on `wasm32-unknown-unknown` that seed is predictable, so M3.15 passes
     the host's. A short string leaves the intern table when its last reference goes, before its
     arena frees it. A string counts 48 bytes, 1 for each byte, and 32 for its intern table entry.
   - Note: SipHash-1-3 matches CPython 3.12's `hash` of `bytes` under `PYTHONHASHSEED=0` and the
     standard library's `DefaultHasher` in Rust 1.100.0, both keyed with 0, for inputs of 1 to 64
     bytes; the unit tests keep CPython's values. Raw equality of numbers and of other objects is
-    left to M2.4 and M2.9: `Heap::strings_equal` compares only strings.
+    left to M2.4 and M2.10: `Heap::strings_equal` compares only strings.
   - Depends: M2.2
   - Do:
     - Build `Value`, strings, interning of short strings, and the per-state hash seed, random
@@ -991,8 +993,8 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     probing, so that a table rehashes at the same insertions as its twin's, deletions included.
     Integers, floats, and booleans take PUC-Rio's main positions, an integer key that of its Lua
     index, the key plus one; strings and tables take the low bits of their hashes under the seed.
-  - Note: 2026-11-30, the owner's choice: functions don't exist until M2.8, so the check of the
-    second `Accept` line with functions as keys moves to M2.8. This task checks strings and
+  - Note: 2026-11-30, the owner's choice: functions don't exist until M2.9, so the check of the
+    second `Accept` line with functions as keys moves to M2.9. This task checks strings and
     tables, which hash through the same code by handle as functions will.
   - Note: Built on 2026-11-30 as `Heap::create_table`, `table_get`, `table_set`,
     `table_length`, `table_next`, `table_entries`, and `work_units`, with `Value::Table`, as
@@ -1021,11 +1023,11 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
       as a work unit, as [`specs/vm.md`](specs/vm.md#tables) describes.
   - Accept:
     - For each table in `tests/conformance/length.lua`, `#t` returns the border PUC-Rio Lua 5.5.1
-      returns for its twin's table, whose integer keys are each one higher, once M2.14 can run it.
+      returns for its twin's table, whose integer keys are each one higher, once M2.18 can run it.
     - Two states given the same seed that build the same table, with strings, tables, and
       functions as keys, visit its keys in the same order.
     - Each table operation reports one work unit for each probe step past the first, for a set of
-      keys crafted to collide under a known seed as for any other; M3.2 enforces the limit.
+      keys crafted to collide under a known seed as for any other; M3.5 enforces the limit.
   - Verify: `cargo test -p lunite-vm --locked`
 
 - [x] **M2.5 — compiler: names, upvalues, globals, and self-recursion**
@@ -1033,7 +1035,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     assigns them, unless `global` or `nonlocal` says otherwise.
   - Note: 2026-11-30, the owner's choices (ADR-0044: the rules for declarations and self-recursion
     that name resolution settled): this task ships `resolve`, a public resolution that the code
-    generator of M2.6 and M2.7 reads, rather than a `compile` that emits prototypes for part of
+    generator of M2.7 and M2.8 reads, rather than a `compile` that emits prototypes for part of
     the language; Lunite's two scoping errors read `no enclosing variable for nonlocal 'x'` and
     `global 'x' declared after its use on line N`; and `resolve` takes the source and its tokens,
     for the token PUC-Rio's limit errors quote. On 2026-12-01 the owner accepted the rest of
@@ -1090,9 +1092,9 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
       with PUC-Rio's message.
   - Verify: `cargo test -p lunite-compiler --locked`
 
-- [x] **M2.19 — math: floating-point functions with the same bits on every target**
+- [x] **M2.6 — math: floating-point functions with the same bits on every target**
   - Note: added on 2026-11-24, when the owner chose math functions of Lunite's own (ADR-0027).
-    It is listed where it is to be done, before M2.6, whose constant folding uses it.
+    It is listed where it is to be done, before M2.7, whose constant folding uses it.
   - Note: 2026-11-24, the owner accepted ADR-0028 (the targets, host services, math, and tests of
     the six platforms), which sets the crate and the accuracy.
   - Note: Built on 2026-12-01 as `sin`, `cos`, `tan`, `asin`, `acos`, `atan`, `atan2`, `exp`,
@@ -1128,19 +1130,19 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
       near which each function's result changes fastest.
   - Accept:
     - Every stored result is within one unit in the last place of its exact value.
-    - Every function gives the stored bits, which M3.18 then checks on every target.
+    - Every function gives the stored bits, which M3.26 then checks on every target.
   - Verify: `cargo test -p lunite-math --locked`
 
-- [x] **M2.6 — compiler: expressions, registers, and constant folding**
-  - Note: 2026-12-02, the owner's choice: once M2.9 settled that no pair of numbers makes `**`
+- [x] **M2.7 — compiler: expressions, registers, and constant folding**
+  - Note: 2026-12-02, the owner's choice: once M2.10 settled that no pair of numbers makes `**`
     raise an error (ADR-0047), the folder folds a float `**` with an infinite result too, such as
     `0 ** -1` to `inf`, as PUC-Rio's `constfolding` does. The evaluator's model in
     `crates/compiler/tests/folding.rs` now expects that fold, and
     `crates/compiler/tests/generate.rs` checks it.
-  - Note: 2026-12-01, the owner's choices (ADR-0045: a partial `compile` in M2.6, folding checked by
+  - Note: 2026-12-01, the owner's choices (ADR-0045: a partial `compile` in M2.7, folding checked by
     an evaluator in the test, and joins folded up to 40 bytes): this task ships a public `compile`
     that compiles every expression and the statements that only evaluate and store values, with an
-    error of a kind of its own for each statement M2.7 builds; a property test runs the code that
+    error of a kind of its own for each statement M2.8 builds; a property test runs the code that
     didn't fold in an evaluator written in the test and compares it with the folded value; and `+`
     on two strings folds only to a string of 40 bytes or fewer.
   - Note: Built on 2026-12-01 as `compile`, `ErrorKind::TooMany` with `Limit`,
@@ -1152,7 +1154,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     bytecode spec lists. The limits on registers, local variables, returns, and multiple results
     give PUC-Rio's message, line, and token for the 17 sources tested against it.
   - Note: Three choices the spec left open, made here: folding follows PUC-Rio's `constfolding`
-    and never folds a NaN or a zero float, nor a float `**` with an infinite result, which M2.9
+    and never folds a NaN or a zero float, nor a float `**` with an infinite result, which M2.10
     decides; a function whose nested closure takes its running closure keeps it in a register of
     its own, filled with `SELF` at the start, rather than loading `SELF` before each `CLOSURE` as
     M2.5's note had it, because an upvalue taken from a register stays open on that register; and
@@ -1174,9 +1176,9 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     from seed 0 ran 188,000 inputs with no failure. Code generation for 100,000 `and`s takes about
     0.2 s in a debug build on the x86-64 Linux development machine.
   - Note: 2026-12-01, the owner's choice: the test of 100,000 `and`s now compares their time with
-    that of 6,250, not with a fixed 30 s, as the note on M2.7 of the same day says.
-  - Note (from M2.19): `lunite_math::pow(x, y)` gives the float result of `x ** y`, for the
-    folder here and the VM in M2.9 alike, and its special values follow Annex F of the C standard,
+    that of 6,250, not with a fixed 30 s, as the note on M2.8 of the same day says.
+  - Note (from M2.6): `lunite_math::pow(x, y)` gives the float result of `x ** y`, for the
+    folder here and the VM in M2.10 alike, and its special values follow Annex F of the C standard,
     such as `inf` for `pow(0, -1)`.
   - Note (from M2.5): `resolve` in `crates/compiler/src/resolve.rs` gives each name's `Meaning`
     by the offset of its token, each function's function-wide locals, and its upvalues in
@@ -1209,7 +1211,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     `SETLIST` in batches whose size PUC-Rio's `maxtostore` in `lparser.c` picks from the registers
     left free: a fifth of them, 10, or 1. A constructor with more than 255 of either passes what
     `NEWTABLE`'s operands hold, so its table can grow at other points than its twin's.
-  - Depends: M2.5, M2.19
+  - Depends: M2.5, M2.6
   - Do:
     - Compile every expression, including chained comparisons that evaluate each middle operand
       once, conditional expressions that evaluate one branch, truth tests, f-strings, and list and
@@ -1221,7 +1223,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
       division by zero, and `**` of integers.
   - Verify: `cargo test -p lunite-compiler --locked`
 
-- [x] **M2.7 — compiler: statements and control flow**
+- [x] **M2.8 — compiler: statements and control flow**
   - Note: Built on 2026-12-01 in `lunite-compiler`, as
     [`specs/compiler.md`](specs/compiler.md#statements) describes: `compile` compiles every
     statement, and `ErrorKind::NotCompiledYet` gave way to `LabelAlreadyDefined`,
@@ -1237,7 +1239,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     register of each loop's state doesn't count toward the 200 local variables, so that limit gives
     PUC-Rio's error at the same local. Lua 5.5's layout would remove the difference; it changes
     what `FORPREP`, `FORLOOP`, `TFORPREP`, `TFORCALL`, and `TFORLOOP` do, which only the owner
-    can decide, best before M2.8 builds them.
+    can decide, best before M2.9 builds them.
   - Note: 2026-12-01, the owner's choice: the loops take Lua 5.5.1's layout, which
     [`specs/bytecode.md`](specs/bytecode.md#loops) now gives. A numeric loop keeps two registers of
     state and its variable in the third, and a generic loop keeps three, with its variables from
@@ -1264,14 +1266,14 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     thread (ADR-0028). The statements stay in a function of their own, and a change of its own the
     same day cut the parser's frames, as the note on M1.8 says.
   - Note: 2026-12-01, the owner's choice: the tests of 100,000 labels and `goto` statements here
-    and of 100,000 `and`s from M2.6 now compile 6,250 of each five times, then 100,000 once on a
+    and of 100,000 `and`s from M2.7 now compile 6,250 of each five times, then 100,000 once on a
     thread of its own. Each fails once the large source takes 64 times the small one's shortest
     time. Their fixed limit of 30 s left about 1.7 times room under `cargo xtask coverage`, where
     the labels' test took 17.6 s alone and failed once. On one core shared with one busy process,
     the old labels' test passed, and with two it failed; the new bound held with four, at 17 and 23
     times. The large sources take 14–26 times as long as the small ones, in a debug build and
     under coverage.
-  - Note (from M2.6): `compile` returns `ErrorKind::NotCompiledYet` for `if`, `while`, `repeat`,
+  - Note (from M2.7): `compile` returns `ErrorKind::NotCompiledYet` for `if`, `while`, `repeat`,
     both `for` loops, `goto`, labels, `break`, and `<close>` variables, from `statement` and `local`
     in `crates/compiler/src/generate.rs`; this task compiles them and removes the kind, its
     message, and its tests (ADR-0045). The builder in `crates/compiler/src/generate/function.rs`
@@ -1290,7 +1292,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Note (from M2.1): `FORLOOP`, `TFORPREP`, and `TFORLOOP` jump at most 65,535 instructions, and
     `JMP` at most 8,388,608 back, so a longer loop or jump gets PUC-Rio's
     `control structure too long`. No `TAILCALL` goes in a block with a `<close>` variable.
-  - Depends: M2.6
+  - Depends: M2.7
   - Do:
     - Compile every statement, including `goto`, both `for` forms, with the numeric `for`'s
       half-open range of [`specs/language.md`](specs/language.md#indexes-and-ranges-adr-0023), and
@@ -1299,11 +1301,11 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     - Every prototype the compiler emits for the conformance scripts passes the verifier.
   - Verify: `cargo test -p lunite-compiler --locked`
 
-- [x] **M2.8 — vm: the interpreter loop, calls, and varargs**
+- [x] **M2.9 — vm: the interpreter loop, calls, and varargs**
   - Note: 2026-12-01, the owner's choice (ADR-0046): the loop runs every instruction but the
     operators, the tests of truth, and the instructions of f-strings, lists, and tuples, which raise
-    `Error::NotRunYet` until M2.9 and M2.18 build them; and native functions run to their end, and
-    can't call back into Lua until M2.11 and M2.12.
+    `Error::NotRunYet` until M2.10 and M2.13 build them; and native functions run to their end, and
+    can't call back into Lua until M2.14 and M2.16.
   - Note: Built on 2026-12-01 in `lunite-vm` as `Vm`, as
     [`specs/vm.md`](specs/vm.md#the-interpreter) describes: `Vm::load` puts a chunk's prototypes in
     the heap and gives it the table of globals as `_ENV`, and `Vm::call` runs a function. Lua calls
@@ -1316,18 +1318,18 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Note: The messages for a numeric `for`, a `<close>` variable, a named vararg table's `n`, a
     call, an index, and a stack overflow, and the limit of 1,000,000 slots, come from PUC-Rio Lua
     5.5.1's source at lua.org, read on 2026-12-01. This machine has no PUC-Rio Lua 5.5.1, so no
-    script recorded them; `tests/conformance/errors.lua` (M2.11) checks them against its output.
+    script recorded them; `tests/conformance/errors.lua` (M2.14) checks them against its output.
   - Note: `cargo xtask coverage` reports 100% of lines and regions, 3,162 lines and 4,488 regions of
     `lunite-vm`. The 10,000,000 tail calls of `crates/vm/tests/interpreter.rs` end with the
     bytes of one, and a state that runs the same loop without tail calls ends with more. On the
     x86-64 Linux development machine they take about 43 s in a debug build, 66 s under coverage,
     and 3.3 s in a release build, where decoding one word takes about 108 ns in a debug build; the
-    test binary's other tests take about 1 s. M5.1's benchmarks measure the interpreter against
+    test binary's other tests take about 1 s. M6.8's benchmarks measure the interpreter against
     PUC-Rio.
   - Note: The test of key order under one seed now uses two states, with 6 Lua and 6 native
     functions among its keys, 53 in all, and compares the bytes left with those of a state that
     made and released the same functions, since a state keeps its table of globals and its stack.
-  - Note (from M2.6): A frame starts with the named parameters, then, in a vararg function other
+  - Note (from M2.7): A frame starts with the named parameters, then, in a vararg function other
     than the main chunk, the register of its `...`, which holds the table of a named `...` and
     nothing for `...` alone; then the register of the running closure, which a `SELF` at the start
     fills when a nested closure takes it as an upvalue; then the function-wide locals, which an
@@ -1347,7 +1349,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Note (from M2.4): `SETLIST` grows a table's array part to exactly the last position it stores
     when the part is shorter, as PUC-Rio's `luaH_resizearray` does, before it stores the values.
     The heap has no operation for that yet; `rebuild` in `crates/vm/src/table.rs` does the work.
-  - Note (from M2.7): The loops take PUC-Rio Lua 5.5.1's registers, the owner's choice on
+  - Note (from M2.8): The loops take PUC-Rio Lua 5.5.1's registers, the owner's choice on
     2026-12-01, as [`specs/bytecode.md`](specs/bytecode.md#loops) records: `FORPREP` and `FORLOOP`
     keep a numeric loop's state in `R[A]` and `R[A+1]` and its variable in `R[A+2]`, `TFORPREP`
     swaps a generic loop's control value and closing value, and `TFORCALL` may use `R[A+3]` to
@@ -1355,7 +1357,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     and `break` is a `JMP` followed by a `CLOSE` that never runs, or a `CLOSE` and then the `JMP`
     when the jump leaves a captured local or a `<close>` variable; `TBC` marks a `<close>` variable,
     and a block's `CLOSE` and each return close it.
-  - Depends: M2.4, M2.7
+  - Depends: M2.4, M2.8
   - Do:
     - Build the interpreter loop, frames, calls, returns, multiple results, varargs, named vararg
       tables numbered from 0, and proper tail calls.
@@ -1365,7 +1367,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
       keys in the same order (moved from M2.4).
   - Verify: `cargo test -p lunite-vm --locked`
 
-- [x] **M2.9 — vm: operators and number printing**
+- [x] **M2.10 — vm: operators and number printing**
   - Note: Built on 2026-12-02 in `lunite-vm`, as [`specs/vm.md`](specs/vm.md#operators)
     describes. `crates/vm/src/number.rs` holds the operators on numbers, exact comparisons of
     integers and floats, and `Value::to_number_text`; `crates/vm/src/vm/operators.rs` runs the
@@ -1382,7 +1384,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Note: `crates/vm/tests/folding.rs` ran 5,000 generated constant expressions, folded and with
     every operation run by the VM, and found no value or error on which the folder and the VM
     differ (ADR-0045). On 2026-12-02, the owner chose that the folder fold a float `**` with an
-    infinite result too, as the note on M2.6 records, and the comparison found no difference after
+    infinite result too, as the note on M2.7 records, and the comparison found no difference after
     that change either.
   - Note: `cargo xtask coverage` reports 100% of lines and regions, 4,293 lines and 6,283 regions of
     `lunite-vm`. The project has no mutation tool, so the tests were checked by hand: each of 17
@@ -1393,12 +1395,12 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Note: The 10,000,000 tail calls of `crates/vm/tests/interpreter.rs` took 2.8 s in a release
     build after this task and 3.3 s before it, and 49.6 s and 48.4 s in a debug build, measured
     back to back on the x86-64 Linux development machine while another project's tests ran.
-  - Note (from M2.8): The operators, the tests from `EQ` to `TESTSET`, `NOT`, and `REPR`, `FORMAT`,
+  - Note (from M2.9): The operators, the tests from `EQ` to `TESTSET`, `NOT`, and `REPR`, `FORMAT`,
     and `JOIN` raise `Error::NotRunYet` from the last arm of `step` in
     `crates/vm/src/vm/interpreter.rs` (ADR-0046); this task runs them and takes them out of that
     arm. `crates/vm/tests/interpreter.rs` shows how a test compiles a source and runs it with
     `Vm::load` and `Vm::call`, and how a native function such as its `append` records values.
-  - Note (from M2.6): `crates/compiler/tests/folding.rs` compares folded and unfolded constant
+  - Note (from M2.7): `crates/compiler/tests/folding.rs` compares folded and unfolded constant
     expressions through an evaluator written in the test; this task runs the same comparison
     through the VM's operators (ADR-0045). The folder in `crates/compiler/src/fold.rs` doesn't fold a
     float `**` whose result is infinite, so that this task can decide which of those raise an
@@ -1408,21 +1410,21 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Note: 2026-11-24, the owner's choice (ADR-0025): truth follows Python's rule.
   - Note: 2026-11-24, the owner's choice (ADR-0027): float `**` comes from `lunite-math`, and
     every NaN prints as `nan` (ADR-0028).
-  - Note (from M2.19): `lunite_math::pow` gives Annex F's results, such as `inf` for
+  - Note (from M2.6): `lunite_math::pow` gives Annex F's results, such as `inf` for
     `pow(0, -1)`. [`specs/math.md`](specs/math.md#accuracy-and-method) says that the VM decides
     which of them raise an error, such as a power of zero with a negative exponent, but
     [`specs/language.md`](specs/language.md#meanings) names no error for `**`, so this task settles
     which is meant. The function's NaN results all have the bits `0x7ff8_0000_0000_0000`; a NaN that
     the VM's own arithmetic makes, such as `inf - inf`, still takes the processor's sign.
-  - Note: 2026-12-02, the owner's choices (ADR-0047: M2.9's scripts checked in the VM's tests, and
-    the parts that need later tasks left to them). M2.14's runner and M2.13's `print` come after this
-    task, so `crates/vm/tests/scripts.rs` runs the four scripts through `Vm` with a `print` of its
-    own until the runner takes them over, and `Verify` runs the VM's tests instead of the runner.
-    `__bool` moves to M2.10, `FORMAT` to M3.4, and `JOIN` and `REPR` of any value but `nil`, a
-    boolean, a number, or a string to M2.13. `**` raises no error for any pair of numbers, so
+  - Note: 2026-12-02, the owner's choices (ADR-0047: M2.10's scripts checked in the VM's tests, and
+    the parts that need later tasks left to them). M2.18's runner and M2.17's `print` come after
+    this task, so `crates/vm/tests/scripts.rs` runs the four scripts through `Vm` with a `print` of
+    its own until the runner takes them over, and `Verify` runs the VM's tests instead of the
+    runner. `__bool` moves to M2.11, `FORMAT` to M3.8, and `JOIN` and `REPR` of any value but `nil`,
+    a boolean, a number, or a string to M2.17. `**` raises no error for any pair of numbers, so
     `0 ** -1` and `10.0 ** 400` are both `inf`, and the operators' messages are those ADR-0047
     lists.
-  - Depends: M2.8, M2.19
+  - Depends: M2.6, M2.9
   - Do:
     - Build the operators of [`specs/language.md`](specs/language.md#meanings) on numbers and
       strings, `in`, `is`, and chained comparisons, and number to string conversion with PUC-Rio's
@@ -1439,13 +1441,13 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
       the integer 1024.
   - Verify: `cargo test -p lunite-vm --locked`
 
-- [x] **M2.10 — vm: metatables, metamethods, finalizers, and weak tables**
-  - Note: 2026-12-02, the owner's choices (ADR-0048: M2.10's scripts checked in the VM's tests, the
+- [x] **M2.11 — vm: metatables, metamethods, finalizers, and weak tables**
+  - Note: 2026-12-02, the owner's choices (ADR-0048: M2.11's scripts checked in the VM's tests, the
     metamethods the VM reads, `__mode` read at `setmetatable`, and warnings to a host sink).
     `crates/vm/tests/scripts.rs` runs this task's scripts with test-written base functions until
-    M2.14's runner takes them over, so `Verify` runs the VM's tests instead of the runner.
-    `__tostring`, `__name`, `__metatable`, and `__pairs` move to M2.13, `__format` stays with M3.4,
-    and `__close` when an error closes a variable moves to M2.11.
+    M2.18's runner takes them over, so `Verify` runs the VM's tests instead of the runner.
+    `__tostring`, `__name`, `__metatable`, and `__pairs` move to M2.17, `__format` stays with M3.8,
+    and `__close` when an error closes a variable moves to M2.14.
   - Note: Built on 2026-12-02 in `lunite-vm`, as [`specs/vm.md`](specs/vm.md#metamethods) and
     [`specs/memory.md`](specs/memory.md#finalizers) describe. `crates/vm/src/meta.rs` holds the
     metatables, a table's own or its type's, with `Heap::set_metatable` and `Heap::metatable`, the
@@ -1471,11 +1473,11 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     before it, in runs that took turns on the x86-64 Linux development machine while another
     program kept 11 of its 16 threads busy; a second set, under a lighter load, took 5.1–6.1 s after
     and 5.0–7.6 s before, so the difference is within the noise of a loaded machine. That path now
-    also resolves `__call` and checks the queue of finalizers after each instruction. M5.1's
+    also resolves `__call` and checks the queue of finalizers after each instruction. M6.8's
     benchmarks measure it properly.
   - Note: `cargo xtask coverage` reports 100% of lines and regions, 5,269 lines and 7,540 regions of
     `lunite-vm`, up from 4,293 and 6,283.
-  - Note (from M2.8): `index`, `set_into`, and `invoke` in `crates/vm/src/vm/interpreter.rs` read
+  - Note (from M2.9): `index`, `set_into`, and `invoke` in `crates/vm/src/vm/interpreter.rs` read
     and write tables raw and raise `Error::NotIndexable` and `Error::NotCallable` for any other
     value. `check_closable` raises `Error::NonClosable` for every value but `nil` and `false`, from
     `TBC` and `TFORPREP`, and the VM keeps no list of `<close>` variables, so this task adds one that
@@ -1483,13 +1485,13 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Note (from M2.2): An object whose count reaches 0 joins its arena's dying list in
     `Arena::decrement`, so that is where a marked object goes to the queue of pending finalizers
     instead.
-  - Note (from M2.9): 2026-12-02, the owner's choice (ADR-0047): `__bool` moves here from M2.9. A
+  - Note (from M2.10): 2026-12-02, the owner's choice (ADR-0047): `__bool` moves here from M2.10. A
     truth test of a table or a userdata whose metatable has `__bool` calls it, and `__bool` must
     return a boolean, as [`specs/language.md`](specs/language.md#truth-adr-0025) says; add its cases
     to `tests/extensions/truth.lua`. `Heap::truth` in `crates/vm/src/heap.rs` reads only a table's
-    count of entries. This task's `Verify` line names M2.14's runner too, which comes after it;
-    M2.9 ran its scripts in `crates/vm/tests/scripts.rs` instead.
-  - Depends: M2.9
+    count of entries. This task's `Verify` line names M2.18's runner too, which comes after it;
+    M2.10 ran its scripts in `crates/vm/tests/scripts.rs` instead.
+  - Depends: M2.10
   - Do:
     - Build every metamethod of [`specs/vm.md`](specs/vm.md#metamethods), finalizers at safe points,
       and weak tables, as [`specs/memory.md`](specs/memory.md) describes.
@@ -1500,13 +1502,13 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
       output.
   - Verify: `cargo test -p lunite-vm --locked`
 
-- [x] **M2.17 — vm: the deterministic loop collector**
-  - Note: 2026-12-02, the owner's choices (ADR-0049: M2.17's scripts and logs checked in the VM's
-    tests, §2.5.4 for every finalized object, and the collector's lists counted). M2.14's runner
+- [x] **M2.12 — vm: the deterministic loop collector**
+  - Note: 2026-12-02, the owner's choices (ADR-0049: M2.12's scripts and logs checked in the VM's
+    tests, §2.5.4 for every finalized object, and the collector's lists counted). M2.18's runner
     depends on this task, so `crates/vm/tests/scripts.rs` runs its scripts with a test-written
     `collectgarbage` over the VM's operations, stores the collection logs of the conformance scripts
     it runs in `tests/conformance/logs/`, and `Verify` runs the VM's tests instead of the runner.
-    M2.13 builds the library's `collectgarbage`.
+    M2.17 builds the library's `collectgarbage`.
   - Note: Built on 2026-12-02 in `lunite-vm` as `Heap::collect` and `Vm::collect`, in
     `crates/vm/src/collector.rs`, as [`specs/memory.md`](specs/memory.md#the-loop-collector)
     describes: candidates recorded at each decrement that leaves a count above 0, trial deletion
@@ -1550,21 +1552,21 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     example from 24 to 32. `a_table_that_holds_itself_stays_until_its_heap_is_dropped` became
     `a_table_that_holds_itself_stays_until_a_loop_collection`, which also collects.
   - Note: added on 2026-11-24, when the owner chose a deterministic loop collector on top of
-    reference counting (ADR-0018). It is listed where it is to be done, after M2.10.
+    reference counting (ADR-0018). It is listed where it is to be done, after M2.11.
   - Note (from M2.2): A decrement that leaves a count above 0, which records a candidate, is the
     last arm of `Arena::decrement`'s `match`, and the slot has no `candidate` flag yet.
-  - Note (from M2.10): The heap keeps its marks for finalization in `Heap::marks`, in the order they
+  - Note (from M2.11): The heap keeps its marks for finalization in `Heap::marks`, in the order they
     were marked, with each marked object's position in its slot's `link` (`Arena::mark`), and its
     queue of pending finalizers in `Heap::finalizers`, whose capacity always has room for every
     marked object. `Heap::queue_marked` queues every marked object, the last marked first, as
     dropping a `Vm` does. A weak table deletes its dead entries only when it rehashes
     (`Table::remove_dead` in `crates/vm/src/table.rs`), so a collection should delete them too.
-  - Note (from M2.10): settle §2.5.4 of the manual for objects that counting queues for
+  - Note (from M2.11): settle §2.5.4 of the manual for objects that counting queues for
     finalization: PUC-Rio removes an object being finalized from weak values before its finalizer
     runs, and from weak keys only after, while Lunite keeps it in both until it is freed. On
     2026-12-02, a finalizer on PUC-Rio Lua 5.5.1 found `values.x == o` false and `keys[o]` still
     set, after `collectgarbage()`.
-  - Depends: M2.10
+  - Depends: M2.11
   - Do:
     - Build candidate recording, trial deletion, the schedule by allocation count, the ephemeron
       rule, and the collection log, as [`specs/memory.md`](specs/memory.md#the-loop-collector)
@@ -1587,15 +1589,15 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     - `gc.lua` prints its recorded output.
   - Verify: `cargo test -p lunite-vm --locked`
 
-- [x] **M2.18 — vm: lists, tuples, and sets**
+- [x] **M2.13 — vm: lists, tuples, and sets**
   - Note: 2026-12-02, the owner's choices (ADR-0050: element metamethods, loops in the `TFOR`
     instructions, tuples that hold `nil` as keys, and Python's messages): `==`, `<`, `<=`, and `in`
     on lists and tuples call the metamethods of their elements; a generic `for` over a collection
     runs in `TFORPREP`, `TFORCALL`, and `TFORLOOP`, with no new opcode; a tuple that holds `nil` or
     NaN can be a key; and the errors are `list index out of range`, `tuple index out of range`, and
-    `unhashable type: 'list'`. As for M2.9 to M2.17, `crates/vm/tests/scripts.rs` runs
+    `unhashable type: 'list'`. As for M2.10 to M2.12, `crates/vm/tests/scripts.rs` runs
     `tests/extensions/collections.lua`, with a test-written `set`, so its `Accept` line holds before
-    M2.14.
+    M2.18.
   - Note: Built on 2026-12-02 in `lunite-vm`, in `crates/vm/src/collection.rs` and
     `crates/vm/src/vm/compare.rs`, as [`specs/vm.md`](specs/vm.md#lists-tuples-and-sets) describes.
     A list or a tuple counts 56 bytes and 16 for each slot of its buffer, and a set what a table
@@ -1606,27 +1608,27 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     tuple holds at most 2^31 values, as a table's array part does.
   - Note: `the_instructions_later_tasks_build_are_not_run_yet` in `crates/vm/tests/interpreter.rs`
     lost its `NEWLIST` case, which this task runs; `Error::NotRunYet` stays for `FORMAT`, and for
-    `JOIN` and `REPR` of a value with no text yet, until M3.4 and M2.13 (ADR-0047).
+    `JOIN` and `REPR` of a value with no text yet, until M3.8 and M2.17 (ADR-0047).
     `tests/extensions/truth.lua` gained the cases of lists, tuples, and sets that ADR-0047 left to
     this task. The stored collection logs are unchanged: only the scripts that call `set` get it.
   - Note: `cargo xtask coverage` reports 100% of lines and regions, 7,114 lines and 9,812 regions of
     `lunite-vm`, up from 6,104 and 8,551.
-  - Note (from M2.17): A list, a tuple, or a set joins the loop collector as a variant of
+  - Note (from M2.12): A list, a tuple, or a set joins the loop collector as a variant of
     `Collectable` in `crates/vm/src/collector.rs`, in the order of the memory spec's table of
     arenas, after tables, with an arm in `slot_field`, `set_field`, `count`, `children`, and
     `free_object`, and its values as its references; `Heap::decrement_value` records it as a
     candidate. A weak table holds it weakly once `collectable` in `crates/vm/src/table.rs` names it.
-  - Note (from M2.8): `NEWLIST`, `APPEND`, and `TUPLE` raise `Error::NotRunYet` (ADR-0046); this task
-    runs them and removes the kind, its message, and its tests.
+  - Note (from M2.9): `NEWLIST`, `APPEND`, and `TUPLE` raise `Error::NotRunYet` (ADR-0046); this
+    task runs them and removes the kind, its message, and its tests.
   - Note: added on 2026-11-24, when the owner chose lists, tuples, and sets beside tables
-    (ADR-0025). It is listed where it is to be done, after M2.17.
+    (ADR-0025). It is listed where it is to be done, after M2.12.
   - Note (from M2.1): `TFORLOOP` stops at the first `nil`, but a generic `for` over a list, a
     tuple, or a set visits `nil` values too, so this task settles how such a loop runs, in
     `TFORCALL` and `TFORLOOP` or with an opcode of its own from byte 93 on.
-  - Note (from M2.9): 2026-12-02, the owner's choice (ADR-0047): `FORMAT`, and `JOIN` and `REPR` of
-    a table or a function, raise `Error::NotRunYet` until M2.13 and M3.4, so this task runs
-    `NEWLIST`, `APPEND`, and `TUPLE` but leaves the kind for M3.4 to remove.
-  - Depends: M2.10, M2.17
+  - Note (from M2.10): 2026-12-02, the owner's choice (ADR-0047): `FORMAT`, and `JOIN` and `REPR` of
+    a table or a function, raise `Error::NotRunYet` until M2.17 and M3.8, so this task runs
+    `NEWLIST`, `APPEND`, and `TUPLE` but leaves the kind for M3.8 to remove.
+  - Depends: M2.11, M2.12
   - Do:
     - Build lists, tuples, and sets as [`specs/vm.md`](specs/vm.md#lists-tuples-and-sets) and
       [`specs/language.md`](specs/language.md#lists-tuples-and-sets-adr-0025) describe: their
@@ -1641,13 +1643,13 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     - `[1, nil, 3]` has length 3, `xs[3]` and `xs[-4]` raise the index error, and a list used as a
       key raises the unhashable error.
     - Equal tuples built apart are one key in a table and one member in a set.
-    - `collections.lua` prints its written output, once M2.14 can run it.
+    - `collections.lua` prints its written output, once M2.18 can run it.
   - Verify: `cargo test -p lunite-vm --locked`
 
-- [x] **M2.11 — vm: errors and protected calls**
-  - Note: 2026-12-02, the owner's choices (ADR-0051: M2.11's script checked in the VM's tests,
+- [x] **M2.14 — vm: errors and protected calls**
+  - Note: 2026-12-02, the owner's choices (ADR-0051: M2.14's script checked in the VM's tests,
     protected calls as frames of the one loop, runtime errors kept typed, and `pcall` catching all
-    but internal errors). M2.14's runner comes after this task, so `crates/vm/tests/scripts.rs` runs
+    but internal errors). M2.18's runner comes after this task, so `crates/vm/tests/scripts.rs` runs
     `tests/conformance/errors.lua` with test-written `pcall`, `xpcall`, `error`, and `select`, and
     `Verify` runs the VM's tests instead of the runner.
   - Note: Built on 2026-12-02 in `lunite-vm`, as [`specs/vm.md`](specs/vm.md#errors) describes.
@@ -1672,7 +1674,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     own; `errors.lua` prints the message, not the depth.
   - Note: `tests/conformance/reference/errors.out` was recorded on 2026-12-02 with the PUC-Rio Lua
     5.5.1 at `~/.local/share/lua/src/lua-5.5.1/src/lua`, through `LUNITE_PUC_LUA`, and a second
-    `cargo xtask record` reported `unchanged`. It also checks the messages the note from M2.8 names:
+    `cargo xtask record` reported `unchanged`. It also checks the messages the note from M2.9 names:
     a numeric `for`, a `<close>` variable, a named vararg table's `n`, a call, an index, and a stack
     overflow.
   - Note: `crates/vm/tests/scripts.rs` now names each script's chunk `@` and its file name, as `lua`
@@ -1707,12 +1709,12 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     of `errors.log`'s collections came two instructions later, with the same bytes, and the new
     lines moved the rest; `io.lua`, without the copies, no longer allocates enough for its second
     collection.
-  - Note (from M2.18): A comparison of lists or tuples that waits for an element's metamethod is in
+  - Note (from M2.13): A comparison of lists or tuples that waits for an element's metamethod is in
     `Vm::waiting`, with its levels in `Vm::levels`, each naming its frame's base. `unwind` drops
     those of the frames it leaves (`abandon_comparisons` in `crates/vm/src/vm/compare.rs`), so a
     `pcall` that catches an error inside such a metamethod keeps the comparisons of the frames below
     it, and goes on with them when they return (ADR-0050).
-  - Note (from M2.10): 2026-12-02, the owner's choice (ADR-0048): `__close` when an error closes a
+  - Note (from M2.11): 2026-12-02, the owner's choice (ADR-0048): `__close` when an error closes a
     variable moves here. `unwind` in `crates/vm/src/vm.rs` forgets the open `<close>` variables of
     the frames it leaves, in `Vm::to_close`, without calling them; PUC-Rio Lua 5.5.1 calls each with
     the error object as a second argument. `finalize` in `crates/vm/src/vm/finalizers.rs` unwinds to
@@ -1720,12 +1722,12 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     `Vm::nested`, the count of metamethods waiting to return, as `pcall` must too. PUC-Rio names a
     metamethod in an error, as in `attempt to call a number value (metamethod '__gc')`, which this
     task adds.
-  - Note (from M2.8): Runtime errors are variants of `lunite_vm::Error` with PUC-Rio's messages,
+  - Note (from M2.9): Runtime errors are variants of `lunite_vm::Error` with PUC-Rio's messages,
     without the `chunk:line:` before them or the variable name after them. `Vm::call` stops at an
     error, and `unwind` in `crates/vm/src/vm.rs` closes the cells of the frames it leaves and
     releases their values. A native function can't run Lua yet (ADR-0046), so `pcall` needs a way
     to call its function that leaves the interpreter's loop the one loop.
-  - Depends: M2.10
+  - Depends: M2.11
   - Do:
     - Build errors as values, `<close>` on unwinding, and the variable descriptions in runtime
       messages, as [`specs/vm.md`](specs/vm.md#errors) describes.
@@ -1735,7 +1737,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
       `(upvalue 'x')`, and `(method 'x')`.
   - Verify: `cargo test -p lunite-vm --locked`
 
-- [x] **M2.20 — vm: spans and hints for runtime errors**
+- [x] **M2.15 — vm: spans and hints for runtime errors**
   - Note: 2026-12-03, the owner's choice (ADR-0056: an error points at the value at fault, the VM
     gathers its hint when it leaves the script, and hosts get a `RuntimeError` with its location
     and hint). The compiler records each instruction's span as
@@ -1752,20 +1754,20 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     and each hint with scripts that get it and near misses that get none. `cargo xtask coverage`
     reports 100% of lines and regions, 24,917 lines and 31,301 regions, of which `lunite-vm` has
     9,455 and 12,522, `lunite-compiler` 4,353 and 5,048, and `lunite` 192 and 187.
-  - Note (from M2.14): `lunite::Error::Runtime` holds only the error's text, from
+  - Note (from M2.18): `lunite::Error::Runtime` holds only the error's text, from
     `Heap::error_text`, and `convert` in `crates/lunite/src/error.rs` is the one place a VM
     error becomes the API's, so the span and the hint join it there (ADR-0055).
-  - Note (from M2.11): An error an instruction raises is `Error::Runtime`, whose `RuntimeError`
+  - Note (from M2.14): An error an instruction raises is `Error::Runtime`, whose `RuntimeError`
     holds the kind, a `Position` with the chunk's name and the line, and the `Variable` the message
     names; both structs are `#[non_exhaustive]`, so the span goes in `Position` and the hint can go
     beside them. `describe` in `crates/vm/src/vm/names.rs` makes the context from the running
     frame's instruction, the one place that knows the span's index (ADR-0051). Hosts and tests match
     on `Error::kind`, never on the message.
   - Note: added on 2026-11-24, when the owner asked for five improvements to draft (ADR-0029). It
-    is listed where it is to be done, after M2.11.
+    is listed where it is to be done, after M2.14.
   - Note: 2026-11-24, the owner accepted ADR-0029 (runtime errors with their source line, a caret,
     and a hint).
-  - Depends: M2.11, M2.14
+  - Depends: M2.14, M2.18
   - Do:
     - Have the compiler record each instruction's span in its debug information, and carry the span
       and the hints of ADR-0029 in `lunite::Error`, working out each hint only when the error
@@ -1775,9 +1777,9 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     - Every message in `tests/conformance/errors.lua` is unchanged.
   - Verify: `cargo test -p lunite-vm -p lunite --locked`
 
-- [x] **M2.12 — vm: coroutines**
+- [x] **M2.16 — vm: coroutines**
   - Note: 2026-12-02, the owner's choice (ADR-0053: coroutines as states the one loop switches
-    between, and plain calls from native functions): `table.sort` comes in M3.6 and a native
+    between, and plain calls from native functions): `table.sort` comes in M3.10 and a native
     function couldn't call Lua, so this task builds `NativeCall::call`, and a test-written `sort`
     in `crates/vm/tests/coroutines.rs` checks the second `Accept` line. The same day the owner kept
     PUC-Rio's 200 levels of plain calls, which took 2,704 bytes of stack each in a release build and
@@ -1792,35 +1794,35 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     from PUC-Rio: closing the running coroutine while a host's call, a finalizer, or a plain call
     runs inside it raises `attempt to yield across a C-call boundary`.
   - Note: `cargo xtask coverage` reports 100% of lines and regions, 8,670 lines and 11,555 regions
-    of `lunite-vm`, from 7,958 and 10,779 after M2.11. `crates/vm/tests/coroutines.rs` holds 33
+    of `lunite-vm`, from 7,958 and 10,779 after M2.14. `crates/vm/tests/coroutines.rs` holds 33
     tests.
-  - Note (from M2.11): A protected call is a frame of the one loop (ADR-0051): `Vm::protections`
+  - Note (from M2.14): A protected call is a frame of the one loop (ADR-0051): `Vm::protections`
     lists them, each naming the slot of the native that asked for it, its callee's slot, the frames
     below, and how the native's call returns, and the callee, the message handler, and each
     `__close` an error calls run as frames of the kinds `Protected`, `Handler`, and `Unwind` in
     `crates/vm/src/vm.rs`. A coroutine needs its own list of protections beside its frames, so a
     yield inside `pcall` keeps them, and `Vm::catch` catches only the protections from the base the
     running call started at. `Vm::nested` counts protected calls and handlers as C calls.
-  - Note (from M2.17): A thread joins the loop collector as a variant of `Collectable` in
+  - Note (from M2.12): A thread joins the loop collector as a variant of `Collectable` in
     `crates/vm/src/collector.rs`, whose references are its stack's values, its frames' closures,
     and its open cells' slots, so that a coroutine whose function refers to the coroutine is freed
     by a collection.
-  - Depends: M2.11
+  - Depends: M2.14
   - Do:
     - Build threads, `resume`, `yield`, and `close` inside the VM, and the yield rules for native
       calls, as [`specs/vm.md`](specs/vm.md#coroutines) describes. The `coroutine` library comes in
-      M3.8.
+      M3.13.
   - Accept:
     - VM tests resume and yield across `pcall`, and get PUC-Rio's error for a yield across
       `table.sort`.
   - Verify: `cargo test -p lunite-vm --locked`
 
-- [x] **M2.13 — stdlib: the base library**
-  - Note: 2026-12-03, the owner's choices (ADR-0054: M2.13's scripts checked in the standard
-    library's tests, `load`'s text compiled in the VM, `dofile` and `loadfile` moved to M3.9, and
-    `__pairs` called by a plain call). M2.14's runner comes after this task, so
+- [x] **M2.17 — stdlib: the base library**
+  - Note: 2026-12-03, the owner's choices (ADR-0054: M2.17's scripts checked in the standard
+    library's tests, `load`'s text compiled in the VM, `dofile` and `loadfile` moved to M3.16, and
+    `__pairs` called by a plain call). M2.18's runner comes after this task, so
     `crates/stdlib/tests/scripts.rs` runs the three scripts, and `Verify` runs the VM's and the
-    standard library's tests instead of the runner. `dofile` and `loadfile` moved to M3.9, the
+    standard library's tests instead of the runner. `dofile` and `loadfile` moved to M3.16, the
     owner's choice.
   - Note: Built on 2026-12-03 in `crates/stdlib/src/base.rs` and `crates/stdlib/src/arguments.rs`,
     as [`specs/stdlib.md`](specs/stdlib.md#libraries) describes: `lunite_stdlib::open_base` puts
@@ -1846,14 +1848,14 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     `crates/vm/tests/interpreter.rs` became `the_work_later_tasks_build_is_not_run_yet`, which
     expects `Error::NotRunYet` for `FORMAT` and the text of a list or a tuple, and
     `an_f_string_names_a_table_or_a_function_by_its_object_id` expects the text of the table and
-    the function its old cases raised errors for (ADR-0047, the owner's choice that M2.13 builds
+    the function its old cases raised errors for (ADR-0047, the owner's choice that M2.17 builds
     them); `the_interpreter_s_own_errors_name_what_went_wrong` in `crates/vm/src/error.rs` checks
     `NotRunYet`'s text with a string; and the two `take_live` tests in `crates/vm/src/arena.rs`
     also check the ID flag it returns.
   - Note: `cargo xtask coverage` reports 100% of lines and regions: 9,090 lines and 12,053 regions
-    of `lunite-vm`, from 8,670 and 11,555 after M2.12, and 625 and 927 of `lunite-stdlib`.
+    of `lunite-vm`, from 8,670 and 11,555 after M2.16, and 625 and 927 of `lunite-stdlib`.
     `crates/vm/tests/library.rs` holds 13 tests, and `crates/stdlib/tests/base.rs` 20.
-  - Note (from M2.11): `pcall` and `xpcall` push their callee and its arguments and call
+  - Note (from M2.14): `pcall` and `xpcall` push their callee and its arguments and call
     `NativeCall::protected_call`, with the handler for `xpcall`; `error` raises `Error::Value`, with
     `NativeCall::position(level)` and `: ` before a string, as `luaB_error` does; and the argument
     errors take `position(1)`, as `luaL_argerror` does through `luaL_error`.
@@ -1863,40 +1865,40 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     Lua and go on afterward, so `assert` with `__bool` and `tostring` with `__tostring` need a way
     to: a continuation through a protected call, or plain calls from natives, which this task
     settles.
-  - Note (from M2.12): plain calls settle it: `NativeCall::call(function, arguments)` returns the
+  - Note (from M2.16): plain calls settle it: `NativeCall::call(function, arguments)` returns the
     results, as counted references the native owns, or the error, which the native returns, so the
     protected call that catches it closes the `<close>` variables of the frames it stopped
     (ADR-0053). A yield inside one raises `attempt to yield across a C-call boundary`.
-  - Note (from M2.18): `Value::type_name` gives `"list"`, `"tuple"`, and `"set"`. `setmetatable` on
+  - Note (from M2.13): `Value::type_name` gives `"list"`, `"tuple"`, and `"set"`. `setmetatable` on
     a collection raises an error (ADR-0026), while `Heap::set_metatable` on one sets its type's
-    shared metatable, which M3.15's libraries use. `JOIN` and `REPR` of a list, a tuple, or a set
-    raise `Error::NotRunYet` until `tostring` writes them (M3.15). The base functions `list`,
-    `tuple`, and `set` come in M3.15; `crates/vm/tests/scripts.rs` and
+    shared metatable, which M3.11's libraries use. `JOIN` and `REPR` of a list, a tuple, or a set
+    raise `Error::NotRunYet` until `tostring` writes them (M3.11). The base functions `list`,
+    `tuple`, and `set` come in M3.11; `crates/vm/tests/scripts.rs` and
     `crates/vm/tests/collections.rs` have a test-written `set` over `Heap::create_set` and
     `Heap::set_add`.
-  - Note (from M2.17): `collectgarbage`'s options are operations on `Heap`: `collect` (which
+  - Note (from M2.12): `collectgarbage`'s options are operations on `Heap`: `collect` (which
     returns `false`, and so `collectgarbage` `fail`, inside a finalizer), `bytes` divided by 1,024
     for `"count"`, `set_automatic` and `is_automatic`, `set_collector_mode`, and
     `collector_param` and `set_collector_param` with `CollectorParam`; the finalizers a collection
     queues run at the safe point after the call. `crates/vm/tests/scripts.rs` has a test-written
     `collectgarbage` over them, without argument checks.
-  - Note (from M2.10): 2026-12-02, the owner's choice (ADR-0048): `__tostring`, `__name`,
+  - Note (from M2.11): 2026-12-02, the owner's choice (ADR-0048): `__tostring`, `__name`,
     `__metatable`, and `__pairs` move here, with `tostring`, `getmetatable`, `setmetatable`, and
     `pairs`. `Heap::set_metatable` and `Heap::metatable` do what `lua_setmetatable` and
     `lua_getmetatable` do, and `crates/vm/tests/scripts.rs` has test-written versions of these and
     of `rawget`, `rawset`, `rawequal`, `rawlen`, `next`, `type`, and `collectgarbage`, without
     argument checks. `warn` writes to the sink of `Vm::set_warning_sink` (ADR-0048). `Heap::truth`
-    returns `None` for a table whose `__bool` decides, so `assert` needs to call Lua (M2.11).
-  - Note (from M2.8): A native function is a `lunite_vm::NativeFunction`,
+    returns `None` for a table whose `__bool` decides, so `assert` needs to call Lua (M2.14).
+  - Note (from M2.9): A native function is a `lunite_vm::NativeFunction`,
     `fn(&mut NativeCall<'_>) -> Result<(), Error>`, which `Heap::create_native` makes. It reads its
     arguments, borrowed, from `NativeCall::arguments` and pushes its results, counted references, with
     `NativeCall::push`; it holds no captured values and can't call Lua yet (ADR-0046).
-  - Note (from M2.9): 2026-12-02, the owner's choice (ADR-0047): `JOIN` and `REPR` run on `nil`,
+  - Note (from M2.10): 2026-12-02, the owner's choice (ADR-0047): `JOIN` and `REPR` run on `nil`,
     booleans, numbers, and strings, and raise `Error::NotRunYet` for every other value until this
     task, which writes those values as `tostring` does, with object IDs. `Value::to_number_text`
     in `crates/vm/src/value.rs` gives the text `tostring` gives for a number, with PUC-Rio's rules,
     and `Heap::truth` the truth `assert` tests.
-  - Depends: M2.11
+  - Depends: M2.14
   - Do:
     - Build the base library of [`specs/stdlib.md`](specs/stdlib.md#libraries), with the argument
       checks shared by every library, which convert nothing between strings and numbers, and with
@@ -1914,11 +1916,11 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     - `object_ids.lua` prints its written output, and no `tostring` result contains an address.
   - Verify: `cargo test -p lunite-vm -p lunite-stdlib --locked`
 
-- [x] **M2.14 — lunite: a minimal embedding API and the conformance runner**
+- [x] **M2.18 — lunite: a minimal embedding API and the conformance runner**
   - Note: 2026-12-03, the owner's choices (ADR-0055: every script runs through the embedding API
-    with the real base library, `set` is built ahead of M3.15, hosts can read the collection log,
+    with the real base library, `set` is built ahead of M3.11, hosts can read the collection log,
     and the runner writes warnings into the output as `lua -W` writes them). The base function
-    `set` moved here from M3.15, and `crates/vm/tests/scripts.rs` and
+    `set` moved here from M3.11, and `crates/vm/tests/scripts.rs` and
     `crates/stdlib/tests/scripts.rs` were removed, the owner's choices, since the runner runs every
     script they ran and only one setup can match a stored log.
   - Note: Built on 2026-12-03 in `crates/lunite/src/`, as
@@ -1945,15 +1947,15 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     library's `set` with a list, `set([1])`, where the test's own `set` took its members as
     arguments, `set(1)`, and the test's own `set` is gone (ADR-0055).
   - Note: `cargo xtask coverage` reports 100% of lines and regions: 162 lines and 164 regions of
-    `lunite`, 681 and 998 of `lunite-stdlib`, from 625 and 927 after M2.13, and 9,090 and
-    12,053 of `lunite-vm`, as after M2.13. Only the deleted `crates/vm/tests/scripts.rs` had
+    `lunite`, 681 and 998 of `lunite-stdlib`, from 625 and 927 after M2.17, and 9,090 and
+    12,053 of `lunite-vm`, as after M2.17. Only the deleted `crates/vm/tests/scripts.rs` had
     reached `Heap::collect` inside a finalizer, which the base library's `collectgarbage` never
     calls there, so `a_collection_asked_for_inside_a_finalizer_runs_nothing` in
     `crates/vm/tests/collector.rs` is new.
   - Note: ADR-0044's follow-up names `tests/conformance/compile_errors.lua` and the extension
     scripts of the scoping rules for this runner, but no task writes them yet; the runner runs
     them once they exist.
-  - Note (from M2.13): `lunite_stdlib::open_base` puts the base library in a `Vm`, and
+  - Note (from M2.17): `lunite_stdlib::open_base` puts the base library in a `Vm`, and
     `Vm::load_text(source, chunk, env)` compiles text with PUC-Rio's message for the first error in
     `Error::Syntax`, so `Lua::load` builds on it (ADR-0054). `print` writes to the sink of
     `Vm::set_output_sink`, a piece at a time, and `warn` to the warning sink, control messages
@@ -1961,44 +1963,44 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     `tests/extensions/object_ids.lua`, and `tests/extensions/positions.lua`, names each chunk `@`
     and its file name with `load_text`, keeps warnings out of the output, as `lua` writes them to
     standard error, and checks that no output holds an address; the runner takes those over.
-  - Note (from M2.11): `crates/vm/tests/scripts.rs` runs `tests/conformance/errors.lua` with
+  - Note (from M2.14): `crates/vm/tests/scripts.rs` runs `tests/conformance/errors.lua` with
     test-written `pcall`, `xpcall`, `error`, and `select`, which only that script gets, and names
     each script's chunk `@` and its file name, as `lua` does, so that messages name `errors.lua`;
     the stored logs count those names' bytes (ADR-0051). An `Error::Value` that reaches the host
     holds a counted reference the host releases.
-  - Note (from M2.18): `crates/vm/tests/scripts.rs` runs `tests/extensions/collections.lua`, and the
+  - Note (from M2.13): `crates/vm/tests/scripts.rs` runs `tests/extensions/collections.lua`, and the
     cases of lists, tuples, and sets in `tests/extensions/truth.lua`, with a test-written `set` that
     only those two scripts get, so the stored logs keep their bytes (ADR-0050).
-  - Note (from M2.17): `crates/vm/tests/scripts.rs` also runs `tests/conformance/gc.lua`,
+  - Note (from M2.12): `crates/vm/tests/scripts.rs` also runs `tests/conformance/gc.lua`,
     `tests/extensions/gc/order.lua`, and `tests/extensions/gc/resurrected.lua`, each twice with
     seed 0, and compares each conformance script's collection log with the one stored in
     `tests/conformance/logs/`, written again with `LUNITE_RECORD_LOGS=1` (ADR-0049). The stored
     logs hold the instructions of that test's own setup, so the runner records every conformance
     script's log again, as [`04-quality.md`](04-quality.md#collection-logs) describes.
-  - Note (from M2.8): `Vm::load` takes a main prototype, puts it in the heap, and gives the chunk the
-    state's table of globals as its first upvalue, `_ENV`. `Vm::call` returns each result as a
+  - Note (from M2.9): `Vm::load` takes a main prototype, puts it in the heap, and gives the chunk
+    the state's table of globals as its first upvalue, `_ENV`. `Vm::call` returns each result as a
     counted reference that the caller releases.
-  - Note (from M2.6): `compile` leaves `debug.source` empty in every prototype, because nothing it
+  - Note (from M2.7): `compile` leaves `debug.source` empty in every prototype, because nothing it
     takes names the chunk, so `load` sets the chunk's name in each.
   - Note (from M1.8): `Lua::load` passes its source limit to `lex` as a `lunite_syntax::Limits`.
     For `ParseErrorKind::NestingTooDeep`, `load` returns `C stack overflow` with no chunk name or
     line before it, as PUC-Rio's `load` does for this error, which `lstate.c` raises.
-  - Note (from M2.9): Until this runner runs them, `crates/vm/tests/scripts.rs` runs
+  - Note (from M2.10): Until this runner runs them, `crates/vm/tests/scripts.rs` runs
     `tests/conformance/arithmetic.lua`, `tests/conformance/tostring.lua`,
     `tests/extensions/operators.lua`, and `tests/extensions/truth.lua` through `Vm`, with a `print`
     of its own that writes `nil`, booleans, numbers, and strings (ADR-0047).
-  - Note (from M2.10): It also runs `tests/conformance/metamethods.lua`,
+  - Note (from M2.11): It also runs `tests/conformance/metamethods.lua`,
     `tests/extensions/metamethods.lua`, and the scripts in `tests/extensions/gc/` (ADR-0048). It
     drops the state before it compares the output, so that the finalizers a dropped state runs
     print, and writes each warning to the output as `Lua warning: `, the warning, and a line feed,
     as `lua` writes one to standard error. The runner settles where warnings go.
-  - Depends: M2.13, M2.17, M2.18
+  - Depends: M2.12, M2.13, M2.17
   - Note: 2026-11-24, the owner accepted ADR-0034 (handles with no lifetime, checked against their
     state), which sets the shape of every handle.
   - Note (from M0.5): `cargo xtask record` runs each twin with an empty standard input, so the
     runner should give each Lunite script an empty standard input too.
   - Note (from M1.2): `tests/conformance/lexer.lua` uses only `print` and operators, so it runs on
-    the base library of M2.13. Its twin is the same script, as it uses no syntax Lunite changes.
+    the base library of M2.17. Its twin is the same script, as it uses no syntax Lunite changes.
   - Note (from M2.4): `tests/conformance/length.lua` uses only `print`, operators, constructors,
     and numeric `for` loops. Until the runner runs it, `crates/vm/tests/tables.rs` builds its
     tables through the heap's API and compares each `#` with `length.out`.
@@ -2018,8 +2020,8 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Verify: `cargo test -p lunite --test conformance --locked`;
     `cargo test -p lunite --locked`
 
-- [x] **M2.15 — cli: `lunite run`**
-  - Note (from M2.14): `Lua::new`, `Lua::load(source).name(format!("@{file}")).exec()`, and
+- [x] **M2.19 — cli: `lunite run`**
+  - Note (from M2.18): `Lua::new`, `Lua::load(source).name(format!("@{file}")).exec()`, and
     `Lua::set_output_sink` and `Lua::set_warning_sink` give `run` what it needs. The conformance
     runner writes warnings into the output, starting on, but `lua` writes them to standard error and
     starts with them off unless `-W` turns them on, which `run` should follow (ADR-0055).
@@ -2029,7 +2031,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     fit it. Each command returns a `Report`, its status and its text for standard error, which
     `main.rs` writes once standard output is flushed.
   - Note: 2026-12-03, the owner's choice (ADR-0057: `Chunk::args` gives a chunk its arguments, and
-    `run` builds `arg` with a chunk of its own). The minimal API that the note from M2.14 names
+    `run` builds `arg` with a chunk of its own). The minimal API that the note from M2.18 names
     couldn't set `arg` or `...`: it has no tables, and it ran a chunk with no arguments.
   - Note: Built on 2026-12-03 in `crates/cli/src/run.rs`, as
     [`specs/cli.md`](specs/cli.md#lunite-run) describes, with `-W` and `Script` in
@@ -2037,18 +2039,18 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     `crates/cli/tests/run.rs` holds the binary pass,
     `every_conformance_script_prints_what_puc_rio_printed_for_its_twin`, and 18 more tests;
     `tests/cli.rs` gained three and `crates/lunite/tests/api.rs` four. `run` with no script is
-    the usage error `no script to run` until M14.6.
+    the usage error `no script to run` until M4.6.
   - Note: A write to standard output that fails ends the binary at once, with status 2, from the
     output sink, because the minimal API gives a sink no way to stop the script (ADR-0057).
-  - Depends: M2.14
+  - Depends: M2.18
   - Do:
     - Build `lunite run <script> [args...]`, with the `arg` table set as PUC-Rio's `lua` sets it.
   - Accept:
     - The conformance runner's binary pass prints every script's recorded output.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [x] **M2.21 — cli: runtime errors with their source line, a caret, and a hint**
-  - Note: added on 2026-11-24 with M2.20 (ADR-0029).
+- [x] **M2.20 — cli: runtime errors with their source line, a caret, and a hint**
+  - Note: added on 2026-11-24 with M2.15 (ADR-0029).
   - Note: Built on 2026-12-03 in `failure` in `crates/cli/src/run.rs` and `render_runtime` in
     `crates/cli/src/text.rs`, as [`specs/diagnostics.md`](specs/diagnostics.md#the-text-format)
     describes. After the message come ` --> ` with the file, line, and column of the span's start,
@@ -2069,7 +2071,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Note: `cargo xtask coverage` reports 100% of lines and regions: 1,078 lines and 1,302 regions of
     `lunite-cli`, whose binary the end-to-end tests run, and 25,321 lines and 31,790 regions in
     all.
-  - Note (from M2.20): `lunite::Error::Runtime` holds a `RuntimeError`, whose `location` gives
+  - Note (from M2.15): `lunite::Error::Runtime` holds a `RuntimeError`, whose `location` gives
     the chunk's name as `Chunk::name` took it, such as `@main.lua`, the line, and the byte offsets
     `start` and `end` of the span in that chunk's source, and whose `hint` is the hint's text, such
     as ``did you mean `print`?``. `pirnt("hi")` points at `pirnt`. An error that `error` or a library
@@ -2077,12 +2079,12 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
   - Note (from M1.10): `text::render` in `crates/cli/src/text.rs` writes a `Diagnostic` in the text
     format, with the source line cut to 100 bytes and its control characters escaped. A runtime
     error isn't a `Diagnostic`, so it needs the part of `render` after the first line on its own.
-  - Note (from M2.15): `run::run` in `crates/cli/src/run.rs` loads the code from where `code` says
+  - Note (from M2.19): `run::run` in `crates/cli/src/run.rs` loads the code from where `code` says
     it starts, after a byte order mark and a `#` first line, so a `RuntimeError`'s `start` and
     `end` count from there: take the source line from that slice, whose line numbers are the
     file's. A script's error, or its syntax error, goes into the `Report` as `lunite: ` and the
     `Error`'s `Display`, from the `Err` arm of the `match` in `run::run`.
-  - Depends: M2.15, M2.20
+  - Depends: M2.15, M2.19
   - Do:
     - Print runtime errors from `lunite run` in the text format of
       [`specs/diagnostics.md`](specs/diagnostics.md#output-formats).
@@ -2091,13 +2093,13 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
       "did you mean `print`?", and exits with 1.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [x] **M2.16 — fuzz: the compiler target**
+- [x] **M2.21 — fuzz: the compiler target**
   - Note: 2026-12-03, the user's choice: the task is split, and its title, `Do`, `Accept`, and
     `Verify` lines now cover the `compiler` target alone. It was "fuzz: compiler and interpreter
     targets", which ran generated programs under memory and instruction limits, but the VM has
-    neither limit until M3.2 (vm: limits), and `generate_program` writes `while`, `repeat`, and
-    `goto` loops, so every program that loops forever would be reported as a hang. M3.25 builds
-    the `interpreter` target once M3.2 has built the limits.
+    neither limit until M3.5 (vm: limits), and `generate_program` writes `while`, `repeat`, and
+    `goto` loops, so every program that loops forever would be reported as a hang. M3.6 builds
+    the `interpreter` target once M3.5 has built the limits.
   - Note: built on 2026-12-03 in `fuzz/src/compiler.rs`, as the `compiler` entry of `TARGETS`,
     after `parser`. The checks live in the fuzzer because the crate map gives `lunite-testkit`
     no dependencies, and `lunite-fuzz` now depends on `lunite-bytecode` and `lunite-vm`
@@ -2135,7 +2137,7 @@ what PUC-Rio Lua 5.5.1 prints for their Lua 5.5 twins, with memory freed by refe
     `check` function, so they hold no branch that only a bug could take, which keeps coverage at
     100%. `generate_program` writes only valid syntax: it calls and indexes its names `a`, `b`,
     `nonlocal`, and `c` whatever they hold, so a program it writes may raise an error when it runs.
-  - Depends: M1.9, M2.14
+  - Depends: M1.9, M2.18
   - Do:
     - Add the `compiler` target, which compiles generated programs and checks each prototype
       against the rules of the verifier in [`specs/bytecode.md`](specs/bytecode.md#verifier), each
@@ -2157,8 +2159,8 @@ scripts within limits, and gets every standard library it grants.
 
 - [x] **M3.1 — lunite: the full embedding API**
   - Note: 2026-12-04, the owner's choices (ADR-0058: a state stays on one thread, limits move to
-    M3.2, and userdata gets a task of its own): `Lua` and its handles aren't `Send`; `Limits`,
-    `Options`' limits, and `Lua::set_limits` moved to M3.2, and `UserData` to M3.26.
+    M3.5, and userdata gets a task of its own): `Lua` and its handles aren't `Send`; `Limits`,
+    `Options`' limits, and `Lua::set_limits` moved to M3.5, and `UserData` to M3.2.
   - Note: Built on 2026-12-04. `crates/lunite/src/` holds `state.rs` (`State`, `Context`, and
     the queue of dropped handles), `handle.rs` (the handles, `Table::raw_get`, `Table::raw_set`,
     and `Function::call`), `value.rs`, `collections.rs`, `multi.rs`, `function.rs` (Rust
@@ -2180,34 +2182,34 @@ scripts within limits, and gets every standard library it grants.
     `tests/functions.rs` (12) are new, and `crates/vm/tests/interpreter.rs` checks native closures.
     Coverage stays at 100% of lines and regions; `lunite` counts 958 lines and 1,092 regions.
   - Note: The loop collector's schedule still starts before the base library opens, so every
-    state's first chunk runs a collection that frees nothing at its first instruction, as M2.20's
+    state's first chunk runs a collection that frees nothing at its first instruction, as M2.15's
     note says. Restarting the schedule after the libraries open would change every stored
     collection log, so `Options::gc` sets only the pause and `automatic`.
-  - Note (from M2.14): The minimal API owns its `Vm` in `Lua` and takes `&mut self`, and its
+  - Note (from M2.18): The minimal API owns its `Vm` in `Lua` and takes `&mut self`, and its
     `Value` holds a copy of a string's bytes, so it has no handles: ADR-0034's handles start here.
     `FromLua::from_lua` takes a `Value` alone; `Chunk::eval` fails with `to: "Value"` for a table, a
     function, a collection, or a thread. `Error` has `Syntax`, `Runtime`, and `FromLua`, each
     `Runtime` holding only the text of the VM's error, so an internal error or `not enough memory`
     reaches the host as a runtime error until this task gives errors their kinds (ADR-0055).
-  - Note (from M2.20): `Error::Runtime` now holds a `lunite::RuntimeError`, a
+  - Note (from M2.15): `Error::Runtime` now holds a `lunite::RuntimeError`, a
     `#[non_exhaustive]` struct of the `message`, the `location`, and the `hint`, so the kind and
     the Lua value can join it as fields (ADR-0056). The VM gathers a hint only when no protected
     call, coroutine, or finalizer runs, in `describe` in `crates/vm/src/vm/names.rs`.
     `Lua::new` opens the base library after `Vm::new` starts the loop collector's schedule, so the
     first instruction of every state's first chunk runs a collection that frees nothing;
     `Options::gc` could restart the schedule after the libraries open.
-  - Note (from M2.11): `lunite::Error` carries the VM's `Error::kind` and, for a runtime error,
+  - Note (from M2.14): `lunite::Error` carries the VM's `Error::kind` and, for a runtime error,
     its `Position` and `Variable`; an `Error::Value` holds a counted Lua value, which the API turns
     into a handle the host owns. `Heap::error_text` gives any error's text as `lua` writes it
     (ADR-0051).
-  - Note (from M2.17): `Lua::collect` is `Vm::collect`, which runs the finalizers that wait, a
+  - Note (from M2.12): `Lua::collect` is `Vm::collect`, which runs the finalizers that wait, a
     collection, and the finalizers it queued. `Options`' `pause` is
     `Heap::set_collector_param(CollectorParam::Pause, ..)` and its `automatic`
     `Heap::set_automatic`. A userdata joins the loop collector as a variant of `Collectable`.
-  - Note (from M2.10): `Vm::set_warning_sink` takes the host's warning sink (ADR-0048), which
+  - Note (from M2.11): `Vm::set_warning_sink` takes the host's warning sink (ADR-0048), which
     `lunite` gives hosts. A userdata takes `__gc` and `__bool` as a table does, so
     `Heap::set_metatable` marks one and `Heap::decide` tests one.
-  - Depends: M2.14
+  - Depends: M2.18
   - Decide first: whether `Lua` implements `Send`, as [`specs/lunite.md`](specs/lunite.md#open-questions)
     describes.
   - Do:
@@ -2221,19 +2223,19 @@ scripts within limits, and gets every standard library it grants.
     - Using a value with another state returns an error.
   - Verify: `cargo test -p lunite --locked`
 
-- [x] **M3.26 — lunite: userdata**
+- [x] **M3.2 — lunite: userdata**
   - Note: added on 2026-12-04, the owner's choice, when M3.1 was split (ADR-0058: a state stays on
-    one thread, limits move to M3.2, and userdata gets a task of its own). It is listed where it is
-    to be done, after M3.1 and before M3.21, whose `Api` registers userdata types.
+    one thread, limits move to M3.5, and userdata gets a task of its own). It is listed where it is
+    to be done, after M3.1 and before M3.3, whose `Api` registers userdata types.
   - Note (from M3.1): A handle type is one line of the `handle!` macro in
     `crates/lunite/src/handle.rs`, with a variant of `lunite::Value` and arms in
     `Value::from_owned` and `Value::to_counted` in `crates/lunite/src/value.rs`. A userdata's
     methods can be native closures, as Rust functions are: `Heap::create_native_closure` in
     `crates/vm/src/function.rs` keeps a closure in a native function's 24-byte slot through an `Rc`,
     and `run` in `crates/lunite/src/function.rs` converts a call's arguments and results.
-  - Note (from M2.17): A userdata joins the loop collector as a variant of `Collectable`, and
+  - Note (from M2.12): A userdata joins the loop collector as a variant of `Collectable`, and
     `lunite_vm::Value` stays `#[non_exhaustive]` until its variant joins.
-  - Note (from M2.10): A userdata takes `__gc` and `__bool` as a table does, so
+  - Note (from M2.11): A userdata takes `__gc` and `__bool` as a table does, so
     `Heap::set_metatable` marks one and `Heap::decide` tests one.
   - Note: Built on 2026-12-04. `crates/vm/src/userdata.rs` holds the VM's side:
     `Heap::create_userdata`, which takes the Rust value as an `Rc<dyn Any>` and a number of user
@@ -2252,7 +2254,7 @@ scripts within limits, and gets every standard library it grants.
     the type's own `__index` or `__newindex`. `Error::Borrowed` is new, for a Rust value borrowed
     while a method holds it. `crates/lunite/src/function.rs` makes a Rust function in two steps,
     `raw` and `create_raw`, so a type's methods exist before a state does.
-    [`specs/lunite.md`](specs/lunite.md#userdata-as-m326-built-it) lists what the code
+    [`specs/lunite.md`](specs/lunite.md#userdata-as-m32-built-it) lists what the code
     settled.
   - Note: `crates/vm/tests/userdata.rs` (17 tests) and `crates/lunite/tests/userdata.rs` (16) are
     new, and no existing test changed. Coverage stays at 100% of lines and regions: `lunite`
@@ -2271,17 +2273,17 @@ scripts within limits, and gets every standard library it grants.
       its `__gc` once.
   - Verify: `cargo test -p lunite-vm --locked`; `cargo test -p lunite --locked`
 
-- [x] **M3.21 — lunite: the host's API described once**
+- [x] **M3.3 — lunite: the host's API described once**
   - Note: added on 2026-11-24, when the owner asked for four embedding improvements to draft
     (ADR-0035). It is listed where it is to be done, after M3.1.
   - Note: 2026-11-24, the owner accepted ADR-0035 (the host's API described once).
-  - Note: 2026-12-04, the owner's choice (ADR-0058): userdata moved from M3.1 to M3.26, so this
-    task depends on M3.26 too.
+  - Note: 2026-12-04, the owner's choice (ADR-0058): userdata moved from M3.1 to M3.2, so this
+    task depends on M3.2 too.
   - Note (from M3.1): A Rust function's argument error names the Rust type, as
     `Error::FromLua`'s `to` does, such as `bad argument #1 to 'greet' (String expected, got
     number)`; `TypeInfo` could name the Lunite type instead. `FromLua` and `IntoLua` are
     implemented in `crates/lunite/src/value.rs`, `collections.rs`, and `handle.rs`.
-  - Note (from M3.26): `UserDataMethods` in `crates/lunite/src/userdata.rs` keeps a userdata
+  - Note (from M3.2): `UserDataMethods` in `crates/lunite/src/userdata.rs` keeps a userdata
     type's methods, getters, setters, and metamethods by name, so an `Api` can keep each one's doc
     comment and parameter names beside it. A method called on another value names the type's
     `UserData::NAME`, and a userdata of another type as `userdata`, not its `__name`, because
@@ -2291,7 +2293,7 @@ scripts within limits, and gets every standard library it grants.
     `IntoLuaMulti`, so every conversion has its Lunite type; installing a userdata type builds
     its metatable in the state and sets no global, so a constructor such as `Point.new` goes in a
     module; and the doc comments and parameter names of a userdata type's methods and fields are
-    left to M6.12.
+    left to M12.7.
   - Note: Built on 2026-12-04. `crates/lunite/src/type_info.rs` holds `Type`, whose `Display`
     writes a type annotation, `Types`, `TypeInfo`, and `TypeInfoMulti`;
     `crates/lunite/src/api.rs` holds `Api`, `Item`, `ItemKind`, and `Signature`; and
@@ -2300,7 +2302,7 @@ scripts within limits, and gets every standard library it grants.
     when `T` already holds `nil`. `Api` has `constant` too, as ADR-0035 lists constants, and an item
     with the name of an earlier one replaces it. One `Api` installs in any number of states, whose
     functions share each Rust closure through an `Rc`.
-    [`specs/lunite.md`](specs/lunite.md#the-hosts-api-as-m321-built-it) lists what the code
+    [`specs/lunite.md`](specs/lunite.md#the-hosts-api-as-m33-built-it) lists what the code
     settled.
   - Note: A Rust function's argument error still names the Rust type, as in
     `bad argument #1 to 'greet' (String expected, got number)`. `TypeInfo` could name the
@@ -2311,7 +2313,7 @@ scripts within limits, and gets every standard library it grants.
     `tests/functions.rs` gained the `TypeInfo` impl that the supertrait requires, and no assertion
     changed. Coverage stays at 100% of lines and regions: `lunite` counts 1,522 lines and 1,744
     regions, from 1,301 and 1,504.
-  - Depends: M3.1, M3.26
+  - Depends: M3.1, M3.2
   - Do:
     - Build `Api`, the `TypeInfo` trait for every `FromLua` and `IntoLua` type, and
       `lua.install(&api)`, as [`specs/lunite.md`](specs/lunite.md#the-api) describes.
@@ -2320,17 +2322,17 @@ scripts within limits, and gets every standard library it grants.
       and `TypeInfo` gives the Lunite type of every type `FromLua` and `IntoLua` support.
   - Verify: `cargo test -p lunite --locked`
 
-- [x] **M3.24 — syntax: charge the memory of reading a source to a budget**
-  - Note (from M2.14): `Lua::load` compiles through `Vm::load_text`, as base `load` does, so the
+- [x] **M3.4 — syntax: charge the memory of reading a source to a budget**
+  - Note (from M2.18): `Lua::load` compiles through `Vm::load_text`, as base `load` does, so the
     budget goes to that function with the source limit, and `Lua::load` needs nothing of its own
     (ADR-0055).
-  - Note (from M2.13): base `load` with a reader function joins the pieces in a buffer of its own,
+  - Note (from M2.17): base `load` with a reader function joins the pieces in a buffer of its own,
     in `read` of `crates/stdlib/src/base.rs`, before `Vm::load_text` reads them, so neither the
     meter nor the source limit sees them until the reader returns `nil`; this task's budget should
     count that buffer, or stop it at the state's source limit (ADR-0054).
   - Note: added on 2026-11-29, the owner's choice, when M1.11 set the budget for reading a source
     and the owner chose fixed charges to count it (ADR-0042). It is listed where it is to be done,
-    before M3.2, which counts the charges in the memory limit.
+    before M3.5, which counts the charges in the memory limit.
   - Note (from M1.11): Reading a source fills the lexer's lists of tokens, trivia, errors, and line
     starts; the parser's own events, nodes, and errors, and the events it returns; and the compact
     tree's lists, with its builder's items and statements.
@@ -2366,9 +2368,9 @@ scripts within limits, and gets every standard library it grants.
     budget of 176 bytes for each of its bytes, and builds the compact tree of each kind with no
     error, so it takes about 80 s in a debug build, where it took 50 s; 16 MB of each kind took
     16–19 times as long as 1 MB.
-  - Note: The reader buffer of base `load`, which M2.13's note names, is left for M3.2, as its
+  - Note: The reader buffer of base `load`, which M2.17's note names, is left for M3.5, as its
     note says: the budget starts when `lex` reads the joined source, and no state has a source
-    limit to stop the buffer at until M3.2 gives each state one.
+    limit to stop the buffer at until M3.5 gives each state one.
   - Depends: M1.11, M2.2
   - Do:
     - Add a budget of bytes to `Limits`, charge a fixed amount for each element of each list that
@@ -2386,7 +2388,7 @@ scripts within limits, and gets every standard library it grants.
       budget of 176 bytes for each byte of source.
   - Verify: `cargo test -p lunite-syntax --locked`
 
-- [x] **M3.2 — vm: limits**
+- [x] **M3.5 — vm: limits**
   - Note: 2026-12-04, the owner accepted ADR-0014 (the VM is the sandbox), and chose the agent's
     recommendation on each open question (ADR-0059): no Lua code runs in a call after a limit stops
     it, neither `__close` nor `xpcall`'s message handler; the finalizers waiting then are held for
@@ -2413,9 +2415,9 @@ scripts within limits, and gets every standard library it grants.
     source length. A failure partway through `Heap::load` still leaves the constants and child
     prototypes it made until the state is dropped, as before this task.
   - Note: `crates/lunite/tests/hostile_sandbox.rs` holds the tests of invariants 2, 3, and 8 of
-    the sandbox spec, apart from what later tasks build: patterns (M3.3), a coroutine in a script
-    (M3.8; `crates/vm/tests/coroutines.rs` covers coroutines the host resumes until then), and the
-    default limits (M3.20).
+    the sandbox spec, apart from what later tasks build: patterns (M3.7), a coroutine in a script
+    (M3.13; `crates/vm/tests/coroutines.rs` covers coroutines the host resumes until then), and the
+    default limits (M3.22).
   - Note: 2026-12-04, the owner's choice (ADR-0058): `Limits`, the limits in `Options`, and
     `Lua::set_limits`, which changes a state's limits between calls (ADR-0021), moved here from
     M3.1, so that they land with the checks that enforce them.
@@ -2425,39 +2427,39 @@ scripts within limits, and gets every standard library it grants.
     `#[non_exhaustive]` with builder methods, `Options::hash_seed` and `Options::gc`, so its limits
     can join the same way. A limit error needs a variant of `lunite::Error`, which `bare` in
     `crates/lunite/src/error.rs` makes from the VM's error.
-  - Note (from M2.14): `Lua::load` compiles through `Vm::load_text`, which reads every source with
+  - Note (from M2.18): `Lua::load` compiles through `Vm::load_text`, which reads every source with
     `Limits::default()`, so the state's own source limit goes there, and `Options` gains its limits
     (ADR-0055).
-  - Note (from M2.17): `Heap::collect` runs a collection anywhere but inside a finalizer, and
+  - Note (from M2.12): `Heap::collect` runs a collection anywhere but inside a finalizer, and
     every value a running instruction holds is counted, so the collection before a memory error
     can call it from inside an allocation. Recording a candidate can grow its list, so a release
     returns `not enough memory` when that growth fails; the limit's check has to cover that growth
     too. A collection's own table of trial counts isn't counted, since it lives only while the
     collection runs.
-  - Note (from M2.11): A limit error must pass through every protected call, as `StaleHandle` and
+  - Note (from M2.14): A limit error must pass through every protected call, as `StaleHandle` and
     `InvalidCode` do: `Error::is_internal` is what `Vm::catch` asks. After an overflow the stack may
     hold `ERROR_SLOTS`, 200, more slots until `Stack::recover` (PUC-Rio's `ERRORSTACKSIZE`), and
     protected calls and message handlers count toward `Vm::nested`, whose limits are 200 and 220
     (ADR-0051).
-  - Note (from M2.8): The register stack stops at PUC-Rio's `LUAI_MAXSTACK` of 1,000,000 slots,
+  - Note (from M2.9): The register stack stops at PUC-Rio's `LUAI_MAXSTACK` of 1,000,000 slots,
     `MAX_SLOTS` in `crates/vm/src/stack.rs`, with `stack overflow`. A Lua call doesn't recurse in
     Rust, and a native function can't call Lua, so no limit on nested native calls exists yet.
   - Note (from M2.4): `Heap::work_units` gives the work units that tables and the intern table
     have counted since the heap was made, so the limit counts its difference across each call.
     `Heap::create_table` and a rehash allocate their parts before they charge the meter, as a
     string does, so the memory limit has to refuse a charge before the allocation.
-  - Note (from M1.11): The memory limit counts the memory of reading a source by the charges M3.24
+  - Note (from M1.11): The memory limit counts the memory of reading a source by the charges M3.4
     builds: `Lua::load` and `load` pass the bytes the state has left as the budget, and report a
     refusal as the memory limit's error (ADR-0042).
-  - Note (from M3.26): A userdata counts 64 bytes and 16 for each user value. The host's Rust value
+  - Note (from M3.2): A userdata counts 64 bytes and 16 for each user value. The host's Rust value
     isn't counted, as a Rust function's closure isn't, so a memory limit doesn't see it.
-  - Note (from M3.24): The budget is `Limits::memory` in `lunite-syntax`, and a refusal is
+  - Note (from M3.4): The budget is `Limits::memory` in `lunite-syntax`, and a refusal is
     `lunite_syntax::Error::OverBudget { budget }`, from `lex`, `parse`, or `CompactTree::build`.
     `compile_text` in `crates/vm/src/vm/load.rs` still reads with `Limits::default()`, a budget of
     2,952,790,016 bytes, and reports a refusal as `Error::Syntax` with the syntax crate's message.
     The reader buffer that base `load` joins in `read` of `crates/stdlib/src/base.rs` isn't counted
-    yet, as M2.13 noted: this task's source limit should stop it, or its memory limit count it.
-  - Depends: M3.1, M3.24
+    yet, as M2.17 noted: this task's source limit should stop it, or its memory limit count it.
+  - Depends: M3.1, M3.4
   - Decide first: the owner accepts ADR-0014 (the VM is the sandbox), and decides whether pending
     finalizers and `<close>` variables run with a reserve after a limit stops a script, and under
     what limit the finalizers that run when a state is dropped run.
@@ -2481,7 +2483,7 @@ scripts within limits, and gets every standard library it grants.
       runs none of the rest, and the next `Lua::collect` runs them first, in order.
   - Verify: `cargo test -p lunite --test hostile_sandbox --locked`
 
-- [x] **M3.25 — fuzz: the interpreter target**
+- [x] **M3.6 — fuzz: the interpreter target**
   - Note: built on 2026-12-05 in `fuzz/src/interpreter.rs`, as the `interpreter` entry of
     `TARGETS`, after `compiler`. For each input it makes a state with `Vm::with_seed(0)`, opens the
     base library with `open_base`, so `lunite-fuzz` now depends on `lunite-stdlib` too, and
@@ -2501,9 +2503,9 @@ scripts within limits, and gets every standard library it grants.
     Core i7-11800H, a loop of joins of strings of 256 KiB took 1.47 s under 100,000 instructions,
     past the fuzzer's time limit of 1,000 ms, and 0.14 s under 10,000, which is why the target's
     limit is 10,000. No task counts this work yet.
-  - Note: 2026-12-26, M18.6 will count the work of these joins, and M18.7 will check their buffers
+  - Note: 2026-12-26, M6.4 will count the work of these joins, and M6.5 will check their buffers
     against the memory limit.
-  - Note: 2026-12-27, M18.6 counts their work, so the target's limit is 40,000 instructions now.
+  - Note: 2026-12-27, M6.4 counts their work, so the target's limit is 40,000 instructions now.
   - Note: a function can count more work units in a later call than in its first, because the
     probe steps of the intern table depend on the strings made and freed before:
     `fuzz/corpus/interpreter/errors.lua` needs 3,692 instructions and work units in its first call
@@ -2528,19 +2530,19 @@ scripts within limits, and gets every standard library it grants.
     failed or saved an input.
   - Note: `cargo xtask coverage` reports 100% of lines and regions: 2,662 lines and 3,278 regions
     of `lunite-fuzz`, and 28,622 lines and 35,964 regions in all.
-  - Note (from M3.2): `Heap::set_limits` with `Limits::default().memory(..).instructions(..)` sets
+  - Note (from M3.5): `Heap::set_limits` with `Limits::default().memory(..).instructions(..)` sets
     both limits on a `Vm`, and each call from the host, `Vm::call`, starts its instruction count at
     0. A limit's error is `Error::MemoryLimit` or `Error::InstructionLimit`, which no protected call
     in the program catches, so the target can treat both as a normal end of a run.
-  - Note: added on 2026-12-03, the user's choice, when M2.16 (fuzz: the compiler target) was split:
-    an `interpreter` target needs the memory and instruction limits that M3.2 builds, because
+  - Note: added on 2026-12-03, the user's choice, when M2.21 (fuzz: the compiler target) was split:
+    an `interpreter` target needs the memory and instruction limits that M3.5 builds, because
     `generate_program` writes loops that never end. It is listed where it is to be done, after
-    M3.2.
-  - Note (from M2.16): `compiler` in `fuzz/src/compiler.rs` reads each input as `load` does and
+    M3.5.
+  - Note (from M2.21): `compiler` in `fuzz/src/compiler.rs` reads each input as `load` does and
     loads it with `Vm::load_text`, so this target can start from there and call the function it
     loads. Programs from `generate_program` name only `a`, `b`, `nonlocal`, and `c`, so they call
     no library function unless an edit or a corpus input names one.
-  - Depends: M2.16, M3.2
+  - Depends: M2.21, M3.5
   - Do:
     - Add the `interpreter` target, which runs generated programs under memory and instruction
       limits.
@@ -2548,7 +2550,7 @@ scripts within limits, and gets every standard library it grants.
     - One million runs of the `interpreter` target from seed 0 find no crash.
   - Verify: `cargo xtask fuzz interpreter --seed 0 --runs 1000000` (expect no new saved input)
 
-- [x] **M3.3 — stdlib: strings and patterns**
+- [x] **M3.7 — stdlib: strings and patterns**
   - Note: built on 2026-12-05 as `open_string` in `crates/stdlib/src/string.rs`, with the matcher
     in `crates/stdlib/src/pattern.rs`, which `Lua::new` and the `interpreter` fuzz target open
     after the base library. The owner's four choices of 2026-12-05 are ADR-0060: native functions
@@ -2573,17 +2575,17 @@ scripts within limits, and gets every standard library it grants.
     for `Lunaf` and `rra`, and now gives what the code returns. A campaign of the `interpreter`
     fuzz target, `cargo xtask fuzz interpreter --seed 0 --runs 1000000`, ran 1,000,000 inputs
     from seed 0 with no failed run.
-  - Note (from M3.25): The `interpreter` fuzz target opens only the base library, with `open_base`
+  - Note (from M3.6): The `interpreter` fuzz target opens only the base library, with `open_base`
     in `fuzz/src/interpreter.rs`, under an instruction limit of 10,000, so the fuzzer reaches this
     task's functions, and a pattern that backtracks past the limit, only once that target opens
     the `string` library too.
-  - Note (from M3.2): `Heap::spend`, which counts work units for work about to be done and refuses
+  - Note (from M3.5): `Heap::spend`, which counts work units for work about to be done and refuses
     them when they would pass the instruction limit, is `pub(crate)` in `crates/vm/src/heap.rs`, so
     a native function can't call it yet: `string.rep` and the pattern matcher need a public way to
     spend their units, such as a `NativeCall` method.
-  - Note (from M2.10): The string metatable is the one `Heap::set_metatable` gives the string type,
+  - Note (from M2.11): The string metatable is the one `Heap::set_metatable` gives the string type,
     with any string as the value, and the interpreter follows its `__index` for `s:upper()`.
-  - Depends: M2.13, M3.2
+  - Depends: M2.17, M3.5
   - Do:
     - Build `string.byte` through `string.upper`, with the positions of
       [`specs/stdlib.md`](specs/stdlib.md#positions-and-ranges), and the pattern functions of
@@ -2597,7 +2599,7 @@ scripts within limits, and gets every standard library it grants.
     - `string.sub` returns what Python's slices return in the property test.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [x] **M3.4 — stdlib: `string.format` and number formatting**
+- [x] **M3.8 — stdlib: `string.format` and number formatting**
   - Note: 2026-12-05, the owner's choices (ADR-0061): widths, precisions, and fills of the
     mini-language count UTF-8 characters, and `string.format` counts bytes, as C does; a spec's
     errors use CPython 3.12's messages, lowercased, with no final period and Lunite's type names;
@@ -2610,7 +2612,7 @@ scripts within limits, and gets every standard library it grants.
     `formatter_unicode.c`), `FORMAT` and `NativeCall::format` in `crates/vm/src/vm/text.rs`, and
     `crates/stdlib/src/format.rs` (`string.format`, a port of PUC-Rio's `str_format` with glibc's
     `printf` for each conversion). `Error::NotRunYet` now names only the text of collections, which
-    M3.15 builds.
+    M3.11 builds.
   - Note: `format(value)` with no spec, or with `nil`, gives `tostring`'s text, what a field with no
     spec writes, so the f-string invariant holds for every field; `format(value, spec)` with any
     string spec, even an empty one, calls `__format` as `{value:spec}` does. ADR-0026 says only
@@ -2638,29 +2640,29 @@ scripts within limits, and gets every standard library it grants.
     from seed 0, of which 918 give a string and the rest an error that `format` raises too, plus
     nested specs, as in `f"{x:>{w}.{p}f}"`.
   - Note: `FORMAT` and `string.format` count each byte they write as a work unit, but a plain
-    field's `JOIN` and `+` still copy without counting, as M3.25's note says.
-  - Note (from M3.3): `open_string` in `crates/stdlib/src/string.rs` fills the table `string` from
+    field's `JOIN` and `+` still copy without counting, as M3.6's note says.
+  - Note (from M3.7): `open_string` in `crates/stdlib/src/string.rs` fills the table `string` from
     `FUNCTIONS`, in the order of PUC-Rio's `strlib`, where `format` takes its place. ADR-0060 has
     every string function count the bytes it makes as work units, before it makes them wherever it
     knows their number first: `buffer` there counts them and makes room for them under the memory
     limit, and `crates/stdlib/tests/string.rs` checks each function's count by bisection on the
     instruction limit.
-  - Note (from M2.13): `Heap::object_id` gives IDs to tables, Lua and native functions, and threads;
+  - Note (from M2.17): `Heap::object_id` gives IDs to tables, Lua and native functions, and threads;
     `%p` needs them for strings, lists, tuples, and sets too, whose slots take the flag in the top
     bit of `collector` as the others do, and whose freeing paths in `free_dying` and the loop
     collector's `free_object` must forget the entry, as those of tables do (ADR-0054).
     `Error::NotRunYet` now names its work as a string, `FORMAT instructions` for this task, and
-    stays for M3.15's text of collections. `REPR` writes a `!r` field when the field is evaluated
+    stays for M3.11's text of collections. `REPR` writes a `!r` field when the field is evaluated
     and `JOIN` the others when it joins them, so a later field's `!r` asks for its ID and calls its
     `__tostring` before an earlier plain field: this task's `FORMAT`, or the compiler, may settle
     the order Python gives, left to right.
-  - Note (from M2.10): `__format` stays here (ADR-0048). `Event` in `crates/vm/src/meta.rs` lists
+  - Note (from M2.11): `__format` stays here (ADR-0048). `Event` in `crates/vm/src/meta.rs` lists
     the events the heap looks up, and takes a new one for it.
-  - Note (from M2.9): 2026-12-02, the owner's choice (ADR-0047): `FORMAT` raises
+  - Note (from M2.10): 2026-12-02, the owner's choice (ADR-0047): `FORMAT` raises
     `Error::NotRunYet` until this task, which runs it and then removes the kind, its message, and its
-    tests, in place of M2.18. `REPR` already quotes a string as `%q` does, in
+    tests, in place of M2.13. `REPR` already quotes a string as `%q` does, in
     `crates/vm/src/vm/text.rs`, so `%q` can share that code.
-  - Depends: M3.3
+  - Depends: M3.7
   - Do:
     - Build float formatting and every `string.format` conversion, as
       [`specs/stdlib.md`](specs/stdlib.md#number-formatting) describes.
@@ -2678,7 +2680,7 @@ scripts within limits, and gets every standard library it grants.
       the same spec.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [x] **M3.5 — stdlib: `string.pack`, `string.packsize`, and `string.unpack`**
+- [x] **M3.9 — stdlib: `string.pack`, `string.packsize`, and `string.unpack`**
   - Note: built in `crates/stdlib/src/pack.rs`, a port of the packing code of PUC-Rio's
     `lstrlib.c`. The native sizes are fixed at those PUC-Rio has on x86-64 Linux: `h` takes 2
     bytes, `i` and `I` 4, `l`, `L`, `j`, `J`, `T`, `n`, `d`, and `s` 8, and `!` with no size
@@ -2703,10 +2705,10 @@ scripts within limits, and gets every standard library it grants.
     [`specs/stdlib.md`](specs/stdlib.md#invariants), invariant 8, on 2,000 generated formats from
     seed 0, and `fuzz/corpus/interpreter/pack.lua` gives the interpreter target each option and
     each error to start from.
-  - Note (from M3.3): the three functions go in `FUNCTIONS` in `crates/stdlib/src/string.rs`, which
+  - Note (from M3.7): the three functions go in `FUNCTIONS` in `crates/stdlib/src/string.rs`, which
     `open_string` puts in the table `string`, and count the bytes they make, as ADR-0060 has every
     string function do.
-  - Depends: M3.3
+  - Depends: M3.7
   - Do:
     - Build every format option of §6.4.2, with `string.unpack`'s positions counted from 0, and add
       `tests/conformance/pack.lua`.
@@ -2714,7 +2716,7 @@ scripts within limits, and gets every standard library it grants.
     - The script prints its recorded output, including each error for a malformed format.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [x] **M3.6 — stdlib: the `table` library**
+- [x] **M3.10 — stdlib: the `table` library**
   - Note: built in `crates/stdlib/src/table.rs`, a port of PUC-Rio Lua 5.5.1's `ltablib.c`, and
     `Lua::new` opens it after the base and string libraries. On 2026-12-06 the owner chose four
     answers, recorded in ADR-0062: each position is PUC-Rio's minus 1, with no counting back from
@@ -2747,8 +2749,8 @@ scripts within limits, and gets every standard library it grants.
   - Note (2026-12-06): the `interpreter` fuzz target now opens the table library after the base and
     string libraries, with `open_table` in `fuzz/src/interpreter.rs`. A new state with the three
     takes 9,946 bytes of the target's 1 MiB limit, so every source of up to 5,901 bytes can be read;
-    the doc of the limit had said 8,189 bytes and 5,911 since M3.3 (the string library), though the
-    `format` functions of M3.4 and the `string.pack` functions of M3.5 brought the base and string
+    the doc of the limit had said 8,189 bytes and 5,911 since M3.7 (the string library), though the
+    `format` functions of M3.8 and the `string.pack` functions of M3.9 brought the base and string
     libraries to 8,653. All but two of the programs `generate_program` writes from seeds 0 to
     199,999 still fit. `fuzz/corpus/interpreter/table.lua` calls each table function and raises
     each of its errors, and runs to its end in both calls, with 4,450 and 4,459 instructions and
@@ -2759,10 +2761,10 @@ scripts within limits, and gets every standard library it grants.
     `cargo xtask fuzz interpreter --seed 0 --seconds 60`, as CI runs it, ran 32,000 inputs with no
     failed run, in a debug build on an Intel Core i7-11800H with other builds and tests loading the
     machine.
-  - Note (from M2.12): `table.sort` calls its comparator with `NativeCall::call`, where a yield
+  - Note (from M2.16): `table.sort` calls its comparator with `NativeCall::call`, where a yield
     raises PUC-Rio's `attempt to yield across a C-call boundary`, as `crates/vm/tests/coroutines.rs`
     checks with a test-written `sort` (ADR-0053).
-  - Depends: M2.13
+  - Depends: M2.17
   - Do:
     - Build `table.create` and the rest of §6.6, with the positions of
       [`specs/stdlib.md`](specs/stdlib.md#positions-and-ranges) and `table.sort` following PUC-Rio's
@@ -2771,7 +2773,7 @@ scripts within limits, and gets every standard library it grants.
     - The script prints its recorded output, including the order of equal elements after `sort`.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [x] **M3.15 — stdlib: the `list`, `tuple`, and `set` libraries**
+- [x] **M3.11 — stdlib: the `list`, `tuple`, and `set` libraries**
   - Note: built in `crates/stdlib/src/list.rs`, `set.rs`, `sequence.rs`, which holds what lists and
     tuples share and the tuple library, and `collection.rs`, which holds the opener, the
     constructors, and the reader of another collection's values; `string.join` is in `string.rs`.
@@ -2823,26 +2825,26 @@ scripts within limits, and gets every standard library it grants.
     tests, renamed `opens_the_six_libraries_in_17171_bytes` and
     `passes_programs_whose_table_and_list_functions_stop_at_the_instruction_limit`, also check a
     call of each library and a `list.sort` whose key loops forever.
-  - Note: left for later: M3.13's allowlist grants `list`, `tuple`, and `set` apart from the base
+  - Note: left for later: M3.21's allowlist grants `list`, `tuple`, and `set` apart from the base
     library, as the sandbox spec lists them.
-  - Note (from M3.6): `NativeCall::equal` and `NativeCall::less_than` now let a native function
+  - Note (from M3.10): `NativeCall::equal` and `NativeCall::less_than` now let a native function
     compare as `==` and `<` do, calling `__eq` and `__lt` by plain calls, so `index`, `count`, and
     `remove` can compare elements with `NativeCall::equal`; `NativeCall::set_index` and `length`
     store and measure through `__newindex` and `__len`.
-  - Note (from M2.14): 2026-12-03, the owner's choice (ADR-0055): the base function `set` moved
-    to M2.14, which built it as `set_of` in `crates/stdlib/src/base.rs`, with its tests in
+  - Note (from M2.18): 2026-12-03, the owner's choice (ADR-0055): the base function `set` moved
+    to M2.18, which built it as `set_of` in `crates/stdlib/src/base.rs`, with its tests in
     `crates/stdlib/tests/base.rs`. It reads a table's values without metamethods, as `rawlen` and
     `rawget` do, which this task settles for `list`, `tuple`, and `set` alike, and its argument
     error is `list, tuple, set, or table expected`. The conformance runner, not
     `crates/vm/tests/scripts.rs`, runs `tests/extensions/collections.lua`, with the base library's
     `set`.
-  - Note (from M2.13): `pairs`, `ipairs`, `rawlen`, and `tostring` of a list, a tuple, or a set
+  - Note (from M2.17): `pairs`, `ipairs`, `rawlen`, and `tostring` of a list, a tuple, or a set
     stay with this task (ADR-0054): `tostring`, `print`, and f-strings raise
     `Error::NotRunYet("tostring of a list")` and the like until it writes their elements, in
     `default_text` of `crates/vm/src/vm/text.rs`, and then the kind can go. `rawlen` takes a table
     or a string, `ipairs` reads a list's elements through `NativeCall::index`, which raises
     `list index out of range` past the last, and `pairs` gives `next`, which takes tables only.
-  - Note (from M2.18): A library goes in its type's shared metatable, through
+  - Note (from M2.13): A library goes in its type's shared metatable, through
     `Heap::set_metatable(Value::List(_), ..)` and the like, whose `__index` the interpreter follows
     for any key that isn't a number. A list grows only through `Heap::list_append`, a set through
     `Heap::set_add`, and `Heap::set_next` walks a set's members. `index`, `count`, and `remove`
@@ -2850,8 +2852,8 @@ scripts within limits, and gets every standard library it grants.
     (ADR-0046); `crates/vm/src/vm/compare.rs` runs such comparisons for the instructions
     (ADR-0050). `tests/extensions/collections.lua` exists, run by `crates/vm/tests/scripts.rs`.
   - Note: added on 2026-11-24, when the owner chose lists, tuples, and sets beside tables
-    (ADR-0025). It is listed where it is to be done, after M3.6.
-  - Depends: M2.18, M3.6
+    (ADR-0025). It is listed where it is to be done, after M3.10.
+  - Depends: M2.13, M3.10
   - Do:
     - Build the libraries, the base functions `list`, `tuple`, and `set`, `string.join`, and
       `tostring` of a collection, as [`specs/stdlib.md`](specs/stdlib.md#lists-tuples-and-sets)
@@ -2863,9 +2865,9 @@ scripts within limits, and gets every standard library it grants.
     - `tostring` of a list that holds itself writes `...` at the repeat and stops.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [x] **M3.7 — stdlib: `math` and `utf8`**
+- [x] **M3.12 — stdlib: `math` and `utf8`**
   - Note: 2026-11-24, the owner's choice (ADR-0027): the math functions come from `lunite-math`.
-  - Note (from M2.19): `math.log(x, base)` is `lunite_math::log_base(x, base)`, which already
+  - Note (from M2.6): `math.log(x, base)` is `lunite_math::log_base(x, base)`, which already
     gives `log2` for base 2 and `log10` for base 10, as Lua 5.5 does, and `math.atan(y, x)` is
     `atan2(y, x)`, with `x` 1 when it is left out.
   - Note: built in `crates/stdlib/src/math.rs`, a port of PUC-Rio Lua 5.5.1's `lmathlib.c` with its
@@ -2905,7 +2907,7 @@ scripts within limits, and gets every standard library it grants.
     `cargo xtask fuzz interpreter --seed 0 --seconds 60`, as CI runs it, ran 45,000 inputs with no
     failed run, in a debug build on an Intel Core i7-11800H with another project's build loading
     the machine.
-  - Depends: M2.13, M2.19
+  - Depends: M2.6, M2.17
   - Do:
     - Build §6.7 on `lunite-math`, with xoshiro256** seeded as PUC-Rio seeds it, and §6.5 with Lua
       5.5's `lax` argument, both with the ranges of
@@ -2918,7 +2920,7 @@ scripts within limits, and gets every standard library it grants.
       C library that PUC-Rio uses doesn't show, and `lunite-math`'s stored bits check the rest.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [x] **M3.8 — stdlib: the `coroutine` library**
+- [x] **M3.13 — stdlib: the `coroutine` library**
   - Note: built on 2026-12-07 as `lunite_stdlib::open_coroutine`, a port of PUC-Rio Lua 5.5.1's
     `lcorolib.c`, which every `Lua` state and the `interpreter` fuzz target open. ADR-0065 records
     the owner's choice of 2026-12-07, a thread object for the main thread, which the state makes
@@ -2938,21 +2940,21 @@ scripts within limits, and gets every standard library it grants.
     coroutine lives in `Status::Dead`, and whether its close ended with one in the record of its
     resumer, where padding had room.
   - Note: `cargo xtask coverage` covered all 34,541 lines and 45,692 regions on 2026-12-07.
-  - Note (from M3.3): `Heap::create_native_with_upvalues` makes a native function that holds Lua
+  - Note (from M3.7): `Heap::create_native_with_upvalues` makes a native function that holds Lua
     values, which `NativeCall::upvalue` and `NativeCall::set_upvalue` read and set (ADR-0060: native
     functions hold values), so `coroutine.wrap` can keep its coroutine in a value of its function,
     as `gmatch_step` in `crates/stdlib/src/string.rs` keeps `string.gmatch`'s state.
-  - Note (from M3.2): A limit's error passes `resume` to the host, and the coroutine it stopped is
+  - Note (from M3.5): A limit's error passes `resume` to the host, and the coroutine it stopped is
     dead, as `crates/vm/tests/coroutines.rs` checks with test-written natives. The sandbox spec's
     tests want a limit inside a coroutine in `crates/lunite/tests/hostile_sandbox.rs` too, which
     this library makes possible.
   - Note (from M3.1): `Lua::create_thread` gives hosts a coroutine of a function, which
     `crates/lunite/tests/handles.rs` checks only by its `type`, since no script can resume one
     yet.
-  - Note (from M2.13): `tostring` already names a thread `thread: #1`. `pairs` calls `__pairs` by a
+  - Note (from M2.17): `tostring` already names a thread `thread: #1`. `pairs` calls `__pairs` by a
     plain call, so a yield inside it raises `attempt to yield across a C-call boundary`, an
     intended difference from PUC-Rio (ADR-0054), which `crates/stdlib/tests/base.rs` checks.
-  - Note (from M2.12): the VM gives `Heap::create_thread`, `NativeCall::resume`, whose results are
+  - Note (from M2.16): the VM gives `Heap::create_thread`, `NativeCall::resume`, whose results are
     `coroutine.resume`'s, `NativeCall::yield_values`, `NativeCall::close_thread`, whose results are
     `coroutine.close`'s, and `NativeCall::thread_status` and `ThreadStatus::name` for
     `coroutine.status` (ADR-0053). The main thread has no `Value::Thread` yet, so this task decides
@@ -2963,14 +2965,14 @@ scripts within limits, and gets every standard library it grants.
     `cannot close a normal coroutine` without a position, where PUC-Rio's `luaL_error` adds one, so
     `close` checks the status first. `crates/vm/tests/coroutines.rs` has test-written versions
     without argument checks.
-  - Depends: M2.12, M2.13
+  - Depends: M2.16, M2.17
   - Do:
     - Build §6.2 on the VM's threads, and add `tests/conformance/coroutine.lua`.
   - Accept:
     - The script prints its recorded output, including `close` with pending `<close>` variables.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [x] **M3.22 — lunite: host functions that yield, and tasks**
+- [x] **M3.14 — lunite: host functions that yield, and tasks**
   - Note: 2026-12-07, built as ADR-0037 (scripts that wait on the host) describes, with the
     choices of ADR-0066: tasks run only from the host, each resume converts yielded and returned
     values into one type, a dropped task closes at the state's next operation from the host, and a
@@ -2985,17 +2987,17 @@ scripts within limits, and gets every standard library it grants.
     most 25 instructions each, and prints what a run with no limit prints. A pause is checked only
     when `Heap::count_instruction` refuses an instruction, so a native function's work units, such
     as `string.rep`'s, still stop the task with the limit's error.
-  - Note: `cargo xtask coverage` reports 100% of lines (34,931) and regions (46,121) after M3.22.
-  - Note (from M3.2): `Heap::count_instruction` returns `Error::InstructionLimit` when a call's
+  - Note: `cargo xtask coverage` reports 100% of lines (34,931) and regions (46,121) after M3.14.
+  - Note (from M3.5): `Heap::count_instruction` returns `Error::InstructionLimit` when a call's
     budget runs out, and `Vm::call` then unwinds every frame and holds the finalizers that wait
     (ADR-0059), so `Poll::OutOfBudget` needs the instruction to stop without unwinding, for a task
     spawned with `pause_on_limit`.
-  - Note (from M3.8): a resume request carries a `Purpose` (`crates/vm/src/vm/thread.rs`) that
+  - Note (from M3.13): a resume request carries a `Purpose` (`crates/vm/src/vm/thread.rs`) that
     says what the end of the resume does for the native function that asked for it: `wrap`'s
     function raises the coroutine's error where `coroutine.resume` returns `false`. The main thread
-    has an object since M3.8, which `Vm::main_thread` gives (ADR-0065).
+    has an object since M3.13, which `Vm::main_thread` gives (ADR-0065).
   - Note: added on 2026-11-24, when the owner asked for four embedding improvements to draft
-    (ADR-0037). It is listed where it is to be done, after M3.8.
+    (ADR-0037). It is listed where it is to be done, after M3.13.
   - Note: 2026-11-24, the owner accepted ADR-0037 (scripts that wait on the host).
   - Note (from M3.1): A Rust function runs inside `run` in `crates/lunite/src/function.rs`,
     which holds the native function's `NativeCall`, so a `Yield` result can end the call with
@@ -3003,7 +3005,7 @@ scripts within limits, and gets every standard library it grants.
     `using_a_handle_after_its_state_is_dropped_returns_state_dropped` in
     `crates/lunite/tests/handles.rs` is where a task joins invariant 1 of
     [`specs/lunite.md`](specs/lunite.md#invariants).
-  - Depends: M3.1, M3.2, M3.8
+  - Depends: M3.1, M3.5, M3.13
   - Do:
     - Build `Yield` for Rust functions, `Lua::spawn`, `Task::resume`, and `pause_on_limit`, as
       [`specs/vm.md`](specs/vm.md#coroutines) describes.
@@ -3015,7 +3017,7 @@ scripts within limits, and gets every standard library it grants.
     - A `string.rep` that runs out partway stops the task with the limit error.
   - Verify: `cargo test -p lunite --locked`
 
-- [x] **M3.16 — lunite: a clock and a hash seed from the host**
+- [x] **M3.15 — lunite: a clock and a hash seed from the host**
   - Note: built on 2026-12-07 as ADR-0067 decided, with the owner's four choices of that day: the
     host's clock is a `Clock` trait, `lunite_vm::Clock`, which `lunite` re-exports, with
     `time()`, the whole seconds since the Unix epoch, and `processor_time()`, a `Duration`.
@@ -3027,19 +3029,19 @@ scripts within limits, and gets every standard library it grants.
     `wasm32-unknown-unknown`, `SystemClock` doesn't exist, a state given no clock has none, and
     `Heap::new` takes the fixed seed 0.
   - Note: 2026-12-07, the owner's choice (ADR-0067): the check that `os.time` is absent on the web
-    without a clock and gives the host's time with one moved to M3.9, which builds `os.time`, so
+    without a clock and gives the host's time with one moved to M3.16, which builds `os.time`, so
     the acceptance below names the state's clock instead.
   - Note: checked by hand on 2026-12-07, as the owner chose, since Rust's test harness can't run in
-    a browser until M3.17: a WebAssembly module built for the check, kept outside the repository,
+    a browser until M3.25: a WebAssembly module built for the check, kept outside the repository,
     ran in headless Google Chrome 158.0.8127.107. There, a state made with `Options::default()`
     drew 6054889791037555630 from `math.random(0)` both times it ran, as a state given
     `hash_seed(0)` drew in the browser and natively; given seed 1, both targets drew
     787095673524714960. The default state had no clock, and a state given a clock that reads
     `Date.now()` read the browser's time.
-  - Note: `cargo xtask coverage` reports 100% of lines (35,015) and regions (46,231) after M3.16.
+  - Note: `cargo xtask coverage` reports 100% of lines (35,015) and regions (46,231) after M3.15.
   - Note: added on 2026-11-24, when the owner chose the web as a platform (ADR-0027). It is listed
-    where it is to be done, before M3.9, whose time functions use it.
-  - Note (from M3.7): `math.random`'s seeds come from `Heap::make_seed`, which draws from the
+    where it is to be done, before M3.16, whose time functions use it.
+  - Note (from M3.12): `math.random`'s seeds come from `Heap::make_seed`, which draws from the
     state's seed, so they follow the host's seed once this task passes it, with no change of their
     own (ADR-0064: seeds from a keyed hash of the state's seed).
   - Depends: M3.1
@@ -3053,10 +3055,10 @@ scripts within limits, and gets every standard library it grants.
   - Verify: `cargo test -p lunite --locked`;
     `cargo build -p lunite --target wasm32-unknown-unknown --locked`
 
-- [x] **M3.9 — stdlib: `io` and `os`, under the file access policy**
+- [x] **M3.16 — stdlib: `io` and `os`, under the file access policy**
   - Note: built on 2026-12-08 as ADR-0068 decided, with the owner's four choices of that day:
     `Options::file_access(FileAccess)` and `Options::os(Os)` grant `io`, `dofile`, `loadfile`, and
-    the rest of `os` until M3.13 moves both into `Libraries`; the standard files go through the
+    the rest of `os` until M3.21 moves both into `Libraries`; the standard files go through the
     host's output sink, error sink (`Lua::set_error_sink`), and input source
     (`Lua::set_input_source`); `Clock::zone` gives the local time zone, UTC by default; and
     `lunite run` grants every file, the whole `os` library, and the process's standard streams,
@@ -3075,18 +3077,18 @@ scripts within limits, and gets every standard library it grants.
   - Note: PUC-Rio's `pcall` calls a function with its arguments where they lie on the stack, but
     Lunite's copies them, so `pcall(f.read, f, ...)` with 333,330 formats overflows the stack
     where PUC-Rio reads, and with 499,999 the copy's own overflow passes every `pcall`. The
-    difference comes from the protected calls that M2.11 built in the VM, not from `io`, and is
+    difference comes from the protected calls that M2.14 built in the VM, not from `io`, and is
     left for a task of its own; `crates/stdlib/tests/io.rs` calls `read` from a Lua function
     instead.
   - Note: 2026-12-09, ADR-0069 makes `pcall` and `xpcall` call their arguments where they lie, as
-    M2.11's note of that day says, so `pcall(f.read, f, ...)` now reads 499,985 formats, and with
+    M2.14's note of that day says, so `pcall(f.read, f, ...)` now reads 499,985 formats, and with
     499,986 returns `false` and `stack overflow (too many arguments)`, as a call from a Lua
     function does. The note above overstated the old overflow: it passed only the `pcall` whose
     copy overflowed, and a protected call around that one caught it. The numeric `for` stops before
     its end, so the test in `crates/stdlib/tests/io.rs` stored one format fewer than its comment
     said; it now stores the 499,986 and 499,985 formats its comment names.
-  - Note: checked by hand on 2026-12-08, as M3.16's check was, since Rust's test harness can't run
-    in a browser until M3.17: a WebAssembly module built for the check with Rust 1.100.0, kept
+  - Note: checked by hand on 2026-12-08, as M3.15's check was, since Rust's test harness can't run
+    in a browser until M3.25: a WebAssembly module built for the check with Rust 1.100.0, kept
     outside the repository, ran in headless Google Chrome 158.0.8127.107. There, a state made with
     `Options::default()` had neither `os.time` nor `os.clock`, `os.date('!%Y', 0)` gave `1970`, and
     `os.date()`, with no time to write, raised an error; a state given a clock that reads
@@ -3094,12 +3096,12 @@ scripts within limits, and gets every standard library it grants.
     `os.date('*t')`.
   - Note: `cargo xtask coverage` covered all 37,281 lines and 49,634 regions on 2026-12-08, and
     `cargo xtask fuzz interpreter --seed 0 --seconds 60` made 45,000 runs with none failing.
-  - Note: 2026-12-03, the owner's choice (ADR-0054): `dofile` and `loadfile` moved here from M2.13,
+  - Note: 2026-12-03, the owner's choice (ADR-0054): `dofile` and `loadfile` moved here from M2.17,
     to be built under the file access policy, as the sandbox spec gives them only to a state
     granted file access.
-  - Note: 2026-12-04, the owner's choice (ADR-0058): userdata moved from M3.1 to M3.26, and file
-    handles are userdata, so this task depends on M3.26.
-  - Note (from M3.16): 2026-12-07, the owner's choice (ADR-0067): this task takes M3.16's check
+  - Note: 2026-12-04, the owner's choice (ADR-0058): userdata moved from M3.1 to M3.2, and file
+    handles are userdata, so this task depends on M3.2.
+  - Note (from M3.15): 2026-12-07, the owner's choice (ADR-0067): this task takes M3.15's check
     that `os.time` is absent on `wasm32-unknown-unknown` without a clock and gives the host's time
     with one. The time functions read the state's clock with `NativeCall::clock`, which gives `None`
     on the web without the host's clock: `Clock::time` gives whole seconds since the Unix epoch,
@@ -3107,39 +3109,39 @@ scripts within limits, and gets every standard library it grants.
     clock counts the wall time since the state was made as its processor time, an intended
     difference from PUC-Rio's `os.clock`, which the stdlib spec lists. This task decides how
     `os.date` and `os.time` with a table find the local time zone, which the standard library
-    doesn't give, for example by a method of `Clock` with a default body. Until M3.17's web runner,
-    the web check runs by hand in a headless browser, as M3.16's did.
-  - Note (from M3.26): `lunite-stdlib` reaches userdata through the VM, not through `lunite`:
+    doesn't give, for example by a method of `Clock` with a default body. Until M3.25's web runner,
+    the web check runs by hand in a headless browser, as M3.15's did.
+  - Note (from M3.2): `lunite-stdlib` reaches userdata through the VM, not through `lunite`:
     `Heap::create_userdata` takes the Rust value as an `Rc<dyn Any>` and a number of user values,
     `Heap::userdata` gives the `Rc` back to downcast, and `Heap::set_metatable` gives a userdata its
     own metatable and marks it for finalization when the metatable has `__gc`.
-  - Depends: M3.2, M3.16, M3.26
+  - Depends: M3.2, M3.5, M3.15
   - Do:
     - Build §6.8 and §6.9, the file access policies of [`specs/sandbox.md`](specs/sandbox.md#file-access),
       and `os.exit` returning an exit error.
     - Build the base functions `dofile` and `loadfile` under the file access policy, with the VM's
-      load of text that M2.13's `load` uses (ADR-0054).
+      load of text that M2.17's `load` uses (ADR-0054).
     - Show file handles by their IDs in `tostring` (ADR-0019).
   - Accept:
     - Every escape path in the sandbox spec's tests is refused under a directory policy.
     - On `wasm32-unknown-unknown`, `os.time` is absent without a clock and gives the host's time
-      with one (moved from M3.16, ADR-0067).
+      with one (moved from M3.15, ADR-0067).
   - Verify: `cargo test -p lunite --test hostile_sandbox --locked`;
     `cargo build -p lunite --target wasm32-unknown-unknown --locked`
 
-- [x] **M3.10 — stdlib: `package` and `require`**
-  - Note (from M2.13): the registry's `_LOADED`, which `open_base` makes with `_G` naming the
+- [x] **M3.17 — stdlib: `package` and `require`**
+  - Note (from M2.17): the registry's `_LOADED`, which `open_base` makes with `_G` naming the
     table of globals, is `package.loaded`; argument errors already search its tables for a
     function's name, as PUC-Rio's `pushglobalfuncname` does, so `string.rep` will be named
     `string.rep` once `_LOADED.string` holds it (ADR-0054). The searchers can compile a module's
     text with `NativeCall::load_text`.
-  - Note (from M3.9): `read_chunk` in `crates/stdlib/src/io.rs` reads a chunk as `luaL_loadfilex`
+  - Note (from M3.16): `read_chunk` in `crates/stdlib/src/io.rs` reads a chunk as `luaL_loadfilex`
     does, past a byte order mark and a first line that starts with `#`, at most the state's source
     length, and `FileAccess::resolve` in `crates/stdlib/src/files.rs` keeps a path inside a
     directory policy's directory, should a searcher read files. `_LOADED.io` and `_LOADED.os` hold
     those libraries, so an argument error raised through `pcall` names `io.open` or `os.date`.
   - Note: built on 2026-12-09 as ADR-0070 decided, with the owner's two choices of that day: a
-    `Loader` trait, which `FileAccess` implements and `Options::package(loader)` takes until M3.13
+    `Loader` trait, which `FileAccess` implements and `Options::package(loader)` takes until M3.21
     moves it into `Libraries`, and the default path `./?.lua;./?/init.lua` on every target.
     `lunite run` grants `FileAccess::Unrestricted` as the loader, and the conformance runner a
     read-only policy on the script's folder, so `tests/conformance/require.lua` finds its modules
@@ -3165,7 +3167,7 @@ scripts within limits, and gets every standard library it grants.
     `cargo xtask fuzz interpreter --seed 0 --seconds 60` made 30,000 runs with none failing, with a
     corpus input of its own for `package`, `fuzz/corpus/interpreter/package.lua`, which runs to its
     end under the target's limits.
-  - Depends: M3.9
+  - Depends: M3.16
   - Do:
     - Build `require` with the preload and Lua searchers through the host's loader, and
       `package.loadlib` returning an error (ADR-0017), and add `tests/conformance/require/`.
@@ -3174,9 +3176,9 @@ scripts within limits, and gets every standard library it grants.
       returns `nil` and a message.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [x] **M3.23 — lunite: modules a host adds for `require`**
+- [x] **M3.18 — lunite: modules a host adds for `require`**
   - Note: added on 2026-11-24, when the owner asked for four embedding improvements to draft
-    (ADR-0036). It is listed where it is to be done, after M3.10.
+    (ADR-0036). It is listed where it is to be done, after M3.17.
   - Note: 2026-11-24, the owner accepted ADR-0036 (modules a host adds for `require`).
   - Note: 2026-12-09, the owner chose that the host's modules load into a cache of their own, not
     the registry's `_LOADED`, so `require("string")` is found only with `package`, and that
@@ -3190,7 +3192,7 @@ scripts within limits, and gets every standard library it grants.
     `NativeCall::error_leaves_script` and `NativeCall::did_you_mean` let `require` raise the error
     kind with its hint only when the error leaves the script. The tests are in
     `crates/lunite/tests/modules.rs`.
-  - Note (from M3.10): `open_package` in `crates/stdlib/src/package.rs` sets `require` only in a
+  - Note (from M3.17): `open_package` in `crates/stdlib/src/package.rs` sets `require` only in a
     state whose host grants `package` with `Options::package(loader)` (ADR-0070: the host's loader,
     the default path, and two searchers). `require` reads `package.searchers` from the `package`
     table at each call and tries each from 0 to the first `nil`, as `find_loader` does, then calls
@@ -3199,7 +3201,7 @@ scripts within limits, and gets every standard library it grants.
     modules, and one with `package` must try them before `package.searchers[0]`. A source module
     can be compiled as the Lua searcher compiles a file, by `load_module`, whose syntax errors
     `require` raises after `error loading module`.
-  - Depends: M3.10
+  - Depends: M3.17
   - Do:
     - Build `Lua::add_module`, `Lua::add_source_module`, and `require` in every state, as
       [`specs/sandbox.md`](specs/sandbox.md#libraries) describes.
@@ -3209,23 +3211,23 @@ scripts within limits, and gets every standard library it grants.
     - With `package` granted, host modules are found before its searchers.
   - Verify: `cargo test -p lunite --locked`
 
-- [x] **M3.11 — stdlib: the `debug` library**
-  - Note (from M2.13): `Vm::registry` is the table `debug.getregistry` returns; it holds
+- [x] **M3.19 — stdlib: the `debug` library**
+  - Note (from M2.17): `Vm::registry` is the table `debug.getregistry` returns; it holds
     `_LOADED` and the base library's `_NEXT` and `_IPAIRS`, the functions `pairs` and `ipairs`
     return (ADR-0054). `Vm::load_text` copies the chunk's name into each prototype, so
     `debug.getinfo(f).source` has the whole name, even a long source that `load` names itself.
-  - Note (from M2.10): `debug.setmetatable` is `Heap::set_metatable`, which takes any value, and
+  - Note (from M2.11): `debug.setmetatable` is `Heap::set_metatable`, which takes any value, and
     `debug.getmetatable` is `Heap::metatable`, without `__metatable`.
-  - Note (from M3.26): `Heap::user_value` and `Heap::set_user_value` in `crates/vm/src/userdata.rs`
+  - Note (from M3.2): `Heap::user_value` and `Heap::set_user_value` in `crates/vm/src/userdata.rs`
     count user values from 0; past the last, the first gives `None` and the second returns `false`
     and changes nothing, as `lua_getiuservalue` and `lua_setiuservalue` report one a userdata lacks,
     which `debug.getuservalue` and `debug.setuservalue` need.
-  - Note (from M3.23): once the host adds a module, the registry also holds `_HOST_MODULES`, which
+  - Note (from M3.18): once the host adds a module, the registry also holds `_HOST_MODULES`, which
     maps each name to its module or, for a source module not yet loaded, to a userdata with no
     metatable that holds the source (ADR-0071). `debug.getregistry` gives scripts this table, so
     a script with `debug` can replace a host's module.
   - Note: 2026-12-10, the owner chose three things, each the recommended option: all 16 functions
-    of §6.10 in this task, hooks included; `Options::debug()` to grant the library until M3.13; and
+    of §6.10 in this task, hooks included; `Options::debug()` to grant the library until M3.21; and
     the host as the main thread's last level, shown as `[C]: in ?` (ADR-0072: `debug` built on a
     list of native calls in progress, hooks run as plain calls, `Options::debug`, and the host as
     the main thread's last level). The record also lists what the agent chose the same day.
@@ -3259,7 +3261,7 @@ scripts within limits, and gets every standard library it grants.
     `cargo xtask fuzz interpreter --seed 0 --seconds 60` made 36,000 runs with none failing, with a
     corpus input of its own for `debug`, `fuzz/corpus/interpreter/debug.lua`, which runs to its
     end under the target's limits.
-  - Depends: M2.12
+  - Depends: M2.16
   - Do:
     - Build §6.10 on Lunite's frames, with locals and upvalues numbered from 0 (ADR-0024), and
       add `tests/conformance/debug.lua`.
@@ -3268,9 +3270,9 @@ scripts within limits, and gets every standard library it grants.
     - `debug.traceback` and `debug.getinfo` print PUC-Rio's output for the script's twin.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [x] **M3.12 — bytecode: precompiled chunks and the verifier**
+- [x] **M3.20 — bytecode: precompiled chunks and the verifier**
   - Note: 2026-12-10, the owner's choices (ADR-0073): `Options::binary_chunks()` grants scripts
-    precompiled chunks until M3.13 moves the switch into `Libraries`, and without it `load` reads
+    precompiled chunks until M3.21 moves the switch into `Libraries`, and without it `load` reads
     text only and `string` has no `dump`; `Chunk::mode(ChunkMode)` reads a host's chunk as text
     unless the host asks for binary, whatever the grant; a stripped chunk keeps what PUC-Rio's
     keeps, `line_defined` and `last_line_defined`, and a missing line shows as `-1`; and
@@ -3301,38 +3303,38 @@ scripts within limits, and gets every standard library it grants.
     `@<file>`, take 178,449 bytes, and 137,268 without their spans, so the spans make them 30%
     larger, past the quarter the record names; stripped, they take 106,184 bytes. Measured on
     2026-12-10; whether to store the spans more compactly is the owner's decision.
-  - Note (from M2.16): `verify` in `fuzz/src/compiler.rs` checks the verifier's rules on every
+  - Note (from M2.21): `verify` in `fuzz/src/compiler.rs` checks the verifier's rules on every
     prototype the `compiler` fuzz target compiles, and more than `check` in
     `crates/compiler/tests/generate.rs` does: every constant an instruction names, a string where
     it names a field or a variable, a `JMP` after each test, no skip past the end, and each child's
     upvalues. The verifier can replace both, and both show where the compiler's code meets each
     rule. A test's `JMP` and a `FORLOOP`'s `back` of `skip + 1` are rules the compiler keeps that
     the spec's list doesn't name.
-  - Note (from M2.20): `DebugInfo::spans` holds a `ByteRange` of byte offsets for each word of code,
+  - Note (from M2.15): `DebugInfo::spans` holds a `ByteRange` of byte offsets for each word of code,
     which a chunk must carry for an error to point inside a line; ADR-0029 says to revisit if the
     spans make the conformance scripts' chunks more than a quarter larger. A verifier that checks
     them has each span's `start` at most its `end`.
-  - Note (from M2.13): base `load` reads text only, and gives
+  - Note (from M2.17): base `load` reads text only, and gives
     `attempt to load a binary chunk (mode is 't')`, the mode without `b`, for a chunk that starts
     with the byte 27 (ADR-0054); this task reads such a chunk when the mode and the host allow it.
-  - Note (from M2.7): Every `goto` and `break` leaves a `CLOSE 0` after its `JMP` that never runs,
+  - Note (from M2.8): Every `goto` and `break` leaves a `CLOSE 0` after its `JMP` that never runs,
     as PUC-Rio's does, so the verifier must accept code that no path reaches. `check` in
     `crates/compiler/tests/generate.rs` also checks that each `FORPREP` skips to its `FORLOOP`, each
     `TFORPREP` jumps to its `TFORCALL` and `TFORLOOP`, and each loop's jump back lands after its
     `FORPREP` or `TFORPREP`.
-  - Note (from M2.6): `check` in `crates/compiler/tests/generate.rs` checks the compiler's
+  - Note (from M2.7): `check` in `crates/compiler/tests/generate.rs` checks the compiler's
     prototypes against the structural rules the verifier will enforce; the verifier can replace it.
   - Note (from M2.1): `Instruction::decode` already refuses a byte that names no opcode, 128 to 255
     included, and an unused operand that isn't 0. A prototype holds its children, so cloning,
     comparing, and dropping one recurse once for each level, and the chunk reader must bound how
     deeply a chunk's prototypes nest.
-  - Note (from M3.11): `DebugInfo` gained three fields that a chunk must carry for `debug.getinfo`
+  - Note (from M3.19): `DebugInfo` gained three fields that a chunk must carry for `debug.getinfo`
     and error messages to give what they give for a chunk loaded from text: `line_defined` and
     `last_line_defined`, the lines of `function` and its `end`, 0 in a main chunk, and
     `running_name`, the name of the local function whose running closure `LOADSELF` loads, which
     names it `upvalue 'f'` (ADR-0072). A chunk that `string.dump` strips may drop `running_name`,
     as PUC-Rio's stripped chunk drops the upvalue's name.
-  - Depends: M2.14
+  - Depends: M2.18
   - Do:
     - Build the chunk format, `string.dump`, binary `load`, and the verifier of
       [`specs/bytecode.md`](specs/bytecode.md#verifier), plus the `chunk` fuzz target.
@@ -3342,7 +3344,7 @@ scripts within limits, and gets every standard library it grants.
   - Verify: `cargo test -p lunite-bytecode --locked`;
     `cargo xtask fuzz chunk --seed 0 --runs 1000000`
 
-- [x] **M3.13 — lunite: the library allowlist**
+- [x] **M3.21 — lunite: the library allowlist**
   - Note: 2026-12-11, the owner's choices (ADR-0074): `Libraries` is a set of flags that `|`
     combines and `-` takes apart, with `NONE`, `SAFE`, and `ALL` as constants, and the file access
     policy and the loader stay apart from it, as `Options::file_access`, `NoFiles` by default, and
@@ -3360,33 +3362,33 @@ scripts within limits, and gets every standard library it grants.
     names, `require` among them, an `ALL` state 175, and a script in a `SAFE` state finds each of
     the 48 others absent. The address test reads `/proc/self/maps`, so it runs on Linux and Android
     only.
-  - Note (from M3.12): until this task, `Options::binary_chunks()` sets the public field
+  - Note (from M3.20): until this task, `Options::binary_chunks()` sets the public field
     `binary_chunks`, which lets scripts load precompiled chunks with `load`, `loadfile`, `dofile`,
     and `require`, and write them with `string.dump`, through `Vm::set_binary_chunks` (ADR-0073).
     This task moves the switch into `Libraries`, as the sandbox spec's row "Precompiled chunks"
     lists it, off in `SAFE`; `Chunk::mode` stays the host's own. `lunite run` and the
     conformance runner grant it, and `hostile_sandbox.rs` checks a state without it.
-  - Note (from M3.15): `list`, `tuple`, and `set` are libraries of their own, which `open_list`,
+  - Note (from M3.11): `list`, `tuple`, and `set` are libraries of their own, which `open_list`,
     `open_tuple`, and `open_set` put in a state, and `open_base` no longer holds `set` (ADR-0063:
     callable collection libraries). Each library also gives its type a shared metatable, so a state
     without one has no methods on that type's values.
-  - Note (from M3.9): until this task, `Options::file_access(FileAccess)` grants `io`, `dofile`,
+  - Note (from M3.16): until this task, `Options::file_access(FileAccess)` grants `io`, `dofile`,
     and `loadfile`, and `Options::os(Os::All)` the rest of `os`, whose time functions every state
     gets with the default `Os::Time` (ADR-0068). This task moves both switches into `Libraries` and
     keeps `FileAccess`. `hostile_sandbox.rs` already holds the tests of the sandbox spec's
     invariants 4 and 5: the paths that leave a directory, and `os.exit`.
-  - Note (from M3.10): until this task, `Options::package(loader)` grants `package` and `require`
+  - Note (from M3.17): until this task, `Options::package(loader)` grants `package` and `require`
     with a `Loader`, which `FileAccess` implements (ADR-0070); this task moves that switch into
     `Libraries` too. `lunite run` and the conformance runner grant it, and `hostile_sandbox.rs`
     checks that a directory policy as the loader finds no module outside its directory.
-  - Note (from M3.23): every state has `require`: `Lua::new` calls `open_package` when the host
+  - Note (from M3.18): every state has `require`: `Lua::new` calls `open_package` when the host
     grants `package` and `open_require` when it doesn't, so `Libraries` keeps `require` on in
     every set, `SAFE` included, and turns only `package` on and off (ADR-0036, ADR-0071).
-  - Note (from M3.11): until this task, `Options::debug()` sets the public field `debug`, which
+  - Note (from M3.19): until this task, `Options::debug()` sets the public field `debug`, which
     grants the `debug` library (ADR-0072); this task moves that switch into `Libraries`, with
     `debug` off in `SAFE` and on in `ALL`. `lunite run` and the conformance runner grant it,
     and the example of `Lua::new` checks that a default state has no `debug`.
-  - Depends: M3.2, M3.10, M3.11, M3.12
+  - Depends: M3.5, M3.17, M3.19, M3.20
   - Do:
     - Build library selection, `Libraries::SAFE`, and `Libraries::ALL`, and the escape-attempt
       tests of [`specs/sandbox.md`](specs/sandbox.md#tests).
@@ -3394,20 +3396,20 @@ scripts within limits, and gets every standard library it grants.
     - A `SAFE` state has exactly the functions the sandbox spec lists.
   - Verify: `cargo test -p lunite --test hostile_sandbox --locked`
 
-- [x] **M3.20 — lunite: finite limits by default**
-  - Note (from M3.2): `Limits::DEFAULT` in `crates/vm/src/limits.rs` is what a new heap and
+- [x] **M3.22 — lunite: finite limits by default**
+  - Note (from M3.5): `Limits::DEFAULT` in `crates/vm/src/limits.rs` is what a new heap and
     `Limits::default()` start from: no memory or instruction limit, and sources of 16 MB.
     `lunite::Limit`'s text, from the VM's `Error::MemoryLimit` and `Error::InstructionLimit`,
     names no setting yet.
   - Note: added on 2026-11-24, when the owner asked for five improvements to draft (ADR-0030). It
-    is listed where it is to be done, after M3.13.
+    is listed where it is to be done, after M3.21.
   - Note (from M1.8): `lunite_syntax::Limits` holds only `source_len`: its default is 16 MB, and
     its `trusted()` allows `MAX_SOURCE_LEN`, the most the lexer reads, so `Options::trusted()` maps
     to it. The nesting depth has no setting, so no limit error names one for it.
   - Note: 2026-11-24, the owner accepted ADR-0030 (finite limits by default).
-  - Note (from M2.15): `execute` in `crates/cli/src/run.rs` makes the state of `lunite run` with
+  - Note (from M2.19): `execute` in `crates/cli/src/run.rs` makes the state of `lunite run` with
     `Options::default()`, which ADR-0030 replaces with `Options::trusted()`.
-  - Note (from M3.13): libraries and the files they reach are two settings (ADR-0074), so
+  - Note (from M3.21): libraries and the files they reach are two settings (ADR-0074), so
     `Options::trusted()` grants `Libraries::ALL`, and this task decides whether it also sets
     `FileAccess::Unrestricted`, as `execute` in `crates/cli/src/run.rs` does now.
   - Note: 2026-12-11, the owner's choice (ADR-0075: a trusted state reaches every file):
@@ -3428,7 +3430,7 @@ scripts within limits, and gets every standard library it grants.
     `format_refuses_a_text_longer_than_memory_can_hold` in `crates/vm/tests/library.rs`; and
     `work_left_counts_down_from_the_instruction_limit_and_spend_stops_at_it` in
     `crates/vm/tests/natives.rs`, which now checks a new heap's budget of 1,000,000,000 first.
-  - Depends: M3.2, M3.13
+  - Depends: M3.5, M3.21
   - Do:
     - Set the default limits of ADR-0030, add `Options::trusted()` and `Limits::none()`, and name
       the setting that raises a limit in each limit error, as
@@ -3441,21 +3443,21 @@ scripts within limits, and gets every standard library it grants.
       end.
   - Verify: `cargo test -p lunite --test hostile_sandbox --locked`
 
-- [x] **M3.14 — cli: options for `lunite run`**
+- [x] **M3.23 — cli: options for `lunite run`**
   - Note: 2026-11-24, the owner accepted ADR-0030 (finite limits by default): `lunite run` uses
     `Options::trusted()`, and `--sandbox` the defaults.
-  - Note (from M2.15): `run_command` in `crates/cli/src/args.rs` reads `run`'s options, `-W` so
+  - Note (from M2.19): `run_command` in `crates/cli/src/args.rs` reads `run`'s options, `-W` so
     far, into a `Script`. `-e`, `-l`, and `LUNITE_INIT` run before the script and may change the
     global `arg`, so the script's `...` should then come from `arg` as `lua`'s `pushargs` reads it,
     not from `Script::args` (ADR-0057). The chunk that sets `arg` is `ARG` in
     `crates/cli/src/run.rs`.
-  - Note (from M3.9): `execute` in `crates/cli/src/run.rs` gives the state
+  - Note (from M3.16): `execute` in `crates/cli/src/run.rs` gives the state
     `FileAccess::Unrestricted` and `Os::All`, connects `io.stderr` and `io.stdin` to the process's
     streams, and ends the binary with the status of `os.exit`, dropping the state first only for
     `os.exit(n, true)` (ADR-0068). `--sandbox` gives neither option, so `io` is absent.
-  - Note (from M3.13): `execute` gives `Libraries::ALL` and `FileAccess::Unrestricted`, and
+  - Note (from M3.21): `execute` gives `Libraries::ALL` and `FileAccess::Unrestricted`, and
     `--sandbox` gives the default `Libraries::SAFE`, whose state has no `io` (ADR-0074).
-  - Note (from M3.20): `execute` makes the state with `Options::trusted()`, which holds
+  - Note (from M3.22): `execute` makes the state with `Options::trusted()`, which holds
     `Libraries::ALL`, `FileAccess::Unrestricted`, and `Limits::none()` (ADR-0075), so `--sandbox`
     gives `Options::default()`, whose limits are finite, and keeps the process's streams. `run`
     still reads the script's own file under `lunite_syntax::Limits::default()`, at most 16 MB,
@@ -3476,7 +3478,7 @@ scripts within limits, and gets every standard library it grants.
     fit the VM's stack with the function and the chunk's registers give `stack overflow`: a chunk
     of three registers takes 999,996 arguments. `lua`'s `-i`, `-v`, and `-E` stay unknown options
     of `run`.
-  - Depends: M3.13
+  - Depends: M3.21
   - Do:
     - Add `-e`, `-l`, and `--sandbox`, as PUC-Rio's `lua` handles them, and `LUNITE_INIT` where
       `lua` reads `LUA_INIT` (ADR-0024).
@@ -3484,7 +3486,7 @@ scripts within limits, and gets every standard library it grants.
     - `lunite run --sandbox` refuses `io.open`, and `-e` and `-l` behave as in `lua`.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [x] **M3.19 — cli: an interactive prompt**
+- [x] **M3.24 — cli: an interactive prompt**
   - Note: 2026-12-11, the user chose a compiler option for the prompt's top level over `global *`
     in each chunk, which would also make the names that a chunk's functions assign global:
     `lunite-compiler`'s `TopLevel::Globals`, through `resolve_with` and `compile_with`, makes
@@ -3508,16 +3510,16 @@ scripts within limits, and gets every standard library it grants.
     `no command given`, with status 2. `rejects_no_arguments` in `crates/cli/src/args.rs` and
     `prints_a_usage_error_and_the_help_without_a_command` in `crates/cli/tests/cli.rs` expect it, so
     this task changes both.
-  - Note (from M3.14): `steps` in `crates/cli/src/run.rs` sets `arg`, runs `LUNITE_INIT`, and
+  - Note (from M3.23): `steps` in `crates/cli/src/run.rs` sets `arg`, runs `LUNITE_INIT`, and
     takes `run`'s options in `lua`'s order before the script; `lua -i` enters its prompt after
     them. `run -e code` without a script runs the code and ends, as `lua -e` does.
-  - Note (from M2.21): `text::render_runtime(path, source, span, hint)` in `crates/cli/src/text.rs`
+  - Note (from M2.20): `text::render_runtime(path, source, span, hint)` in `crates/cli/src/text.rs`
     writes what follows a runtime error's message: the place, the source line with carets, and the
     hint. `failure` in `crates/cli/src/run.rs` gives it a span only when the error's
     `Location::chunk` is the script's chunk name, because `run` holds no other chunk's source. The
     prompt needs the source of the chunk an error points into, such as the line just typed, to show
     its line.
-  - Depends: M3.14, M2.21
+  - Depends: M2.20, M3.23
   - Do:
     - Build the prompt of
       [`specs/cli.md`](specs/cli.md#the-interactive-prompt-adr-0033).
@@ -3528,11 +3530,11 @@ scripts within limits, and gets every standard library it grants.
       `lunite -i` prints `2`.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [x] **M3.17 — xtask: test runners for Android, iOS, and the web**
+- [x] **M3.25 — xtask: test runners for Android, iOS, and the web**
   - Note: added on 2026-11-24, when the owner chose six platforms and a browser harness of
     Lunite's own (ADR-0027).
   - Note: on 2026-12-13, the owner's choice: the check of the iOS runner in a real simulator, which
-    needs a Mac with Xcode, moved to M3.18, whose macOS job runs it. The development machine has
+    needs a Mac with Xcode, moved to M3.26, whose macOS job runs it. The development machine has
     no Mac, so this task was ticked with the iOS runner tested only with a stand-in for `xcrun`.
   - Note: built on 2026-12-13 as `cargo xtask test --target <triple>`, with the web harness's module
     in `lunite-webtest`, its page in `xtask/webtest/page.html`, and the server in
@@ -3551,8 +3553,8 @@ scripts within limits, and gets every standard library it grants.
     x86_64-linux-android` with NDK 28.2.13676358 built the test programs in 4 min 15 s, copied
     2.3 GB of debug programs to the emulator, and ran 99 programs in about 6.5 min: 82 passed and
     17 failed, the last because their tests find files through paths fixed when they compile (see
-    M3.18's note). The iOS runner is tested only with a stand-in for `xcrun`.
-  - Depends: M2.14
+    M3.26's note). The iOS runner is tested only with a stand-in for `xcrun`.
+  - Depends: M2.18
   - Do:
     - Build `cargo xtask test --target <triple>` for every target, as
       [`03-platforms.md`](03-platforms.md#how-tests-run-on-each-target) describes: native runs,
@@ -3568,14 +3570,14 @@ scripts within limits, and gets every standard library it grants.
       within its time limit.
   - Verify: `cargo test -p xtask --locked`; `cargo xtask test --target wasm32-unknown-unknown`
 
-- [x] **M3.18 — ci: the interpreter on every target**
+- [x] **M3.26 — ci: the interpreter on every target**
   - Note: added on 2026-11-24, when the owner chose all six platforms by the first release
     (ADR-0027).
-  - Note (from M3.17): on 2026-12-13, the owner's choice: the first run of the iOS runner in a real
-    simulator moved here from M3.17, because it needs a Mac with Xcode, which the macOS job has.
+  - Note (from M3.25): on 2026-12-13, the owner's choice: the first run of the iOS runner in a real
+    simulator moved here from M3.25, because it needs a Mac with Xcode, which the macOS job has.
     `xcrun simctl spawn` runs in the simulator that is booted, or the one that
     `LUNITE_IOS_SIMULATOR` names, so the job boots one first.
-  - Note (from M3.17): on the Android emulator, 17 of the 99 test programs failed on 2026-12-13,
+  - Note (from M3.25): on the Android emulator, 17 of the 99 test programs failed on 2026-12-13,
     because their tests name files with `env!("CARGO_MANIFEST_DIR")`, `CARGO_TARGET_TMPDIR`, or
     `CARGO_BIN_EXE_<name>`, which Cargo fixes when it compiles them, so they name folders on the
     host: `bytecode` `spec`; `syntax` `recovery`, `tree`, `lexer`, `parser`, and `compact`;
@@ -3585,12 +3587,12 @@ scripts within limits, and gets every standard library it grants.
     reads it with `std::env::var_os` finds the copy on the device. Tests that start a binary of
     the workspace, or need a scratch folder, need another way on a device. `xtask` doesn't start
     the emulator, and a debug build copies 2.3 GB of programs to it.
-  - Note (from M2.12): 200 levels of plain calls took 2,704 bytes of stack each in a release build
+  - Note (from M2.16): 200 levels of plain calls took 2,704 bytes of stack each in a release build
     and 13,600 in a debug build on x86-64 Linux on 2026-12-02, so a thread that runs a state needs
     about 600 KB (ADR-0053); `crates/vm/tests/coroutines.rs` runs them on a 16 MB thread. Each
     target's frames differ, so this task checks how much each takes there.
   - Note: 2026-12-26, this task recorded no measurement of the stack that those 200 levels take on
-    each target. M18.8 will measure it.
+    each target. M6.6 will measure it.
   - Note (from M1.8): At 197 levels of nesting, a debug build of the parser needs at most 170 KB of
     stack on x86-64 Linux, for local functions, as measured on 2026-12-01, and
     `crates/syntax/tests/hostile_syntax.rs` parses each construct at the limit on threads with a
@@ -3605,10 +3607,10 @@ scripts within limits, and gets every standard library it grants.
     `\r\n`, and a `.out` file recorded there differs from one recorded on Linux. Git can also
     rewrite the line endings of a `.out` file on checkout when `core.autocrlf` is on. A
     `.gitattributes` line such as `*.out -text` keeps the bytes the conformance runner compares.
-  - Note (from M2.19): `crates/math/tests/stored.rs` compiles `stored.txt` into the test with
+  - Note (from M2.6): `crates/math/tests/stored.rs` compiles `stored.txt` into the test with
     `include_str!`, so it needs no file on a device or in a simulator. The math tests have run only
     on x86-64 Linux so far.
-  - Note (from M3.9): `crates/lunite/tests/hostile_sandbox.rs` checks the sandbox spec's
+  - Note (from M3.16): `crates/lunite/tests/hostile_sandbox.rs` checks the sandbox spec's
     invariant 4 with Unix paths, and its symbolic links only on Unix; the paths of Windows, drive
     letters, backslashes, `..\`, and `\\?\` prefixes, wait for the tests on Windows. On targets
     other than Unix, `crates/stdlib/src/files.rs` gives the system's errors glibc's numbers and
@@ -3628,7 +3630,7 @@ scripts within limits, and gets every standard library it grants.
     GitHub's AArch64 runners give no KVM, and Google's x86-64 API 36 image runs AArch64 programs
     through its ARM translation 3.5 times slower than x86-64 ones, where three of the fuzzer's
     tests hung in forked children and one ran past its 100 ms limit.
-  - Note: the 17 programs of M3.17's note now pass on Android: on 2026-12-13 all 99 x86-64 test
+  - Note: the 17 programs of M3.25's note now pass on Android: on 2026-12-13 all 99 x86-64 test
     programs passed in the emulator, in 8 min 3 s with a build of 1 min 20 s. Each test reads
     `CARGO_MANIFEST_DIR`, `CARGO_TARGET_TMPDIR`, and `CARGO_BIN_EXE_<name>` when it runs, and the
     path Cargo fixed only when the variable isn't set; `cargo xtask test` sets the last two on
@@ -3641,7 +3643,7 @@ scripts within limits, and gets every standard library it grants.
     `path outside the allowed directory`, so a script could learn which folders exist outside.
     `crates/stdlib/src/files.rs` now refuses it as outside, and
     `crates/lunite/tests/hostile_sandbox.rs` tests it, with a test of Windows paths that runs
-    only on Windows (M3.9's note).
+    only on Windows (M3.16's note).
   - Note: `.gitattributes` marks every file `-text`, so Git checks each one out with the bytes it
     was committed with on Windows too, where the runners turn `core.autocrlf` on (M0.5's note).
   - Note: the first CI run of these jobs, on the push of `76ebcea` to `main` on 2026-12-13 (run
@@ -3756,7 +3758,7 @@ scripts within limits, and gets every standard library it grants.
   - Note: on 2026-12-19, the owner made the 11 jobs that run on the other targets required checks
     from GitHub Actions in the `BestBranch` ruleset, beside the first seven of M0.6, and GitHub's
     rules API lists all 18 for `main`.
-  - Depends: M3.17, M0.6
+  - Depends: M0.6, M3.25
   - Do:
     - Add a CI job for each target in [`03-platforms.md`](03-platforms.md#targets) that runs
       `cargo xtask test --target` there, and `cargo xtask coverage` on Linux, Windows, and macOS,
@@ -3776,7 +3778,7 @@ on every target.
 
 ---
 
-## M14 — Share Lunite code as Rust crates, through Cargo and crates.io
+## M4 — Share Lunite code as Rust crates, through Cargo and crates.io
 
 **Goal:** A user creates a script crate, a Rust crate that also holds Lunite modules, with
 `lunite new`, adds dependencies with `cargo add`, runs it with `lunite run`, and publishes it with
@@ -3787,22 +3789,21 @@ packages are Rust crates, managed by Cargo and published on crates.io; ADR-0082:
 of modules, the tool settings, and how `lunite` runs Cargo).
 
 The milestone was added on 2026-11-25, when the owner asked for a module system based on Cargo. It
-sits after M3, because a state's packages build on `require` (M3.10, M3.23) and `lunite run`
-(M3.14), and before M6, whose analysis reads the module graph (M6.3). On 2026-12-21 the owner chose
-crates managed by Cargo in place of a package manager of Lunite's own (ADR-0081), which rescoped the
-milestone:
+sits after M3, because a state's packages build on `require` (M3.17, M3.18) and `lunite run`
+(M3.23), and before M12, whose analysis reads the module graph (M12.3). On 2026-12-21 the owner
+chose crates managed by Cargo in place of a package manager of Lunite's own (ADR-0081), which
+rescoped the milestone:
 
-- M14.2 (versions and requirements), M14.3 (the resolver and the lock file), and M14.7 (Git
-  dependencies and the package cache) were dropped before any of them was started, because Cargo
-  does that work. Their IDs aren't used again.
-- M14.1, M14.4, M14.5, M14.6, and M14.8 have new contents, which a note on each gives, and M14.10 is
+- Three tasks were dropped before any of them was started, because Cargo does that work: versions
+  and requirements, the resolver and the lock file, and Git dependencies and the package cache.
+- M4.2, M4.3, M4.4, M4.6, and M4.7 have new contents, which a note on each gives, and M4.5 is
   new.
 
-- [x] **M14.9 — toml: values, parser, document, and writer**
+- [x] **M4.1 — toml: values, parser, document, and writer**
   - Note: 2026-12-21, the owner chose crates managed by Cargo (ADR-0081), so Lunite has no package
     manifest and no lock file for this crate to read and write. Under ADR-0082, the crate reads the
-    tools' settings in `Lunite.toml` (M6.3) and finds the spans of errors in a `Cargo.toml` (M14.6),
-    and `Document` serves `lunite init` (M14.6). Nothing planned uses `write`.
+    tools' settings in `Lunite.toml` (M12.3) and finds the spans of errors in a `Cargo.toml` (M4.6),
+    and `Document` serves `lunite init` (M4.6). Nothing planned uses `write`.
   - Note: built on 2026-12-20 in `crates/toml/src/`, as [`specs/toml.md`](specs/toml.md)
     describes, with no dependencies but `lunite-testkit` for its tests. `Limits::default()` is
     1 MiB and `MAX_DEPTH`, 128 levels, which `Limits::depth` can only lower. Each table or array is
@@ -3826,7 +3827,7 @@ milestone:
     already, in the crate map's order, with only its crate docs, published at 0.1.0 to reserve
     its name. This task builds it there.
   - Note: added on 2026-11-25, when the owner chose TOML files used the way Cargo uses them
-    (ADR-0038). It is listed where it is to be done, before M14.1, which reads the manifest with it.
+    (ADR-0038). It is listed where it is to be done, before M4.2, which reads the manifest with it.
   - Depends: M0.2
   - Decide first: the owner accepts ADR-0038 (packages and modules).
   - Do:
@@ -3844,7 +3845,7 @@ milestone:
   - Verify: `cargo test -p lunite-toml --locked`;
     `cargo xtask fuzz toml --seed 0 --runs 1000000`
 
-- [x] **M14.1 — package: the `Package` type and module names**
+- [x] **M4.2 — package: the `Package` type and module names**
   - Note: built on 2026-12-22 in `crates/package/src/`, as
     [`specs/package.md`](specs/package.md#the-api) describes. `Package::check_names` refuses a crate
     or a dependency with one of the 13 names that `package.loaded` holds in a state with every
@@ -3856,7 +3857,7 @@ milestone:
     name.
   - Note: the tests stand modules in for crates. On 2026-12-22, three crates outside the workspace,
     with files shaped as `lunite sync` will write them, also compiled with Cargo and gave their
-    modules' bytes, with one of them renamed by its dependent through the `package` key. M14.6 adds
+    modules' bytes, with one of them renamed by its dependent through the `package` key. M4.6 adds
     the end-to-end test that compiles generated files.
   - Note: 2026-12-21, the owner accepted ADR-0082 (the generated file of modules, the tool settings,
     and how `lunite` runs Cargo), which answers the `Decide first` line.
@@ -3870,7 +3871,7 @@ milestone:
     in the crate map's order, with only its crate docs and no dependencies, at 0.1.0. This task
     builds it there. A script crate on crates.io can depend on it only once a release publishes it
     (ADR-0080: the `lunite-*` names wait for the next release).
-  - Depends: M14.9
+  - Depends: M4.1
   - Decide first: the owner accepts ADR-0082 (the generated file of modules, the tool settings, and
     how `lunite` runs Cargo).
   - Do:
@@ -3886,7 +3887,7 @@ milestone:
     - A crate or a dependency named `string` is refused, with the hint to rename it.
   - Verify: `cargo test -p lunite-package --locked`
 
-- [x] **M14.4 — package: the module graph**
+- [x] **M4.3 — package: the module graph**
   - Note: built on 2026-12-22 in `crates/package/src/`, as
     [`specs/package.md`](specs/package.md#the-api) describes. `ModuleGraph::of_with` takes `Limits`,
     whose defaults are the spec's proposed ones: 10,000 crates, 10,000 modules in each, and 256
@@ -3895,16 +3896,16 @@ milestone:
     the crates given to the graph, not the ones they depend on; `ModuleGraph::resolve_outside`
     looks names up for it. A crate can't give a dependency its own name, and two different crates of
     one name can't both be given to one graph. The root module is never private.
-  - Note (from M14.1): a `Package` written by hand can hold what a generated file never does: a
+  - Note (from M4.2): a `Package` written by hand can hold what a generated file never does: a
     module name that breaks the rules, a crate name with a `.` or a `-`, two modules or two
     dependencies with one name, and, within one Rust crate, packages that depend on each other in a
     loop. `Package::check_names` checks only for reserved names, and only those of one package and
     its direct dependencies, so `ModuleGraph::of` calls it for each package and must handle the
     rest.
   - Note: 2026-12-21, the graph's crates come from `Package` values here, and from `cargo metadata`
-    in M14.10, since Cargo resolves the dependencies (ADR-0081); it was "package: modules, exports,
-    and the module graph", after M14.3's resolver.
-  - Depends: M14.1
+    in M4.5, since Cargo resolves the dependencies (ADR-0081); it was "package: modules, exports,
+    and the module graph", after a resolver of Lunite's own.
+  - Depends: M4.2
   - Do:
     - Build `ModuleGraph::of` and `ModuleGraph::resolve`: each crate's namespaces and exports, as
       [`specs/package.md`](specs/package.md#names-in-require) describes, with the limits of
@@ -3917,7 +3918,7 @@ milestone:
       its own.
   - Verify: `cargo test -p lunite-package --locked`
 
-- [x] **M14.5 — lunite: script crates in a state**
+- [x] **M4.4 — lunite: script crates in a state**
   - Note: built on 2026-12-22 in `crates/lunite/src/packages.rs` and
     `crates/stdlib/src/resolver.rs`, as
     [`specs/package.md`](specs/package.md#how-a-state-uses-the-graph) describes. The method on a
@@ -3931,29 +3932,29 @@ milestone:
     through `require`. A host's module that would hide a crate is refused in either order.
   - Note: `require("rules")` in the crate `game` still gets the hint to add a crate named `rules`,
     not "did you mean `game.rules`?", because no `Accept` line needs it.
-  - Note (from M14.4): `ModuleRef::package` gives the `PackageId` to load a module's chunk with, and
+  - Note (from M4.3): `ModuleRef::package` gives the `PackageId` to load a module's chunk with, and
     with `ModuleRef::name` it tells each module of a graph from every other, so the pair can be the
     cache's key. The graph knows nothing of the host's modules and lists no names yet, so this task
     adds what it needs to refuse a crate or a dependency named after one. `resolve_outside` returns
     `RequireError::UnknownCrate` where `package`'s searchers should be tried next.
-  - Note (from M14.4): `require("rules")` in the crate `game`, which holds `game.rules`, gets the
+  - Note (from M4.3): `require("rules")` in the crate `game`, which holds `game.rules`, gets the
     hint to add a crate named `rules` to `Cargo.toml`. "Did you mean `game.rules`?" would serve that
     slip better, if this task's hints cover it.
-  - Note (from M14.1): `RESERVED` in `crates/package/src/names.rs` lists the names of the standard
+  - Note (from M4.2): `RESERVED` in `crates/package/src/names.rs` lists the names of the standard
     libraries, because `lunite-package` can't depend on `lunite-stdlib` to read them. `lunite`
     depends on both from this task on, so its tests should check that each name in `package.loaded`
     of a state with `Libraries::ALL` is refused, or a library added later could be missed.
   - Note: 2026-12-21, a host's modules come from the crates compiled into it (ADR-0081), so this
     task builds no loader trait for them; it was "lunite: packages in a state".
-  - Note (from M3.10): `require` reads and writes `package.loaded` through its metamethods, as
+  - Note (from M3.17): `require` reads and writes `package.loaded` through its metamethods, as
     PUC-Rio does, so the crates' modules need a table of their own for writing `package.loaded` to
     change none of them.
-  - Note (from M3.23): `require_from` in `crates/stdlib/src/package.rs` looks in the registry's
+  - Note (from M3.18): `require_from` in `crates/stdlib/src/package.rs` looks in the registry's
     `_HOST_MODULES` first, then, with `package`, in `package.loaded` and the searchers; the
     crates' modules go between the two. `not_found` raises `module 'x' not found`, and takes the
     host's modules for its hint, which may take the crate's names too. A host can add a module
     at any time, so a check at install time sees only the modules added before it (ADR-0071).
-  - Depends: M14.4, M3.23
+  - Depends: M3.18, M4.3
   - Do:
     - Build `Lua::add_packages` and `ChunkOptions::package`, and the resolver trait of
       `lunite-stdlib` that `require` asks, as
@@ -3967,13 +3968,13 @@ milestone:
     - A dependency named after a host module is refused when the graph is installed.
   - Verify: `cargo test -p lunite --test packages --locked`
 
-- [x] **M14.10 — package: the graph from `cargo metadata`**
+- [x] **M4.5 — package: the graph from `cargo metadata`**
   - Note: built on 2026-12-24 in `crates/package/src/metadata.rs` and the folder beside it, as
     [`specs/package.md`](specs/package.md#the-api) describes. Both ways to build a graph make each
     crate through the same code, so the names and the modules go through one set of checks.
   - Note: `lunite-package` depends only on `lunite-json` (ADR-0082), so it can't make a `Diagnostic`
     of `lunite-syntax`. Its `ManifestError` gives the number of the `M` code, the message, the hint,
-    the `Cargo.toml`, and the path of keys, and M14.6 makes the diagnostic. The codes are `M0001` to
+    the `Cargo.toml`, and the path of keys, and M4.6 makes the diagnostic. The codes are `M0001` to
     `M0018` in the [registry](specs/diagnostics.md#registry).
   - Note: the spec left these open, and this task settled them. The first error stops the graph, in
     whichever crate it is. A crate's version of `lunite-package` is checked before its other rules.
@@ -3987,18 +3988,18 @@ milestone:
   - Note: one million runs of the `metadata` target from seed 0 took about 8 minutes in a debug
     build on an Intel Core i7-11800H, with other tests running beside it, and none failed. The
     target joins CI's Fuzz job.
-  - Note (from M14.4): `ModuleGraph` borrows its names and sources for `'static`, from `Package`
+  - Note (from M4.3): `ModuleGraph` borrows its names and sources for `'static`, from `Package`
     values, so the graph from JSON needs nodes that own them. `ModuleRef` already borrows from the
     graph, so its users won't change. The dependencies that only `tests/` and `examples/` see need a
     lookup of their own, beside `resolve` and `resolve_outside`.
-  - Note: added on 2026-12-21 with ADR-0081. It is listed where it is to be done, after M14.5 and
-    before M14.6, which runs Cargo and hands this task's code the JSON. It needs the JSON crate, so
-    M6.9 is done before it.
-  - Note (from M6.9): `lunite_json::parse` gives a `Json` whose objects are lists of keys and values
-    in order, with no lookup by key, so this task adds the accessors it needs to `lunite-json`. Its
-    errors give a byte offset and no line. Reading takes up to 28 bytes of memory for each byte of
-    JSON, so the default limit of 64 MB allows about 1.8 GB.
-  - Depends: M14.4, M6.9
+  - Note: added on 2026-12-21 with ADR-0081. It is listed where it is to be done, after M4.4 and
+    before M4.6, which runs Cargo and hands this task's code the JSON. It needs the JSON crate, so
+    M12.9 is done before it.
+  - Note (from M12.9): `lunite_json::parse` gives a `Json` whose objects are lists of keys and
+    values in order, with no lookup by key, so this task adds the accessors it needs to
+    `lunite-json`. Its errors give a byte offset and no line. Reading takes up to 28 bytes of memory
+    for each byte of JSON, so the default limit of 64 MB allows about 1.8 GB.
+  - Depends: M4.3, M12.9
   - Do:
     - Add `lunite-json` to `lunite-package`'s dependencies, and build `ModuleGraph::from_metadata`
       over the `Files` trait, as [`specs/package.md`](specs/package.md#how-lunite-finds-the-crates)
@@ -4016,7 +4017,7 @@ milestone:
   - Verify: `cargo test -p lunite-package --locked`;
     `cargo xtask fuzz metadata --seed 0 --runs 1000000`
 
-- [x] **M14.6 — cli: `new`, `init`, `sync`, and `run` in a script crate**
+- [x] **M4.6 — cli: `new`, `init`, `sync`, and `run` in a script crate**
   - Note: built on 2026-12-24 in `crates/cli/src/project.rs`, the folder beside it, and
     `crates/cli/src/create.rs`, as
     [`specs/cli.md`](specs/cli.md#script-crates-new-init-sync-and-run-adr-0082) describes. The text
@@ -4033,45 +4034,45 @@ milestone:
     option is a script. An error in one of the crate's modules shows no source line, as an error in
     any chunk that `run` doesn't hold.
   - Note: the function that asks Cargo for a project the tools only read, `Start::Home` in
-    `crates/cli/src/project/cargo.rs`, is tested here, and no command uses it until M6.10.
+    `crates/cli/src/project/cargo.rs`, is tested here, and no command uses it until M12.10.
   - Note: a crate that `lunite new` creates depends on `lunite-package` 0.1.0, which isn't on
     crates.io under that name yet (ADR-0080), so Cargo can't resolve it without a `[patch]` until
     the next release. The tests patch it to this repository's folder.
   - Note: 2026-12-26, crates.io has held `lunite-package` 0.1.0 since 2026-12-22, from a commit
-    before M14.1 built it. So `lunite run` works in a new crate with no patch, and compiling the
+    before M4.2 built it. So `lunite run` works in a new crate with no patch, and compiling the
     crate's library fails until the next release.
   - Note: 2026-12-26, two of this task's tests failed on Windows. It drops `missing/..` from a path
     before it looks for the folder, so `new` said that such a path exists already, and the message
     about a folder it can't write showed a path with both `/` and `\`. `new` now refuses a path that
     ends in `..` for its name on every system, and that message has the system's separator only.
-  - Note (from M14.10): `ModuleGraph::from_metadata` takes the JSON and a `Files`, which this task
+  - Note (from M4.5): `ModuleGraph::from_metadata` takes the JSON and a `Files`, which this task
     implements with the file system. Its `list` gives the paths under `src/` with `/` between their
     parts, and it can leave out what isn't a module. It is the place to refuse a symbolic link that
     leaves the crate, and a file too long to load, since the graph reads whatever `Files` gives. An
     error from it becomes `MetadataError::Files`, with the path.
-  - Note (from M14.10): `ManifestError` gives the parts of an `M` diagnostic, and this task makes
+  - Note (from M4.5): `ManifestError` gives the parts of an `M` diagnostic, and this task makes
     the `Diagnostic`. The file can lack the last part of its `key`: a dependency can take its table
     from the workspace's `Cargo.toml`, a missing one has no key, and an error about a crate's files
     has no keys at all. Point to the closest key that the file holds.
-  - Note (from M14.10): plain `cargo metadata` leaves out an optional dependency that no feature
+  - Note (from M4.5): plain `cargo metadata` leaves out an optional dependency that no feature
     turns on. With `--all-features` it would list those of the workspace's members, so `sync` and
     `check` could refuse one that is a script crate. That also fetches crates the user didn't turn
     on, so weigh the two here.
-  - Note (from M14.10): the graph is given every script crate of the workspace, and an error in one
+  - Note (from M4.5): the graph is given every script crate of the workspace, and an error in one
     member stops them all.
-  - Note (from M14.5): `Chunk::package` makes `src/main.lit` a chunk of its crate, with the ID that
+  - Note (from M4.4): `Chunk::package` makes `src/main.lit` a chunk of its crate, with the ID that
     `ModuleGraph::package` gives. Ask the graph for the ID before `Lua::add_packages` takes it. A
     crate's code never reaches `package`'s modules, so `main.lit` can't `require` a file that lies
     outside its crate, unlike a script that `lunite run` gets by its path.
   - Note: 2026-12-21, Cargo adds, removes, lists, updates, and fetches dependencies (ADR-0081), so
     this task builds no command for them; it was "cli: `new`, `init`, `add`, `remove`, `tree`, and
     `run` in a package".
-  - Note (from M14.9): `lunite_toml::Document` sets, adds, and removes keys and keeps every
+  - Note (from M4.1): `lunite_toml::Document` sets, adds, and removes keys and keeps every
     byte it doesn't change, as [`specs/toml.md`](specs/toml.md#the-document) describes, for `init`.
     `lunite_toml::parse` gives each value's byte range in `Item::span`, and each key's in
     `Table::key_span`, for an `M` diagnostic's span. It refuses the syntax that Cargo accepts beyond
     TOML 1.0.0.
-  - Depends: M14.5, M14.10, M3.14
+  - Depends: M3.23, M4.4, M4.5
   - Do:
     - Build `lunite new`, `init`, and `sync`, `run` with no script inside a script crate,
       `--locked`, and `--offline`, as [`specs/cli.md`](specs/cli.md#commands) lists, and run
@@ -4090,7 +4091,7 @@ milestone:
       project's `.cargo/config.toml` or `rust-toolchain.toml` names.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [x] **M14.8 — lunite: script crates in a host on every platform**
+- [x] **M4.7 — lunite: script crates in a host on every platform**
   - Note: built on 2026-12-24. The fixture is `lunite-fixture`, in `xtask/webtest/fixture/`, a
     member of the workspace that `lunite-webtest` depends on. The module checks it after the
     embedded files, as the case `xtask/webtest/fixture`. In Chrome 159 on x86-64 Linux, the web run
@@ -4101,18 +4102,18 @@ milestone:
     `file://` URL. Without a lock file, Cargo asks crates.io's index for `lunite-package` even when
     a patch gives it, so until the lock file exists, the test's settings replace crates.io with an
     empty folder.
-  - Note (from M14.6): `crates/cli/tests/workspace/mod.rs` makes script crates in a temporary
+  - Note (from M4.6): `crates/cli/tests/workspace/mod.rs` makes script crates in a temporary
     folder, with an empty `CARGO_HOME` for each and a `[patch.crates-io]` that takes
     `lunite-package` from this repository. `cargo vendor` leaves out a crate that a patch takes from
     a folder, so a vendored project in a test still needs the patch for `lunite-package`.
-  - Note (from M14.5): `crates/lunite/tests/packages.rs` runs on every target but the web, whose
+  - Note (from M4.4): `crates/lunite/tests/packages.rs` runs on every target but the web, whose
     harness runs its own module. The `lunite` crate re-exports `ModuleGraph` but not `Package`,
     `Module`, and `Dependency`, so a fixture crate there depends on `lunite-package` itself, as a
     generated file does.
   - Note: 2026-12-21, Cargo vendors crates and compiles them into a host (ADR-0081), so this task
     checks that both work in place of building them; it was "cli: `lunite vendor`, and packages
-    bundled in a host", after M14.7.
-  - Depends: M14.6, M3.17
+    bundled in a host", after the task on Git dependencies.
+  - Depends: M3.25, M4.6
   - Do:
     - Add a fixture script crate to the web harness's module and run it there, and test a project
       whose crates `cargo vendor` copied into it, as
@@ -4124,28 +4125,28 @@ milestone:
   - Verify: `cargo test -p lunite-cli --locked`;
     `cargo xtask test --target wasm32-unknown-unknown`
 
-**Exit criteria (M14):** A person builds a script crate that depends on a second of their own by
+**Exit criteria (M4):** A person builds a script crate that depends on a second of their own by
 path and on a third from crates.io, runs it, and commits `Cargo.lock`; a fresh clone runs the same
 versions with `--locked`; a Rust program that adds the crate with `cargo add` prints the same; and a
 module that requires a crate its `Cargo.toml` doesn't list fails with a message that names the file.
 
 ---
 
-## M15 — Write and fix Lunite from the binary's output alone
+## M5 — Write and fix Lunite from the binary's output alone
 
 **Goal:** A coding agent, or a person new to Lunite, learns the language from one page, sees the fix
 beside each Lua or Python mistake, and replays a failure with the same seed and limits, offline.
 
 The milestone was added on 2026-12-21, when the owner asked for seven improvements for coding agents
-and approved this plan for them. It sits after M14, because `lunite test` runs a script crate's
-tests (M14.6), and before M4, so that the help is there while the language grows. One of the seven,
-lint rules for library positions, was M7.8, because the linter's engine needs M6.3 and M6.5, until
-the owner dropped it on 2026-12-25 (ADR-0096). Three records hold the decisions: ADR-0083 (hints for
-Python's syntax and names, beside messages that don't change), ADR-0084 (the errors of `run` as JSON
-with a traceback, and flags for its seed and limits), and ADR-0085 (a test is one file in `tests/`,
-and the pages are part of the binary).
+and approved this plan for them. It sits after M4, because `lunite test` runs a script crate's
+tests (M4.6), and before M8, so that the help is there while the language grows. One of the seven,
+lint rules for library positions, was a task of M13, because the linter's engine needs M12.3 and
+M12.5, until the owner dropped it on 2026-12-25 (ADR-0096). Three records hold the decisions:
+ADR-0083 (hints for Python's syntax and names, beside messages that don't change), ADR-0084 (the
+errors of `run` as JSON with a traceback, and flags for its seed and limits), and ADR-0085 (a test
+is one file in `tests/`, and the pages are part of the binary).
 
-- [x] **M15.1 — syntax: hints and fixes for Python's syntax**
+- [x] **M5.1 — syntax: hints and fixes for Python's syntax**
   - Note: 2026-12-21, the owner asked for it, and accepted ADR-0083, which keeps every message.
   - Note: built on 2026-12-23 in `crates/syntax/src/parser/habit.rs`. `ParseError::habit` holds what
     the parser found, a `Habit` with its `HabitKind`, and `ParseError::diagnostic` adds its note and
@@ -4162,7 +4163,7 @@ and the pages are part of the binary).
   - Note: `run` and the prompt read a chunk's text again after `Error::Syntax`, which holds only the
     message, in `describe_uncompiled` in `crates/cli/src/run.rs`. An error of the compiler's own, or
     in a file that `require` reads, shows its message alone.
-  - Depends: M1.6, M2.21
+  - Depends: M1.6, M2.20
   - Do:
     - On the parser's error path only, recognize `elif` in an `if` block, `def` before a name, and a
       `:` that ends a block's header, and add a note and a fix to the diagnostic, as
@@ -4178,25 +4179,25 @@ and the pages are part of the binary).
     - `def = print`, `def("x")`, and `local elif = 1` still run, and every message is unchanged.
   - Verify: `cargo test -p lunite-syntax -p lunite-cli --locked`
 
-- [x] **M15.2 — vm: hints for Python's names**
+- [x] **M5.2 — vm: hints for Python's names**
   - Note: 2026-12-21, the owner asked for `True`, `False`, `None`, and `len`, and accepted `str` and
     `range` too, because the closest-name hint misleads for them (ADR-0083).
   - Note: built on 2026-12-24. The table is `PythonName` in `crates/syntax/src/python_name.rs`, and
     `Hint::Python` holds one of its names. Only a global whose value is `nil` gets such a hint: a
     field or a method named `len` still gets the closest key of its table.
-  - Depends: M2.20
+  - Depends: M2.15
   - Do:
     - In `crates/vm/src/vm/hints.rs`, look up an undefined global named `True`, `False`, `None`,
       `len`, `str`, or `range` in a fixed table before searching for the closest name, as
       [`specs/vm.md`](specs/vm.md#errors) describes.
-    - Keep the table in `lunite-syntax`, because the compiler (M4.6) reads it too, and doesn't
+    - Keep the table in `lunite-syntax`, because the compiler (M8.3) reads it too, and doesn't
       depend on `lunite-vm`.
   - Accept:
     - `len(xs)` hints `#x`, and no longer `set`; `1 + True` hints `true`; `None.x` hints `nil`.
     - A script that defines its own `len` runs it.
   - Verify: `cargo test -p lunite-syntax -p lunite-vm -p lunite --locked`
 
-- [x] **M15.3 — cli: `--seed`, `--memory`, and `--instructions`**
+- [x] **M5.3 — cli: `--seed`, `--memory`, and `--instructions`**
   - Note: 2026-12-21, the owner asked for it, to replay a failure and to run code nobody has read
     (ADR-0084).
   - Note: built on 2026-12-24. The parser puts the flags in `StateOptions`, beside `--sandbox`, and
@@ -4204,7 +4205,7 @@ and the pages are part of the binary).
     interactive prompt, as `--sandbox` does, because the same command line starts either the prompt
     or a script on standard input. The number is the next argument, and `--seed=7` is an unknown
     option, as `--tree=yes` is.
-  - Depends: M3.14, M3.20
+  - Depends: M3.22, M3.23
   - Do:
     - Set `Options::hash_seed` and `Limits` from the flags, with or without `--sandbox`, for `run`
       and for a script on standard input, as
@@ -4215,7 +4216,7 @@ and the pages are part of the binary).
       status 1. A missing or malformed number is a usage error, with status 2.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [x] **M15.4 — vm: a traceback for errors that reach the host**
+- [x] **M5.4 — vm: a traceback for errors that reach the host**
   - Note: 2026-12-21, the owner asked for the traceback in the JSON of `run`. `RuntimeError` has
     none today, so this task adds it (ADR-0084).
   - Note: built on 2026-12-24. `crates/vm/src/vm/traceback.rs` gathers each frame as a `TraceFrame`,
@@ -4223,7 +4224,7 @@ and the pages are part of the binary).
     `debug.traceback` shows last, because the error reaches the host and doesn't leave it. That
     level still counts toward the 22, so past them the main thread keeps the first 10 frames and the
     last 10, and a task's coroutine, which has no such level, keeps the last 11.
-  - Depends: M2.20, M3.11
+  - Depends: M2.15, M3.19
   - Do:
     - Add `RuntimeError::traceback`, a list of frames with each one's chunk, line, and function
       name, as [`specs/vm.md`](specs/vm.md#errors) describes. Gather it before the stack unwinds,
@@ -4236,25 +4237,25 @@ and the pages are part of the binary).
     - An error that `pcall` catches gathers none.
   - Verify: `cargo test -p lunite-vm -p lunite --locked`
 
-- [x] **M15.5 — cli: `--format json` for `run` and `parse`**
+- [x] **M5.5 — cli: `--format json` for `run` and `parse`**
   - Note: built on 2026-12-24. `crates/cli/src/json.rs` writes the objects, whose fields
     [`specs/diagnostics.md`](specs/diagnostics.md#the-json-format) now settles. An error with no
     code, such as a `goto` with no label, is an `error` with no place and no frames. A place and the
     offsets of a fix count from the start of the file, so they include a byte order mark and a first
     line that starts with `#`, which the columns of `run`'s text leave out. `run` can't end a line
     that a program the script started left unfinished on standard error.
-  - Note: 2026-12-21, the owner asked for it (ADR-0084). It needs the JSON crate of M6.9, listed
-    later, which M14.10 needs first, so M6.9 is done before this task starts.
-  - Note (from M15.1): `describe_uncompiled` in `crates/cli/src/run.rs` has the `Diagnostic` of the
+  - Note: 2026-12-21, the owner asked for it (ADR-0084). It needs the JSON crate of M12.9, listed
+    later, which M4.5 needs first, so M12.9 is done before this task starts.
+  - Note (from M5.1): `describe_uncompiled` in `crates/cli/src/run.rs` has the `Diagnostic` of the
     syntax error that keeps a chunk from compiling, with its notes and fixes, for the object of
     `run`. A habit's span can be on a line before the diagnostic's own.
-  - Note (from M6.9): `lunite_json::write` puts a value on one line, so each object needs only a
+  - Note (from M12.9): `lunite_json::write` puts a value on one line, so each object needs only a
     line feed after it. Its strings are Rust `String`s, so a message that isn't UTF-8 needs
     converting first.
-  - Note (from M15.4): each `TraceFrame` of `RuntimeError::traceback` has a `chunk` and a `function`
+  - Note (from M5.4): each `TraceFrame` of `RuntimeError::traceback` has a `chunk` and a `function`
     in bytes, which need converting too, and a `line` that is `None` for a native function, whose
     chunk is `[C]`. Nothing in the list marks where a long stack's middle was left out.
-  - Depends: M15.1, M15.3, M15.4, M6.9
+  - Depends: M5.1, M5.3, M5.4, M12.9
   - Do:
     - Write one JSON object per line on standard error for each syntax diagnostic, runtime error, or
       limit error, in the form of [`specs/diagnostics.md`](specs/diagnostics.md#the-json-format),
@@ -4268,9 +4269,9 @@ and the pages are part of the binary).
       script left a line unfinished on standard error.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [x] **M15.6 — cli: `lunite explain` and a page for each code**
+- [x] **M5.6 — cli: `lunite explain` and a page for each code**
   - Note: 2026-12-24, the registry had 46 codes by now, `P0001` to `P0028` and `M0001` to `M0018`,
-    which M14.10 added, so there are 46 pages, 36 KB in all.
+    which M4.5 added, so there are 46 pages, 36 KB in all.
     [`specs/cli.md`](specs/cli.md#the-shape-of-a-code-page) gives their shape, which the tests read.
     The `M` pages show parts of a script crate, and the tests run them too, through `lunite sync`,
     though this task asks that only of the `P` pages. The code's letter can be lowercase, as with
@@ -4292,25 +4293,26 @@ and the pages are part of the binary).
     - `lunite explain P0026` works outside the repository, and an unknown code exits with 2.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [x] **M15.7 — cli: a one-page primer, and `lunite primer`**
+- [x] **M5.7 — cli: a one-page primer, and `lunite primer`**
   - Note: built on 2026-12-25. The page has 11 examples and 11,856 bytes, of at most 12,000.
     [`specs/cli.md`](specs/cli.md#the-shape-of-the-primer) gives its shape, which
-    `crates/cli/tests/primer.rs` reads. The test takes the Lua habits from the table of M7.8 in
-    [`specs/lint.md`](specs/lint.md#library-positions), and Python's names from the one of M15.2 in
-    [`specs/vm.md`](specs/vm.md#errors), so a row added to either fails until the page names it.
+    `crates/cli/tests/primer.rs` reads. The test takes the Lua habits from the table of library
+    positions in [`specs/lint.md`](specs/lint.md#library-positions), and Python's names from the one
+    of M5.2 in [`specs/vm.md`](specs/vm.md#errors), so a row added to either fails until the page
+    names it.
   - Note: the page describes the binary as it is, so it says that Lunite has no `+=` and no classes,
-    and that an undefined name and a missing argument are `nil`. M4.1, M4.5, M4.6, and M4.7 change
-    those, and each has a note.
+    and that an undefined name and a missing argument are `nil`. M7.2, M7.3, M8.3, and M8.5 change
+    those, and M7.5, M8.3, and M8.5 each have a note.
   - Note: 2026-12-21, the owner asked for one page for coding agents, with every example run as a
     test so the page can't drift (ADR-0085).
-  - Note (from M15.1): the habits are `elif`, `def`, and a `:` that ends the line of an `if`,
+  - Note (from M5.1): the habits are `elif`, `def`, and a `:` that ends the line of an `if`,
     `elseif`, `while`, or `for` header, of an `else`, or of a function's parameters.
-  - Note (from M15.2): the names are `True`, `False`, `None`, `len`, `str`, and `range`. Until M4.6,
+  - Note (from M5.2): the names are `True`, `False`, `None`, `len`, `str`, and `range`. Until M8.3,
     a read of one that raises no error, such as `while True do`, gives no hint.
-  - Note (from M15.6): `crates/cli/src/explain.rs` builds each page in with `include_str!`, and
+  - Note (from M5.6): `crates/cli/src/explain.rs` builds each page in with `include_str!`, and
     `crates/cli/tests/explain.rs` splits a page into its fenced blocks and runs them. Compound
-    assignment, such as `+=`, doesn't exist until M4.1.
-  - Depends: M15.1, M15.2
+    assignment, such as `+=`, doesn't exist until M7.2.
+  - Depends: M5.1, M5.2
   - Do:
     - Write `crates/cli/pages/primer.md`: what differs from Lua, then what differs from Python, with
       each example followed by its exact output or error.
@@ -4319,12 +4321,13 @@ and the pages are part of the binary).
       [`../CONTRIBUTING.md`](../CONTRIBUTING.md#documentation).
   - Accept:
     - Every example, run through the binary, gives exactly the text after it.
-    - The page covers every Lua and Python habit named in M7.8, M15.1, and M15.2.
+    - The page covers every Lua and Python habit named in the table of library positions, M5.1, and
+      M5.2.
     - The page is at most 12 KB.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [x] **M15.9 — docs: a skill that teaches coding agents Lunite**
-  - Note: added and built on 2026-12-26, before M15.8, because the owner asked for a skill like
+- [x] **M5.8 — docs: a skill that teaches coding agents Lunite**
+  - Note: added and built on 2026-12-26, before M5.9, because the owner asked for a skill like
     those of other new languages (ADR-0105: an Agent Skill, kept in this repository).
     [`04-quality.md`](04-quality.md#the-agent-skill) says what each file holds and what is tested.
   - Note: 2026-12-26, a first trial: Claude Haiku, a small model, got only the skill and the
@@ -4334,7 +4337,7 @@ and the pages are part of the binary).
   - Note: 2026-12-26, nothing has installed the skill in Claude Code yet, because its command wasn't
     there where the skill was written. Once the change is on GitHub, try both commands in
     [`../README.md`](../README.md#teach-your-coding-agent).
-  - Depends: M15.7
+  - Depends: M5.7
   - Do:
     - Write `skills/lunite/SKILL.md`, its pages on the library and on embedding, and
       `.claude-plugin/marketplace.json`, as ADR-0105 describes.
@@ -4347,41 +4350,41 @@ and the pages are part of the binary).
     - `SKILL.md` is at most 8,000 bytes, and its front matter follows the format.
   - Verify: `cargo test -p lunite-cli --locked`; `cargo test -p lunite --doc --locked`
 
-- [x] **M15.8 — cli: `lunite test`**
+- [x] **M5.9 — cli: `lunite test`**
   - Note: 2026-12-26, built. A state asks for a test's view of the crates with
     `Lua::add_packages_for_tests`, which `lunite` gained for it. Every test sees the crate of the
     current folder, wherever the test's file is.
   - Note: `lunite run` still runs a script by its path as a loose script, in `tests/` and
     `examples/` too. To find the crate, it would start Cargo in the project's folder, whose settings
-    can name a program to run, even with `--sandbox`. M18.4 settles that folder.
+    can name a program to run, even with `--sandbox`. M6.12 settles that folder.
   - Note: a test that calls `os.exit` passes with status 0 and fails with any other. A report shows
     the last 16 KB of what a failed test wrote. Both are this task's choices.
-  - Note (from M15.9): `skills/lunite/SKILL.md` says that there is no test command yet. Name
+  - Note (from M5.8): `skills/lunite/SKILL.md` says that there is no test command yet. Name
     `lunite test` there instead.
-  - Note (from M14.6): `Project::find` in `crates/cli/src/project.rs` finds the crate of the current
+  - Note (from M4.6): `Project::find` in `crates/cli/src/project.rs` finds the crate of the current
     folder and makes its graph. `lunite run` treats a script in `tests/` or `examples/` that it gets
     by its path as a loose script, which can't require its crate, so decide here whether `run` finds
     the crate for one too.
-  - Note (from M14.10): `ModuleGraph::resolve_in_tests` gives what a name means to a script in a
+  - Note (from M4.5): `ModuleGraph::resolve_in_tests` gives what a name means to a script in a
     crate's `tests/`, with its dev-dependencies, and refuses the crate's private modules. A state's
-    `require` asks only `resolve` and `resolve_outside` (M14.5), so this task gives it a way to ask
+    `require` asks only `resolve` and `resolve_outside` (M4.4), so this task gives it a way to ask
     for a test.
   - Note: 2026-12-21, promoted from the backlog, where it waited for the author of a script crate to
     ask. The owner asked for it sooner, because coding agents work by running tests over and over
     (ADR-0085).
-  - Note (from M15.5): `run::report` and `json::error` in `crates/cli/src/` make the text or the
+  - Note (from M5.5): `run::report` and `json::error` in `crates/cli/src/` make the text or the
     object of the error that stopped a run, as a line for standard error. What a script writes there
     goes through `run::Output`, which can keep a test's output until the test ends.
   - Note: 2026-12-25, `lunite run` will give a script no files and no shell without a flag
-    (ADR-0099, M18.4). M18.4 asks whether tests get the same default, so this task gives them what
-    `run` gives today, in one place that M18.4 can change.
-  - Note: 2026-12-26, M18.4 also asks in which folder Cargo starts when `lunite run` runs a script
+    (ADR-0099, M6.12). M6.12 asks whether tests get the same default, so this task gives them what
+    `run` gives today, in one place that M6.12 can change.
+  - Note: 2026-12-26, M6.12 also asks in which folder Cargo starts when `lunite run` runs a script
     crate. `lunite test` finds its crate the same way, so keep that in one place too.
-  - Depends: M14.6, M15.3, M15.5
+  - Depends: M4.6, M5.3, M5.5
   - Do:
     - Run each `.lit` file directly in `tests/`, or each path given, in a state of its own, in order
       of path, as [`specs/cli.md`](specs/cli.md#lunite-test-adr-0085) describes. A test passes when
-      it ends without an error. Take M15.3's flags and `--format json`, and show a test's output
+      it ends without an error. Take M5.3's flags and `--format json`, and show a test's output
       only when it fails.
   - Accept:
     - A failed `assert` shows its file and line, and the command exits with 1; it exits with 0 when
@@ -4390,13 +4393,13 @@ and the pages are part of the binary).
       and goes on to the next.
   - Verify: `cargo test -p lunite-cli --locked`
 
-**Exit criteria (M15):** A person gives an agent only the `lunite` binary, and it writes a small
+**Exit criteria (M5):** A person gives an agent only the `lunite` binary, and it writes a small
 program with tests, fixes a planted failure from the JSON output, and replays it with the reported
 seed.
 
 ---
 
-## M18 — Run an agent's code faster, and safely by default
+## M6 — Run an agent's code faster, and safely by default
 
 **Goal:** The interpreter takes less time for the same scripts, and a script that nobody has read
 yet can't reach a file, flood its host with output, run without end, or change the library for other
@@ -4404,45 +4407,43 @@ code.
 
 The milestone was added on 2026-12-25, when the owner approved eight changes that the agent proposed
 after testing the current build. It holds five of them (ADR-0097 through ADR-0100, and the nightly
-fuzz run). M4.10, M19, and M5 hold the other three. M5.1 and M5.10 moved here from M16 and keep
-their IDs.
+fuzz run). M8.4, M9, and M17 hold the other three. M6.8 and M6.9 moved here from M11.
 
-On 2026-12-26 the owner approved a new order and three more tasks: M18.6, M18.7, and M18.8, which
-make the limits cover the work, the memory, and the stack that they miss today. They come before
-M18's other tasks, because the default that M18.4 builds is only as safe as those limits.
+On 2026-12-26 the owner approved a new order and three more tasks: M6.4, M6.5, and M6.6, which make
+the limits cover the work, the memory, and the stack that they miss today. They come before the
+tasks from M6.7 on, because the default that M6.12 builds is only as safe as those limits.
 
-M17.1, M17.2, and M17.3, which tested the dense syntax on real models, are listed here before M18's
-own tasks, because their answer decided whether the rest of M17 goes on. On 2026-12-27 the owner
-decided that it does (ADR-0106: Lunite keeps the dense syntax). The three tasks keep their IDs, and
-M17's goal and exit criteria cover them. M18's own tasks come next, in the order they are listed.
+M6.1, M6.2, and M6.3 moved here from M7. They tested the dense syntax on real models, and come first
+because their answer decided whether M7 goes on. On 2026-12-27 the owner decided that it does
+(ADR-0106: Lunite keeps the dense syntax). M7's goal and exit criteria cover the three.
 
-- [x] **M17.1 — docs: the grammar and the reference that the test uses**
+- [x] **M6.1 — docs: the grammar and the reference that the test uses**
   - Note: 2026-12-26, [`specs/dense.md`](specs/dense.md) holds the grammar, the library's design,
     the three variants, and 40 numbered choices for the owner, each with the other way it could go.
-    M17.3's record settles them. The reference is `experiments/reference.md`: 1,483 tokens in both
+    M6.3's record settles them. The reference is `experiments/reference.md`: 1,483 tokens in both
     `o200k_base` and `cl100k_base`.
-  - Note: 2026-12-26, the owner agreed to test the 40 choices as they stand. M17.2 translates them,
-    and M17.3's record makes them final.
+  - Note: 2026-12-26, the owner agreed to test the 40 choices as they stand. M6.2 translates them,
+    and M6.3's record makes them final.
   - Note: 2026-12-26, a throwaway parser and interpreter, which aren't in the repository, read the
     grammar from the document. They ran its examples, those of the reference, and the 12 dense
     programs, which print what their versions in today's syntax print.
   - Note: 2026-12-26, the dense programs held more mistakes than their `README.md` listed.
     Corrected, they take 1,085 tokens with today's library and 847 with the denser one, where
     ADR-0094 counted 1,069 and 809. Python takes 1,060, so the syntax alone no longer matches it.
-  - Note: 2026-12-26, moved with M17.2 and M17.3 ahead of M18's tasks, the owner's choice.
+  - Note: 2026-12-26, moved with M6.2 and M6.3 from M7 to the start of M6, the owner's choice.
   - Note: 2026-12-26, the six programs of ADR-0094 are in `experiments/programs/`: in today's
     syntax, in the dense one with today's library, in the dense one with a denser library, and in
     Python. Nothing has parsed the dense forms. The folder's `README.md` lists the mistakes found so
     far.
-  - Note: 2026-12-25, the standard library will be read-only from M18.2 on (ADR-0098), so the
-    grammar needs no way to add a method to a type of the library's, and M17.2's library script adds
+  - Note: 2026-12-25, the standard library will be read-only from M6.10 on (ADR-0098), so the
+    grammar needs no way to add a method to a type of the library's, and M6.2's library script adds
     none. A call such as `string.upper(s)` will always mean the library's function unless a local
     has the name.
-  - Depends: M15.7
+  - Depends: M5.7
   - Do:
     - Write the whole grammar of ADR-0094 in `docs/specs/dense.md`, and a reference of at most 1,500
       tokens for a model to read. Add the document to the table in `CLAUDE.md`.
-    - Design each function of the denser library that M17.7 will build: its name, arguments, result,
+    - Design each function of the denser library that M7.4 will build: its name, arguments, result,
       and errors, and the work it counts. For JSON, also settle integers above 2^53, `null`, a key
       given twice, and how deep a value may nest.
     - Settle what ADR-0094 leaves open, and list each choice for the owner: whether `.` passes the
@@ -4467,7 +4468,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
       rule has an example.
   - Verify: read the rendered document
 
-- [x] **M17.2 — experiment: run the dense syntax by translating it**
+- [x] **M6.2 — experiment: run the dense syntax by translating it**
   - Note: 2026-12-27, `experiments/dense/` holds the translator and `library.lit`, and its
     `README.md` says how to run a program, and where a translated one differs. Its tests run the six
     programs in both forms, in both without optional spaces, and in copies written with indentation
@@ -4479,28 +4480,28 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     times. The translator crashed on none, and today's compiler accepted each of the 15,505 that it
     translated. An earlier run found two mistakes, which now have tests.
   - Note: 2026-12-27, CI doesn't run the package's tests, because the package is outside the
-    workspace and M17.8 deletes it.
-  - Note (from M17.1): today's tables can't stand for the maps of
+    workspace and M7.5 deletes it.
+  - Note (from M6.1): today's tables can't stand for the maps of
     [`specs/dense.md`](specs/dense.md#maps), which keep their order, count their keys with `#`, and
     print their contents. The library script needs a map of its own, and `type` must give `"map"`
     for it.
-  - Note (from M17.1): whether `x.f(a)` passes `x` depends on the value, so its translation calls a
+  - Note (from M6.1): whether `x.f(a)` passes `x` depends on the value, so its translation calls a
     helper as it runs. The spec's examples give the output of each line, and make a test for the
     translator.
-  - Depends: M17.1
+  - Depends: M6.1
   - Do:
     - Write a translator from the dense syntax and its variants to today's Lunite in
       `experiments/dense/`, a Rust package outside the workspace with no dependencies, with the
       denser library as a Lunite script. It keeps each statement on its line, so that errors point
-      at the right one. M17.8 deletes it.
+      at the right one. M7.5 deletes it.
   - Accept:
     - The six programs in `experiments/programs/`, in the dense syntax with today's library and with
       the denser one, print what their versions in today's syntax print, apart from the script's
       name and line in an error.
   - Verify: `cargo test --manifest-path experiments/dense/Cargo.toml --locked`
 
-- [x] **M17.3 — experiment: test the syntax on real models, and settle it**
-  - Note: 2026-12-26, M18 changes the interpreter while the models run, so every run uses one saved
+- [x] **M6.3 — experiment: test the syntax on real models, and settle it**
+  - Note: 2026-12-26, M6 changes the interpreter while the models run, so every run uses one saved
     release build.
   - Note: 2026-12-27, the owner chose to run the models on the owner's own subscriptions, through
     their makers' command-line tools: `claude`, `codex`, and Google's `agy`. The models are Claude
@@ -4535,21 +4536,21 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     often they were right. On the first try, that was in 73% of the runs in today's syntax, the
     fewest of the seven languages, and in 70% in the dense one. Within five tries, they finished 93%
     and 96%, and 97% to 100% in the other languages. No decision and no task changes.
-  - Note (from M17.1): each prompt in the dense syntax holds `experiments/reference.md` whole. A
+  - Note (from M6.1): each prompt in the dense syntax holds `experiments/reference.md` whole. A
     variant needs a copy of it with its examples in that variant's form.
-  - Note (from M17.2): run each answer as `experiments/dense/README.md` says, with a release build
+  - Note (from M6.2): run each answer as `experiments/dense/README.md` says, with a release build
     of the translator. An error that `lunite run` shows holds the translated line, and its hint is
     for today's syntax. Give the model the message, and the line of its own program that the message
     names.
-  - Note (from M17.2): the translator settled six details that the grammar left open, such as the
+  - Note (from M6.2): the translator settled six details that the grammar left open, such as the
     type of a type. ADR-0106 keeps them, and [`specs/dense.md`](specs/dense.md) states them.
-  - Note (from M17.2): a translated program is slower than the final syntax will be, so the time an
+  - Note (from M6.2): a translated program is slower than the final syntax will be, so the time an
     answer takes says nothing about the design. Lunite code can drop the extra arguments that a
     library function passes only with the `debug` library, so run the answers without `--sandbox`.
-  - Note (from M17.1): the grammar refuses forms that a model may write from habit, such as named
+  - Note (from M6.1): the grammar refuses forms that a model may write from habit, such as named
     arguments, `f"…"`, `{a, b}` as a map, and `def`. Count how often each appears, because each is a
     choice in [`specs/dense.md`](specs/dense.md#choices-for-the-owner) that can still change.
-  - Depends: M17.2
+  - Depends: M6.2
   - Decide first:
     - Which models run it, and the most it may cost.
     - How large the tasks are. The agent recommends programs from about 200 to 2,000 tokens long in
@@ -4574,8 +4575,8 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - Propose the final syntax and library in a new decision record, with the limit in bytes that
       stands for 1,500 tokens.
     - If the owner stops the milestone because Python wins, propose how the tasks that depend on
-      M17.4 to M17.8, in M4 and M12 among others, go on. Tick this box only once the owner has
-      chosen, because M17.4 needs nothing but this tick to start.
+      M7.1 to M7.5, in M8 and M10 among others, go on. Tick this box only once the owner has
+      chosen, because M7.1 needs nothing but this tick to start.
   - Accept:
     - The record gives, for each model and form, the tokens for each finished task and how many
       tasks it finished.
@@ -4583,11 +4584,11 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
       wins and chooses how the plan goes on.
   - Verify: the owner reads the results
 
-- [x] **M18.6 — vm: count the work of every operation against the instruction limit**
-  - Note: added on 2026-12-26, the owner's choice. A note on M3.25 describes one gap: joining
+- [x] **M6.4 — vm: count the work of every operation against the instruction limit**
+  - Note: added on 2026-12-26, the owner's choice. A note on M3.6 describes one gap: joining
     strings with `+` copies their bytes and counts no work. The agent found on 2026-12-26 that other
     operations whose work grows with their data don't count it either.
-  - Note (from M3.25): the `interpreter` fuzz target stops at 10,000 instructions because of those
+  - Note (from M3.6): the `interpreter` fuzz target stops at 10,000 instructions because of those
     joins, so its limit can rise once they count.
   - Note: 2026-12-27, the owner chose one unit for each 64 bytes, from 64 bytes, 1 byte, and 256
     bytes. ADR-0107 records it, with what every other kind of work counts and what a task that may
@@ -4610,10 +4611,10 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
   - Note: 2026-12-27, left as it was: a library function that counted before this task, such as
     `string.rep`, still ends a task made to pause when a slice has too few units left for it. A host
     that gives its tasks small slices will meet that first.
-  - Depends: M3.25
+  - Depends: M3.6
   - Decide first: how many bytes one work unit stands for when an operator copies or compares them.
     The library's functions count one unit for each byte. The agent recommends one for each 64 bytes
-    for operators, because until M4.9 a loop that appends to a string copies the whole string on
+    for operators, because until M8.1 a loop that appends to a string copies the whole string on
     each pass, and would reach the default limit early.
   - Do:
     - Find each instruction, operator, and library function whose work grows with its data and isn't
@@ -4631,7 +4632,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - A script counts the same units on every target.
   - Verify: `cargo test -p lunite -p lunite-vm -p lunite-stdlib --locked`
 
-- [x] **M18.7 — vm: bound the memory that a state's process takes**
+- [x] **M6.5 — vm: bound the memory that a state's process takes**
   - Note: added on 2026-12-26, the owner's choice. The memory limit applies to a count made from
     fixed charges (ADR-0021: bytes are counted alike on every target), not to the memory that the
     process takes. The count leaves out some of the buffers in which operators and library functions
@@ -4640,7 +4641,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     objects are freed.
   - Note: ADR-0021 asks to look at that decision again when a state's real memory is more than twice
     its counted bytes. The agent measured such a state on 2026-12-26.
-  - Note (from M18.6): 2026-12-27, these buffers have a size that a script decides, and no
+  - Note (from M6.4): 2026-12-27, these buffers have a size that a script decides, and no
     `Heap::make_room` before them. In `crates/vm/src/`: the text of `+`, `JOIN`, and `REPR`; the
     table with which `in` searches a string; the bytes of a tuple that is hashed; the parts that a
     comparison of tuple keys remembers; the members that a set operator collects; and the characters
@@ -4664,7 +4665,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     that it stopped lost the values passed to it; a load that it stopped left its functions in the
     state; and `os.tmpname` left a file behind when its name had no room. When the system refused
     memory just before a finalizer, the finalizer never ran, and its object stayed in the state.
-  - Note: 2026-12-30, a gap that M18.6 left is closed: the warning of a finalizer's error copied the
+  - Note: 2026-12-30, a gap that M6.4 left is closed: the warning of a finalizer's error copied the
     error's message without counting work. It counts one unit for each 64 bytes now.
   - Note: 2026-12-30, the agent ran 1.2 million scripts, cut and joined at random from those of the
     tests, on this version and the one before. Their results, errors, output, and counted bytes were
@@ -4683,7 +4684,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - An operation that asks for more than 2^32 work units counts 2^32 − 1, because `Heap::spend`
       takes a `usize`. So under an instruction limit above that, or none, it can count less than
       elsewhere, or give another error.
-  - Depends: M3.25
+  - Depends: M3.6
   - Decide first: what happens with the slots that an arena keeps. The limit can count them, the
     arena can give them back to the system, or the documents can say how much more memory than its
     limit a state may need. The agent recommends counting them, because a host sets the limit to
@@ -4708,13 +4709,13 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
       `not enough memory`, which `pcall` catches, and the process goes on.
   - Verify: `cargo test -p lunite -p lunite-vm -p lunite-stdlib --locked`
 
-- [ ] **M18.8 — vm: fit 200 nested calls into the stack that the documents promise**
+- [ ] **M6.6 — vm: fit 200 nested calls into the stack that the documents promise**
   - Note: added on 2026-12-26, the owner's choice. A native function's plain calls nest in Rust, up
     to 200 levels (ADR-0053), and the documents say that a thread needs about 600 KB of stack for
     them in a release build. That figure was measured before the standard library existed. The agent
-    found on 2026-12-26 that some of the library's functions need more. M3.18 was to check the
+    found on 2026-12-26 that some of the library's functions need more. M3.26 was to check the
     figure on each target, and its notes record no measurement.
-  - Depends: M3.18
+  - Depends: M3.26
   - Do:
     - Measure the stack that 200 levels take through each kind of native function, in a release and
       a debug build, on every target that CI runs. Show the owner the figures, and record what the
@@ -4732,7 +4733,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
   - Verify: `cargo test --workspace --locked`;
     `cargo test --release -p lunite -p lunite-stdlib --locked`; the platform jobs of a CI run pass
 
-- [ ] **M18.1 — vm: find where the interpreter's time goes**
+- [ ] **M6.7 — vm: find where the interpreter's time goes**
   - Note: 2026-12-25, ADR-0097 lists the five programs and their times. Checks after each
     instruction aren't the main cost: running the ones for hooks, collections, and finalizers once
     in 256 instructions saved about 5%, and link-time optimization saved nothing.
@@ -4749,11 +4750,11 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     in `Vm::fetch`, and 14% in `binary_op`; `sieve` 23% each in `Vm::execute` and `Vm::for_loop`,
     11% in `Table::get`, and 9% in `Heap::table_set`; `objects` 10% in `Vm::execute` and 8% in
     `Heap::free_dying`; and `words` 13% in `Vm::execute`.
-  - Depends: M3.13
+  - Depends: M3.21
   - Do:
     - Profile each of the five programs, and record the functions that take the most time. Show the
       owner the profile before the first fix, and record the target the owner chooses: the time, as
-      a multiple of PUC-Rio's, at which this task and M5.10 stop. The target isn't one of the
+      a multiple of PUC-Rio's, at which this task and M6.9 stop. The target isn't one of the
       budgets in [`00-overview.md`](00-overview.md#budgets).
     - Fix the largest causes in safe Rust, one at a time, and keep each fix that makes the programs
       faster.
@@ -4763,20 +4764,20 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - Every conformance script prints its recorded output and its stored collection log.
   - Verify: `cargo test --workspace --locked`
 
-- [ ] **M5.1 — xtask: benchmarks and the benchmark machine**
-  - Note: 2026-12-25, moved from M16 to M18, ahead of the dense syntax, the owner's choice
+- [ ] **M6.8 — xtask: benchmarks and the benchmark machine**
+  - Note: 2026-12-25, moved from M11 to M6, ahead of the dense syntax, the owner's choice
     (ADR-0097).
-  - Note: 2026-12-22, moved from M5 to M16, after the first release, the owner's choice (ADR-0091).
-  - Note (from M2.17): ADR-0018 asks to revisit the loop collector if counting and recording
+  - Note: 2026-12-22, moved from M17 to M11, after the first release, the owner's choice (ADR-0091).
+  - Note (from M2.12): ADR-0018 asks to revisit the loop collector if counting and recording
     candidates together take more than a third of the interpreter's run time. A candidate is
     recorded at each decrement that leaves a count above 0 on an object not yet in the list, and the
     interpreter counts each instruction and checks the schedule after it.
-  - Note (from M3.20): a release build of `lunite run` took 2.3 s for the 80 million instructions
+  - Note (from M3.22): a release build of `lunite run` took 2.3 s for the 80 million instructions
     of `local n = 0 while n < 20000000 do n = n + 1 end`, 4 a pass by a count hook, on the
     development machine with other builds running: about 35 million instructions a second, so the
     default instruction limit of 1,000,000,000 is about 30 s of one call there. ADR-0030 asks this
     task to check that no benchmark script reaches a default limit.
-  - Note (from M2.19): `lunite-math`'s functions take about 2–6 times as long as glibc's on the
+  - Note (from M2.6): `lunite-math`'s functions take about 2–6 times as long as glibc's on the
     development machine. Its trigonometric functions reduce even small arguments with 192-bit
     integer products; a cheaper reduction for arguments below about 2^20, such as Cody and Waite's
     subtraction of π/2 in three parts, is the first place to look if a benchmark shows the cost.
@@ -4804,7 +4805,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     cost the most: 418 ns from the host to a script's function, against 34 ns in PUC-Rio and 47 ns in
     Python, and 436 ns from a script to a function of the host's, against 18 ns and 14 ns. A state
     costs 53 µs and 48 KB, against 22 µs and 24 KB in PUC-Rio.
-  - Depends: M3.13
+  - Depends: M3.21
   - Do:
     - Add benchmark scripts to `benches/lua/` for what its five programs don't measure, such as loop
       collections, which have a budget, and the functions of `math`, each with a Lua 5.5 twin in
@@ -4818,24 +4819,24 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
       loop collection, for ADR-0018's thresholds.
   - Verify: `cargo xtask bench`
 
-- [ ] **M5.10 — vm: specialize instructions in place**
-  - Note: 2026-12-25, moved from M16 to M18, ahead of the dense syntax, the owner's choice
+- [ ] **M6.9 — vm: specialize instructions in place**
+  - Note: 2026-12-25, moved from M11 to M6, ahead of the dense syntax, the owner's choice
     (ADR-0097).
-  - Note: 2026-12-22, moved from M5 to M16, after the first release, the owner's choice (ADR-0091).
+  - Note: 2026-12-22, moved from M17 to M11, after the first release, the owner's choice (ADR-0091).
   - Note: added on 2026-11-24, when the owner asked for five improvements to draft (ADR-0031). It
-    is listed where it is to be done, after M5.1, whose benchmarks measure it.
+    is listed where it is to be done, after M6.8, whose benchmarks measure it.
   - Note: 2026-11-24, the owner accepted ADR-0031 (instructions specialized in place).
   - Note (from M2.1): Bytes 128 to 255 are kept for the specialized opcodes, and
     `Instruction::decode` refuses them, so a loaded chunk can't hold one.
-  - Note (from M3.12): the verifier already refuses a specialized opcode as `Rule::Specialized`,
+  - Note (from M3.20): the verifier already refuses a specialized opcode as `Rule::Specialized`,
     which `crates/bytecode/tests/verifier.rs` checks. `Vm::dump` copies a function's code from the
     state as it is, in `crates/vm/src/vm/load.rs`, so once code specializes in place it must
     write the generic forms.
-  - Note: 2026-12-26, M18.1 records the target time, as a multiple of PUC-Rio's, at which it and
+  - Note: 2026-12-26, M6.7 records the target time, as a multiple of PUC-Rio's, at which it and
     this task stop.
-  - Depends: M5.1, M18.1
+  - Depends: M6.7, M6.8
   - Do:
-    - Build specialized forms of the instructions M5.1's benchmarks spend the most time in, with the
+    - Build specialized forms of the instructions M6.8's benchmarks spend the most time in, with the
       rewriting and rewriting back of ADR-0031, the verifier's rule against specialized opcodes,
       and `string.dump` writing the generic forms.
   - Accept:
@@ -4846,11 +4847,11 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - The interpreted benchmarks run faster, by an amount a note on this task records.
   - Verify: `cargo test -p lunite --test conformance --locked`; `cargo xtask bench`
 
-- [ ] **M18.2 — vm: a standard library that no script can change**
+- [ ] **M6.10 — vm: a standard library that no script can change**
   - Note: 2026-12-25, a search of `tests/` found writes only to fields of `package`, which stay
     writable, and none to a library function. `crates/lunite/tests/hostile_sandbox.rs` replaces
     `string.upper`, `math.pi`, and `table.insert` to show that states share nothing.
-  - Depends: M3.23
+  - Depends: M3.18
   - Do:
     - Build ADR-0098: refuse a write to a library's table, to the metatable of a type, and to a
       global that names the library, from an assignment, `rawset`, `setmetatable`, or a chunk of
@@ -4865,8 +4866,8 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - One script crate can't change what another one's call of `string.upper` does.
   - Verify: `cargo test -p lunite -p lunite-vm -p lunite-stdlib --locked`
 
-- [ ] **M18.3 — vm: a limit on output, and a host's check on a running script**
-  - Note (from M15.8): `lunite test` takes the seed and the limits of `lunite run`, so give it
+- [ ] **M6.11 — vm: a limit on output, and a host's check on a running script**
+  - Note (from M5.9): `lunite test` takes the seed and the limits of `lunite run`, so give it
     `--output` and `--timeout` too. It holds only the end of what a test writes, whatever the limit.
   - Note: 2026-12-26, ADR-0100 counts every byte that leaves the state through a library, and lists
     the output sink, the error sink, and files. It names neither warnings, which go to a sink of
@@ -4874,7 +4875,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     that ends the script, which `lunite run` writes after the call. Ask the owner about both along
     with the default. The agent recommends counting warnings, and having `lunite run` cut a message
     past a fixed length.
-  - Depends: M3.20, M18.6
+  - Depends: M3.22, M6.4
   - Decide first: the default limit on output. The agent recommends 16 MB for each call from the
     host, the default source length: a host's log can hold it, and few scripts print more.
   - Do:
@@ -4890,16 +4891,16 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - `lunite run --timeout 1` ends an endless loop with an error that names the flag.
   - Verify: `cargo test -p lunite -p lunite-cli --locked`
 
-- [ ] **M18.4 — cli: `lunite run` without files or a shell by default**
-  - Note (from M15.8): a test gets the state that `test_command` in `crates/cli/src/args.rs` asks
+- [ ] **M6.12 — cli: `lunite run` without files or a shell by default**
+  - Note (from M5.9): a test gets the state that `test_command` in `crates/cli/src/args.rs` asks
     for, today `StateOptions::default()`, which grants everything. `project::synced` finds the crate
     for `run` and `test`, and `Project::find` picks the folder that Cargo starts in. Once that is
     settled, decide whether `lunite run examples/a.lit` finds its crate, which it doesn't today.
-  - Note (from M15.9): `skills/lunite/SKILL.md` tells agents to pass `--sandbox`, and says what a
+  - Note (from M5.8): `skills/lunite/SKILL.md` tells agents to pass `--sandbox`, and says what a
     script goes without. Change both here.
-  - Note: 2026-12-25, with `--sandbox` as M3.14 built it, `require("util")` doesn't find `util.lit`
+  - Note: 2026-12-25, with `--sandbox` as M3.23 built it, `require("util")` doesn't find `util.lit`
     beside the script, `io.read` and `os.exit` don't exist, and no flag adds them.
-  - Depends: M18.3, M18.7, M18.8, M15.5
+  - Depends: M5.5, M6.5, M6.6, M6.11
   - Decide first:
     - Whether `require` finds modules in the script's own folder without a flag. The agent
       recommends yes, for modules only, because otherwise most programs of two files need a flag.
@@ -4910,7 +4911,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - The name of the flag that grants everything. The agent recommends `--trust`.
     - In which folder Cargo starts when `lunite run` runs a script crate. Today it is the crate's
       folder, so the project's Cargo settings apply, and they can name a program for Cargo to run
-      (ADR-0081, ADR-0082). The agent recommends Cargo's home folder, which M6.10 will also use for
+      (ADR-0081, ADR-0082). The agent recommends Cargo's home folder, which M12.10 will also use for
       `lunite check`, because a run that grants nothing shouldn't start a program that the project
       names. With the flag that grants everything, Cargo would still start in the crate's folder.
       The cost is that settings such as a vendored source apply only with that flag. The change
@@ -4928,13 +4929,13 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - A script crate whose Cargo settings name a program runs it only as the owner settled above.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M18.5 — ci: fuzz with new seeds every night**
+- [ ] **M6.13 — ci: fuzz with new seeds every night**
   - Note: 2026-12-25, CI fuzzes each target for 60 s from seed 0 on every change, so it makes nearly
     the same inputs each time.
-  - Depends: M3.25
+  - Depends: M3.6
   - Decide first: whether the public log of a failing run shows its seed, with which anyone can
     repeat a crash before it is fixed. The agent recommends yes until the first release, since
-    nobody depends on Lunite yet, and asking again in M12.4.
+    nobody depends on Lunite yet, and asking again in M10.5.
   - Do:
     - Add a workflow that runs once a night and by hand, and fuzzes each target that
       `cargo xtask fuzz --list` prints for longer than CI does, from a seed drawn for that run.
@@ -4944,115 +4945,115 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - Two runs use different seeds, and the seed of a failing run makes its input again.
   - Verify: start the workflow by hand twice, and read both logs
 
-**Exit criteria (M18):** A person times the five programs of M18.1 before and after, and runs a
+**Exit criteria (M6):** A person times the five programs of M6.7 before and after, and runs a
 hostile script with `lunite run`: it reads no file, starts no program, and ends at a limit.
 
 ---
 
-## M17 — Write Lunite in fewer tokens than Python
+## M7 — Write Lunite in fewer tokens than Python
 
 **Goal:** A coding agent that has only the `lunite` binary learns the language from a reference of
 at most 1,500 tokens, and finishes a task in fewer tokens than it would in Python (ADR-0093: a
 language for AI coding agents; ADR-0094: the dense syntax; ADR-0095: how a model learns it).
 
 The milestone was added on 2026-12-25, when the owner accepted those records and approved this plan.
-It replaces four tasks of M4 that were never started, whose IDs aren't used again: M4.1 and M4.2
-(compound assignment, now M17.4 and M17.5), and M4.4 and M4.5 (classes, now M17.4 and M17.6). Notes
-that finished tasks left for those four are now under these.
+It replaces four tasks of M8 that were never started: two on compound assignment, which M7.1 and
+M7.2 build now, and two on classes, which M7.1 and M7.3 replace. Notes that finished tasks left for
+those four are under these now.
 
 On 2026-12-26 the owner approved a new order, in three parts:
 
-- M17.1, M17.2, and M17.3, which test the syntax on real models before the parser changes, are
-  listed at the start of M18.
-- M17.4 to M17.8, which build the syntax, come after M18 and before M4, so that type annotations and
+- M6.1, M6.2, and M6.3, which test the syntax on real models before the parser changes, moved to the
+  start of M6.
+- M7.1 to M7.5, which build the syntax, come after M6 and before M8, so that type annotations and
   the strict checks are built once, in the new syntax.
-- M17.9 to M17.13 wait for M4.8, the last task of M4, so that the reference, the errors, and the
-  tools are written once, and M17.11 tests the whole language.
+- M7.6 to M7.10 wait for M8.6, the last task of M8, so that the reference, the errors, and the
+  tools are written once, and M7.10 tests the whole language.
 
-- [ ] **M17.4 — syntax: the lexer and parser of the dense syntax**
+- [ ] **M7.1 — syntax: the lexer and parser of the dense syntax**
   - Note (from M1.9): `generate_program` in `crates/testkit/src/program.rs` writes the programs
     that the `lexer` and `parser` fuzz targets start from, and
     `accepts_every_generated_program_of_every_statement_and_expression` in
     `crates/syntax/tests/parser.rs` checks that each one parses.
-  - Depends: M17.3
+  - Depends: M6.3
   - Do:
     - Build the lexer, the parser's events, the lossless tree, and the recovery after errors in
       `lunite-syntax`, beside today's parser, with today's limits on size, depth, and memory.
     - Generate programs in the new syntax, for the property tests and the fuzz targets.
   - Accept:
-    - Every program of M17.3 and every generated one parses, and its tree gives back its text.
+    - Every program of M6.3 and every generated one parses, and its tree gives back its text.
     - One million runs of the `parser` target crash nothing.
   - Verify: `cargo test -p lunite-syntax --locked`;
     `cargo xtask fuzz parser --seed 1 --runs 1000000`
 
-- [ ] **M17.5 — compiler: the dense syntax**
+- [ ] **M7.2 — compiler: the dense syntax**
   - Note (from M2.1): a new opcode takes the next byte from 93 on
     ([`specs/bytecode.md`](specs/bytecode.md#opcodes-still-to-come)).
-  - Note: 2026-12-26, some of M17.3's programs may use a type, which M17.6 builds, or a function of
-    the denser library, which M17.7 builds. The first result under `Accept` covers the programs that
+  - Note: 2026-12-26, some of M6.3's programs may use a type, which M7.3 builds, or a function of
+    the denser library, which M7.4 builds. The first result under `Accept` covers the programs that
     need neither. Each of the others runs in the task that builds the last thing it needs.
-  - Note (from M17.1): [`specs/dense.md`](specs/dense.md#what-this-asks-of-the-vm-and-the-library)
+  - Note (from M6.1): [`specs/dense.md`](specs/dense.md#what-this-asks-of-the-vm-and-the-library)
     lists what the syntax needs from the VM besides the instruction for `.`: one that takes a value
     apart, a `try` whose body can return or leave a loop, and an error for a field that a value
     lacks.
-  - Note (from M17.3): the answers in `experiments/tasks/results/` that pass are programs to test
+  - Note (from M6.3): the answers in `experiments/tasks/results/` that pass are programs to test
     with: 329 in the forms `dense` and `compact`. Of those, 73 call `sum`, `min`, or `max` as a
     method, as the test had them. ADR-0106 made the three functions, so convert these calls first.
-  - Depends: M17.4
+  - Depends: M7.1
   - Do:
     - Compile it: a body's last expression as its result, defaults for parameters, maps, `??`, `?.`,
       values taken apart, `match`, comprehensions, and compound assignment.
     - Add the instruction with which `.` calls either a function that a table holds or a method.
   - Accept:
-    - The programs of M17.3 print through the compiler what they print through the translator.
+    - The programs of M6.3 print through the compiler what they print through the translator.
     - `t[f()] += g()` calls `f` once and `g` once, in that order.
   - Verify: `cargo test -p lunite-compiler -p lunite-vm --locked`
 
-- [ ] **M17.6 — vm: types with a fixed field layout**
+- [ ] **M7.3 — vm: types with a fixed field layout**
   - Note (from M2.1): 2026-11-30, the owner's choice: the opcodes for making an instance and for
     reaching a field by its slot come with the task that builds them, from byte 93 on.
-  - Note (from M17.5): run the programs of M17.3 that this task makes possible, and check that they
+  - Note (from M7.2): run the programs of M6.3 that this task makes possible, and check that they
     print what they print through the translator.
-  - Note (from M17.3): 2026-12-27, for an instance `v`, `2 + v` is an error, because an operator
+  - Note (from M6.3): 2026-12-27, for an instance `v`, `2 + v` is an error, because an operator
     asks only the type on its left (ADR-0106, and [`specs/dense.md`](specs/dense.md#types)). Today's
     VM asks either side, and still does so for a table with a metatable.
-  - Note (from M17.3): the most common mistake of the test was a type used like a class of Python,
+  - Note (from M6.3): the most common mistake of the test was a type used like a class of Python,
     in 56 failed tries. So an `__init__`, and a field that the type's first line doesn't name, each
     get an error whose hint says where fields go (ADR-0106).
-  - Depends: M17.5
+  - Depends: M7.2
   - Do:
-    - Build `type`, its instances, its methods, and its metamethods, as M17.3 settled them.
+    - Build `type`, its instances, its methods, and its metamethods, as M6.3 settled them.
   - Accept:
     - Creating and dropping 100,000 instances returns the heap to its size before.
   - Verify: `cargo test -p lunite -p lunite-vm --locked`
 
-- [ ] **M17.7 — stdlib: a library that does more in each call**
-  - Note (from M17.5): run the programs of M17.3 that this task makes possible, and check that they
+- [ ] **M7.4 — stdlib: a library that does more in each call**
+  - Note (from M7.2): run the programs of M6.3 that this task makes possible, and check that they
     print what they print through the translator.
-  - Note (from M17.1): [`specs/dense.md`](specs/dense.md#the-denser-library) gives each function's
+  - Note (from M6.1): [`specs/dense.md`](specs/dense.md#the-denser-library) gives each function's
     arguments, result, errors, and work. ADR-0106 keeps maps that hold their order, so every table
     gets a new layout, which needs a decision record and new charges in
     [`specs/memory.md`](specs/memory.md). Ask the owner whether that is a task of its own.
-  - Note (from M17.3): 2026-12-27, ADR-0106 makes `sum`, `min`, and `max` functions in place of
+  - Note (from M6.3): 2026-12-27, ADR-0106 makes `sum`, `min`, and `max` functions in place of
     methods, and gives `sort` an error for a function with too many parameters. The test's answers
     hold that mistake 28 times.
-  - Note (from M17.1): `lunite-json` holds every number as an `f64`, so it needs a value for
+  - Note (from M6.1): `lunite-json` holds every number as an `f64`, so it needs a value for
     integers before `json.parse` can keep those above 2^53. The functions of `table` read a table's
     length with `#`, so check each of them if `#` counts a map's keys.
-  - Depends: M17.5, M18.2
+  - Depends: M6.10, M7.2
   - Do:
-    - Build the functions that M17.3 settled: `sum`, `tally`, `sort` by a key, slices, `enum`, and
+    - Build the functions that M6.3 settled: `sum`, `tally`, `sort` by a key, slices, `enum`, and
       JSON, each counting its work against the instruction limit.
   - Accept:
     - Each function's result matches its entry in `docs/specs/stdlib.md`, and an endless input stops
       at the limit.
   - Verify: `cargo test -p lunite-stdlib --locked`
 
-- [ ] **M17.8 — workspace: convert every script, and remove the old syntax**
+- [ ] **M7.5 — workspace: convert every script, and remove the old syntax**
   - Note: 2026-12-25, a search of the Rust files found at least 1,500 pieces of Lunite code in 81 of
     them, about 3,200 lines, most of them in tests. `tests/` holds 37 scripts, and
     `crates/cli/pages/` a page for each diagnostic code and the primer.
-  - Note (from M15.7): the primer shows the error of `n += 1`, and says that there is no `class`.
+  - Note (from M5.7): the primer shows the error of `n += 1`, and says that there is no `class`.
   - Note: 2026-12-26, the first step below doesn't name every place that holds code in today's
     syntax. It leaves out the 29 programs in `fuzz/corpus/`, the script crate in
     `xtask/webtest/fixture/`, and the files that `lunite new` writes, from
@@ -5069,16 +5070,16 @@ On 2026-12-26 the owner approved a new order, in three parts:
     `crates/lunite/benches/embed.rs` hold a few lines of today's syntax too, and `benches/lua/` has
     15 programs to convert.
   - Note: 2026-12-29, `xtask/webtest/reader.js` holds a small app in today's syntax too.
-  - Note (from M15.9): `skills/lunite/` holds today's syntax too, in its examples and its tables of
+  - Note (from M5.8): `skills/lunite/` holds today's syntax too, in its examples and its tables of
     habits. `crates/cli/tests/skill.rs` runs them, so it fails until they are converted.
-  - Note (from M17.1): ADR-0106 keeps the maps of [`specs/dense.md`](specs/dense.md#maps), so a
+  - Note (from M6.1): ADR-0106 keeps the maps of [`specs/dense.md`](specs/dense.md#maps), so a
     table's length, order, type name, and text change too. The conformance scripts compare these
     with what PUC-Rio's Lua prints, so the list under `Accept` of what may change needs the owner's
     agreement again.
-  - Note (from M17.3): 2026-12-27, by ADR-0106, `setmetatable` reads a metatable once.
+  - Note (from M6.3): 2026-12-27, by ADR-0106, `setmetatable` reads a metatable once.
     `tests/extensions/gc/finalizers.lit` takes `__gc` out of one that is in use, so its output
     changes, and the same list must name it.
-  - Depends: M17.6, M17.7, M15.8
+  - Depends: M5.9, M7.3, M7.4
   - Do:
     - Write a converter from today's lossless tree to the new syntax, and run it on the scripts in
       `tests/` and `benches/lua/`, the code inside the Rust tests, and the pages in the binary. Then
@@ -5087,48 +5088,48 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Accept:
     - Every converted script prints what it printed before. No recorded output changes except the
       text of a syntax error, a line number, or a `{` that `%q` or `!r` now writes with the escape
-      that M17.3 settled, each read by a person.
+      that M6.3 settled, each read by a person.
   - Verify: `cargo test --workspace --locked`
 
-- [ ] **M17.9 — cli: the short reference, `lunite api`, and `lunite outline`**
-  - Note (from M15.9): once `lunite api` exists, `skills/lunite/references/library.md` may not be
+- [ ] **M7.6 — cli: the short reference, `lunite api`, and `lunite outline`**
+  - Note (from M5.8): once `lunite api` exists, `skills/lunite/references/library.md` may not be
     needed. Shorten the skill to what an agent needs before it reads the reference (ADR-0105).
-  - Note: 2026-12-26, this task now waits for M4.8, the owner's choice, so that the reference covers
+  - Note: 2026-12-26, this task now waits for M8.6, the owner's choice, so that the reference covers
     type annotations and the strict checks from the start.
-  - Note (from M17.1): start from `experiments/reference.md`, which M17.3 tests on real models.
-  - Note (from M17.3): 2026-12-27, the limit is 4,200 bytes (ADR-0106). The page that the test used
+  - Note (from M6.1): start from `experiments/reference.md`, which M6.3 tests on real models.
+  - Note (from M6.3): 2026-12-27, the limit is 4,200 bytes (ADR-0106). The page that the test used
     takes 4,149 of them. It still calls `sum`, `min`, and `max` methods, so change that line.
-  - Depends: M17.8, M4.8
+  - Depends: M7.5, M8.6
   - Do:
     - Rewrite the primer as the reference of ADR-0095, and build `api` and `outline`, which
       [`specs/cli.md`](specs/cli.md#commands) lists.
     - Rewrite `crates/cli/tests/primer.rs` to match, and remove the table of Lua's habits from
       [`specs/lint.md`](specs/lint.md#library-positions), which only that test reads (ADR-0096).
   - Accept:
-    - The primer is within the limit in bytes that M17.3 set for 1,500 tokens, and each of its
+    - The primer is within the limit in bytes that M6.3 set for 1,500 tokens, and each of its
       examples runs.
     - `lunite api list.sort` prints one signature and one example, and a host can print the same for
-      a function of its own `Api` (M3.21).
+      a function of its own `Api` (M3.3).
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M17.10 — cli: errors that say what to write, `--fix`, and `AGENTS.md`**
-  - Note (from M15.9): settle whether the `AGENTS.md` names the skill in `skills/lunite/`, and add
+- [ ] **M7.7 — cli: errors that say what to write, `--fix`, and `AGENTS.md`**
+  - Note (from M5.8): settle whether the `AGENTS.md` names the skill in `skills/lunite/`, and add
     `--fix` to the skill's steps.
-  - Note: 2026-12-26, this task now waits for M4.8, the owner's choice, so that it covers the errors
+  - Note: 2026-12-26, this task now waits for M8.6, the owner's choice, so that it covers the errors
     of the strict checks too.
-  - Note (from M17.3): 2026-12-27, a [table of
+  - Note (from M6.3): 2026-12-27, a [table of
     mistakes](../experiments/tasks/README.md#what-went-wrong-in-the-dense-forms) counts what models
     wrote from habit, and `experiments/tasks/results/` holds every answer.
-  - Depends: M17.8, M4.8
+  - Depends: M7.5, M8.6
   - Do:
-    - Give each syntax error, and each construct of another language that M17.3 saw models write,
+    - Give each syntax error, and each construct of another language that M6.3 saw models write,
       the form to write instead. Apply the certain fixes with `--fix`.
-    - Have `lunite new` and `init` write an `AGENTS.md` that names the commands of M17.9.
+    - Have `lunite new` and `init` write an `AGENTS.md` that names the commands of M7.6.
   - Accept:
-    - Each mistake that M17.3 recorded gets an error that names its correction, or is accepted.
+    - Each mistake that M6.3 recorded gets an error that names its correction, or is accepted.
   - Verify: `cargo test -p lunite-cli -p lunite-syntax --locked`
 
-- [ ] **M17.13 — cli: `lunite mcp`, three tools for agents without a shell**
+- [ ] **M7.8 — cli: `lunite mcp`, three tools for agents without a shell**
   - Note: added on 2026-12-25, the owner's choice (ADR-0104: three tools over the Model Context
     Protocol, MCP).
   - Note: 2026-12-25, the newest revision of the protocol was 2026-07-28. A server must answer
@@ -5136,9 +5137,9 @@ On 2026-12-26 the owner approved a new order, in three parts:
     its protocol version in `_meta`, and there is no `initialize`. A message is one line, with no
     line break inside it, and only messages may go to standard output. A tool that fails gives a
     result with `isError`, which the model sees, and not a protocol error.
-  - Note (from M4.10): 2026-12-26, M4.10 now comes first and reports every wrong name of a chunk in
+  - Note (from M8.4): 2026-12-26, M8.4 now comes first and reports every wrong name of a chunk in
     one run. The `check` tool reports the same errors, so test it here.
-  - Depends: M17.9, M17.10, M18.4
+  - Depends: M6.12, M7.6, M7.7
   - Decide first:
     - Which revisions of the protocol the server speaks. The agent recommends the newest one when
       the task starts, and also those with `initialize`, if clients that people use still send it.
@@ -5166,16 +5167,16 @@ On 2026-12-26 the owner approved a new order, in three parts:
     - Two clients that people use call each tool.
   - Verify: `cargo test -p lunite-cli -p lunite-json --locked`; and a person connects two clients
 
-- [ ] **M17.12 — lunite: a Lunite parser written in Lunite, as a test program**
+- [ ] **M7.9 — lunite: a Lunite parser written in Lunite, as a test program**
   - Note: added on 2026-12-25, the owner's choice, after asking whether Lunite should compile
     itself. The agent advised against that, because every script would load more slowly, and a
     compiler that needs a built copy of itself is hard to audit. The `lunite` binary keeps its Rust
     parser, and no crate uses this program outside tests.
-  - Note (from M3.20): a test build runs about 2.7 million instructions a second, so choose how many
+  - Note (from M3.22): a test build runs about 2.7 million instructions a second, so choose how many
     generated programs the test reads with that in mind.
-  - Note: 2026-12-26, this task now waits for M4.8, the owner's choice, so that the parser reads
+  - Note: 2026-12-26, this task now waits for M8.6, the owner's choice, so that the parser reads
     type annotations from the start.
-  - Depends: M17.8, M4.8
+  - Depends: M7.5, M8.6
   - Do:
     - Write a lexer and a parser of the dense syntax in Lunite, in `tests/programs/parser/`, as
       several modules, the way an agent would write a real project. Add a test in
@@ -5183,7 +5184,7 @@ On 2026-12-26 the owner approved a new order, in three parts:
       `lunite-syntax`'s.
     - Record each place where the language, its library, or an error message got in the way. Fix a
       bug in its own task, and bring a change to the language to the owner.
-    - Have `cargo xtask bench` time it, if M5.1 has built the command. It has no Lua 5.5 twin, so it
+    - Have `cargo xtask bench` time it, if M6.8 has built the command. It has no Lua 5.5 twin, so it
       is compared with earlier builds of Lunite only.
     - Describe the program in [`04-quality.md`](04-quality.md#test-layers).
   - Accept:
@@ -5195,60 +5196,60 @@ On 2026-12-26 the owner approved a new order, in three parts:
       way.
   - Verify: `cargo test -p lunite --locked`
 
-- [ ] **M17.11 — experiment: repeat the test with the finished binary**
+- [ ] **M7.10 — experiment: repeat the test with the finished binary**
   - Note: 2026-12-26, this task no longer needs Lunite to win before its box is ticked, the owner's
     choice, because a loss would have held up the release for good. Goal 12 of
     [`00-overview.md`](00-overview.md#goals), fewer tokens than in Python, stays as it is.
-  - Note (from M17.3): 2026-12-27, the first test is what this one is compared with. A session cost
+  - Note (from M6.3): 2026-12-27, the first test is what this one is compared with. A session cost
     a median of 1.77 times Python's price in the dense syntax, and no model cost less in it than in
     Python. A median above 1.77 reopens ADR-0106.
-  - Note (from M17.3): `experiments/tasks/tasks.py` runs the dense forms through the translator,
-    which M17.8 deletes, so make it run the finished binary. The tasks and every answer are public,
+  - Note (from M6.3): `experiments/tasks/tasks.py` runs the dense forms through the translator,
+    which M7.5 deletes, so make it run the finished binary. The tasks and every answer are public,
     so a model that came out after December 2026 may have seen them in its training.
-  - Note (from M17.3): 2026-12-29, the website shows how often the models were right in seven
+  - Note (from M6.3): 2026-12-29, the website shows how often the models were right in seven
     languages, and what the tasks cost them. Put this task's results in those graphs and in each
     text that quotes them, as [The website](04-quality.md#the-website) says. The striped bars of the
     planned syntax then go, because it is Lunite's syntax by then.
-  - Depends: M17.9, M17.10, M17.12, M17.13
+  - Depends: M7.6, M7.7, M7.8, M7.9
   - Decide first: which models run it, and the most it may cost.
   - Do:
-    - Give the models of M17.3, and one that wasn't in it, the binary alone, and repeat the tasks
-      in `experiments/tasks/`, counted and recorded as in M17.3.
+    - Give the models of M6.3, and one that wasn't in it, the binary alone, and repeat the tasks
+      in `experiments/tasks/`, counted and recorded as in M6.3.
     - Have one model do the same tasks through `lunite mcp` with no shell, and record its tokens
       beside those of the same model with a shell (ADR-0104).
   - Accept:
     - A note on this task gives, for each model, the tokens for each finished task and how many
-      tasks it finished, in Lunite and in Python, with the reference counted as M17.3 settled.
+      tasks it finished, in Lunite and in Python, with the reference counted as M6.3 settled.
     - The owner decides from those numbers whether the release goes ahead. If something must change
-      first, each change becomes a task that M12.1 depends on before this box is ticked.
+      first, each change becomes a task that M10.1 depends on before this box is ticked.
   - Verify: the owner reads the results
 
-**Exit criteria (M17):** A person gives an agent only the `lunite` binary and a task it hasn't seen,
+**Exit criteria (M7):** A person gives an agent only the `lunite` binary and a task it hasn't seen,
 and it finishes the task in fewer tokens than the same agent in Python.
 
 ---
 
-## M4 — Write Lunite: type annotations and the strict checks
+## M8 — Write Lunite: type annotations and the strict checks
 
 **Goal:** Scripts can use type annotations, and every script gets the strict checks, as
 [`specs/language.md`](specs/language.md) defines.
 
-On 2026-12-25 the owner approved M17, which replaces M4.1, M4.2, M4.4, and M4.5. Their IDs aren't
-used again. The five tasks left build on the syntax that M17.4 to M17.8 bring. The same day, the
-owner added M4.10, which reports every wrong name in one run (ADR-0103). Since 2026-12-26, M17.9 to
-M17.13 wait for this milestone, the owner's choice.
+On 2026-12-25 the owner approved M7, which replaces four tasks of this milestone, on compound
+assignment and classes. The five tasks left build on the syntax that M7.1 to M7.5 bring. The same
+day, the owner added M8.4, which reports every wrong name in one run (ADR-0103). Since 2026-12-26,
+M7.6 to M7.10 wait for this milestone, the owner's choice.
 
-- [ ] **M4.9 — vm: grow strings and lists in place when only one place holds them**
+- [ ] **M8.1 — vm: grow strings and lists in place when only one place holds them**
   - Note: added on 2026-11-24, when the owner asked for five improvements to draft (ADR-0032). It
-    is listed where it is to be done, after M4.2, which compiles `+=`.
-  - Note: 2026-12-25, M17.5 compiles `+=` in place of M4.2, so this task depends on it.
+    is listed where it is to be done, after the task that compiles `+=`.
+  - Note: 2026-12-25, M7.2 compiles `+=` now, so this task depends on it.
   - Note: 2026-11-24, the owner accepted ADR-0032 (strings and lists grown in place).
-  - Note (from M18.6): 2026-12-26, an operator will count work units for the bytes it copies, so a
+  - Note (from M6.4): 2026-12-26, an operator will count work units for the bytes it copies, so a
     string grown in place should count only the bytes it appends.
-  - Note (from M18.6): 2026-12-27, `+` on strings counts a unit for each 64 bytes of its result
+  - Note (from M6.4): 2026-12-27, `+` on strings counts a unit for each 64 bytes of its result
     (ADR-0107), so a loop that appends one byte at a time stops near 357,000 bytes under the default
     limit until this task is done.
-  - Depends: M17.5, M2.18
+  - Depends: M2.13, M7.2
   - Do:
     - Build the rule of ADR-0032 in the VM, and add a benchmark to `benches/lua/`, with its Lua 5.5
       twin, that builds a string from many parts with `s += part`.
@@ -5259,18 +5260,18 @@ M17.13 wait for this milestone, the owner's choice.
       values.
   - Verify: `cargo test -p lunite-vm --locked`
 
-- [ ] **M4.3 — syntax: type annotations**
+- [ ] **M8.2 — syntax: type annotations**
   - Note (from M1.3): `SyntaxTree::build` requires each `Token` event to name one lexed token
     exactly, by kind and span, so splitting `>>` into two `>` needs `build` to accept a token named
     in parts, and the spec to say how its trivia divides.
   - Note (from M1.2): The lexer takes the longest token, so `list<list<T>>` ends with one `>>`
     token, and `>>=` is one token too. The parser of type arguments splits them.
-  - Note: 2026-12-25, M17.1 settles how an annotation is written in the dense syntax, and M17.8
-    puts the grammar in the language spec, so this task depends on M17.8 in place of M4.1.
-  - Note (from M17.1): the grammar is in [`specs/dense.md`](specs/dense.md#type-annotations). It
+  - Note: 2026-12-25, M6.1 settles how an annotation is written in the dense syntax, and M7.5
+    puts the grammar in the language spec, so this task depends on M7.5 now.
+  - Note (from M6.1): the grammar is in [`specs/dense.md`](specs/dense.md#type-annotations). It
     keeps `:` before a function's result, writes `list<T>` and `map<K, V>` in place of `{T}` and
     `{[K]: V}`, and drops the `?` after a parameter's name, because a default marks an optional one.
-  - Depends: M17.8
+  - Depends: M7.5
   - Do:
     - Parse the annotation grammar of [`specs/language.md`](specs/language.md#type-annotations-adr-0006),
       have the compiler drop annotations and record JIT hints, and add the erasure property test.
@@ -5279,7 +5280,7 @@ M17.13 wait for this milestone, the owner's choice.
       apart from hints.
   - Verify: `cargo test -p lunite-syntax -p lunite-compiler --locked`
 
-- [ ] **M4.6 — compiler: undeclared-variable errors in every chunk**
+- [ ] **M8.3 — compiler: undeclared-variable errors in every chunk**
   - Note: 2026-12-22, the owner's choice (ADR-0086): Lunite is strict only, so this task builds no
     `--!strict` directive and no host option, and its title no longer names strict mode.
   - Note: 2026-12-22, of the 37 scripts in `tests/`, four read an undeclared name: `base.lit` (`x`),
@@ -5290,7 +5291,7 @@ M17.13 wait for this milestone, the owner's choice.
     that compile and run them would test little until it declares them.
   - Note: 2026-11-24, the owner accepted ADR-0035 (the host's API described once): the host's
     globals are the names its installed `Api` defines, which settles how a host lists them.
-  - Note (from M3.21): The names an `Api` defines are its items' names, as `Api::items` gives
+  - Note (from M3.3): The names an `Api` defines are its items' names, as `Api::items` gives
     them, except a userdata type's, which sets no global. `Lua::install` keeps no record of the `Api`s
     a state installed, so this task needs the state to keep their names.
   - Note: 2026-12-22, the owner's choice (ADR-0088): a name counts as declared when the chunk's
@@ -5305,14 +5306,14 @@ M17.13 wait for this milestone, the owner's choice.
     and expects the error about `_ENV`. PUC-Rio reports `print` as undeclared there, so this task
     may change what that test expects, which the owner agrees to first.
   - Note: 2026-12-21, the owner's choice (ADR-0083): the error for one of Python's names also gives
-    the hint of M15.2, so this task depends on it.
-  - Note (from M15.2): `PythonName::from_name` in `lunite-syntax` finds the name, and
+    the hint of M5.2, so this task depends on it.
+  - Note (from M5.2): `PythonName::from_name` in `lunite-syntax` finds the name, and
     `PythonName::hint` gives its hint. It has no fix yet: this task adds the one for `True`,
     `False`, and `None`.
-  - Note (from M15.7): `crates/cli/pages/primer.md` says that a name that nothing defines is `nil`,
+  - Note (from M5.7): `crates/cli/pages/primer.md` says that a name that nothing defines is `nil`,
     and that reading it raises no error, with `while True do` as the example, whose test this task
     makes fail.
-  - Note: 2026-12-25, this task depends on M17.8 in place of M4.1, so the names it declares in the
+  - Note: 2026-12-25, this task depends on M7.5 now, so the names it declares in the
     scripts and in the Rust tests are written once, in the dense syntax. The examples here are in
     today's syntax.
   - Note: 2026-12-26, [`specs/diagnostics.md`](specs/diagnostics.md#codes) keeps the letter `C` for
@@ -5321,14 +5322,14 @@ M17.13 wait for this milestone, the owner's choice.
     `diagnostic`, which has both, can hold the fix that this task adds. Before starting, ask the
     owner whether this task gives every error of the compiler a code, a place, and a page for
     `lunite explain`. The agent recommends it.
-  - Depends: M17.8, M15.2
+  - Depends: M5.2, M7.5
   - Do:
     - Build undeclared-variable errors for every chunk, as
       [`specs/language.md`](specs/language.md#undeclared-variable-errors) describes, recording
       PUC-Rio's message there, and add the first scripts of `tests/extensions/strict/`.
     - Declare the names that the scripts in `tests/`, the chunks in the Rust tests, and the programs
       of `generate_program` read.
-    - Give the error for a name in M15.2's table its hint, with a fix for `True`, `False`, and
+    - Give the error for a name in M5.2's table its hint, with a fix for `True`, `False`, and
       `None`.
   - Accept:
     - The example in the spec gives its error, with or without a first line of `--!strict`, from
@@ -5346,17 +5347,17 @@ M17.13 wait for this milestone, the owner's choice.
       it with the hint `#x`.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [ ] **M4.10 — compiler: every wrong name in one run**
+- [ ] **M8.4 — compiler: every wrong name in one run**
   - Note: 2026-12-25, the owner's choice (ADR-0103). A script with three wrong names needs three
     runs today to find them all, and `lunite run` shows one of a file's three syntax errors, where
     `lunite parse` shows all three.
   - Note: 2026-12-26, with `--format json`, an error in a module that `require` loads has `null` for
     its file, line, and column, as [`specs/diagnostics.md`](specs/diagnostics.md#the-json-format)
     says. The traceback gives the file and line of a runtime error there, but only the message gives
-    those of a syntax error and, from M4.6 on, of an undeclared name. Before starting, ask the owner
+    those of a syntax error and, from M8.3 on, of an undeclared name. Before starting, ask the owner
     whether this task fills in the three fields. The agent recommends it, so that an error in a
     module has a place wherever the same error in the main script has one.
-  - Depends: M4.6, M18.2
+  - Depends: M6.10, M8.3
   - Do:
     - Report every undeclared name of a chunk, and every syntax error of one that doesn't parse, up
       to a fixed number, from `lunite run` and `Lua::load`, in both formats. `load` still returns
@@ -5369,9 +5370,9 @@ M17.13 wait for this milestone, the owner's choice.
     - `if string.upcase { … }` compiles, and so does a call through a local named `string`.
   - Verify: `cargo test -p lunite-compiler -p lunite-cli --locked`
 
-- [ ] **M4.7 — vm: arity enforcement**
+- [ ] **M8.5 — vm: arity enforcement**
   - Note: 2026-12-22, the owner's choice (ADR-0086): every function is checked, so the prototype
-    needs no `strict_arity` field. This task now depends on M4.3 too, which parses the `?` that
+    needs no `strict_arity` field. This task now depends on M8.2 too, which parses the `?` that
     marks an optional parameter: without it, a function could take an optional argument only through
     `...`.
   - Note: 2026-12-22, in 18 of the 37 scripts in `tests/`, the functions on 68 lines get a wrong
@@ -5389,12 +5390,12 @@ M17.13 wait for this milestone, the owner's choice.
     93 on, and the prototype's `optional_params`, which M2.1 left out while ADR-0008 was proposed.
     The spec's sketch also had a `strict_arity` field, which would say the same thing as an `ARITY`
     instruction at the start of the code, so this task keeps one of the two.
-  - Note (from M15.7): `crates/cli/pages/primer.md` says that a missing argument is `nil` and an
+  - Note (from M5.7): `crates/cli/pages/primer.md` says that a missing argument is `nil` and an
     extra one is dropped, and gives a parameter a default with `n = 10 if n is nil else n`. One of
     its examples calls such a function with no argument, so its test fails once the check exists.
   - Note: 2026-12-25, in the dense syntax a parameter with a default, as in `fn f(a, b = 1)`, is
     optional too (ADR-0094).
-  - Depends: M4.3, M4.6
+  - Depends: M8.2, M8.3
   - Do:
     - Emit and run `ARITY` checks for every function, with optional parameters, as
       [`specs/language.md`](specs/language.md#arity-enforcement) describes, and add their scripts to
@@ -5409,11 +5410,12 @@ M17.13 wait for this milestone, the owner's choice.
     - Every conformance and extension script passes.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [ ] **M4.8 — fuzz: the extensions in the generator**
-  - Note: 2026-12-03, the user's choice: M3.25 builds the `interpreter` target, which M2.16 was to
-    build before it was split, so this task depends on M3.25 too.
-  - Note: 2026-12-25, M17.6 builds types with methods in place of M4.5, so this task depends on it.
-  - Depends: M3.25, M17.6, M4.7, M4.10
+- [ ] **M8.6 — fuzz: the extensions in the generator**
+  - Note: 2026-12-03, the user's choice: M3.6 builds the `interpreter` target, which M2.21 was to
+    build before it was split, so this task depends on M3.6 too.
+  - Note: 2026-12-25, M7.3 builds types with methods in place of classes, so this task depends on
+    it.
+  - Depends: M3.6, M7.3, M8.4, M8.5
   - Do:
     - Extend the program generator with every extension, and run the existing targets on it.
   - Accept:
@@ -5421,12 +5423,12 @@ M17.13 wait for this milestone, the owner's choice.
       nothing.
   - Verify: `cargo xtask fuzz interpreter --seed 1 --runs 1000000`
 
-**Exit criteria (M4):** A person writes a small program using each extension, runs it, and checks
+**Exit criteria (M8):** A person writes a small program using each extension, runs it, and checks
 its output against the spec.
 
 ---
 
-## M19 — Give each script crate only what its host approves
+## M9 — Give each script crate only what its host approves
 
 **Goal:** A script crate reaches files, the shell, or the environment only when its `Cargo.toml`
 says so and the program that uses it agrees.
@@ -5435,10 +5437,10 @@ The milestone was added on 2026-12-25, the owner's choice (ADR-0101). It comes b
 release, because it adds a key to the `Cargo.toml` of a script crate, and changes what a crate
 published without that key may do.
 
-- [ ] **M19.1 — package: the permissions that a script crate declares**
-  - Depends: M14.10, M18.2, M18.4
+- [ ] **M9.1 — package: the permissions that a script crate declares**
+  - Depends: M4.5, M6.10, M6.12
   - Decide first:
-    - The permissions and their names. The agent recommends the four things M18.4 withholds: reading
+    - The permissions and their names. The agent recommends the four things M6.12 withholds: reading
       files, writing files, starting programs, and reading the environment.
     - How the VM enforces them. The agent recommends giving a crate without a permission a library
       in which the function always refuses, and also checking the crate that makes each call,
@@ -5457,11 +5459,11 @@ published without that key may do.
     - The `metadata` fuzz target covers the new key.
   - Verify: `cargo test -p lunite-package -p lunite-cli --locked`
 
-- [ ] **M19.2 — lunite: approve and enforce a script crate's permissions**
-  - Depends: M19.1
+- [ ] **M9.2 — lunite: approve and enforce a script crate's permissions**
+  - Depends: M9.1
   - Do:
     - Let a host approve permissions for each crate when it installs a `ModuleGraph`, and let
-      `lunite run` approve them on the command line. Enforce them as M19.1 settled.
+      `lunite run` approve them on the command line. Enforce them as M9.1 settled.
     - Add hostile tests: a crate that is handed another crate's function, that calls through
       `pcall`, a coroutine, a metamethod, or `load`, and that changes the table of another crate's
       module.
@@ -5472,29 +5474,29 @@ published without that key may do.
       permission.
   - Verify: `cargo test -p lunite -p lunite-cli --locked`
 
-**Exit criteria (M19):** A person runs a script that depends on a crate without permissions, makes
+**Exit criteria (M9):** A person runs a script that depends on a crate without permissions, makes
 the crate try to read a file, and sees it refused.
 
 ---
 
-## M12 — First release on crates.io
+## M10 — First release on crates.io
 
 **Goal:** Lunite's crates are on crates.io with documentation, and a user can follow a guide to
 embed Lunite, write its whole language, and run scripts and script crates with the `lunite` command.
 
 On 2026-12-22 the owner asked for a first release once the interpreter works, before all of the
-tools are built, and moved this milestone here from the end of the roadmap, after M4 completes the
-language (ADR-0091). Since 2026-12-25 it also follows M18 and M19, and on 2026-12-26 the owner added
-M12.5, a security review. The release runs scripts interpreted on all six platforms. The type
+tools are built, and moved this milestone here from the end of the roadmap, after M8 completes the
+language (ADR-0091). Since 2026-12-25 it also follows M6 and M9, and on 2026-12-26 the owner added
+M10.2, a security review. The release runs scripts interpreted on all six platforms. The type
 checker, the linter, the formatter, the security scanner, the language server, the debugger, and the
 JIT come after it, and reach users in later releases, which follow the same steps
 ([`05-release.md`](05-release.md#making-a-release)).
 
-- [ ] **M12.1 — docs: the release document**
+- [ ] **M10.1 — docs: the release document**
   - Note: 2026-12-22, the first release comes before the JIT, the owner's choice (ADR-0091), so this
-    task depends on the last tasks of M14, M15, and M4, and no longer on M11.5 and M13.6.
-  - Note: 2026-12-25, the release holds the dense syntax, so this task depends on M17.11 too.
-  - Note (from M3.18): the checklist's run on an Android device is the only run of the
+    task depends on the last tasks of M4, M5, and M8, and no longer on M18.6 and M19.5.
+  - Note: 2026-12-25, the release holds the dense syntax, so this task depends on M7.10 too.
+  - Note (from M3.26): the checklist's run on an Android device is the only run of the
     `aarch64-linux-android` tests, which CI builds without running (ADR-0077), so it uses
     `cargo xtask test --target aarch64-linux-android` on an AArch64 device.
   - Note: 2026-12-02, the owner's choice (ADR-0052): `docs/05-release.md` exists, with the
@@ -5502,11 +5504,11 @@ JIT come after it, and reach users in later releases, which follow the same step
     workflow, which publishes in the order of the crates' dependencies. This task adds the build
     profiles and the release checklist.
   - Note: 2026-12-25, the release holds the faster interpreter, the safe defaults, and the
-    permissions of script crates, so this task depends on the last tasks of M18 and M19 too.
-  - Note: 2026-12-26, M12.5 reviews the security of the first release only, and no task repeats that
+    permissions of script crates, so this task depends on the last tasks of M6 and M9 too.
+  - Note: 2026-12-26, M10.2 reviews the security of the first release only, and no task repeats that
     review. Before starting, ask the owner whether the checklist asks for one before each later
     release, of what changed since the last. The agent recommends it.
-  - Depends: M14.8, M15.6, M15.7, M15.8, M17.11, M4.8, M4.9, M5.10, M18.4, M18.5, M19.2
+  - Depends: M4.7, M5.6, M5.7, M5.9, M6.9, M6.12, M6.13, M7.10, M8.1, M8.6, M9.2
   - Do:
     - Write `docs/05-release.md`: build profiles, versioning, the publishing order of the crates,
       and the release checklist, which includes running the Android and iOS tests on a device
@@ -5515,10 +5517,10 @@ JIT come after it, and reach users in later releases, which follow the same step
     - The checklist names every step from tagging to publishing, in order.
   - Verify: read the rendered document
 
-- [ ] **M12.5 — workspace: a security review before the first release**
-  - Note: added on 2026-12-26, the owner's choice. It comes before M12.2, because a fix can change
-    the public API that M12.2 reviews.
-  - Depends: M12.1
+- [ ] **M10.2 — workspace: a security review before the first release**
+  - Note: added on 2026-12-26, the owner's choice. It comes before M10.3, because a fix can change
+    the public API that M10.3 reviews.
+  - Depends: M10.1
   - Do:
     - The owner runs `/security-sweep`, the instructions for a coding agent in
       `.claude/skills/security-sweep/`, on the whole repository. Only a person can start it. It
@@ -5530,8 +5532,8 @@ JIT come after it, and reach users in later releases, which follow the same step
       a finding that stays open is recorded, and it isn't this file, which anyone can read.
   - Verify: the owner reads the report of the sweep; `cargo test --workspace --locked`
 
-- [ ] **M12.2 — lunite: API review, READMEs, and docs.rs settings**
-  - Note (from M14.6): `lunite new` and `init` write the version of this repository's
+- [ ] **M10.3 — lunite: API review, READMEs, and docs.rs settings**
+  - Note (from M4.6): `lunite new` and `init` write the version of this repository's
     `lunite-package` as the dependency of the crate they make, so they need that version on
     crates.io. After the release, run `lunite new` and `lunite run` with no patch.
   - Note: 2026-12-22, the first release comes before the tools and the JIT (ADR-0091), so eight of
@@ -5546,7 +5548,7 @@ JIT come after it, and reach users in later releases, which follow the same step
     and a dry run of `cargo publish --workspace --locked` packaged and built the 19 crates that the
     crate map marks for crates.io. The READMEs, license files, keywords, categories, and docs.rs settings
     remain, with the review of every public item.
-  - Depends: M12.1, M12.5
+  - Depends: M10.1, M10.2
   - Decide first: whether the first release publishes the eight crates that hold no code. Publishing
     them keeps their names, but crates.io's policy forbids a package that only reserves a name
     (ADR-0081).
@@ -5554,25 +5556,25 @@ JIT come after it, and reach users in later releases, which follow the same step
     - Review every public item of every published crate by hand, give each crate a README, and set
       its docs.rs metadata.
     - Describe only what the release holds. The `description` in `crates/lunite/Cargo.toml` names a
-      JIT compiler today, which M5 builds after the release.
+      JIT compiler today, which M17 builds after the release.
   - Accept:
     - No README or `description` of a published crate names a part that the release doesn't hold as
       if it did.
     - `cargo publish --dry-run` succeeds for every crate, in publishing order.
   - Verify: `cargo publish --dry-run -p <crate>` for each crate in order
 
-- [ ] **M12.3 — docs: user guide**
+- [ ] **M10.4 — docs: user guide**
   - Note: 2026-12-22, the first release comes before the tools and the JIT (ADR-0091), so the guide
     covers the commands that exist by then, and each later task that adds a command or a part of the
     embedding API adds it to the guide.
-  - Note: 2026-12-21, M15.7 writes a one-page primer on how Lunite differs from Lua and from Python,
+  - Note: 2026-12-21, M5.7 writes a one-page primer on how Lunite differs from Lua and from Python,
     so the guide links to it instead of repeating it.
   - Note: 2026-12-21, the packages the guide covers are script crates (ADR-0081): making one,
     publishing it on crates.io, adding it to a host with `cargo add`, and running it with
     `lunite run`.
   - Note: 2026-11-25, the guide also covers packages: making one, adding dependencies, and running
-    a package in a host (ADR-0038, ADR-0039, both proposed; M14).
-  - Depends: M12.2
+    a package in a host (ADR-0038, ADR-0039, both proposed; M4).
+  - Depends: M10.3
   - Decide first: whether a feature list starts with this release. The **Feature list** in
     `.claude/rules/roadmap-and-docs.md` is "none" only until the first release.
   - Do:
@@ -5585,42 +5587,42 @@ JIT come after it, and reach users in later releases, which follow the same step
     - Every example in the guide runs.
   - Verify: `cargo test --workspace --locked`
 
-- [ ] **M12.4 — ci: release checks**
+- [ ] **M10.5 — ci: release checks**
   - Note: 2026-12-02, the owner's choice (ADR-0052): `.github/workflows/release.yml` publishes
     the crates on each tag `v<version>` with the owner's token, kept in the `crates-io`
     environment, where this task planned dry runs without a token. `cargo publish --workspace`
     packages and builds every crate before it uploads any, which is the dry run planned here.
-    This task adds the checks of M12.1's checklist that can run in CI to that workflow.
-  - Note (from M18.5): ask the owner again whether the public log of the nightly fuzz run may show a
+    This task adds the checks of M10.1's checklist that can run in CI to that workflow.
+  - Note (from M6.13): ask the owner again whether the public log of the nightly fuzz run may show a
     failing seed, now that others depend on Lunite.
-  - Depends: M12.2
+  - Depends: M10.3
   - Do:
     - Add a workflow that runs the dry runs on each tag, pinned by commit hash, without a token.
   - Accept:
     - A test tag runs every dry run.
   - Verify: push a test tag and observe the workflow; the owner publishes with their own token
 
-**Exit criteria (M12):** The owner publishes the crates, and a new user embeds Lunite by
+**Exit criteria (M10):** The owner publishes the crates, and a new user embeds Lunite by
 following the guide, on any of the six platforms.
 
 ---
 
-## M16 — Keep the interpreter within checked budgets
+## M11 — Keep the interpreter within checked budgets
 
 **Goal:** A build whose interpreter exceeds an agreed budget fails.
 
 The milestone was added on 2026-12-22, when the owner moved the JIT to the end of the roadmap and
-chose to keep these three tasks of M5, which need no JIT, right after the first release (ADR-0091).
-They keep their IDs. It sits before the tools, because the language server's budget check (M9.6)
-builds on M5.9. On 2026-12-25 the owner moved M5.1 and M5.10 to M18, ahead of the dense syntax
-(ADR-0097), so this milestone holds M5.9 alone.
+chose to keep three of its tasks, which need no JIT, right after the first release (ADR-0091). It
+sits before the tools, because the language server's budget check (M15.6) builds on M11.1. On
+2026-12-25 the owner moved the other two, M6.8 and M6.9, to M6, ahead of the dense syntax
+(ADR-0097), so this milestone holds M11.1 alone.
 
-- [ ] **M5.9 — xtask: budget checks**
-  - Note: 2026-12-22, moved from M5 to M16, after the first release, the owner's choice (ADR-0091).
-    It comes before the JIT now, so it no longer depends on M5.8 and checks the interpreter's
-    budgets. M9.6 adds the language server's, M5.11 the baseline JIT's, and M11.5 the optimizing
+- [ ] **M11.1 — xtask: budget checks**
+  - Note: 2026-12-22, moved from M17 to M11, after the first release, the owner's choice (ADR-0091).
+    It comes before the JIT now, so it no longer depends on M17.7 and checks the interpreter's
+    budgets. M15.6 adds the language server's, M17.8 the baseline JIT's, and M19.5 the optimizing
     JIT's.
-  - Depends: M5.1
+  - Depends: M6.8
   - Decide first: the owner agrees the budgets in [`00-overview.md`](00-overview.md#budgets).
   - Do:
     - Make `cargo xtask bench --check` fail when an agreed budget for the interpreter is exceeded:
@@ -5630,21 +5632,21 @@ builds on M5.9. On 2026-12-25 the owner moved M5.1 and M5.10 to M18, ahead of th
     - A deliberately slowed build fails the check.
   - Verify: `cargo xtask bench --check`
 
-**Exit criteria (M16):** A person runs the benchmarks on the benchmark machine, and sees the
+**Exit criteria (M11):** A person runs the benchmarks on the benchmark machine, and sees the
 interpreter's budgets met.
 
 ---
 
-## M6 — Type-check scripts before they run
+## M12 — Type-check scripts before they run
 
 **Goal:** `lunite check` reports type errors in annotated Lunite code, using inline annotations and
 declarations for the standard library.
 
-On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which was never started
-(ADR-0096: drop the tools for Lua's comments and positions). Its ID isn't used again.
+On 2026-12-25 the owner dropped a task that was never started, on types read from LuaCATS comments
+(ADR-0096: drop the tools for Lua's comments and positions).
 
-- [ ] **M6.1 — analysis: names, scopes, and symbols**
-  - Depends: M4.3
+- [ ] **M12.1 — analysis: names, scopes, and symbols**
+  - Depends: M8.2
   - Do:
     - Build name resolution and symbols on the lossless tree, as
       [`specs/analysis.md`](specs/analysis.md#names-and-scopes) describes.
@@ -5652,28 +5654,28 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
     - On generated programs, every name resolves as the compiler resolves it.
   - Verify: `cargo test -p lunite-analysis --locked`
 
-- [ ] **M6.2 — analysis: control flow and data flow**
-  - Depends: M6.1
+- [ ] **M12.2 — analysis: control flow and data flow**
+  - Depends: M12.1
   - Do:
     - Build control flow graphs, reaching definitions, and liveness.
   - Accept:
     - Unit tests give the expected graph for each statement kind, including `goto` and `break`.
   - Verify: `cargo test -p lunite-analysis --locked`
 
-- [ ] **M6.3 — analysis: projects, modules, and the settings file**
+- [ ] **M12.3 — analysis: projects, modules, and the settings file**
   - Note: 2026-12-21, the owner accepted ADR-0082 (the generated file of modules, the tool settings,
     and how `lunite` runs Cargo), which answers the `Decide first` line.
   - Note: 2026-12-21, the owner chose crates managed by Cargo (ADR-0081), so `Lunite.toml` names no
     package. Under ADR-0082, it keeps the `[lints]` and `[tools]` tables alone, this task reads it
-    with `lunite-toml`, and the module graph comes from `cargo metadata` (M14.10), which M14.6 runs;
+    with `lunite-toml`, and the module graph comes from `cargo metadata` (M4.5), which M4.6 runs;
     it was "analysis: projects, modules, and the manifest".
   - Note: 2026-12-19, the owner accepted ADR-0038 (packages and modules).
   - Note: 2026-11-25, ADR-0038 (packages and modules, proposed) moves the settings of
     `.lunite.lua` into the `[lints]` and `[tools]` tables of the package manifest,
     `Lunite.toml`, a TOML file as the owner chose, and links a package's files through its
     module graph. This task now reads the manifest through `lunite-package` and depends on
-    M14.4; it was "analysis: projects, modules, and `.lunite.lua`".
-  - Depends: M6.2, M14.6
+    M4.3; it was "analysis: projects, modules, and `.lunite.lua`".
+  - Depends: M4.6, M12.2
   - Decide first: the owner accepts ADR-0082 (the generated file of modules, the tool settings, and
     how `lunite` runs Cargo).
   - Do:
@@ -5688,8 +5690,8 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
       and a private module of the other crate gives its diagnostic.
   - Verify: `cargo test -p lunite-analysis --locked`
 
-- [ ] **M6.4 — types: representation and subtyping**
-  - Depends: M6.1
+- [ ] **M12.4 — types: representation and subtyping**
+  - Depends: M12.1
   - Do:
     - Build the types of [`specs/types.md`](specs/types.md#types), with `list<T>`, `tuple<A, B>`,
       and `set<T>` (ADR-0025), and the subtype relation.
@@ -5697,8 +5699,8 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
     - Subtyping is reflexive and transitive on generated types, and recursive types terminate.
   - Verify: `cargo test -p lunite-types --locked`
 
-- [ ] **M6.5 — types: inference, narrowing, and checking**
-  - Depends: M6.2, M6.4
+- [ ] **M12.5 — types: inference, narrowing, and checking**
+  - Depends: M12.2, M12.4
   - Do:
     - Build checking as [`specs/types.md`](specs/types.md#checking) describes, and register the
       first `T` codes in the diagnostics spec.
@@ -5706,8 +5708,8 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
     - Each `T` code has a file that triggers it and a near miss that doesn't.
   - Verify: `cargo test -p lunite-types --locked`
 
-- [ ] **M6.6 — types: declaration files and the standard library**
-  - Depends: M6.5
+- [ ] **M12.6 — types: declaration files and the standard library**
+  - Depends: M12.5
   - Do:
     - Settle the declaration syntax in [`specs/types.md`](specs/types.md#declarations), and write
       declarations for every Lua 5.5 library function.
@@ -5716,18 +5718,18 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
       lines.
   - Verify: `cargo test -p lunite-types --locked`
 
-- [ ] **M6.12 — types: declarations from a host's API**
-  - Note: added on 2026-11-24 with M3.21 (ADR-0035).
-  - Note (from M3.21): 2026-12-04, the owner's choice: the doc comments and parameter names of a
+- [ ] **M12.7 — types: declarations from a host's API**
+  - Note: added on 2026-11-24 with M3.3 (ADR-0035).
+  - Note (from M3.3): 2026-12-04, the owner's choice: the doc comments and parameter names of a
     userdata type's methods and fields are this task's to add, so that its declarations can show
-    them; M3.21 keeps only the type's name and doc comment.
-  - Note (from M3.21): `Api::items` gives each item's name, doc comment, and `ItemKind`, and a
+    them; M3.3 keeps only the type's name and doc comment.
+  - Note (from M3.3): `Api::items` gives each item's name, doc comment, and `ItemKind`, and a
     function's `Signature` its parameters' names and the `Types` of its parameters and results.
     `Display` of a `Type` writes it as a type annotation, but `Types::rest`, the type of any number
-    of values that `Variadic` takes or gives, has no syntax yet in a result type, which M6.6's
+    of values that `Variadic` takes or gives, has no syntax yet in a result type, which M12.6's
     declaration syntax settles. A userdata type's members and their types would come from
     `UserDataMethods`, whose arguments' types every `FromLuaMulti` type already gives.
-  - Depends: M6.6, M3.21
+  - Depends: M3.3, M12.6
   - Do:
     - Build `api.declarations()`, which writes an installed `Api` as a declaration file in the
       syntax of [`specs/types.md`](specs/types.md#declarations).
@@ -5736,12 +5738,12 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
       declared this way, and the language server completes the host's names.
   - Verify: `cargo test -p lunite -p lunite-types --locked`
 
-- [ ] **M6.8 — types: classes and strict arity**
-  - Note: 2026-12-25, M17.6 builds types with methods in place of M4.5's classes, so this task
-    checks those, with the inheritance that M17.3 settles, if any.
-  - Note (from M17.3): 2026-12-27, there is no inheritance: ADR-0106 keeps the types of
+- [ ] **M12.8 — types: classes and strict arity**
+  - Note: 2026-12-25, M7.3 builds types with methods in place of classes, so this task
+    checks those, with the inheritance that M6.3 settles, if any.
+  - Note (from M6.3): 2026-12-27, there is no inheritance: ADR-0106 keeps the types of
     [`specs/dense.md`](specs/dense.md#types) as they are.
-  - Depends: M17.6, M4.7, M6.5
+  - Depends: M7.3, M8.5, M12.5
   - Note: 2026-12-22, the owner's choice (ADR-0086): Lunite is strict only, so argument counts are
     checked in every checked file. A function that takes fewer arguments than a library passes it is
     right, because the extra ones are dropped (ADR-0087).
@@ -5752,9 +5754,9 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
       diagnostic.
   - Verify: `cargo test -p lunite-types --locked`
 
-- [x] **M6.9 — json: values, parser, and writer**
-  - Note: 2026-12-21, M14.10 reads the JSON of `cargo metadata` with this crate (ADR-0081), so this
-    task is done before M14.10. It keeps its ID and its place in M6.
+- [x] **M12.9 — json: values, parser, and writer**
+  - Note: 2026-12-21, M4.5 reads the JSON of `cargo metadata` with this crate (ADR-0081), so this
+    task is done before M4.5. It keeps its place in M12.
   - Note: built on 2026-12-24 in `crates/json/src/`, as
     [`specs/json.md`](specs/json.md#parser-and-writer) describes, with no dependencies but
     `lunite-testkit` for its tests. `Limits::default()` is 64 MB and `MAX_DEPTH`, 128 levels, which
@@ -5780,8 +5782,8 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
     - Every valid and invalid test document is accepted or rejected as RFC 8259 says.
   - Verify: `cargo test -p lunite-json --locked`
 
-- [ ] **M6.10 — cli: `lunite check`**
-  - Note (from M14.6): start Cargo with `Start::Home` from `crates/cli/src/project/cargo.rs`, and
+- [ ] **M12.10 — cli: `lunite check`**
+  - Note (from M4.6): start Cargo with `Start::Home` from `crates/cli/src/project/cargo.rs`, and
     remove the `expect(dead_code)` on it. `Project::find` starts it in the project's folder, so it
     needs a parameter for that. `write_scripts` compares `src/scripts.rs` with its text, for the `M`
     diagnostic of a stale file, and `project/manifest.rs` makes the diagnostic of a `ManifestError`.
@@ -5789,14 +5791,14 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
     because no `P` diagnostic has a label or a note. If the type checker's diagnostics have them,
     the text format needs them too, in the code and in
     [`specs/diagnostics.md`](specs/diagnostics.md#the-text-format).
-  - Note: 2026-12-21, M15.1 shows notes in the text format, and M15.5 writes diagnostics as JSON
+  - Note: 2026-12-21, M5.1 shows notes in the text format, and M5.5 writes diagnostics as JSON
     Lines, so this task reuses both and adds labels and fixes to the text if it needs them.
-  - Note (from M15.5): `json::diagnostic` in `crates/cli/src/json.rs` writes a diagnostic's object.
+  - Note (from M5.5): `json::diagnostic` in `crates/cli/src/json.rs` writes a diagnostic's object.
     It has no field for labels, because no `P` diagnostic has one, so this task adds the field, with
     each label's place, if the type checker's diagnostics have them.
-  - Note: 2026-12-25, the `check` tool of `lunite mcp` (M17.13) then gives what this command prints
+  - Note: 2026-12-25, the `check` tool of `lunite mcp` (M7.8) then gives what this command prints
     (ADR-0104).
-  - Depends: M6.6, M6.9, M15.5
+  - Depends: M5.5, M12.6, M12.9
   - Do:
     - Build `lunite check` with text and JSON Lines output, and the diagnostic registry test of
       [`specs/diagnostics.md`](specs/diagnostics.md#tests).
@@ -5804,29 +5806,29 @@ On 2026-12-25 the owner dropped M6.7 (types read from LuaCATS comments), which w
     - The exit status follows [`specs/cli.md`](specs/cli.md#exit-status), and JSON output parses.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M6.11 — fuzz: analysis and type checker targets**
-  - Depends: M6.6, M4.8
+- [ ] **M12.11 — fuzz: analysis and type checker targets**
+  - Depends: M8.6, M12.6
   - Do:
     - Add the `analysis` and `types` targets.
   - Accept:
     - One million runs of each from seed 0 crash nothing.
   - Verify: `cargo xtask fuzz types --seed 0 --runs 1000000`
 
-**Exit criteria (M6):** A person annotates a real script, sees `lunite check` find a planted type
+**Exit criteria (M12):** A person annotates a real script, sees `lunite check` find a planted type
 error, and sees no diagnostics on unannotated files.
 
 ---
 
-## M7 — Lint and format scripts
+## M13 — Lint and format scripts
 
 **Goal:** `lunite lint` finds likely bugs, slow code, and reference loops, and `lunite fmt`
 formats files without changing what they do.
 
-On 2026-12-25 the owner dropped M7.8 (rules for Lua's positions, which count from 1), which was
-never started (ADR-0096). Its ID isn't used again.
+On 2026-12-25 the owner dropped a task that was never started, on rules for Lua's positions, which
+count from 1 (ADR-0096).
 
-- [ ] **M7.1 — lint: the rule engine, configuration, and suppression**
-  - Depends: M6.3, M6.5
+- [ ] **M13.1 — lint: the rule engine, configuration, and suppression**
+  - Depends: M12.3, M12.5
   - Do:
     - Build rule registration, severities from the manifest's `[lints]` table, and suppression
       comments, as [`specs/diagnostics.md`](specs/diagnostics.md#suppression-comments) describes.
@@ -5834,10 +5836,10 @@ never started (ADR-0096). Its ID isn't used again.
     - Each comment form suppresses exactly the codes and lines it names.
   - Verify: `cargo test -p lunite-lint --locked`
 
-- [ ] **M7.2 — lint: correctness, porting, and memory rules**
+- [ ] **M13.2 — lint: correctness, porting, and memory rules**
   - Note: 2026-11-24, the owner's choice (ADR-0023): the porting rules join this task, to catch
     Lua habits that Python's operators and 0-based indexes turn into bugs.
-  - Depends: M7.1
+  - Depends: M13.1
   - Do:
     - Build the correctness, porting, and memory rules of [`specs/lint.md`](specs/lint.md#rules),
       registering each code.
@@ -5847,20 +5849,20 @@ never started (ADR-0096). Its ID isn't used again.
       `nonlocal`.
   - Verify: `cargo test -p lunite-lint --locked`
 
-- [ ] **M7.3 — lint: performance and style rules**
-  - Depends: M7.1
+- [ ] **M13.3 — lint: performance and style rules**
+  - Depends: M13.1
   - Do:
     - Build the performance and style rules, with fixes where they are certain.
   - Accept:
     - Every offered fix leaves the bytecode unchanged apart from the fixed construct.
   - Verify: `cargo test -p lunite-lint --locked`
 
-- [ ] **M7.4 — fmt: layout and comments**
+- [ ] **M13.4 — fmt: layout and comments**
   - Note: 2026-12-25, the formatter prints the one form of the dense syntax, without optional spaces
-    if M17.3 shows that models handle it as reliably (ADR-0094), so this task depends on M17.8.
-  - Note (from M17.3): 2026-12-27, the test didn't show that, so the formatter writes the optional
+    if M6.3 shows that models handle it as reliably (ADR-0094), so this task depends on M7.5.
+  - Note (from M6.3): 2026-12-27, the test didn't show that, so the formatter writes the optional
     spaces (ADR-0106).
-  - Depends: M1.7, M17.8
+  - Depends: M1.7, M7.5
   - Do:
     - Build the document layout and the printer of [`specs/fmt.md`](specs/fmt.md#layout).
   - Accept:
@@ -5868,27 +5870,27 @@ never started (ADR-0096). Its ID isn't used again.
     - `[[1], [2]]` written as a list comes out as `[ [1], [2] ]`, and f-string text is unchanged.
   - Verify: `cargo test -p lunite-fmt --locked`
 
-- [ ] **M7.5 — fmt: options and the check mode**
-  - Depends: M7.4, M6.3
+- [ ] **M13.5 — fmt: options and the check mode**
+  - Depends: M12.3, M13.4
   - Do:
     - Read the options of [`specs/fmt.md`](specs/fmt.md#options), and report `F` diagnostics.
   - Accept:
     - Every expected-output case passes with each option at its limits.
   - Verify: `cargo test -p lunite-fmt --locked`
 
-- [ ] **M7.6 — cli: `lunite lint` and `lunite fmt`**
-  - Depends: M7.2, M7.3, M7.5
+- [ ] **M13.6 — cli: `lunite lint` and `lunite fmt`**
+  - Depends: M13.2, M13.3, M13.5
   - Do:
     - Build both commands, with `--fix` and `--check`.
   - Accept:
     - `lunite fmt --check` exits with 1 on an unformatted file and 0 after `lunite fmt`.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M7.7 — ci: lint and format the repository's Lunite scripts**
+- [ ] **M13.7 — ci: lint and format the repository's Lunite scripts**
   - Note: On 2026-11-25 the owner asked for the references to `.claude/rules/lua.md`, which M0.1
     removed, to go, so this task adds the two commands to the checks in `04-quality.md` and
     `CLAUDE.md` instead.
-  - Depends: M7.6, M0.6
+  - Depends: M0.6, M13.6
   - Do:
     - Format the Lunite scripts in `tests/` and `benches/`, excluding the Lua 5.5 twins in
       `reference/` folders in the `[tools]` table of a `Lunite.toml` at the repository's root,
@@ -5899,18 +5901,18 @@ never started (ADR-0096). Its ID isn't used again.
     - CI fails on a pull request that adds an unformatted script.
   - Verify: `lunite fmt --check tests benches`; `lunite lint tests benches`
 
-**Exit criteria (M7):** A person runs both commands on a real project, and its formatted code
+**Exit criteria (M13):** A person runs both commands on a real project, and its formatted code
 still passes its tests.
 
 ---
 
-## M8 — Find security problems in Lua code
+## M14 — Find security problems in Lua code
 
 **Goal:** `lunite sast` follows untrusted data to dangerous functions across a project and
 reports each flow, in text or as SARIF for code scanning.
 
-- [ ] **M8.1 — sast: sources, sinks, and sanitizers**
-  - Depends: M6.3, M6.5
+- [ ] **M14.1 — sast: sources, sinks, and sanitizers**
+  - Depends: M12.3, M12.5
   - Do:
     - Build the built-in lists of [`specs/sast.md`](specs/sast.md#sources-sinks-and-sanitizers) and
       the `[tools.sast]` settings in the manifest.
@@ -5918,8 +5920,8 @@ reports each flow, in text or as SARIF for code scanning.
     - A host-declared source and sink are honored like built-in ones.
   - Verify: `cargo test -p lunite-sast --locked`
 
-- [ ] **M8.2 — sast: taint analysis across functions and files**
-  - Depends: M8.1
+- [ ] **M14.2 — sast: taint analysis across functions and files**
+  - Depends: M14.1
   - Do:
     - Follow taint through assignments, calls, returns, table fields, and string operations.
   - Accept:
@@ -5927,16 +5929,16 @@ reports each flow, in text or as SARIF for code scanning.
       terminates.
   - Verify: `cargo test -p lunite-sast --locked`
 
-- [ ] **M8.3 — sast: the security rules**
-  - Depends: M8.2
+- [ ] **M14.3 — sast: the security rules**
+  - Depends: M14.2
   - Do:
     - Build each rule of [`specs/sast.md`](specs/sast.md#rules), registering each code.
   - Accept:
     - Each rule reports its flow and stays quiet through a sanitizer.
   - Verify: `cargo test -p lunite-sast --locked`
 
-- [ ] **M8.4 — sast: SARIF output**
-  - Depends: M8.3, M6.9
+- [ ] **M14.4 — sast: SARIF output**
+  - Depends: M12.9, M14.3
   - Do:
     - Write SARIF 2.1.0 logs with rules, results, and code flows.
   - Accept:
@@ -5945,48 +5947,48 @@ reports each flow, in text or as SARIF for code scanning.
   - Verify: `cargo test -p lunite-sast --locked`; upload a log with
     `github/codeql-action/upload-sarif` and observe the results under **Security**
 
-- [ ] **M8.5 — fuzz: the SAST target**
-  - Depends: M8.3, M6.11
+- [ ] **M14.5 — fuzz: the SAST target**
+  - Depends: M12.11, M14.3
   - Do:
     - Add the `sast` target.
   - Accept:
     - One million runs from seed 0 crash nothing.
   - Verify: `cargo xtask fuzz sast --seed 0 --runs 1000000`
 
-- [ ] **M8.6 — cli: `lunite sast`**
-  - Depends: M8.4
+- [ ] **M14.6 — cli: `lunite sast`**
+  - Depends: M14.4
   - Do:
     - Build the command, with `--format sarif`.
   - Accept:
     - The exit status follows the CLI spec, and the SARIF output matches the library's.
   - Verify: `cargo test -p lunite-cli --locked`
 
-**Exit criteria (M8):** A person runs `lunite sast` on a script with a planted command injection
+**Exit criteria (M14):** A person runs `lunite sast` on a script with a planted command injection
 and sees the flow reported, in the terminal and in GitHub's code scanning.
 
 ---
 
-## M9 — Edit with auto complete and live diagnostics
+## M15 — Edit with auto complete and live diagnostics
 
 **Goal:** An editor with an LSP client gets type-aware completion, diagnostics as you type, hover,
 navigation, rename, and formatting from `lunite lsp`.
 
-- [ ] **M9.1 — json: message framing and JSON-RPC**
-  - Note (from M6.9): `lunite_json::parse` refuses a document past `Limits::len`, but only once the
+- [ ] **M15.1 — json: message framing and JSON-RPC**
+  - Note (from M12.9): `lunite_json::parse` refuses a document past `Limits::len`, but only once the
     caller holds it, so framing checks the header's length against the limit before it reads the
     body.
-  - Note: 2026-12-25, M17.13 comes first and builds the JSON-RPC layer, for messages of one line
+  - Note: 2026-12-25, M7.8 comes first and builds the JSON-RPC layer, for messages of one line
     each (ADR-0104), so this task adds the `Content-Length` header to it.
-  - Depends: M6.9, M17.13
+  - Depends: M7.8, M12.9
   - Do:
-    - Build the `Content-Length` framing, on the JSON-RPC layer of M17.13, as in
+    - Build the `Content-Length` framing, on the JSON-RPC layer of M7.8, as in
       [`specs/json.md`](specs/json.md#message-framing).
   - Accept:
     - A header that lies about its length is rejected without reading past the limit.
   - Verify: `cargo test -p lunite-json --locked`
 
-- [ ] **M9.2 — lsp: lifecycle, documents, and diagnostics**
-  - Depends: M9.1, M7.2, M8.3
+- [ ] **M15.2 — lsp: lifecycle, documents, and diagnostics**
+  - Depends: M13.2, M14.3, M15.1
   - Do:
     - Build initialization, shutdown, document sync with incremental edits, and published
       diagnostics.
@@ -5994,40 +5996,40 @@ navigation, rename, and formatting from `lunite lsp`.
     - An end-to-end test opens a file, edits it, and receives the right diagnostics after each edit.
   - Verify: `cargo test -p lunite-lsp --locked`
 
-- [ ] **M9.3 — lsp: completion**
-  - Depends: M9.2
+- [ ] **M15.3 — lsp: completion**
+  - Depends: M15.2
   - Do:
     - Build completion as [`specs/lsp.md`](specs/lsp.md#features) describes, on unparsed code too.
   - Accept:
     - After `p.` where `p` is an instance, the items are exactly its fields and methods.
   - Verify: `cargo test -p lunite-lsp --locked`
 
-- [ ] **M9.4 — lsp: hover, signature help, navigation, and symbols**
-  - Depends: M9.2
+- [ ] **M15.4 — lsp: hover, signature help, navigation, and symbols**
+  - Depends: M15.2
   - Do:
     - Build hover, signature help, definition, references, and document symbols.
   - Accept:
     - Each request gives the expected result on the end-to-end test project.
   - Verify: `cargo test -p lunite-lsp --locked`
 
-- [ ] **M9.5 — lsp: rename, formatting, and code actions**
-  - Depends: M9.4, M7.5
+- [ ] **M15.5 — lsp: rename, formatting, and code actions**
+  - Depends: M13.5, M15.4
   - Do:
     - Build rename across files, formatting, and code actions from diagnostic fixes.
   - Accept:
     - Rename changes exactly the references that find-references returns.
   - Verify: `cargo test -p lunite-lsp --locked`
 
-- [ ] **M9.6 — lsp: the completion budget**
-  - Depends: M9.3, M5.9
+- [ ] **M15.6 — lsp: the completion budget**
+  - Depends: M11.1, M15.3
   - Do:
     - Make the completion benchmark a check that fails over the agreed budget.
   - Accept:
     - The check passes on the benchmark machine, and fails on a deliberately slowed build.
   - Verify: `cargo xtask bench --check`
 
-- [ ] **M9.7 — cli: `lunite lsp` and editor setup**
-  - Depends: M9.5
+- [ ] **M15.7 — cli: `lunite lsp` and editor setup**
+  - Depends: M15.5
   - Do:
     - Build the command, and a guide in `docs/` to configuring Neovim, Helix, Emacs, and Zed.
   - Accept:
@@ -6035,24 +6037,24 @@ navigation, rename, and formatting from `lunite lsp`.
   - Verify: `cargo test -p lunite-cli --locked`; follow the guide in Neovim and observe
     completion after `p.`
 
-**Exit criteria (M9):** A person edits a real project in an editor and gets completion and
+**Exit criteria (M15):** A person edits a real project in an editor and gets completion and
 diagnostics without noticeable delay.
 
 ---
 
-## M10 — Debug scripts from an editor
+## M16 — Debug scripts from an editor
 
 **Goal:** An editor with a DAP client sets breakpoints, steps, and inspects variables in scripts
 launched by `lunite dap` or running inside a host.
 
-- [ ] **M10.1 — vm: the debugger interface**
+- [ ] **M16.1 — vm: the debugger interface**
   - Note: 2026-12-22, the owner's choice: the JIT comes after the debugger (ADR-0091), so this task
-    no longer depends on M5.7, which now checks that breakpoints stop with the JIT on.
-  - Note (from M3.11): the hooks exist for each thread, as `debug.sethook` sets them, with a
+    no longer depends on M17.6, which now checks that breakpoints stop with the JIT on.
+  - Note (from M3.19): the hooks exist for each thread, as `debug.sethook` sets them, with a
     hook's function run as a plain call that can't yield, and no hook inside a hook of the same
     thread (ADR-0072). `NativeCall::stack_levels`, `level_info`, `local`, and `set_local` read and
     change a stack's levels, locals, and temporaries. No host sets a hook in Rust yet.
-  - Depends: M3.11
+  - Depends: M3.19
   - Do:
     - Build breakpoints, stepping, pausing, and frame inspection on the VM's hooks, as
       [`specs/vm.md`](specs/vm.md#debug-hooks) describes.
@@ -6060,8 +6062,8 @@ launched by `lunite dap` or running inside a host.
     - A breakpoint stops before the line's first instruction every time it runs.
   - Verify: `cargo test -p lunite-vm --locked`
 
-- [ ] **M10.2 — dap: lifecycle, launch, and breakpoints**
-  - Depends: M10.1, M9.1
+- [ ] **M16.2 — dap: lifecycle, launch, and breakpoints**
+  - Depends: M15.1, M16.1
   - Do:
     - Build the protocol's lifecycle, `launch`, and every breakpoint kind of
       [`specs/dap.md`](specs/dap.md#features).
@@ -6069,14 +6071,14 @@ launched by `lunite dap` or running inside a host.
     - An end-to-end test launches a script, stops at a conditional breakpoint, and continues.
   - Verify: `cargo test -p lunite-dap --locked`
 
-- [ ] **M10.3 — dap: stack, variables, and evaluation**
-  - Note (from M2.20): A stop on an error can show `lunite::RuntimeError`'s `location` and
+- [ ] **M16.3 — dap: stack, variables, and evaluation**
+  - Note (from M2.15): A stop on an error can show `lunite::RuntimeError`'s `location` and
     `hint`, which the VM works out only for an error that leaves the script (ADR-0056).
-  - Note (from M18.7): when an error leaves a function that a native function called, such as the
+  - Note (from M6.5): when an error leaves a function that a native function called, such as the
     comparator of `table.sort`, the function that raised it is no longer among the stack's levels
     when `xpcall`'s message handler runs. PUC-Rio shows it. A stop on such an error needs that
     level.
-  - Depends: M10.2
+  - Depends: M16.2
   - Do:
     - Build stack traces, scopes, variables with expansion, `evaluate`, `setVariable`, and stopping
       on errors.
@@ -6085,16 +6087,16 @@ launched by `lunite dap` or running inside a host.
     - Variables shown for a frame are exactly the locals and upvalues in scope.
   - Verify: `cargo test -p lunite-dap --locked`
 
-- [ ] **M10.4 — lunite: a debug server inside a host**
-  - Depends: M10.3
+- [ ] **M16.4 — lunite: a debug server inside a host**
+  - Depends: M16.3
   - Do:
     - Let a host serve the protocol over a loopback TCP port, off by default.
   - Accept:
     - An editor attaches to a running host, stops at a breakpoint, and the host resumes afterward.
   - Verify: `cargo test -p lunite --locked`
 
-- [ ] **M10.5 — cli: `lunite dap` and editor setup**
-  - Depends: M10.3
+- [ ] **M16.5 — cli: `lunite dap` and editor setup**
+  - Depends: M16.3
   - Do:
     - Build the command, and add debugging to the editor guide.
   - Accept:
@@ -6102,23 +6104,23 @@ launched by `lunite dap` or running inside a host.
   - Verify: `cargo test -p lunite-cli --locked`; follow the guide in Neovim and step through a
     script
 
-**Exit criteria (M10):** A person debugs a script inside a small host program from an editor.
+**Exit criteria (M16):** A person debugs a script inside a small host program from an editor.
 
 ---
 
-## M5 — Run hot code as x86-64 machine code
+## M17 — Run hot code as x86-64 machine code
 
 **Goal:** Hot functions run as machine code from the baseline JIT, every script prints the same
 output with the JIT on or forced, and the baseline JIT's agreed budget is checked.
 
 On 2026-12-22 the owner moved the JIT to the end of the roadmap, because it is optional: this
-milestone, M13, and M11 now come after the first release (M12) and the tools (ADR-0091: release once
-the language is complete, then build the analysis tools, and the JIT last). M5.1, M5.9, and M5.10,
-which measure and speed up the interpreter, moved to M16. On 2026-12-25 M5.1 and M5.10 moved on to
-M18 (ADR-0097), and the owner decided that the JIT stays off in a state whose host doesn't trust its
+milestone, M18, and M19 now come after the first release (M10) and the tools (ADR-0091: release once
+the language is complete, then build the analysis tools, and the JIT last). M6.8, M6.9, and M11.1,
+which measure and speed up the interpreter, moved to M11. On 2026-12-25 M6.8 and M6.9 moved on to
+M6 (ADR-0097), and the owner decided that the JIT stays off in a state whose host doesn't trust its
 scripts (ADR-0102).
 
-- [ ] **M5.2 — jit: the x86-64 encoder**
+- [ ] **M17.1 — jit: the x86-64 encoder**
   - Depends: M0.1
   - Do:
     - Build `jit::asm`, as [`specs/jit.md`](specs/jit.md#the-encoders) describes.
@@ -6126,10 +6128,10 @@ scripts (ADR-0102).
     - Each instruction form encodes to the bytes the Intel manual gives, with tests citing the page.
   - Verify: `cargo test -p lunite-jit --locked`
 
-- [ ] **M5.3 — jit: executable memory**
+- [ ] **M17.2 — jit: executable memory**
   - Note: 2026-12-25, the owner decides on both records with the interpreter's speed measured
-    (ADR-0102), so this task depends on M5.10.
-  - Depends: M5.2, M5.10
+    (ADR-0102), so this task depends on M6.9.
+  - Depends: M6.9, M17.1
   - Decide first: the owner accepts ADR-0012 (a method JIT) and ADR-0013 (`unsafe` only in the
     JIT's memory and entry modules).
   - Do:
@@ -6138,15 +6140,15 @@ scripts (ADR-0102).
     - A test that reads `/proc/self/maps` while code exists finds no mapping with both `w` and `x`.
   - Verify: `cargo test -p lunite-jit --locked`
 
-- [ ] **M5.4 — jit: entry, exits, and the `Tier` trait**
+- [ ] **M17.3 — jit: entry, exits, and the `Tier` trait**
   - Note: 2026-11-24, the owner's choice: `JitMode` and the conformance runner's forced pass moved
-    here from M5.8, because M5.5 to M5.7 check their work in `JitMode::Forced`.
+    here from M17.7, because M17.4 to M17.6 check their work in `JitMode::Forced`.
   - Note (from M0.3): `cargo xtask coverage` takes no options. It runs `cargo test --workspace` with
     each crate's default features, so covering `lunite` with the `jit` feature off, as well as
     on, needs an option for it, such as `-p lunite`.
   - Note: 2026-12-25, with the feature on, `Options::default()` keeps `JitMode::Off`, and
     `Options::trusted()` sets `JitMode::On` (ADR-0102).
-  - Depends: M5.3, M2.14
+  - Depends: M2.18, M17.2
   - Do:
     - Build `jit::entry`, the `Tier` trait in `lunite-vm`, and exits to the interpreter, with
       layout assertions for every `#[repr(C)]` type, as [`specs/vm.md`](specs/vm.md#the-compiled-tier)
@@ -6170,14 +6172,14 @@ scripts (ADR-0102).
     `cargo test -p lunite --locked`;
     `cargo test -p lunite --features jit --locked`
 
-- [ ] **M5.5 — jit: baseline tier for arithmetic, tables, and control flow**
-  - Note (from M3.12): the verifier checks the code's structure, not what a register holds when the
+- [ ] **M17.4 — jit: baseline tier for arithmetic, tables, and control flow**
+  - Note (from M3.20): the verifier checks the code's structure, not what a register holds when the
     code runs: that `APPEND` and `TUPLE` find a list, `SETLIST` a table, and `FORMAT` a string
     spec, that a numeric loop's registers keep what its `FORPREP` put there, and that no
     `TAILCALL` leaves a `<close>` variable open. A verified chunk can break those rules, and the VM
     refuses such code with `InvalidCode` as it runs (ADR-0073), so the templates must guard them
     too.
-  - Depends: M5.4
+  - Depends: M17.3
   - Do:
     - Emit templates with type guards for every instruction outside calls, as
       [`specs/jit.md`](specs/jit.md#baseline-tier) describes.
@@ -6185,8 +6187,8 @@ scripts (ADR-0102).
     - Conformance scripts without calls print their output in `JitMode::Forced`.
   - Verify: `cargo test -p lunite --features jit --test conformance --locked`
 
-- [ ] **M5.6 — jit: calls, returns, and on-stack replacement**
-  - Depends: M5.5
+- [ ] **M17.5 — jit: calls, returns, and on-stack replacement**
+  - Depends: M17.4
   - Do:
     - Compile calls, returns, varargs, and tail calls, and enter hot loops through on-stack
       replacement.
@@ -6194,26 +6196,26 @@ scripts (ADR-0102).
     - Every conformance script prints its output in `JitMode::Forced`.
   - Verify: `cargo test -p lunite --features jit --test conformance --locked`
 
-- [ ] **M5.7 — jit: limits and debug hooks in compiled code**
-  - Note: 2026-12-22, the owner's choice: the debugger (M10) is built before the JIT (ADR-0091), so
-    this task depends on M10.1, and the check that a breakpoint stops with the JIT on moved here
+- [ ] **M17.6 — jit: limits and debug hooks in compiled code**
+  - Note: 2026-12-22, the owner's choice: the debugger (M16) is built before the JIT (ADR-0091), so
+    this task depends on M16.1, and the check that a breakpoint stops with the JIT on moved here
     from it.
   - Note: 2026-11-24, the owner accepted ADR-0037 (scripts that wait on the host): compiled code
     hands the last instructions before the limit to the interpreter, so a task pauses at the same
     instruction.
-  - Note (from M3.22): the interpreter pauses a task in `Vm::execute`
+  - Note (from M3.14): the interpreter pauses a task in `Vm::execute`
     (`crates/vm/src/vm/interpreter.rs`): when `Heap::count_instruction` refuses the next
     instruction, `Vm::pausing` walks from the running coroutine up through the ones that resumed
     it, and `Vm::pause` stops the chain before that instruction if the walk reaches a task resumed
     with `OnLimit::Pause` before a call that can't yield. Compiled code that hands the instruction
     to the interpreter gets the same pause.
-  - Note (from M3.11): the interpreter runs the hooks in `crates/vm/src/vm/debug.rs`:
+  - Note (from M3.19): the interpreter runs the hooks in `crates/vm/src/vm/debug.rs`:
     `Vm::trace` before each instruction for the line and count hooks, `hook_lua_call` and
     `hook_native_call` when a call starts, and `hook_return` and `hook_native_return` before a
     return places its results (ADR-0072). A thread's hook mask, `Hook::mask`, is 0 when no hook is
     on, so compiled code can check one byte to know whether it must hand a function to the
     interpreter.
-  - Depends: M5.6, M10.1
+  - Depends: M16.1, M17.5
   - Do:
     - Count instructions and check memory in compiled code, and run functions with breakpoints or
       hooks interpreted.
@@ -6223,10 +6225,10 @@ scripts (ADR-0102).
     - A breakpoint stops before the line's first instruction every time it runs, with the JIT on.
   - Verify: `cargo test -p lunite --features jit --locked`
 
-- [ ] **M5.8 — lunite: JIT modes and differential fuzzing**
+- [ ] **M17.7 — lunite: JIT modes and differential fuzzing**
   - Note: 2026-11-24, the owner's choice: `JitMode` and the conformance runner's forced pass moved
-    to M5.4, because M5.5 to M5.7 check their work in `JitMode::Forced`.
-  - Depends: M5.7
+    to M17.3, because M17.4 to M17.6 check their work in `JitMode::Forced`.
+  - Depends: M17.6
   - Do:
     - Turn the `jit` feature on in `lunite-cli` and the fuzzer (ADR-0022).
     - Add `--jit` to `lunite run`, and the `differential` fuzz target, which compares the output
@@ -6236,10 +6238,10 @@ scripts (ADR-0102).
       between the interpreter and the JIT.
   - Verify: `cargo xtask fuzz differential --seed 0 --runs 1000000`
 
-- [ ] **M5.11 — xtask: the baseline JIT budget**
-  - Note: added on 2026-12-22, when the owner moved M5.9's budget checks ahead of the JIT
+- [ ] **M17.8 — xtask: the baseline JIT budget**
+  - Note: added on 2026-12-22, when the owner moved M11.1's budget checks ahead of the JIT
     (ADR-0091).
-  - Depends: M5.8, M5.9
+  - Depends: M11.1, M17.7
   - Do:
     - Add the baseline tier's budget to `cargo xtask bench --check`, measured with the JIT on.
   - Accept:
@@ -6247,12 +6249,12 @@ scripts (ADR-0102).
       on purpose.
   - Verify: `cargo xtask bench --check`
 
-**Exit criteria (M5):** A person runs the benchmarks with the JIT on and off, and sees the baseline
+**Exit criteria (M17):** A person runs the benchmarks with the JIT on and off, and sees the baseline
 JIT's budget met.
 
 ---
 
-## M13 — Run hot code as machine code on every platform that allows it
+## M18 — Run hot code as machine code on every platform that allows it
 
 **Goal:** The baseline JIT runs on Linux, Windows, macOS, and Android, on x86-64 and AArch64, and
 every script prints the same output with the JIT off, on, or forced, on each (ADR-0027). The
@@ -6260,8 +6262,8 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
 2026-12-22 the owner moved the JIT after that release, which runs scripts interpreted on all six
 (ADR-0091).
 
-- [ ] **M13.1 — jit: the AArch64 encoder**
-  - Depends: M5.2
+- [ ] **M18.1 — jit: the AArch64 encoder**
+  - Depends: M17.1
   - Do:
     - Build the AArch64 half of `jit::asm`, as [`specs/jit.md`](specs/jit.md#the-encoders)
       describes, with each instruction form's bytes taken from Arm's Architecture Reference Manual.
@@ -6270,8 +6272,8 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
       range of each branch form.
   - Verify: `cargo test -p lunite-jit --locked`
 
-- [ ] **M13.2 — jit: executable memory on Windows, macOS, and Android, and on AArch64**
-  - Depends: M5.3, M3.18
+- [ ] **M18.2 — jit: executable memory on Windows, macOS, and Android, and on AArch64**
+  - Depends: M3.26, M17.2
   - Do:
     - Build `jit::memory` for each operating system, and the instruction cache flush on AArch64, as
       ADR-0013 (proposed) lists, each `unsafe` block with its `// SAFETY:` comment and a test.
@@ -6283,8 +6285,8 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
   - Verify: `cargo xtask test --target <triple>` for each JIT target in
     [`03-platforms.md`](03-platforms.md#targets)
 
-- [ ] **M13.3 — jit: the baseline tier on AArch64**
-  - Depends: M13.1, M13.2, M5.7
+- [ ] **M18.3 — jit: the baseline tier on AArch64**
+  - Depends: M17.6, M18.1, M18.2
   - Do:
     - Emit the baseline tier's templates, calls, returns, on-stack replacement, limits, and debug
       hooks for AArch64, with the procedure call standard and Apple's and Microsoft's variants of
@@ -6295,8 +6297,8 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
   - Verify: `cargo xtask test --target aarch64-unknown-linux-gnu`, and the same on each other
     AArch64 JIT target
 
-- [ ] **M13.4 — jit: Windows on x86-64**
-  - Depends: M13.2, M5.7
+- [ ] **M18.4 — jit: Windows on x86-64**
+  - Depends: M17.6, M18.2
   - Do:
     - Emit the Windows x64 calling convention, and register unwind tables for generated code.
   - Accept:
@@ -6306,9 +6308,9 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
   - Verify: `cargo xtask test --target x86_64-pc-windows-msvc`; observe the stack in a debugger on
     Windows
 
-- [ ] **M13.5 — lunite: JIT modes on every target**
+- [ ] **M18.5 — lunite: JIT modes on every target**
   - Note: 2026-12-25, only a trusted state turns the JIT on by default (ADR-0102).
-  - Depends: M13.2, M5.4
+  - Depends: M17.3, M18.2
   - Do:
     - Make `JitMode::On` the default of `Options::trusted()` where a backend exists, compile
       `lunite-jit` to nothing on iOS and the web, and fall back to the interpreter when the
@@ -6321,31 +6323,31 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
   - Verify: `cargo xtask test --target aarch64-apple-darwin`;
     `cargo xtask test --target aarch64-apple-ios-sim`
 
-- [ ] **M13.6 — ci: the JIT on every JIT target**
-  - Note (from M3.18): CI builds the `aarch64-linux-android` tests without running them, and the
+- [ ] **M18.6 — ci: the JIT on every JIT target**
+  - Note (from M3.26): CI builds the `aarch64-linux-android` tests without running them, and the
     owner runs them on a device before each release (ADR-0077), because GitHub's AArch64 runners
     give an emulator no KVM. This task decides how the JIT's forced pass reaches that target.
-  - Depends: M13.3, M13.4, M13.5, M5.8
+  - Depends: M17.7, M18.3, M18.4, M18.5
   - Do:
     - Run the forced conformance pass and a differential fuzz run of 60 s on each JIT target in CI.
   - Accept:
     - Every job passes on every JIT target.
   - Verify: open a pull request and observe its checks on GitHub
 
-**Exit criteria (M13):** A person runs the benchmarks with the JIT on and off on an AArch64 Mac, a
+**Exit criteria (M18):** A person runs the benchmarks with the JIT on and off on an AArch64 Mac, a
 Windows PC, and an Android device, and sees each script print the same output as on Linux.
 
 ---
 
-## M11 — Faster machine code from types and profiles
+## M19 — Faster machine code from types and profiles
 
 **Goal:** The optimizing tier makes hot code faster, using what the baseline tier observed and the
 hints from annotations, within the optimizing JIT budget.
 
-- [ ] **M11.1 — jit: SSA form and type feedback**
+- [ ] **M19.1 — jit: SSA form and type feedback**
   - Note: 2026-11-24, the owner's choice (ADR-0027): the optimizing tier emits code for both
     backends, x86-64 and AArch64.
-  - Depends: M5.8, M13.6
+  - Depends: M17.7, M18.6
   - Do:
     - Build the SSA form of [`specs/jit.md`](specs/jit.md#optimizing-tier) from bytecode and the
       types the baseline tier recorded.
@@ -6353,17 +6355,17 @@ hints from annotations, within the optimizing JIT budget.
     - Every conformance script prints its output with the optimizing tier forced.
   - Verify: `cargo test -p lunite --test conformance --locked`
 
-- [ ] **M11.2 — jit: optimizations**
-  - Depends: M11.1
+- [ ] **M19.2 — jit: optimizations**
+  - Depends: M19.1
   - Do:
     - Build constant and type propagation, guard removal, field caches by shape, inlining, and
       removal of count updates that cancel out.
   - Accept:
-    - The differential target finds no difference, and the count-update share from M5.1 falls.
+    - The differential target finds no difference, and the count-update share from M6.8 falls.
   - Verify: `cargo xtask fuzz differential --seed 2 --runs 1000000`; `cargo xtask bench`
 
-- [ ] **M11.3 — jit: register allocation**
-  - Depends: M11.1
+- [ ] **M19.3 — jit: register allocation**
+  - Depends: M19.1
   - Do:
     - Allocate machine registers by linear scan, spilling to the frame.
   - Accept:
@@ -6371,23 +6373,66 @@ hints from annotations, within the optimizing JIT budget.
       point, checked by the shadow run.
   - Verify: `cargo test -p lunite-jit --locked`
 
-- [ ] **M11.4 — jit: hints from type annotations**
-  - Depends: M11.2
+- [ ] **M19.4 — jit: hints from type annotations**
+  - Depends: M19.2
   - Do:
     - Use the compiler's hints as first guesses, always behind a guard (ADR-0006).
   - Accept:
     - A wrong annotation gives the right result through an exit, never a wrong value.
   - Verify: `cargo test -p lunite-jit --locked`
 
-- [ ] **M11.5 — xtask: the optimizing JIT budget**
-  - Depends: M11.3, M11.4
+- [ ] **M19.5 — xtask: the optimizing JIT budget**
+  - Depends: M19.3, M19.4
   - Do:
     - Add the optimizing tier's budget to `cargo xtask bench --check`.
   - Accept:
     - The check passes on the benchmark machine.
   - Verify: `cargo xtask bench --check`
 
-**Exit criteria (M11):** A person sees every budget in the overview met on the benchmark machine.
+**Exit criteria (M19):** A person sees every budget in the overview met on the benchmark machine.
+
+## Old task numbers
+
+Until 2026-12-30, a task kept its number when it moved, so the numbers in this file were out of
+order. That day the owner asked for numbers that follow the list. Each milestone and task got the
+number of its place in this file, and their order stayed as it was.
+
+Older commits and version 0.1.0 of the crates use the old numbers. The table leaves out the `M` of
+an old task number, so a search for a task finds only its new one. To look up 18.7, for example,
+read the row of the old milestone M18: that task is now M6.5.
+
+| Old milestone | New milestone | Old task → new task |
+| :- | :- | :- |
+| M0 | M0 | no change |
+| M1 | M1 | no change |
+| M2 | M2 | 2.1 to 2.5: no change; 2.6 to 2.10 → M2.7 to M2.11; 2.11 → M2.14; 2.12 to 2.15 → M2.16 to M2.19; 2.16 → M2.21; 2.17 → M2.12; 2.18 → M2.13; 2.19 → M2.6; 2.20 → M2.15; 2.21 → M2.20 |
+| M3 | M3 | 3.1: no change; 3.2 → M3.5; 3.3 to 3.6 → M3.7 to M3.10; 3.7 → M3.12; 3.8 → M3.13; 3.9 → M3.16; 3.10 → M3.17; 3.11 to 3.13 → M3.19 to M3.21; 3.14 → M3.23; 3.15 → M3.11; 3.16 → M3.15; 3.17 → M3.25; 3.18 → M3.26; 3.19 → M3.24; 3.20 → M3.22; 3.21 → M3.3; 3.22 → M3.14; 3.23 → M3.18; 3.24 → M3.4; 3.25 → M3.6; 3.26 → M3.2 |
+| M4 | M8 | 4.3 → M8.2; 4.6 → M8.3; 4.7 → M8.5; 4.8 → M8.6; 4.9 → M8.1; 4.10 → M8.4 |
+| M5 | M17 | 5.1 → M6.8; 5.2 to 5.8 → M17.1 to M17.7; 5.9 → M11.1; 5.10 → M6.9; 5.11 → M17.8 |
+| M6 | M12 | 6.1 to 6.6 → M12.1 to M12.6; 6.8 to 6.11 → M12.8 to M12.11; 6.12 → M12.7 |
+| M7 | M13 | 7.1 to 7.7 → M13.1 to M13.7 |
+| M8 | M14 | 8.1 to 8.6 → M14.1 to M14.6 |
+| M9 | M15 | 9.1 to 9.7 → M15.1 to M15.7 |
+| M10 | M16 | 10.1 to 10.5 → M16.1 to M16.5 |
+| M11 | M19 | 11.1 to 11.5 → M19.1 to M19.5 |
+| M12 | M10 | 12.1 → M10.1; 12.2 to 12.4 → M10.3 to M10.5; 12.5 → M10.2 |
+| M13 | M18 | 13.1 to 13.6 → M18.1 to M18.6 |
+| M14 | M4 | 14.1 → M4.2; 14.4 → M4.3; 14.5 → M4.4; 14.6 → M4.6; 14.8 → M4.7; 14.9 → M4.1; 14.10 → M4.5 |
+| M15 | M5 | 15.1 to 15.7 → M5.1 to M5.7; 15.8 → M5.9; 15.9 → M5.8 |
+| M16 | M11 | no task had its number |
+| M17 | M7 | 17.1 to 17.3 → M6.1 to M6.3; 17.4 to 17.10 → M7.1 to M7.7; 17.11 → M7.10; 17.12 → M7.9; 17.13 → M7.8 |
+| M18 | M6 | 18.1 → M6.7; 18.2 to 18.5 → M6.10 to M6.13; 18.6 to 18.8 → M6.4 to M6.6 |
+| M19 | M9 | 19.1 → M9.1; 19.2 → M9.2 |
+
+Nine old numbers have no new one, because their tasks were dropped before anyone started them:
+
+- 4.1 and 4.2 (compound assignment). M7.1 and M7.2 build it now.
+- 4.4 and 4.5 (classes). The types of M7.1 and M7.3 replace them.
+- 6.7 (types read from LuaCATS comments) and 7.8 (lint rules for Lua's positions). The owner dropped
+  the tools for Lua's comments and positions (ADR-0096).
+- 14.2 (versions and requirements), 14.3 (the resolver and the lock file), and 14.7 (Git
+  dependencies and the package cache). A package is a Rust crate now, so Cargo does their work
+  (ADR-0081).
 
 ---
 
@@ -6402,14 +6447,14 @@ hints from annotations, within the optimizing JIT budget.
 | The Lua C API and C modules; today hosts must be Rust programs (ADR-0017) | A C or C++ host asks to embed Lunite |
 | Incremental loop collection, which spreads one collection over several safe points to shorten pauses | A host measures a collection pause above the agreed budget that turning off automatic runs and scheduling collections can't avoid |
 | Spreading the freeing of one large structure over several safe points | A benchmark measures a pause over 1 ms from freeing one value |
-| Deferred counting of register references, which changes when `__gc` runs and needs a new record | M5.1 shows count updates above ADR-0018's threshold after M11.2 |
+| Deferred counting of register references, which changes when `__gc` runs and needs a new record | M6.8 shows count updates above ADR-0018's threshold after M19.2 |
 | Running lua.org's official 5.5.1 test suite, ported to Lunite; it isn't part of the platform today | The owner adds it to the platform in a decision record |
-| PUC-Rio's `bad extra argument #1` for an argument error in the object that a `__call` metamethod adds before a library function's arguments; Lunite counts it as argument #1 (M2.13) | A user reports the message, or a conformance script needs it |
+| PUC-Rio's `bad extra argument #1` for an argument error in the object that a `__call` metamethod adds before a library function's arguments; Lunite counts it as argument #1 (M2.17) | A user reports the message, or a conformance script needs it |
 | An `Event` of 2 bytes, with the parser's errors in a list of their own and no span in `Event::Token`, which would halve the memory of reading most sources (ADR-0042) | A source that a host needs reads past 176 bytes per byte, or a host's memory limit refuses a source it needs |
 | A tool that ports Lua 5.5 scripts to Lunite's operators, indexes, and ranges, and reports what it can't change safely (ADR-0023) | A user reports porting a Lua library by hand, or a host asks for one |
 | Coverage-guided fuzzing; stable Rust can't read coverage counters while running | A stable rustc option exposes coverage counters in process |
 | Branch coverage instead of regions | rustc stabilizes branch coverage |
-| The four tests of `xtask/tests/coverage.rs` that measure a workspace, on `aarch64-pc-windows-msvc`, where Rust 1.100.0's `llvm-profdata` merges none of the target's profiles (M3.18) | A new pinned toolchain's `llvm-profdata` merges a profile that a test program of `aarch64-pc-windows-msvc` writes |
+| The four tests of `xtask/tests/coverage.rs` that measure a workspace, on `aarch64-pc-windows-msvc`, where Rust 1.100.0's `llvm-profdata` merges none of the target's profiles (M3.26) | A new pinned toolchain's `llvm-profdata` merges a profile that a test program of `aarch64-pc-windows-msvc` writes |
 | A mutation testing tool of Lunite's own; none runs today | A bug ships past a test that ran its code without asserting on the result |
 | A Visual Studio Code extension (ADR-0015) | The owner decides to publish one, with its client either written here or approved as an exception |
 | Sharing compiled prototypes between states | A host measures the cost of loading the same scripts into many states |
@@ -6419,4 +6464,4 @@ hints from annotations, within the optimizing JIT budget.
 | Module names relative to the requiring module, such as `require(".lexer")`, as Rust's `crate::` and `super::` give (ADR-0038) | A user reports that renaming a script crate meant editing every `require` inside it |
 | `select`, `assert`, `coroutine.resume`, `coroutine.yield`, and the functions `coroutine.wrap` makes, passing on their arguments where they lie; each pushes a copy of each argument, so each takes about half the arguments PUC-Rio's takes (ADR-0069) | A script or a host needs one of them to take more than about 500,000 arguments |
 | A file system in memory that a web host can give `io` and `os`, so `io.lit`, `os.lit`, and `files.lit` run in the browser harness too (ADR-0076) | A web host asks for `io` on files |
-| A fixed clock for `lunite run`; `--seed` fixes a script's table order and random numbers (M15.3), but not the time it reads | A user reports a failure that `--seed` doesn't replay because the script reads the time |
+| A fixed clock for `lunite run`; `--seed` fixes a script's table order and random numbers (M5.3), but not the time it reads | A user reports a failure that `--seed` doesn't replay because the script reads the time |

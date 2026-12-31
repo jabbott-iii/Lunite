@@ -3,8 +3,8 @@
 //! and messages). Most compile a Lunite source, run it in a `Vm`, and check the values it
 //! returns, described as `tostring` will write them, or the exact error it raises; the rest use the
 //! heap's API to check charges, work units, the loop collector, weak tables, and tuples as keys. The
-//! scripts get a `set` that builds a set from a list or a tuple, as the base library's will (M3.15),
-//! and a `setmetatable`, as the base library's will (M2.13).
+//! scripts get a `set` that builds a set from a list or a tuple, as the base library's will
+//! (M3.11), and a `setmetatable`, as the base library's will (M2.17).
 
 use lunite_bytecode::Prototype;
 use lunite_compiler::compile;

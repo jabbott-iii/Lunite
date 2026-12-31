@@ -39,8 +39,8 @@ branches".
   its own yet
 - **Performance budgets:** none agreed yet. `docs/00-overview.md` proposes them, measured against
   PUC-Rio Lua 5.5.1 on the same x86-64 Linux machine by the benchmarks in each crate's `benches/`
-  and in `benches/lua/`, where PUC-Rio runs each script's Lua 5.5 twin. M5.9 makes each agreed
-  budget for the interpreter a check that fails the build, and M9.6, M5.11, and M11.5 add those for
+  and in `benches/lua/`, where PUC-Rio runs each script's Lua 5.5 twin. M11.1 makes each agreed
+  budget for the interpreter a check that fails the build, and M15.6, M17.8, and M19.5 add those for
   the language server and the JIT
 - **Security checks:** hostile-input tests for the lexer, parser, compiler, bytecode loader,
   sandbox limits, TOML files, and the script crates a project depends on in each crate's
@@ -52,7 +52,7 @@ branches".
 - **CI:** `.github/workflows/ci.yml`, on every pull request to `main` and every push to it, runs the
   **Check commands**, the **Test commands**, the **Coverage command**, the dependency check of
   `docs/04-quality.md`, and the fuzz run of the **Security checks** on x86-64 Linux, one job each.
-  From M3.18 on, it also runs the tests on every target in `docs/03-platforms.md`, with coverage on
+  From M3.26 on, it also runs the tests on every target in `docs/03-platforms.md`, with coverage on
   Linux, Windows, and macOS. The owner makes every job required before a merge to `main`, once a
   pull request has shown each one passing (M0.6)
 

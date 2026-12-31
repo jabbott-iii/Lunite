@@ -6,10 +6,10 @@ release workflow, `.github/workflows/release.yml`. Version 0.1.0 only reserves t
 published them twice: under the project's earlier name on 2026-12-03, and as `lunite` and `lunite-*`
 on 2026-12-22, from commit `4ff4f46`, which renamed the project (ADR-0080: the project's rename to
 Lunite). This document covers versioning, the one-time setup, how to make a release, and what the
-workflow does. M12.1 completes it with build profiles and the release checklist before M12's first
+workflow does. M10.1 completes it with build profiles and the release checklist before M10's first
 release.
 
-M12's first release comes once the language is complete, and runs scripts interpreted. The type
+M10's first release comes once the language is complete, and runs scripts interpreted. The type
 checker, the other analysis tools, and the just-in-time (JIT) compiler come in later releases, made
 by the same steps (ADR-0091: release once the language is complete, then build the analysis tools,
 and the JIT last).
@@ -23,7 +23,7 @@ and the JIT last).
 - Before 1.0, Cargo treats a change in the minor number, such as 0.1 to 0.2, as breaking, and a
   change in the last number as compatible.
 - Version 0.1.x reserves the names. Its API counts as published, in the sense of **Public API** in
-  `.claude/rules/rust.md`, only from M12's first release (ADR-0052).
+  `.claude/rules/rust.md`, only from M10's first release (ADR-0052).
 
 ## What a release publishes
 

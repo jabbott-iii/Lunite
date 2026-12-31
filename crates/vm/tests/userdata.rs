@@ -1,4 +1,4 @@
-//! Tests of userdata (M3.26) through the heap's and the state's public APIs: a userdata's charges,
+//! Tests of userdata (M3.2) through the heap's and the state's public APIs: a userdata's charges,
 //! its host value and user values, its metatable of its own and the metamethods scripts reach
 //! through it, its type, text, and object ID, its use as a key, its finalizer, the loop
 //! collector's view of its user values, and weak tables. The scripts get natives that make and

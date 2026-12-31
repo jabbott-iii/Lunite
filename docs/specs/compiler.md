@@ -5,10 +5,10 @@
 5.5's `global` rules; applies the strict checks to every chunk (ADR-0086: Lunite is strict only);
 compiles self-recursion without an upvalue, so it makes no loop for the collector to find
 (ADR-0018: reference counting plus a deterministic loop collector); folds constants; and allocates
-registers. It reports compile errors in PUC-Rio's wording. It lands in M2.5–M2.7: name resolution
-in M2.5, and the code generator, with registers, expressions, constant folding, and statements, in
-M2.6–M2.7. Compound assignment and the rest of the dense syntax (ADR-0094) land in M17, and the
-strict checks in M4.
+registers. It reports compile errors in PUC-Rio's wording. It lands in M2.5, M2.7, and M2.8: name
+resolution in M2.5, and the code generator, with registers, expressions, constant folding, and
+statements, in M2.7 and M2.8. Compound assignment and the rest of the dense syntax (ADR-0094) land
+in M7, and the strict checks in M8.
 
 ## Why a separate compiler pass
 
@@ -34,7 +34,7 @@ innermost scope out, to:
 - a global, which compiles to an access to the `_ENV` upvalue, as §2.2 of the manual describes.
 
 Built in M2.5 as described here, as `resolve` in `lunite-compiler`, which the code generator of
-M2.6 and M2.7 reads:
+M2.7 and M2.8 reads:
 
 ```rust
 pub fn resolve(source: &[u8], lexed: &Lexed, tree: &CompactTree) -> Result<Resolution, Error>;
@@ -75,7 +75,7 @@ pub enum FunctionRef { Chunk, Body(FunctionId) }
 errors quote the token after the name at fault, which the tree doesn't keep (the owner's choice,
 2026-11-30, over keeping the token's offset in each assignment target of the tree).
 
-Built in M3.19 for the interactive prompt of [`cli.md`](cli.md#the-interactive-prompt-adr-0033)
+Built in M3.24 for the interactive prompt of [`cli.md`](cli.md#the-interactive-prompt-adr-0033)
 (ADR-0033: names a line assigns persist at the prompt): `resolve_with` and `compile_with` take a
 `TopLevel` as well, and `resolve` and `compile` call them with `TopLevel::Locals`.
 
@@ -177,7 +177,7 @@ such as `label 'x' already defined on line N` (the owner's choice, 2026-11-30, o
 `no binding for nonlocal 'x' found`). The compiler reports the error that comes first in the
 source, as PUC-Rio does, with one exception: it resolves every name before it generates any code,
 so a resolution error later in the source comes before a limit the code passes earlier. The
-undeclared-variable errors that every chunk gets (ADR-0086) come in M4.6.
+undeclared-variable errors that every chunk gets (ADR-0086) come in M8.3.
 
 A limit's error is near the token PUC-Rio's parser would read next where it meets the limit: for
 the 256th argument of a call, the token after the comma that ends it; for a `return` or a
@@ -189,7 +189,7 @@ otherwise.
 
 ## Registers and expressions
 
-Built in M2.6 as described here, as `compile` in `lunite-compiler`:
+Built in M2.7 as described here, as `compile` in `lunite-compiler`:
 
 ```rust
 pub fn compile(source: &[u8], lexed: &Lexed, tree: &CompactTree) -> Result<Prototype, Error>;
@@ -197,10 +197,10 @@ pub fn compile(source: &[u8], lexed: &Lexed, tree: &CompactTree) -> Result<Proto
 
 `compile` resolves the chunk's names, then generates each function's prototype. It takes the same
 three inputs as `resolve`, and leaves each prototype's `debug.source` empty for the caller to set,
-because nothing in them names the chunk. It compiles every expression and statement: M2.6 built the
-expressions and the statements that only evaluate and store values, and M2.7 the statements that
+because nothing in them names the chunk. It compiles every expression and statement: M2.7 built the
+expressions and the statements that only evaluate and store values, and M2.8 the statements that
 control flow and `<close>` variables ([Statements](#statements)), and with them removed the compile
-error that marked those until then (ADR-0045: a partial `compile` in M2.6, folding checked by an
+error that marked those until then (ADR-0045: a partial `compile` in M2.7, folding checked by an
 evaluator in the test, and joins folded up to 40 bytes).
 
 ### How code is generated
@@ -286,7 +286,7 @@ text of a field's `=` included, as one string constant, and each field's value, 
 an f-string of its own, in the register after the value's. An f-string with no field is the string
 constant of its text.
 
-Since M3.4, each plain field, one with no `!r` and no spec, that another field follows gets a
+Since M3.8, each plain field, one with no `!r` and no spec, that another field follows gets a
 `JOIN` of its register alone after its value, so it becomes its text before the next field is
 evaluated, as Python writes each field when it is evaluated (ADR-0061). The last field needs none:
 the f-string's `JOIN` writes it next, with nothing evaluated between. A field with `!r` or a spec
@@ -333,7 +333,7 @@ register reused for other values would change what the closure sees. The functio
 therefore keeps its running closure, loaded with `SELF` before anything else runs, in a register of
 its own for the whole call, and each such closure captures that register.
 
-Since M3.11, a function whose code has a `SELF` records its own name in `DebugInfo::running_name`,
+Since M3.19, a function whose code has a `SELF` records its own name in `DebugInfo::running_name`,
 so that an error message and `debug.getinfo` name the running closure as PUC-Rio Lua 5.5.1 names
 the upvalue it reads in its place: `upvalue 'f'` (ADR-0072: the `debug` library).
 
@@ -350,13 +350,13 @@ the jump back of a `while`, and a block's `CLOSE` are on the line of the last to
 `FORLOOP` is on the line of its `for`, and a `TFORCALL` and a `TFORLOOP` on the line of their
 loop's first value.
 
-Since M3.11, each prototype also records the lines its function starts and ends on, as PUC-Rio's
+Since M3.19, each prototype also records the lines its function starts and ends on, as PUC-Rio's
 parser sets `linedefined` and `lastlinedefined`: the line of `function` and the line of its `end`,
 and 0 for both in the main chunk. `debug.getinfo` gives them.
 
 ### Spans
 
-Built in M2.20, as ADR-0029 (runtime errors with their source line, a caret, and a hint) decided:
+Built in M2.15, as ADR-0029 (runtime errors with their source line, a caret, and a hint) decided:
 each word of code also takes a span, the byte offsets in the source of the code it comes from,
 which the VM gives a runtime error so that a caret can point inside a line (ADR-0056: an error
 points at the value at fault). The code generator emits much of an expression's code late, once it
@@ -387,7 +387,7 @@ code that settles the value takes that span whenever it is emitted.
   the function, from its `(`, and the main chunk's the whole source.
 
 A span counts 8 bytes in a prototype's memory charge, as the table of charges in
-[`memory.md`](memory.md#charges-and-growth) has said since M2.8, before any span was recorded.
+[`memory.md`](memory.md#charges-and-growth) has said since M2.9, before any span was recorded.
 
 ### Limits
 
@@ -410,7 +410,7 @@ code is the same as for Lua's numeric `for`, and the VM's `FORPREP` counts the p
 half-open range. Compound assignment evaluates the target's parts once
 ([`language.md`](language.md#compound-assignment-adr-0023)).
 
-Built in M2.7 as described here, apart from compound assignment, which M17.5 builds.
+Built in M2.8 as described here, apart from compound assignment, which M7.2 builds.
 
 ### Blocks
 
@@ -484,7 +484,7 @@ function with a `goto` or a `break` has a frame of at least one register.
 `compile` and `resolve` work out the most memory that they can need before they fill a list, and
 refuse a source that needs more than its budget leaves. The budget is the one that the source was
 read under, `Limits::memory` of `lunite-syntax`, so a state's memory limit bounds a whole `load`
-([`sandbox.md`](sandbox.md#limits)). Built in M18.7 (ADR-0109: the memory limit bounds the process
+([`sandbox.md`](sandbox.md#limits)). Built in M6.5 (ADR-0109: the memory limit bounds the process
 of a state).
 
 The resolver and the code generator fill dozens of lists, maps, and stacks, and none of them can
@@ -546,7 +546,7 @@ them. Together with what reading a source holds, for each byte of the source:
 | 190 upvalues captured through 94 functions | 833 |
 
 So under the default memory limit of 256 MB, a typical source can have about 4 to 5 MB. Before
-M18.7, when only reading it counted, it could have about 7 MB.
+M6.5, when only reading it counted, it could have about 7 MB.
 
 ## Type hints
 
@@ -572,7 +572,7 @@ Hints never change what the bytecode does.
 
 - Invariants 1 and 2: `crates/compiler/tests/generate.rs` compiles each of its sources, and each
   script in `tests/conformance/`, twice, compares the prototypes, runs the verifier on each, and
-  checks that a precompiled chunk carries each unchanged, which M3.12 added. It also checks each
+  checks that a precompiled chunk carries each unchanged, which M3.20 added. It also checks each
   against the verifier's rules itself: every register within the frame, every `LOADK`
   constant, upvalue, and child there, every `EXTRA` word after the instruction that takes it,
   every jump within the code and never onto an `EXTRA` word, each loop's instructions jumping to
@@ -582,7 +582,7 @@ Hints never change what the bytecode does.
   `fuzz/src/compiler.rs`, checks the prototypes of each input that compiles against the same rules
   and a few more of the verifier's: every constant an instruction names, which is a string where it
   names a field or a variable; a `JMP` after each test; no skip past the end of the code; and the
-  upvalues of each child, each from a register or an upvalue of its parent (M2.16), and since M3.12
+  upvalues of each child, each from a register or an upvalue of its parent (M2.21), and since M3.20
   runs the verifier on them too. `crates/compiler/tests/chunks.rs` runs the verifier on the code
   of 1,000 programs that the generator of valid programs writes from seed 0, of which 582 compile,
   and checks that a chunk of each, full or stripped, reads back as it should.
@@ -596,9 +596,9 @@ Hints never change what the bytecode does.
   form must fold to one constant exactly where the rules above say it does (ADR-0045). The test
   also checks `math.mininteger // -1`, `1 // 0`, `2 ** 63`, `-1 >> 1`, and `1 << -1`.
   `crates/vm/tests/folding.rs` runs the same comparison through the VM's operators, on 5,000
-  generated expressions, folded and unfolded (M2.9).
+  generated expressions, folded and unfolded (M2.10).
 - Invariant 5: `tests/conformance/compile_errors.lit`, which no task has written yet, will load each
-  error case with `load` and print the message, and the conformance runner of M2.14 will run it.
+  error case with `load` and print the message, and the conformance runner of M2.18 will run it.
   Until then, `crates/compiler/tests/errors.rs` and
   `crates/compiler/tests/hostile_names.rs` check each message and line against the ones PUC-Rio
   Lua 5.5.1 printed for the same sources on 2026-11-30, and `crates/compiler/tests/generate.rs`
@@ -625,7 +625,7 @@ Hints never change what the bytecode does.
   span of each instruction of sources that hold each kind of expression and statement. The
   `compiler` fuzz target checks the spans of every prototype it compiles, and the span of every
   compile error.
-- Invariant 9, built in M18.7: `crates/compiler/tests/budget.rs` finds the least budget that each of
+- Invariant 9, built in M6.5: `crates/compiler/tests/budget.rs` finds the least budget that each of
   four sources compiles under, by bisection, and checks that one byte less is refused, with an error
   at the end of the source. In each, the last thing taken is another one of the parts of the tree,
   an upvalue, and the copies of a constant. Unit tests in `crates/compiler/src/budget.rs` add up the

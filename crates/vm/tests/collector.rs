@@ -1,4 +1,4 @@
-//! Tests of the loop collector (M2.17) through the heap's and the state's public APIs: loops of
+//! Tests of the loop collector (M2.12) through the heap's and the state's public APIs: loops of
 //! each kind freed by one collection, what the host and the registers reach kept, ephemerons, weak
 //! tables swept, finalizers queued by a collection in the reverse of the order their tables were
 //! marked, §2.5.4 of the Lua 5.5 manual for objects being finalized, the schedule by allocation

@@ -7,7 +7,7 @@ each. The JIT needs a backend for each processor and code for each operating sys
 memory, so it will run on Linux, Windows, macOS, and Android, on x86-64 and AArch64. iOS and the web
 run the interpreter only. The JIT comes last in the roadmap, so the first release runs the
 interpreter on every platform (ADR-0091: release once the language is complete). Development happens
-on Linux on x86-64, and from M3.18 on, CI builds and tests every target.
+on Linux on x86-64, and from M3.26 on, CI builds and tests every target.
 
 ## Targets
 
@@ -15,16 +15,16 @@ ADR-0028 (the targets, host services, math, and tests) sets these targets.
 
 | Platform | Rust targets | Interpreter in CI | JIT |
 | :- | :- | :- | :- |
-| Linux | `x86_64-unknown-linux-gnu` | M0.6 | x86-64, M5 |
-| Linux | `aarch64-unknown-linux-gnu` | M3.18 | AArch64, M13 |
-| Windows | `x86_64-pc-windows-msvc` | M3.18 | x86-64, M13 |
-| Windows | `aarch64-pc-windows-msvc` | M3.18 | AArch64, M13 |
-| macOS | `aarch64-apple-darwin` | M3.18 | AArch64, M13 |
-| macOS | `x86_64-apple-darwin` | M3.18 | x86-64, M13 |
-| Android | `aarch64-linux-android` | M3.18, built but not run | AArch64, M13 |
-| Android | `x86_64-linux-android` | M3.18 | x86-64, M13 |
-| iOS | `aarch64-apple-ios`, and `aarch64-apple-ios-sim` for the simulator | M3.18 | None |
-| Web | `wasm32-unknown-unknown` | M3.18 | None |
+| Linux | `x86_64-unknown-linux-gnu` | M0.6 | x86-64, M17 |
+| Linux | `aarch64-unknown-linux-gnu` | M3.26 | AArch64, M18 |
+| Windows | `x86_64-pc-windows-msvc` | M3.26 | x86-64, M18 |
+| Windows | `aarch64-pc-windows-msvc` | M3.26 | AArch64, M18 |
+| macOS | `aarch64-apple-darwin` | M3.26 | AArch64, M18 |
+| macOS | `x86_64-apple-darwin` | M3.26 | x86-64, M18 |
+| Android | `aarch64-linux-android` | M3.26, built but not run | AArch64, M18 |
+| Android | `x86_64-linux-android` | M3.26 | x86-64, M18 |
+| iOS | `aarch64-apple-ios`, and `aarch64-apple-ios-sim` for the simulator | M3.26 | None |
+| Web | `wasm32-unknown-unknown` | M3.26 | None |
 
 - The library, `lunite`, targets all of them. The `lunite` command, the language server, and
   the debug adapter target Linux, Windows, and macOS.
@@ -93,7 +93,7 @@ Each operating system's executable memory adds `unsafe` code to `jit::memory`, u
 
 ## How tests run on each target
 
-`cargo xtask test --target <triple>` runs the tests on any target in the table (M3.17), and exits
+`cargo xtask test --target <triple>` runs the tests on any target in the table (M3.25), and exits
 with status 1 unless every test passes.
 [`CONTRIBUTING.md`](../CONTRIBUTING.md#testing-on-other-targets) lists what each kind of target
 needs installed.
@@ -123,20 +123,20 @@ folder for tests' files there, and `CARGO_BIN_EXE_<name>` the copy of each binar
 paths Cargo fixes when it compiles a test name folders of the machine that built it. A test reads
 each variable when it runs, and the path fixed at compile time only when the variable isn't set.
 
-The owner also runs the Android and iOS tests on a device before each release (M12), because
+The owner also runs the Android and iOS tests on a device before each release (M10), because
 emulators and simulators don't run every processor feature a device has.
 
 Coverage is measured on Linux, Windows, and macOS, and the floor in `.claude/rules/testing.md`
 holds on each, so code that only one operating system compiles is covered on that one. Windows is
 measured on x86-64 only: Rust 1.100.0's `llvm-profdata` merges no profile that a program of
-`aarch64-pc-windows-msvc` writes (M3.18).
+`aarch64-pc-windows-msvc` writes (M3.26).
 
 ## The same results on every target
 
 - **Math.** `math.sin`, `math.exp`, `math.log`, float `**`, and the other functions IEEE 754
   doesn't define exactly come from `lunite-math`, which computes them with only the operations
   IEEE 754 does define exactly, never with fused multiply-add or a platform's math library
-  (M2.19). Each result is within one unit in the last place of the exact value.
+  (M2.6). Each result is within one unit in the last place of the exact value.
 - **NaN.** Processors give a new NaN different signs, so every NaN prints as `nan`, as Python
   prints it. `string.pack` still writes a NaN's bits as the processor made them, the one place
   they can differ (ADR-0028).
@@ -147,7 +147,7 @@ measured on x86-64 only: Rust 1.100.0's `llvm-profdata` merges no profile that a
   hostile-input tests of the parser and the compiler at their nesting limit also run on a thread
   with a 256 KB stack. A native function's plain calls nest in Rust, up to 200 levels, which took
   about 541 KB of stack in a release build on x86-64 Linux, so a thread that runs a state needs
-  about 600 KB (ADR-0053), and more for some library functions, which M18.8 measures.
+  about 600 KB (ADR-0053), and more for some library functions, which M6.6 measures.
 - **Files.** On Windows, the `io` and `os` libraries give each of the system's errors the number
   and message that glibc gives its kind on Linux, and `io` opens a folder for reading as glibc's
   `fopen` does, though Windows opens no folder as a file. So the conformance scripts that open

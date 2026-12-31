@@ -157,7 +157,7 @@ pub enum VariableKind {
     Local(Option<Attrib>),
     /// A `<const>` local whose value is a constant, such as `local n <const> = 10`, the last name
     /// of its declaration. It takes no register, and its value is the expression given: a
-    /// literal, a name of another such local, or either in parentheses. Constant folding (M2.6)
+    /// literal, a name of another such local, or either in parentheses. Constant folding (M2.7)
     /// will add the expressions it folds.
     Constant(ExprId),
     /// The name of a `local function`.

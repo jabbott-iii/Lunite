@@ -70,14 +70,14 @@ so they can fill them in.
   PUC-Rio Lua 5.5.1's English wording, because scripts match on them
 - **Concurrency:** none: no crate starts a thread or an async runtime. Lua coroutines run on the
   thread that resumes them, inside one Lua state
-- **Public API:** every published crate, the embedding API above all, from M12's first release.
+- **Public API:** every published crate, the embedding API above all, from M10's first release.
   Version 0.1.x only reserves the crates' names on crates.io, so a change to its API isn't a
   break (ADR-0052). No tool catches breaking changes yet, because `cargo-semver-checks` is third
   party, so compare each release's public items with the previous release's by hand
 - **Published crates:** each crate that the crate map in `docs/01-architecture.md` marks for
   crates.io, which `.github/workflows/release.yml` publishes from a version tag, as
   `docs/05-release.md` describes. Each needs a README of its own and docs.rs settings, which
-  M12.2 adds
+  M10.3 adds
 - **Design docs:** `docs/specs/<crate>.md`, one for each crate except the test tools, which
   `docs/04-quality.md` describes, plus the specs for contracts that span crates: `language`,
   `memory`, `sandbox`, and `diagnostics`

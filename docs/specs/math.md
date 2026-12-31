@@ -5,7 +5,7 @@ doesn't define exactly, such as sine, the exponential, the logarithm, and float 
 only the operations IEEE 754 does define exactly, so it gives the same bits on every target
 (ADR-0027: six platforms, and the same results on each). The compiler's constant folding, the
 VM's `**`, the JIT, and the `math` library all call it, so a value never depends on which of them
-computed it. Its accuracy and its place as a crate of its own come from ADR-0028. Built in M2.19
+computed it. Its accuracy and its place as a crate of its own come from ADR-0028. Built in M2.6
 as described here.
 
 ## Why a math library of Lunite's own
@@ -44,7 +44,7 @@ Two of them follow Lua 5.5's own code where it differs from a plain call to the 
 `math.ldexp` need no entry: IEEE 754 defines each of them exactly, so the VM and the library compute
 them directly. `math.ldexp` multiplies by powers of two, as musl's `scalbn` does, so a result among
 the subnormal numbers rounds once, and `math.deg` and `math.rad` are one multiplication each, which
-IEEE 754 rounds exactly too. Since M3.7, the `math` library of `lunite-stdlib` calls each
+IEEE 754 rounds exactly too. Since M3.12, the `math` library of `lunite-stdlib` calls each
 function in the table above for its Lua names ([`stdlib.md`](stdlib.md#libraries)).
 
 ## Accuracy and method
@@ -115,7 +115,7 @@ than about 0.55.
   stored exact value with the floats on either side of it exactly, with integer arithmetic. A
   contributor computes the exact values with any high-precision tool; the project doesn't depend
   on one. To add an input, append its line with any result bits, and the failing test prints the
-  bits the function gives. The test runs on every target in CI from M3.18 on
+  bits the function gives. The test runs on every target in CI from M3.26 on
   ([`03-platforms.md`](../03-platforms.md)).
 - Invariants 3 and 5: `crates/math/tests/properties.rs` calls each function twice on generated
   inputs, every bit pattern among them, compares the bits, and checks that every NaN result is the

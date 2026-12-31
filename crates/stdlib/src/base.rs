@@ -5,8 +5,8 @@
 //! `format`, which Lunite adds, writes a value as an f-string's field with that spec writes it
 //! (ADR-0026: what f-strings leave open). `ipairs` and `pairs` take a list or a tuple as well,
 //! walking it to its length, and `rawlen` gives any collection's length (ADR-0063). `dofile` and
-//! `loadfile` come in M3.9 (ADR-0054). `list`, `tuple`, and `set` are libraries of their own, which
-//! a call of builds a collection (ADR-0063).
+//! `loadfile` come in M3.16 (ADR-0054). `list`, `tuple`, and `set` are libraries of their own,
+//! which a call of builds a collection (ADR-0063).
 //!
 //! A function that copies or reads a whole string counts a work unit for each of its bytes first:
 //! `print` each byte it writes, `error` and `assert` a message they put a place before, `warn` its

@@ -5,7 +5,7 @@ can set breakpoints in Lua scripts, step through them, and inspect frames and va
 proposed). `lunite dap` launches a script under the debugger over standard input and output. A
 host can also serve the protocol over a local TCP connection, so a developer can attach to scripts
 running inside a game or a server. It uses the VM's debug hooks ([`vm.md`](vm.md#debug-hooks)) and
-the `lunite` crate's debugger interface. It lands in M10.
+the `lunite` crate's debugger interface. It lands in M16.
 
 ## Why debugging inside the host matters
 

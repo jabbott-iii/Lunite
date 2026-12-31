@@ -13,7 +13,7 @@ use std::sync::Arc;
 ///
 /// The compiler builds one prototype for each function in a chunk, the main chunk included, and
 /// every closure of a function shares its prototype. Nothing here checks that the indexes in the
-/// code are in range: the compiler emits only valid code, and the verifier, which M3.12 builds,
+/// code are in range: the compiler emits only valid code, and the verifier, which M3.20 builds,
 /// checks a precompiled chunk's prototypes before any of them runs.
 ///
 /// The struct may gain fields, so another crate builds one from [`Prototype::default`] and sets
@@ -141,7 +141,7 @@ pub struct DebugInfo {
     /// The source line of each word of code, by index, so it is as long as the code, or empty.
     pub lines: Vec<u32>,
     /// The bytes of the source that each word of code comes from, by index, so it is as long as
-    /// the code, or empty. M2.20 has the compiler record them.
+    /// the code, or empty. M2.15 has the compiler record them.
     pub spans: Vec<ByteRange>,
     /// The function's local variables, each with its register and where in the code it holds
     /// its value.
@@ -199,7 +199,7 @@ pub struct TypeHint {
 
 /// The types a [`TypeHint`] can give, named as annotations write them.
 ///
-/// M4.3, which has the compiler record hints, settles which annotations become hints, and may add
+/// M8.2, which has the compiler record hints, settles which annotations become hints, and may add
 /// types, such as a table of numbers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[non_exhaustive]

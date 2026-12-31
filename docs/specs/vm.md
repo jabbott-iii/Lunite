@@ -6,7 +6,7 @@ handling, coroutines, the limits of [`sandbox.md`](sandbox.md), and the hooks th
 Where the language keeps Lua 5.5's behavior, it matches PUC-Rio Lua 5.5.1's results and error
 messages, and it contains no `unsafe` code (ADR-0011: the heap is safe Rust with generational
 handles). It doesn't depend on the JIT: it defines a trait that a compiled tier implements, and the
-`lunite` crate plugs the JIT in. It lands in M2.2–M2.20.
+`lunite` crate plugs the JIT in. It lands in M2.2–M2.4 and M2.9–M2.16.
 
 ## Why an interpreter in safe Rust
 
@@ -24,18 +24,18 @@ Longer strings are compared by content, and their hash is computed on first use.
 seeded per state: from the standard library's `RandomState` by default, so a script can't choose
 keys that collide, or from `Options::hash_seed` when a host needs runs to repeat exactly
 ([`lunite.md`](lunite.md)). On `wasm32-unknown-unknown`, where the standard library has no
-source of randomness, the default is the fixed seed 0, which `Heap::new` takes there since M3.16
+source of randomness, the default is the fixed seed 0, which `Heap::new` takes there since M3.15
 (ADR-0028: the services a browser lacks come from the host; ADR-0067).
 
 The hash is SipHash-1-3, a keyed hash whose output no one can predict without its key, written in
 `lunite-vm` (ADR-0043: strings hash with SipHash-1-3 of Lunite's own). A state's 64-bit seed
 expands into SipHash's 128-bit key as the first two outputs of SplitMix64 started from the seed, so
 the same seed gives the same hashes on every target and with every Rust release, and so the same
-`pairs` order (ADR-0020: reference keys hashed by handle, and probe steps bounded). Since M3.6,
+`pairs` order (ADR-0020: reference keys hashed by handle, and probe steps bounded). Since M3.10,
 `Heap::pivot_bits` gives `table.sort` its random pivots, 32 bits at a time: the low 32 bits of the
 outputs of the same SplitMix64 stream after the first three, which make the key and the bits that
 `#` searches with, so a state with the same seed sorts the same way (ADR-0062: the table library's
-pivots come from the state's seed). Since M3.7, `Heap::make_seed` gives `math.random` its seeds,
+pivots come from the state's seed). Since M3.12, `Heap::make_seed` gives `math.random` its seeds,
 where PUC-Rio takes them from the time and an address: SipHash-1-3 of the number of seeds it gave
 before, as eight little-endian bytes, under a second key that the heap makes as it makes the hash
 key, but from the seed's bitwise complement. A state with the same seed gives the same seeds, and
@@ -63,7 +63,7 @@ tasks add the other kinds of object:
 
 Each bucket that a lookup, an insertion, or a removal in the intern table examines after its first
 counts one work unit against the instruction limit, as a table's probe steps do (ADR-0020, ADR-0043:
-the intern table's probes count as work units). Since M18.6, the first hash of a long string counts
+the intern table's probes count as work units). Since M6.4, the first hash of a long string counts
 one for each 64 bytes, and so does a comparison of two long strings, which happens only when their
 lengths are the same (ADR-0107: one work unit for each 64 bytes in the VM). `Heap::work_units`
 reports the count.
@@ -71,7 +71,7 @@ reports the count.
 `s = s + t` and `s += t` on a local append to `s` in place when its count shows that nothing else
 holds it and it is longer than 40 bytes, so it isn't interned (ADR-0032: strings and lists grow in
 place when only one place holds them). The result is the value a copy would give, the append drops
-the cached hash, and lists follow the same rule (M4.9).
+the cached hash, and lists follow the same rule (M8.1).
 
 ## Tables
 
@@ -188,7 +188,7 @@ Each probe step past the first counts one work unit, which `Heap::work_units` re
   it takes with a key of the same hash, which is nearly always an equal one.
 
 Keys crafted to share a main position build a long chain, so a lookup counts one unit for each
-key ahead of its own in the chain. Since M3.2 these units count against the instruction limit
+key ahead of its own in the chain. Since M3.5 these units count against the instruction limit
 ([Limits](#limits)), so such keys are stopped like a loop.
 
 A table operation adds to the count and never refuses, because the host runs the same operations
@@ -218,12 +218,12 @@ and sets beside tables).
   element they visit or produce, as library calls count their work
   ([`sandbox.md`](sandbox.md#limits)).
 
-Built in M2.18 as described here, in `crates/vm/src/collection.rs`, with the comparisons in
+Built in M2.13 as described here, in `crates/vm/src/collection.rs`, with the comparisons in
 `crates/vm/src/vm/compare.rs` (ADR-0050: element metamethods, loops in the `TFOR` instructions,
 tuples that hold `nil` as keys, and Python's messages). `Value::List`, `Value::Tuple`, and
 `Value::Set` hold their handles; `Heap::create_list`, `Heap::list_append`, `Heap::create_tuple`,
 and `Heap::elements` make and read lists and tuples, and `Heap::create_set`, `Heap::set_add`,
-`Heap::set_contains`, `Heap::set_len`, and `Heap::set_next` make and read sets. M3.15 added what
+`Heap::set_contains`, `Heap::set_len`, and `Heap::set_next` make and read sets. M3.11 added what
 the collection libraries need: `Heap::list_insert`, `Heap::list_pop`, `Heap::list_clear`, and
 `Heap::list_reverse` change a list in place; `Heap::list_take` takes a list's values out, leaving
 it empty, and `Heap::list_restore` puts them back and returns whatever was added meanwhile, so
@@ -245,7 +245,7 @@ open:
   counting from the end. Any other integer raises `list index out of range` or `tuple index out of
   range`, and any other float `number has no integer representation`. A key that isn't a number goes
   to the type's shared metatable's `__index`, as a string's does, which is how `xs:append(v)`
-  reaches the list library, which M3.15 built. `SETTABLE`, `SETI`, and `SETFIELD` replace a list's
+  reaches the list library, which M3.11 built. `SETTABLE`, `SETI`, and `SETFIELD` replace a list's
   element by the same rules; a tuple, a set, and a list given a key that isn't a number go to their
   type's `__newindex`, so without one they raise `attempt to index a tuple value`.
 - **Tuples as keys.** A tuple used as a table key or a set member hashes by value: SipHash-1-3,
@@ -267,7 +267,7 @@ open:
   the metamethod returns, so a metamethod may compare collections in turn. Collections nested more
   than 200 deep in one comparison raise `C stack overflow`, which stops a comparison of two lists
   that each hold themselves. An error that leaves a frame drops its levels and its waiting
-  comparison. Since M3.6, a native function compares through `NativeCall::less_than` and
+  comparison. Since M3.10, a native function compares through `NativeCall::less_than` and
   `NativeCall::equal`, which keep their levels in the same list but call each metamethod by a plain
   call, so they never wait, and an error drops the levels they added (ADR-0062). Two sets compare
   by their members, without metamethods: `==` by having the same ones, `<=` as a subset, and `<`
@@ -287,7 +287,7 @@ open:
   for each pair too. The set operators, `==` on sets, and the subset tests count one for each slot
   and node of the sets they go through, as `next` does, and what each lookup compares. Hashing a
   tuple counts one for each four values, and one for each tuple inside it.
-- **Where the limit stops them.** Since M18.6, a comparison checks the instruction limit before each
+- **Where the limit stops them.** Since M6.4, a comparison checks the instruction limit before each
   pair of elements, and a set operator after each lookup, because collections that share parts can
   hold far more pairs than memory (ADR-0107). In a task that may pause, an instruction's comparison
   waits between two pairs, as it waits for a metamethod, and goes on when the task's next resume
@@ -311,19 +311,19 @@ A call pushes a frame with a base register and a return address; a tail call reu
 proper tail calls use no stack. Native functions, the ones written in Rust, are called with a view
 of their argument registers and return values the same way.
 
-Built in M2.8 as `lunite_vm::Vm`, a state that holds a heap, the register stack, the frames of
+Built in M2.9 as `lunite_vm::Vm`, a state that holds a heap, the register stack, the frames of
 the running Lua functions, and the table of globals. `Vm::load` puts a chunk's main prototype, and
 each prototype nested in it, in the heap's prototypes arena, and returns a Lua function of it whose
 first upvalue is the table of globals, its `_ENV`, and whose other upvalues are `nil`, as PUC-Rio's
-`lua_load` sets them. `Vm::call` calls a function with arguments and returns its results. M2.8
+`lua_load` sets them. `Vm::call` calls a function with arguments and returns its results. M2.9
 built the loop with every instruction but the operators (ADR-0046: every instruction but the
-operators in M2.8, with native functions that can't call back), and M2.9 added the operators, the
-tests, and `JOIN` and `REPR`, and M2.10 the metamethods. The loop now runs every instruction of
-[`bytecode.md`](bytecode.md): M3.4 added `FORMAT`, an f-string field with a format spec. M2.13
-built the text of tables and functions (ADR-0054), and M3.15 the text of lists, tuples, and sets
-(ADR-0063); M2.9 had left both to them (ADR-0047:
-what M2.9 left to later tasks, `**` without
-errors, and the operators' messages). M2.18 added the instructions of lists and tuples. The code
+operators in M2.9, with native functions that can't call back), and M2.10 added the operators, the
+tests, and `JOIN` and `REPR`, and M2.11 the metamethods. The loop now runs every instruction of
+[`bytecode.md`](bytecode.md): M3.8 added `FORMAT`, an f-string field with a format spec. M2.17
+built the text of tables and functions (ADR-0054), and M3.11 the text of lists, tuples, and sets
+(ADR-0063); M2.10 had left both to them (ADR-0047:
+what M2.10 left to later tasks, `**` without
+errors, and the operators' messages). M2.13 added the instructions of lists and tuples. The code
 settled what the design left open:
 
 - **One stack, and no recursion in Rust.** Every frame's registers live in one register stack,
@@ -355,11 +355,11 @@ settled what the design left open:
   gets a new one.
 - **A native function runs to its end.** A `NativeFunction` is a Rust `fn` that gets a
   `NativeCall`: its arguments, borrowed from the stack, and the heap. It pushes its results with
-  `NativeCall::push`, and an error it returns is raised where it was called. Since M2.11 it can end
+  `NativeCall::push`, and an error it returns is raised where it was called. Since M2.14 it can end
   its call with a protected call, as [Errors](#errors) describes, and `NativeCall::position` gives
-  the chunk and line of the functions that called it. Since M2.12 it can call a function and go on
+  the chunk and line of the functions that called it. Since M2.16 it can call a function and go on
   with its results, in a plain call, and end its call with a coroutine's resume, yield, or close, as
-  [Coroutines](#coroutines) describes (ADR-0053). Since M2.13 it gets what the standard library
+  [Coroutines](#coroutines) describes (ADR-0053). Since M2.17 it gets what the standard library
   needs (ADR-0054): `NativeCall::tostring` gives a value's text, as
   [f-string instructions](#f-string-instructions) describes; `NativeCall::index` reads a field
   through `__index`, and `NativeCall::truth` tests truth through `__bool`, each calling a Lua
@@ -368,18 +368,18 @@ settled what the design left open:
   `NativeCall::callee` gives the native function itself; `NativeCall::error_value` gives an error's
   Lua value, as a protected call catches it, and returns an internal error instead;
   `NativeCall::load_text` loads source text; `NativeCall::registry` gives the state's registry; and
-  `NativeCall::write_output` and `NativeCall::warn` write to the host's sinks, and since M3.18,
+  `NativeCall::write_output` and `NativeCall::warn` write to the host's sinks, and since M3.26,
   `write_output` returns `Error::Stopped` when the output sink stops the script. Since M3.1,
   `Heap::create_native_closure` makes a native function of a Rust closure, which the native
   function holds through an `Rc` and drops when it is freed, so the embedding API's Rust functions
-  are native functions too ([`lunite.md`](lunite.md#rust-functions)). Since M3.3,
+  are native functions too ([`lunite.md`](lunite.md#rust-functions)). Since M3.7,
   `Heap::create_native_with_upvalues` makes a native function that holds Lua values, a number
   fixed when it is made, as PUC-Rio's C closures hold upvalues (ADR-0060: native functions hold
   values): the heap holds a counted reference to each, releases them when it frees the function,
   and the loop collector follows them. The function reads and sets them with `NativeCall::upvalue`
   and `NativeCall::set_upvalue`, and the host with `Heap::native_upvalue` and
   `Heap::set_native_upvalue`; `string.gmatch`'s iteration function keeps its state there. Since
-  M3.6 it gets what the table library needs (ADR-0062): `NativeCall::set_index` stores through
+  M3.10 it gets what the table library needs (ADR-0062): `NativeCall::set_index` stores through
   `__newindex`, as PUC-Rio's `lua_settable` does; `NativeCall::length` takes a length through
   `__len`, as `lua_len` does; `NativeCall::less_than` and `NativeCall::equal` compare as `<` and
   `==` do, as `lua_compare` does; each calls a Lua metamethod by a plain call; and
@@ -391,22 +391,22 @@ settled what the design left open:
   message for its first error: `input:1: unexpected symbol near '='`, the chunk named as
   `luaO_chunkid` writes it, or `C stack overflow` alone for nesting too deep. The VM depends on the
   two crates for this; base `load` and the embedding API's `Lua::load` use it (ADR-0054). Since
-  M3.2 it reads a source under the state's limits: no longer than the source length, whose refusal
-  is `Error::Syntax` with the syntax crate's message and, since M3.20, the setting that raises it,
+  M3.5 it reads a source under the state's limits: no longer than the source length, whose refusal
+  is `Error::Syntax` with the syntax crate's message and, since M3.22, the setting that raises it,
   such as `source of 17 bytes is longer than the limit of 16 bytes (Limits::source_len)`, and with
   the bytes the memory limit leaves as the budget for the memory of reading it
   ([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)). A refusal of that
   budget runs a loop collection, and reads the source once more under the bytes then left; a
-  second refusal is `Error::MemoryLimit`. Since M18.7, compiling the source takes its memory from
+  second refusal is `Error::MemoryLimit`. Since M6.5, compiling the source takes its memory from
   the same budget ([`compiler.md`](compiler.md#the-memory-of-compiling)), the message of the
   source's error needs room for the text that it quotes, and a load that a limit or the system stops
-  leaves none of the chunk's functions and constants in the heap. Since M3.19, `Vm::load_text_with`
+  leaves none of the chunk's functions and constants in the heap. Since M3.24, `Vm::load_text_with`
   loads text as
   `load_text` does, and compiles it with `lunite-compiler`'s `compile_with` and a `TopLevel`,
   so that with `TopLevel::Globals` the names the chunk's main function assigns are globals, as the
   interactive prompt compiles each chunk ([`cli.md`](cli.md#the-interactive-prompt-adr-0033));
   `load_text` passes `TopLevel::Locals`. The VM re-exports `TopLevel`.
-- **Loading and dumping chunks.** Since M3.12, `Vm::load_binary` reads a precompiled chunk with
+- **Loading and dumping chunks.** Since M3.20, `Vm::load_binary` reads a precompiled chunk with
   `lunite-bytecode`'s `read_chunk`, which runs the verifier
   ([`bytecode.md`](bytecode.md#chunk-format)), and loads it as `Vm::load_text` loads a source,
   with the first upvalue set to `_ENV`, whatever its name, and the others `nil`. It refuses a chunk
@@ -421,7 +421,7 @@ settled what the design left open:
   `Vm::set_binary_chunks` decides whether the standard library may: `NativeCall::binary_chunks`
   reads the switch, and `NativeCall::load_binary` and `NativeCall::dump` call the two (ADR-0073).
   A chunk keeps no type hints, which a state doesn't keep either.
-- **The owner of a function.** Since M14.5, `Heap::set_owner` gives a chunk's functions, nested ones
+- **The owner of a function.** Since M4.4, `Heap::set_owner` gives a chunk's functions, nested ones
   included, an `Owner`, a number whose meaning is the host's, and `NativeCall::caller_owner` gives a
   native function the owner of the closest Lua function that called it. Native functions between the
   two are skipped, and a coroutine that holds no Lua function gives the owner of the code that
@@ -433,9 +433,9 @@ settled what the design left open:
 - **The registry and the sinks.** `Vm::registry` makes a table the first time it is asked for and
   holds it until the state is dropped, as PUC-Rio's registry holds the standard library's own
   values. `Vm::set_output_sink` sets where `print` writes, in the pieces it writes, and a state
-  without one drops its output, as the sandbox spec's default does. Since M3.18, the sink returns
+  without one drops its output, as the sandbox spec's default does. Since M3.26, the sink returns
   `()` or a `ControlFlow<()>`, both of the trait `SinkFlow`, and `ControlFlow::Break` stops the
-  script with `Error::Stopped` (ADR-0079: an output sink may stop the script). Since M3.9,
+  script with `Error::Stopped` (ADR-0079: an output sink may stop the script). Since M3.16,
   `Vm::set_error_sink` sets where `io.stderr` writes, and `Vm::set_input_source` gives `io.stdin`
   a `Read` to read; a native function reaches them with `NativeCall::write_error` and
   `NativeCall::read_input`, and a state without a source reads the end of the file at once
@@ -468,11 +468,11 @@ The interpreter rewrites an instruction that keeps seeing the same kinds of oper
 for them, such as an integer add, and rewrites it back when they change (ADR-0031: instructions
 specialized in place). Both forms give the same results and count the same work units, so limits
 stop a script at the same point, and specialized opcodes never leave the state: `string.dump`
-writes the generic ones (M5.10).
+writes the generic ones (M6.9).
 
 ### Operators
 
-Built in M2.9 as described here: `crates/vm/src/number.rs` holds the rules on numbers, and
+Built in M2.10 as described here: `crates/vm/src/number.rs` holds the rules on numbers, and
 `crates/vm/src/vm/operators.rs` and `crates/vm/src/vm/text.rs` run the instructions. Operators
 follow [`language.md`](language.md#meanings) (ADR-0023: Python's operators and results on
 numbers). Each operator works on the values below without a metamethod. For any other operands it
@@ -495,7 +495,7 @@ operand has one.
 - **Division by zero** raises an error with `/`, `//`, and `%`, whether the zero is `0`, `0.0`, or
   `-0.0`.
 - **`+` on two strings** makes a new string of the bytes of both. Appending in place, which
-  ADR-0032 decided, comes in M4.9.
+  ADR-0032 decided, comes in M8.1.
 - **Bitwise operators** take two integers. `<<` by 64 or more gives 0, and `>>` keeps the sign:
   `-8 >> 1` is -4, and `>>` by 64 or more gives 0, or -1 for a negative number. A negative count
   raises an error.
@@ -574,7 +574,7 @@ Rust's `{:e}` formatting writes the exact digits, rounded ties to even as glibc'
 them, so the code builds `%g` from it, and reads the text back with `str::parse`, which rounds as
 `strtod` does.
 
-Built in M3.4, `lunite_vm::format_float` writes a float's magnitude as C's `%e`, `%f`, or `%g`
+Built in M3.8, `lunite_vm::format_float` writes a float's magnitude as C's `%e`, `%f`, or `%g`
 writes it, chosen by a `Notation`, with any precision and with or without the alternate form `#`,
 for `string.format` and the format specification mini-language alike. Every digit is exact, by
 the same rounding: a finite float's exact value has at most 767 significant digits and 1,074
@@ -591,12 +591,12 @@ three digits when a digit follows it. For any other value, `REPR` writes its `to
 `FORMAT` writes a field with a spec, as the base function `format` does
 ([`stdlib.md`](stdlib.md#formatted-strings)).
 
-Built in M2.13 in `crates/vm/src/vm/text.rs`, as PUC-Rio Lua 5.5.1's `luaL_tolstring` writes a
+Built in M2.17 in `crates/vm/src/vm/text.rs`, as PUC-Rio Lua 5.5.1's `luaL_tolstring` writes a
 value's text (ADR-0054): a value's `__tostring`, called by a plain call, gives it, and must return a
 string or a number, or the call raises `'__tostring' must return a string`; otherwise `nil`, a
 boolean, a number, and a string have their own, and a table, a function, or a thread is named by its
 metatable's `__name` when that is a string, or by its type, then `: #` and its object ID, as in
-`table: #1` ([`memory.md`](memory.md#object-ids)). Since M3.15 a list, a tuple, or a set writes its
+`table: #1` ([`memory.md`](memory.md#object-ids)). Since M3.11 a list, a tuple, or a set writes its
 elements, each as `REPR` writes it, a string in double quotes, with `", "` between them, as `[1,
 "a"]`, `(1,)`, `set([1, 2])`, and `set()` for an empty set; and where a collection holds itself, as
 an element or deeper, it writes `[...]`, `(...)`, or `set(...)` and stops, so a list that holds
@@ -605,11 +605,11 @@ nested call, so more than 200 at once raise `C stack overflow`, and each byte of
 work unit, with room made for it under the memory limit first. `JOIN` writes a string's own bytes
 without asking its metatable, since the text between an f-string's fields is a string too. `REPR`
 writes a `!r` field when the field is evaluated, and `JOIN` writes the other fields when it joins
-them. Since M18.6, each string that they copy counts a work unit for each 64 bytes (ADR-0107). Since
-M18.7, they write into one buffer, which grows only as far as the memory limit leaves room and then
+them. Since M6.4, each string that they copy counts a work unit for each 64 bytes (ADR-0107). Since
+M6.5, they write into one buffer, which grows only as far as the memory limit leaves room and then
 becomes the string.
 
-Built in M3.4 (ADR-0061: format widths count UTF-8 characters, spec errors use Python's words, and
+Built in M3.8 (ADR-0061: format widths count UTF-8 characters, spec errors use Python's words, and
 each f-string field is written when it is evaluated):
 
 - `FORMAT dst value spec` reads a string from the register `spec`; any other value there is
@@ -622,7 +622,7 @@ each f-string field is written when it is evaluated):
   it, as in `(local 't')`. A spec the mini-language refuses raises CPython's message, lowercased.
 - The mini-language knows the length of its text before writing it, so `FORMAT` counts a work unit
   for each byte and makes room for the text under the memory limit first, as
-  [`sandbox.md`](sandbox.md#limits) asks. Since M18.6, each byte of the spec counts one too.
+  [`sandbox.md`](sandbox.md#limits) asks. Since M6.4, each byte of the spec counts one too.
 - The compiler adds a `JOIN` of one register after each plain field that another field follows,
   so each field becomes text when it is evaluated, left to right, as in Python. A `JOIN` of one
   string leaves it in place. So in `f"{t} {g!r}"`, the table `t` gets its ID, and its `__tostring`
@@ -635,9 +635,9 @@ each f-string field is written when it is evaluated):
 
 The interpreter enforces the memory and instruction limits of
 [`sandbox.md`](sandbox.md#limits), which `lunite_vm::Limits` holds with the source length, and
-`Heap::set_limits` sets. Built in M3.2 (ADR-0014: the VM is the sandbox; ADR-0021: instructions
+`Heap::set_limits` sets. Built in M3.5 (ADR-0014: the VM is the sandbox; ADR-0021: instructions
 are limited per call; ADR-0059: no Lua code runs after a limit stops a call), with finite defaults
-since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at them):
+since M3.22 (ADR-0030: finite limits by default; ADR-0075: every heap starts at them):
 
 - **The defaults.** A new heap starts with `Limits::default()`: 268,435,456 bytes of memory,
   1,000,000,000 instructions and work units for each call, and sources of 16,777,216 bytes.
@@ -648,7 +648,7 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
   unit. `Vm::call`, `Vm::collect`, `Vm::resume_coroutine`, `Vm::close_coroutine`, and dropping the
   state each start a budget at what the heap has counted, and the interpreter refuses an instruction
   with `Error::InstructionLimit` once the instructions and units since the start reach the limit, so
-  a script that needs `n` runs under a limit of `n` and stops under `n - 1`. Since M3.22, a
+  a script that needs `n` runs under a limit of `n` and stops under `n - 1`. Since M3.14, a
   coroutine that the host resumed with `OnLimit::Pause` pauses before that instruction instead,
   where [Coroutines](#coroutines) says a pause can fall. A native function calls Lua through
   `NativeCall::call` or a protected call, never through `Vm::call`, so the budget restarts only when
@@ -668,10 +668,10 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
   which an error in it calls again, and of a hook. Each counts a unit. Otherwise, one instruction
   could make up to 200 calls for the price of one, as a `__tostring` that is `tostring` does until
   the calls nest too deep.
-- **A native function's work.** Since M3.3, a native function counts its own work with
+- **A native function's work.** Since M3.7, a native function counts its own work with
   `Heap::spend`, which takes the units before the work and refuses them all when they would pass the
   limit, and reads the units left with `Heap::work_left`, so work it measures as it goes, such as
-  the pattern matcher's steps, stops before it passes the limit (ADR-0060). Since M18.6,
+  the pattern matcher's steps, stops before it passes the limit (ADR-0060). Since M6.4,
   `NativeCall::spend` does the same, but lets a task that may pause go on, as the next point says,
   and `NativeCall::raw_equal` compares two values as `is` does and counts it.
 - **Work inside an instruction of a task that may pause.** A pause falls between instructions, so a
@@ -687,9 +687,9 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
   `Heap::with_room`, which runs one loop collection when the allocation fails for want of memory,
   and tries it once more. One that hands over counted references, such as a closure taking its
   cells, makes room for its bytes first, with `Heap::make_room`, so that it can't fail after it
-  takes them. A second refusal is `Error::MemoryLimit`. Since M3.3, `Heap::make_room` is public,
+  takes them. A second refusal is `Error::MemoryLimit`. Since M3.7, `Heap::make_room` is public,
   so a native function that builds a result in a buffer of its own, as the string library does,
-  makes room for the buffer first. Since M18.7,
+  makes room for the buffer first. Since M6.5,
   [`memory.md`](memory.md#what-the-memory-limit-counts) has one rule for every such buffer, and a
   native function follows it with these:
   - `Heap::reserve` and `Heap::reserve_exact` check a buffer against the limit and grow it.
@@ -698,7 +698,7 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
     `NativeCall::write_output_string` writes a string to the output without one.
   - `Heap::make_room_in_parts` makes room for memory that the function takes in several parts, which
     can't report a refusal.
-- **When the system refuses memory.** Since M18.7, every allocation whose size a script decides
+- **When the system refuses memory.** Since M6.5, every allocation whose size a script decides
   gives `Error::OutOfMemory`, after one loop collection and a second try, and the meter asks the
   system for the memory of small blocks ahead. A collection that the schedule starts and the
   finalizers that wait are put off instead, since no script asked for their memory
@@ -707,19 +707,19 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
   `resume`, and finalizer to the host, as `StaleHandle` does; `Error::is_limit` names them, and
   `NativeCall::error_value` returns them as errors instead of values. They get no position and no
   hint. On their way out, no message handler and no `__close` runs. The frames they leave are
-  unwound and release what they held, and a coroutine they leave is dead. Since M3.20, each
+  unwound and release what they held, and a coroutine they leave is dead. Since M3.22, each
   message names the method of `Limits` that raises its limit, as
   `memory limit of 4096 bytes reached (Limits::memory)` and
   `instruction limit of 1000 reached in one call (Limits::instructions)`, and a source past the
-  source length gives the lexer's message and `(Limits::source_len)`. Since M3.9,
+  source length gives the lexer's message and `(Limits::source_len)`. Since M3.16,
   `Error::Exit`, which `os.exit` raises with its status and whether to close the state, does the
-  same, and `Error::is_stop` names it and the limits' errors (ADR-0068). Since M3.18,
+  same, and `Error::is_stop` names it and the limits' errors (ADR-0068). Since M3.26,
   `Error::Stopped`, which the host's output sink raises, does the same too, and `Error::is_stop`
   names it (ADR-0079).
 - **Finalizers after a limit.** `Vm::call` holds every finalizer still waiting for the next
   collection ([`memory.md`](memory.md#finalizers)), and so does a host's resume that pauses. A
   finalizer that a limit stops after the call's work ended stops the call too: its results, or its
-  error's value, are released, and the limit's error is returned. Since M18.6, a finalizer counts a
+  error's value, are released, and the limit's error is returned. Since M6.4, a finalizer counts a
   work unit before it runs, and a task that may pause pauses with those that its budget has no unit
   for still waiting. Dropping the state runs the finalizers that remain under its limits, and writes
   a limit's error as the warning `error in __gc (` and its message and `)`.
@@ -728,7 +728,7 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
 
 A state reads the time only through the clock it holds, so that a host can replay a recorded run
 with the times it recorded, and a web host, whose standard library has no clock, can give the
-browser's (ADR-0028). Built in M3.16, as ADR-0067 decided (the host's clock as a `Clock` trait,
+browser's (ADR-0028). Built in M3.15, as ADR-0067 decided (the host's clock as a `Clock` trait,
 whose standard processor clock counts from the state's start):
 
 - **The trait.** `Clock`, with `time(&self) -> i64`, the wall clock's whole seconds since the Unix
@@ -741,7 +741,7 @@ whose standard processor clock counts from the state's start):
   standard library has a clock ([`lunite.md`](lunite.md#the-api)). A native
   function reads it with `NativeCall::clock`, which `os.time`, `os.clock`, and `os.date` call, and
   which returns `None` when the state has no clock.
-- **The local time zone.** Since M3.9, `Clock::zone(time)` gives a `Zone`: the seconds local time
+- **The local time zone.** Since M3.16, `Clock::zone(time)` gives a `Zone`: the seconds local time
   is ahead of UTC, whether daylight saving time is on, and the name `%Z` writes, as C's
   `localtime` finds them at `time`. Its default body gives `Zone::UTC`, because Rust's standard
   library has no time zones, so local time is UTC unless the host's clock gives another zone
@@ -762,23 +762,23 @@ Every event in §2.4 of the manual is supported: arithmetic, bitwise, `__len`, `
 and `__bool`, for truth, and `__format`, for an f-string field with a spec (ADR-0026:
 the details of f-strings, locals, collections, and truth).
 
-Built in M2.10 for the events the VM reads (ADR-0048: the metamethods the VM reads, `__mode` read at
+Built in M2.11 for the events the VM reads (ADR-0048: the metamethods the VM reads, `__mode` read at
 `setmetatable`, and warnings to a host sink): the arithmetic and bitwise events, `__unm`, `__bnot`,
 `__len`, `__eq`, `__lt`, `__le`, `__index`, `__newindex`, `__call`, `__close` when a block, a loop,
 or a return closes a variable, `__contains`, `__bool`, `__gc`, and `__mode`, as
 `crates/vm/src/meta.rs`, `crates/vm/src/vm/metamethods.rs`, and `crates/vm/src/vm/finalizers.rs`
-hold them. M2.13 built `__tostring`, `__name`, `__metatable`, and `__pairs` with the functions that
+hold them. M2.17 built `__tostring`, `__name`, `__metatable`, and `__pairs` with the functions that
 read them: `tostring`, `print`, and f-strings read `__tostring` and `__name`; `getmetatable` and
 `setmetatable` read `__metatable`; and `pairs` reads `__pairs`, which it calls by a plain call
 (ADR-0054). `lunite_vm::Event` names every event, and `Heap::metamethod` reads a value's
-metamethod for one, as PUC-Rio's `luaL_getmetafield` reads it. M3.4 built `__format`, which
+metamethod for one, as PUC-Rio's `luaL_getmetafield` reads it. M3.8 built `__format`, which
 `FORMAT` and the base function `format` read, as [f-string instructions](#f-string-instructions)
-describes. M2.11 added `__close` when an error closes a variable, as [Errors](#errors) describes.
-[`memory.md`](memory.md) describes `__gc` and `__mode`, and the loop collector, which M2.17 built in
+describes. M2.14 added `__close` when an error closes a variable, as [Errors](#errors) describes.
+[`memory.md`](memory.md) describes `__gc` and `__mode`, and the loop collector, which M2.12 built in
 `crates/vm/src/collector.rs` and which runs at the same safe points as finalizers, after the
 instruction whose allocations call for it. The code settled what the design left open:
 
-- **Which metatable.** A table has its own, and so does a userdata, since M3.26. Every other value
+- **Which metatable.** A table has its own, and so does a userdata, since M3.2. Every other value
   shares its type's: one each for `nil`, booleans, numbers, strings, and functions, as PUC-Rio's
   `G(L)->mt` keeps them, which the string library and `debug.setmetatable` will set.
   `Heap::set_metatable` sets either, and `Heap::metatable` reads it. A metamethod is a metatable's
@@ -799,7 +799,7 @@ instruction whose allocations call for it. The code settled what the design left
   `-`, `~`, and `#` pass their operand twice. `#` of a string never calls `__len`, and `#` of a table
   without `__len` gives its border. Unary `+` has no metamethod (ADR-0024).
 - **Comparisons.** `==` calls `__eq` only for two tables that aren't the same table, or, since
-  M3.26, two userdata that aren't the same userdata; a table and a userdata are never equal. `<` and
+  M3.2, two userdata that aren't the same userdata; a table and a userdata are never equal. `<` and
   `<=` call `__lt` and `__le` for any pair that isn't two numbers or two strings, with `>` and `>=`
   and the immediate forms passing the operands in the order of the comparison they run as, as
   PUC-Rio's do; there is no `__le` from `__lt`. `k in v` calls `v`'s `__contains` with `v` and then
@@ -807,7 +807,7 @@ instruction whose allocations call for it. The code settled what the design left
   `__bool` included, decides each of them (ADR-0026).
 - **`__bool`.** A truth test of a table or a userdata whose metatable has `__bool` calls it with
   the object, and it must return a boolean, or the test raises `'__bool' must return a boolean, not
-  a number value`, naming the type it returned. Userdata joined in M3.26; no other type's truth
+  a number value`, naming the type it returned. Userdata joined in M3.2; no other type's truth
   reads `__bool`.
 - **`__index` and `__newindex`.** An index of a table that has a value for the key gives it;
   otherwise the table's `__index`, or for any other value its type's, is called with the object and
@@ -844,7 +844,7 @@ from the debug information and, once it reaches the host, a hint such as "did yo
 (ADR-0029: runtime errors with their source line, a caret, and a hint). The VM works out no hint
 while the script runs, so `pcall` and its cost don't change.
 
-Built in M2.20, as ADR-0056 decided (an error points at the value at fault, and its hint is
+Built in M2.15, as ADR-0056 decided (an error points at the value at fault, and its hint is
 gathered when it leaves the script). `crates/vm/src/vm/names.rs` finds the span with the variable,
 and `crates/vm/src/vm/hints.rs` holds the hints:
 
@@ -856,9 +856,9 @@ and `crates/vm/src/vm/hints.rs` holds the hints:
   [`compiler.md`](compiler.md#spans).
 - **When a hint is gathered.** `describe` asks for a hint only when the error leaves the script: no
   protected call is in progress, the running coroutine, if any, is one the host resumed, whose
-  error the host gets (M3.22), and no finalizer runs. It reads the failing frame, which still holds
+  error the host gets (M3.14), and no finalizer runs. It reads the failing frame, which still holds
   every value, before any frame is left, and changes nothing in the state but the count of work
-  units, which the code it reads adds to since M18.6. An error that `pcall`, a coroutine's `resume`,
+  units, which the code it reads adds to since M6.4. An error that `pcall`, a coroutine's `resume`,
   or a finalizer's warning catches costs only that test.
 - **The hints**, as `Hint`'s `Display` writes them:
   - `DidYouMean`, "did you mean `print`?", for a message that names a global, a field, or a
@@ -885,7 +885,7 @@ and `crates/vm/src/vm/hints.rs` holds the hints:
     tuple indexed out of range when the failing instruction's operand is one, not a table whose
     `__index` led to it.
 
-Built in M3.23, as ADR-0071 decided (the host's modules' cache, and `module 'x' not found` as an
+Built in M3.18, as ADR-0071 decided (the host's modules' cache, and `module 'x' not found` as an
 error kind that carries its hint): a native function can raise an error with a hint of its own.
 `NativeCall::error_leaves_script` tells whether an error it raised now would leave the script, by
 the test `describe` makes, and `NativeCall::did_you_mean(name, tables)` gives `DidYouMean` for the
@@ -896,11 +896,11 @@ raises `Error::ModuleNotFound { name, tried }` inside `Error::Runtime`, with its
 and the hint over the names of the host's modules. Its `Display` is `module 'x' not found`, then a
 colon and `tried`, the messages of `package`'s searchers, in a state with `package`. Otherwise
 `require` raises the message's string, as PUC-Rio's `luaL_error` does, so a script that catches the
-error sees the same message ([`stdlib.md`](stdlib.md#libraries)). Since M14.5, `Hint::Text` holds a
+error sees the same message ([`stdlib.md`](stdlib.md#libraries)). Since M4.4, `Hint::Text` holds a
 hint that a native function words itself, such as the one that names the `Cargo.toml` to change for
 a script crate that isn't listed.
 
-Built in M15.2, as ADR-0083 decided (Python's names get a hint of their own, before the closest
+Built in M5.2, as ADR-0083 decided (Python's names get a hint of their own, before the closest
 name): `Hint::Python` holds what Lunite has in place of a name that a Python programmer expects.
 When a message names a global from this table whose value is `nil`, its hint comes from the table,
 and the VM doesn't look for the closest name, which misleads: `len` is two edits from `set`.
@@ -915,12 +915,12 @@ and the VM doesn't look for the closest name, which misleads: `len` is two edits
 They are ordinary names, so a script that defines its own `len` calls it and gets no hint, and a
 field or a method named `len` gets the closest key of its table. The table is
 [`PythonName`](syntax.md#pythons-names-adr-0083) in `lunite-syntax`, because the compiler's
-undeclared-variable errors (M4.6) will read it too, and `lunite-compiler` doesn't depend on
-`lunite-vm`. A read of `True` that raises no error, such as `while True do`, gets no hint until M4.6
+undeclared-variable errors (M8.3) will read it too, and `lunite-compiler` doesn't depend on
+`lunite-vm`. A read of `True` that raises no error, such as `while True do`, gets no hint until M8.3
 makes it a compile error in every chunk (ADR-0086: Lunite is strict only), because the VM gathers a
 hint only for an error.
 
-Built in M15.4, as ADR-0084 decided (`RuntimeError` holds the frames an error left): the VM gathers
+Built in M5.4, as ADR-0084 decided (`RuntimeError` holds the frames an error left): the VM gathers
 a traceback of each error that reaches the host as a runtime error, in
 `crates/vm/src/vm/traceback.rs`, and `Vm::take_traceback` gives it to the host.
 
@@ -951,7 +951,7 @@ a traceback of each error that reaches the host as a runtime error, in
   as its source, and one walk of the loaded modules for the names of the functions that no Lua
   function called by a name.
 
-Built in M2.11, as ADR-0051 decided (the script checked in the VM's tests, protected calls as
+Built in M2.14, as ADR-0051 decided (the script checked in the VM's tests, protected calls as
 frames of the one loop, runtime errors kept typed, and `pcall` catching all but internal errors).
 `crates/vm/src/vm/protect.rs` holds protected calls and unwinding, and
 `crates/vm/src/vm/names.rs` the positions and names of errors. The code settled what the design
@@ -988,7 +988,7 @@ left open:
   to. An operator names the first operand at fault, PUC-Rio's choice, when a register holds it; a
   constant or an immediate operand isn't named. Lunite's own errors whose messages end with an
   operand's type name it too: `attempt to test membership in a number value (local 'c')` and
-  `attempt to perform bitwise operation on a float value (local 'f')`. Since M18.6, this search
+  `attempt to perform bitwise operation on a float value (local 'f')`. Since M6.4, this search
   counts a work unit for each 16 instructions or locals it reads, and an error one for each 64 bytes
   of the names and the message it copies, since a script can catch errors in a loop (ADR-0107).
 - **Protected calls.** A native function ends its call with a protected call through
@@ -1009,7 +1009,7 @@ left open:
   call to the host, and so do the limit errors ([Limits](#limits)). An error whose message has no
   room becomes the error of that refusal: the limit's, or `not enough memory` in place of any other
   message. That string always has a slot and a place in the intern table, and only its 17 bytes come
-  from the system (M18.7), so the value is `nil` only when the system refuses even those. PUC-Rio
+  from the system (M6.5), so the value is `nil` only when the system refuses even those. PUC-Rio
   keeps the string made in advance, which would add its bytes to every state.
 - **Message handlers.** `xpcall`'s handler runs as a frame above the frames the error stopped,
   before any of them is left, as PUC-Rio's `luaG_errormsg` calls it, and its first result is the
@@ -1043,11 +1043,11 @@ A Rust function can suspend the coroutine that called it, as `coroutine.yield` d
 coroutine that the host started with `pause_on_limit` pauses between two instructions when a
 call's instruction budget runs out, to go on in the next call (ADR-0037: scripts that wait on the
 host). A library call that runs out partway still stops with the limit error, and so does the
-memory limit. M3.22 built both, as the last bullets below describe.
+memory limit. M3.14 built both, as the last bullets below describe.
 
-Built in M2.12, as ADR-0053 decided (coroutines as states the one loop switches between, and plain
+Built in M2.16, as ADR-0053 decided (coroutines as states the one loop switches between, and plain
 calls from native functions). `crates/vm/src/vm/thread.rs` holds threads, `resume`, `yield`, and
-`close`, and `crates/vm/src/vm/native.rs` holds `NativeCall`, its requests, and plain calls. M3.8
+`close`, and `crates/vm/src/vm/native.rs` holds `NativeCall`, its requests, and plain calls. M3.13
 built the `coroutine` library on them, in `lunite-stdlib`, and added the main thread's object,
 the resumes of `coroutine.wrap`'s functions, and `is_yieldable`, as ADR-0065 decided (the main
 thread's object, and `wrap`'s resumes). The code settled what the design left open:
@@ -1077,7 +1077,7 @@ thread's object, and `wrap`'s resumes). The code settled what the design left op
   yielding native's call would have: a Lua caller's register, a protected call, a metamethod's
   instruction, or the coroutine's end. A yield, a return, or an error that ends the coroutine moves
   the values back, after `true` or `false`, as the resumer's native function's results.
-- **Room for a switch.** Since M18.7, a resume, a yield, and the end of a coroutine make all the
+- **Room for a switch.** Since M6.5, a resume, a yield, and the end of a coroutine make all the
   room that they need on the other thread's stack before they change anything. A refusal is then an
   ordinary error of the thread that asked for the switch, and no coroutine is left half switched. A
   coroutine that an error ends always ends, so that its error is handled once. When memory has run
@@ -1136,7 +1136,7 @@ thread's object, and `wrap`'s resumes). The code settled what the design left op
   calls before it pushes, calls, or asks again, or when it returns. A message handler that runs then
   doesn't see the Lua function in which the error was raised among its levels, though it sees those
   that called it. PUC-Rio Lua 5.5.1 shows both.
-- **The host's resumes.** Built in M3.22, with the choices of ADR-0066 (tasks run only from the
+- **The host's resumes.** Built in M3.14, with the choices of ADR-0066 (tasks run only from the
   host, and a pause holds a task's whole chain of coroutines), in `crates/vm/src/vm/task.rs`.
   `Vm::resume_coroutine(thread, arguments, on_limit)` resumes a coroutine as a call from the host,
   with an instruction budget of its own, as `Vm::call` runs a function, and ends with
@@ -1167,10 +1167,10 @@ The VM can call a hook on each new line, each call, each return, and every n ins
 breakpoints, which the interpreter checks only in functions that have one. A function with a
 breakpoint always runs interpreted.
 
-Built in M3.11 for the `debug` library, with the levels of a stack that `debug.getinfo`,
+Built in M3.19 for the `debug` library, with the levels of a stack that `debug.getinfo`,
 `debug.getlocal`, `debug.setlocal`, and `debug.traceback` read (ADR-0072: `debug` built on a list of
 native calls in progress, hooks run as plain calls, and the host shown as the main thread's last
-level). M10.1 builds the breakpoints. The code settled what the design left open:
+level). M16.1 builds the breakpoints. The code settled what the design left open:
 
 - Each thread keeps a list of the native functions whose calls are in progress: each one's stack
   slot, its function, what its return does, and the `__call` metamethods its call went through.
@@ -1213,7 +1213,7 @@ level). M10.1 builds the breakpoints. The code settled what the design left open
   `tail call`, `return`, `line`, or `count`, and the new line for `line`, as PUC-Rio's `hookf`
   calls it. It can't yield, no hook runs while a hook or a finalizer of its thread runs, and the
   201st nested call raises `C stack overflow`. The frame that runs waits in the list of suspended
-  frames while the hook runs, so the hook's level 2 is the function the event is for. Since M18.6,
+  frames while the hook runs, so the hook's level 2 is the function the event is for. Since M6.4,
   each call of a hook counts a work unit.
 - The call hook runs when a Lua function's frame starts and before a native function runs, the
   return hook before a function's results are placed, and the line and count hooks before each
@@ -1298,10 +1298,10 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   float hash against the values PUC-Rio Lua 5.5.1's code gives.
 - Invariant 2: the `interpreter` fuzz target, in `fuzz/src/interpreter.rs`, runs generated,
   edited, and mutated programs with the base library under an instruction limit and a memory
-  limit, twice in each state, and fails on a panic, a crash, a hang, or an internal error (M3.25).
-  Since M3.3 it opens the string library too (ADR-0060), since M3.6 the table library
-  (ADR-0062), and since M3.11 the `debug` library, so its programs can set hooks, which the loop
-  runs within the call's limits (ADR-0072). Since M3.12 the `chunk` fuzz target, in
+  limit, twice in each state, and fails on a panic, a crash, a hang, or an internal error (M3.6).
+  Since M3.7 it opens the string library too (ADR-0060), since M3.10 the table library
+  (ADR-0062), and since M3.19 the `debug` library, so its programs can set hooks, which the loop
+  runs within the call's limits (ADR-0072). Since M3.20 the `chunk` fuzz target, in
   `fuzz/src/chunk.rs`, runs every chunk the reader and the verifier accept in the same state, and
   fails on a panic, a crash, a hang, or a stale handle; the VM refuses a verified chunk that breaks
   a rule about what a register holds with `Error::InvalidCode` (ADR-0073).
@@ -1309,15 +1309,15 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   prototypes built by hand that break each rule of the verifier that the interpreter meets, and
   checks that each raises `Error::InvalidCode` or reads `nil`.
 - Invariant 3: `tests/conformance/tail_calls.lit`, once a task writes it for the conformance
-  runner, and a unit test that measures the frame count. Built in M2.8:
+  runner, and a unit test that measures the frame count. Built in M2.9:
   `a_chain_of_tail_calls_suspends_no_frame` in `crates/vm/src/vm.rs` runs a chain of 150 tail
   calls and checks that no frame waits, and
   `ten_million_tail_calls_in_a_loop_use_the_stack_of_one` in `crates/vm/tests/interpreter.rs`
   checks that a loop of 10,000,000 tail calls ends with the bytes of a loop of one.
 - Invariant 6: the conformance runner runs every script with specialization on and off and
-  compares both outputs and logs (M5.10).
+  compares both outputs and logs (M6.9).
 - Invariant 7: a property test builds strings and lists by `+` with and without other holders and
-  compares each result with a copy (M4.9).
+  compares each result with a copy (M8.1).
 - Invariant 8: `tests/conformance/errors.lit` prints each caught message, which stays its recorded
   output, and `crates/lunite/tests/hints.rs` checks that a script that catches an error sees its
   message alone. The same file checks the span of each kind of value at fault and of an error that
@@ -1335,7 +1335,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `crates/vm/src/hash.rs` check the same code run as SipHash-2-4 against the standard library's
   `SipHasher` and the SipHash paper's test vector, and SipHash-1-3 against CPython 3.12's hashes.
 - Invariant 11: `crates/vm/tests/tables.rs` builds a table with strings, tables, integers, floats,
-  booleans, and, since M2.8, Lua and native functions as keys in two states with one seed, and
+  booleans, and, since M2.9, Lua and native functions as keys in two states with one seed, and
   compares the orders `next` gives; another seed gives another order.
 - Invariant 13: `every_float_reads_back_from_its_text` in `crates/vm/src/number.rs` reads back the
   text of 20,000 floats spread over every exponent, and `floats_print_as_puc_rio_prints_them`
@@ -1362,7 +1362,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   metamethods that are Lua and native functions, ones that compare collections in turn, and one that
   raises an error, after which two more rounds end with the same bytes. It checks the charges, the
   collection log's names, the weak tables, and the limits of 2^31 values and 200 levels, and runs
-  the property test of [`language.md`](language.md#tests)'s invariant 10. Since M3.15 it also checks
+  the property test of [`language.md`](language.md#tests)'s invariant 10. Since M3.11 it also checks
   `Heap::list_insert`, `list_pop`, `list_clear`, `list_reverse`, `list_take` with `list_restore`,
   `set_remove`, `set_clear`, `set_is_subset`, and `set_operation`: their results, their errors on a
   stale handle or a member that can't be one, and the bytes the heap counts after each.
@@ -1382,7 +1382,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   replaced or cancelled, and as many arguments as fill the stack, with an overflow inside the call
   caught by it. Unit tests in
   `crates/vm/src/error.rs` check chunk names and each message's form.
-- Tracebacks, since M15.4: `crates/vm/tests/tracebacks.rs` checks which errors have frames and which
+- Tracebacks, since M5.4: `crates/vm/tests/tracebacks.rs` checks which errors have frames and which
   have none, what native functions that pass on, replace, or drop an error leave of them, the frames
   of a coroutine the host resumes and of a function without debug information, and a name cut at 200
   bytes. `crates/lunite/tests/tracebacks.rs` compares the frames with what `debug.traceback` gives
@@ -1398,10 +1398,10 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   across threads, a coroutine a collection frees, weak tables of threads, an internal error passing
   through to the host, plain calls nested 200 deep, positions inside a plain call, and the
   `<close>` variables of a failed plain call, with two rounds of each kind ending with the same
-  bytes. Since M3.8 they check the main thread's object, its status, its charge, and its memory
+  bytes. Since M3.13 they check the main thread's object, its status, its charge, and its memory
   limit, the refusals of a resume and a close of it, `is_yieldable` for each kind of thread, and
   wrapped resumes, with their values, the close of a coroutine an error ended, and the positions
-  they add or don't (ADR-0065). Since M3.22 they check the host's resumes and closes: each end of
+  they add or don't (ADR-0065). Since M3.14 they check the host's resumes and closes: each end of
   a resume, each refusal, an internal error, a pause and the statuses scripts see while a
   coroutine waits in one, the close of a paused coroutine and of the coroutines it resumed, and a
   coroutine the host resumed that closes itself. `crates/lunite/tests/tasks.rs` checks them
@@ -1411,52 +1411,52 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `Vm::load_text` with test-written native functions. It checks object IDs, their order and their 32
   bytes, freed with their objects whether the last reference goes or the loop collector frees them;
   the text of each kind of value, `__name`, and `__tostring` that returns a string, a number, or
-  another value, in `JOIN`, `REPR`, and `NativeCall::tostring`; since M3.15 the text of collections,
+  another value, in `JOIN`, `REPR`, and `NativeCall::tostring`; since M3.11 the text of collections,
   nested, holding themselves, holding values whose `__tostring` changes them, and nested past 200
   levels, with the work units and the room it takes; `load_text`'s chunk names, `_ENV`, and each
   kind of error; the registry; the sinks; the names `NativeCall::called_as` gives for a call, a tail
   call, a method, a field, a generic `for`'s iterator, and a metamethod; `NativeCall::index` through
   `__index` tables and functions, with its errors; `NativeCall::truth` with `__bool`; and
-  `NativeCall::error_value`. Since M3.6 it also checks `NativeCall::set_index` through `__newindex`
+  `NativeCall::error_value`. Since M3.10 it also checks `NativeCall::set_index` through `__newindex`
   tables, functions, and lists, with its errors; `NativeCall::length` of each type, through `__len`,
   and the room the name `__len` takes the first time; `NativeCall::less_than` and
   `NativeCall::equal` on numbers, strings, collections, and tables with metamethods, inside
   comparisons of lists too, and a comparison that an error stops, which leaves no level behind; and
   `NativeCall::can_push`. A unit test in `crates/vm/src/hash.rs` checks that the pivot bits are
-  SplitMix64's outputs after the third. Since M3.7, unit tests in `crates/vm/src/hash.rs` and
+  SplitMix64's outputs after the third. Since M3.12, unit tests in `crates/vm/src/hash.rs` and
   `crates/vm/src/heap.rs` check that `Heap::make_seed`'s key is the one SplitMix64 makes from the
   seed's complement, not the hash key, and that each seed is SipHash-1-3 of the count before it. Unit tests in `crates/vm/src/arena.rs` check the flag of an
   object ID beside the collector's field, and those in `crates/vm/src/number.rs` check
-  `Value::from_number_text` on each form of numeral. Since M3.3, `crates/vm/tests/natives.rs` checks
+  `Value::from_number_text` on each form of numeral. Since M3.7, `crates/vm/tests/natives.rs` checks
   a native function's values: kept between calls, counted at 16 bytes each, released when the
   function is freed or a value is set again, followed by the loop collector, refused when stale, and
   stopped at the memory limit; and `Heap::spend`, `Heap::work_left`, and `Heap::make_room` at their
-  limits (ADR-0060). Since M3.16, `crates/vm/tests/clock.rs` checks that a state starts with no
+  limits (ADR-0060). Since M3.15, `crates/vm/tests/clock.rs` checks that a state starts with no
   clock, that a native function reads the clock `Vm::set_clock` gave each time it asks, and that
   `Vm::set_clock` replaces the clock or takes it away; and unit tests in `crates/vm/src/clock.rs`
   check `SystemClock`'s whole seconds on both sides of the epoch, its time against the system's,
   and its processor time against the time since it was made.
-- `Vm::load_text_with`, since M3.19: the example in its docs checks that a name a chunk compiled
+- `Vm::load_text_with`, since M3.24: the example in its docs checks that a name a chunk compiled
   with `TopLevel::Globals` assigns is a global the next chunk reads, and
   `crates/lunite/tests/api.rs` checks it through `Chunk::top_level`.
-- Formatting, since M3.4: `crates/vm/tests/library.rs` also checks `FORMAT` and
+- Formatting, since M3.8: `crates/vm/tests/library.rs` also checks `FORMAT` and
   `NativeCall::format`: `__format` with its spec, empty for `{t:}`, and `tostring`'s text for a
   field and a `format` with no spec; each error with its position and variable; the order in
   which an f-string writes its fields, their side effects, and their IDs; the IDs of strings,
   lists, tuples, and sets, freed on both paths; and the work units and the memory a field counts
-  before it writes, so that even a text longer than any memory stops at a limit (M18.7).
+  before it writes, so that even a text longer than any memory stops at a limit (M6.5).
   `crates/vm/tests/hostile_code.rs` checks that a `FORMAT` whose spec register holds no string is
   invalid code. Unit tests in `crates/vm/src/format.rs` check each rule of the mini-language and
   each of its errors with the results CPython 3.12 gives, and those in `crates/vm/src/float.rs`
   check each notation of `format_float`, the choice between fixed and scientific notation, every
   digit of the subnormal numbers, and precisions past the exact digits.
-- Precompiled chunks, since M3.12: `crates/vm/tests/chunks.rs` dumps functions and loads them
+- Precompiled chunks, since M3.20: `crates/vm/tests/chunks.rs` dumps functions and loads them
   back with `Vm::load_binary`, and checks that they run as before, with fresh upvalues and the
   `_ENV` given; that a full chunk keeps the chunk's name and lines in errors, and a stripped one
   gives `?:-1:`; that every kind of constant survives and type hints don't; each refusal's message
   for each form of name; a verifier refusal; the source length; the memory limit for loading and
   for dumping; the switch; and that a chunk's prototypes share one name.
-- The owner of a function, since M14.5: `crates/vm/tests/owners.rs` checks that every function in a
+- The owner of a function, since M4.4: `crates/vm/tests/owners.rs` checks that every function in a
   chunk has the chunk's owner, wherever it is called from; that only a live Lua function takes one;
   whose owner a native function sees through other native functions, after a call that failed, and
   in a coroutine that holds no Lua function; and that a chunk of source text and a precompiled one
@@ -1465,7 +1465,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   hashes collide under a known seed and check the exact units each store, lookup, and interning
   counts, and those of keys that don't collide; unit tests in `crates/vm/src/table.rs` and
   `crates/vm/src/string.rs` check the units of each kind of probe.
-- [The work units](#limits) of every other operation, since M18.6:
+- [The work units](#limits) of every other operation, since M6.4:
   `crates/lunite/tests/work_units.rs` runs each on large data under a small limit, as
   [`sandbox.md`](sandbox.md#tests) describes for its invariant 11. Unit tests check the rates, in
   `crates/vm/src/work.rs`, and the units of each search through a function's code and locals, in
@@ -1482,7 +1482,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `crates/vm/tests/coroutines.rs` does the same inside a coroutine that the host resumes, and
   checks that a coroutine a limit stops is dead. Unit tests in `crates/vm/src/table.rs` check that
   a resize past the memory limit leaves the table as it was.
-- Invariant 22, since M18.7: `crates/vm/tests/chunks.rs` loads a chunk of five functions with a long
+- Invariant 22, since M6.5: `crates/vm/tests/chunks.rs` loads a chunk of five functions with a long
   constant each under every memory limit in steps of 8 bytes, and compares the bytes of the heap
   before and after each load that fails. `crates/vm/tests/coroutines.rs` runs resumes, yields,
   returns, errors, and closes under every such limit, checks the status of each coroutine
@@ -1490,7 +1490,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   coroutine whose error finds no room on the resumer's stack is dead.
   `crates/lunite/tests/memory_limits.rs` checks the bytes of the state after every operator and
   library function under many limits ([`sandbox.md`](sandbox.md#tests)).
-- [Debug hooks](#debug-hooks), since M3.11: `tests/conformance/debug.lit` prints the levels,
+- [Debug hooks](#debug-hooks), since M3.19: `tests/conformance/debug.lit` prints the levels,
   names, locals, upvalues, and hook events of the running thread and of coroutines against
   PUC-Rio's output, and `tests/extensions/debug.lit` where they differ on purpose, as
   [`stdlib.md`](stdlib.md#tests) lists. `crates/vm/tests/debug.rs` checks what no script reaches:

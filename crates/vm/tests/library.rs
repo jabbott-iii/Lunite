@@ -360,7 +360,7 @@ fn object_ids_count_from_one_in_the_order_they_are_asked_for() {
     ] {
         assert_eq!(heap.object_id(value), Ok(None));
     }
-    // A string and a collection have IDs too, which `string.format("%p")` writes (M3.4).
+    // A string and a collection have IDs too, which `string.format("%p")` writes (M3.8).
     let (string, list, tuple) = (
         heap.create_string(b"s").expect("a string"),
         heap.create_list(0).expect("a list"),

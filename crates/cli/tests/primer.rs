@@ -127,7 +127,7 @@ fn names_each_lua_habit_that_the_linter_will_find_in_library_positions() {
 #[test]
 fn names_each_python_habit_that_an_error_has_a_hint_for() {
     let spec = include_str!("../../../docs/specs/vm.md");
-    let names = code_in_column(table_after(spec, "\nBuilt in M15.2,"), 0);
+    let names = code_in_column(table_after(spec, "\nBuilt in M5.2,"), 0);
     assert_eq!(names, ["True", "False", "None", "len", "str", "range"]);
     let named = code_in_column(parts().1, 0);
     for name in names {

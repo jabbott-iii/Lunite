@@ -73,7 +73,7 @@ A code is never renamed, and a removed code's number is never reused. Each task 
 diagnostic adds its row to the registry below, in the same change.
 
 Each kind of lexical and syntax error in `lunite-syntax` has a `P` code of its own (the owner's
-choice, 2026-11-26), so a code can have a page of its own that explains it. Since M15.6, each code
+choice, 2026-11-26), so a code can have a page of its own that explains it. Since M5.6, each code
 in the registry has one, in `crates/cli/pages/codes/`, which `lunite explain` prints
 ([`cli.md`](cli.md#the-shape-of-a-code-page)), and each task that adds a diagnostic adds its page in
 the same change. The lexer's kinds come first, then the parser's, each in the order its enum lists
@@ -85,8 +85,8 @@ depends only on `lunite-json` (ADR-0082: what script crates leave open, settled)
 `Diagnostic` from `lunite-syntax`. Its `ManifestError` gives the number of the code, the message,
 the hint, the path of the crate's `Cargo.toml`, and the path of keys to the value at fault. The tool
 that reports it makes the `Diagnostic`, and finds the span of the key with `lunite-toml`, as
-`lunite run` and `sync` do ([`cli.md`](cli.md#script-crates-new-init-sync-and-run-adr-0082), M14.6).
-M6.3 adds the codes for `Lunite.toml`.
+`lunite run` and `sync` do ([`cli.md`](cli.md#script-crates-new-init-sync-and-run-adr-0082), M4.6).
+M12.3 adds the codes for `Lunite.toml`.
 
 ### Registry
 
@@ -120,24 +120,24 @@ M6.3 adds the codes for `Lunite.toml`.
 | `P0026` | `lua-not-equal` | `'~=' is not an operator: use '!=' to test inequality`: Lua's `~=`, with a fix that writes `!=` | M1.6 |
 | `P0027` | `lua-bitwise-xor` | `'~' is not a binary operator: use '^' for bitwise XOR`: Lua's binary `~`, with a fix that writes `^` | M1.6 |
 | `P0028` | `nesting-too-deep` | `C stack overflow`: blocks and expressions nested one level past the parser's limit of 197 levels | M1.8 |
-| `M0001` | `unknown-key` | `[package.metadata.lunite]` holds a key other than `exports`, such as `export` | M14.10 |
-| `M0002` | `wrong-type` | `[package.metadata.lunite]` isn't a table, or its `exports` isn't an array of strings | M14.10 |
-| `M0003` | `unknown-export` | `exports` names a module that the crate doesn't have | M14.10 |
-| `M0004` | `no-library` | A script crate has no Rust library, so nothing can depend on it | M14.10 |
-| `M0005` | `missing-lunite-package` | A script crate doesn't depend on `lunite-package` | M14.10 |
-| `M0006` | `incompatible-lunite` | A script crate depends on a version of `lunite-package` that isn't compatible with the tool's | M14.10 |
-| `M0007` | `optional-dependency` | A dependency on a script crate is optional | M14.10 |
-| `M0008` | `platform-dependency` | A dependency on a script crate is limited to some platforms | M14.10 |
-| `M0009` | `reserved-crate-name` | A script crate has the name of a standard library, such as `string` | M14.10 |
-| `M0010` | `reserved-dependency-name` | A script crate gives a script crate it depends on the name of a standard library | M14.10 |
-| `M0011` | `invalid-crate-name` | A script crate's name isn't a Lua name | M14.10 |
-| `M0012` | `invalid-dependency-name` | The name a script crate gives a script crate it depends on isn't a Lua name | M14.10 |
-| `M0013` | `duplicate-dependency-name` | A script crate uses one name for two crates: for two dependencies, or for a dependency and itself | M14.10 |
-| `M0014` | `duplicate-crate-name` | Two script crates of one workspace have one name | M14.10 |
-| `M0015` | `duplicate-module` | Two files hold one module, such as `src/a.lit` and `src/a/init.lit` | M14.10 |
-| `M0016` | `module-name-too-long` | A module's name is longer than the limit, 256 bytes by default | M14.10 |
-| `M0017` | `too-many-modules` | A script crate holds more modules than the limit, 10,000 by default | M14.10 |
-| `M0018` | `too-many-crates` | A project uses more script crates than the limit, 10,000 by default | M14.10 |
+| `M0001` | `unknown-key` | `[package.metadata.lunite]` holds a key other than `exports`, such as `export` | M4.5 |
+| `M0002` | `wrong-type` | `[package.metadata.lunite]` isn't a table, or its `exports` isn't an array of strings | M4.5 |
+| `M0003` | `unknown-export` | `exports` names a module that the crate doesn't have | M4.5 |
+| `M0004` | `no-library` | A script crate has no Rust library, so nothing can depend on it | M4.5 |
+| `M0005` | `missing-lunite-package` | A script crate doesn't depend on `lunite-package` | M4.5 |
+| `M0006` | `incompatible-lunite` | A script crate depends on a version of `lunite-package` that isn't compatible with the tool's | M4.5 |
+| `M0007` | `optional-dependency` | A dependency on a script crate is optional | M4.5 |
+| `M0008` | `platform-dependency` | A dependency on a script crate is limited to some platforms | M4.5 |
+| `M0009` | `reserved-crate-name` | A script crate has the name of a standard library, such as `string` | M4.5 |
+| `M0010` | `reserved-dependency-name` | A script crate gives a script crate it depends on the name of a standard library | M4.5 |
+| `M0011` | `invalid-crate-name` | A script crate's name isn't a Lua name | M4.5 |
+| `M0012` | `invalid-dependency-name` | The name a script crate gives a script crate it depends on isn't a Lua name | M4.5 |
+| `M0013` | `duplicate-dependency-name` | A script crate uses one name for two crates: for two dependencies, or for a dependency and itself | M4.5 |
+| `M0014` | `duplicate-crate-name` | Two script crates of one workspace have one name | M4.5 |
+| `M0015` | `duplicate-module` | Two files hold one module, such as `src/a.lit` and `src/a/init.lit` | M4.5 |
+| `M0016` | `module-name-too-long` | A module's name is longer than the limit, 256 bytes by default | M4.5 |
+| `M0017` | `too-many-modules` | A script crate holds more modules than the limit, 10,000 by default | M4.5 |
+| `M0018` | `too-many-crates` | A project uses more script crates than the limit, 10,000 by default | M4.5 |
 
 ## Output formats
 
@@ -153,7 +153,7 @@ Built in M1.10 as described here, in `crates/cli/src/text.rs`, for `lunite parse
 takes three lines: its place, severity, code, and message, in the `file:line:column:` shape that
 editors and terminals turn into a link; the source line its span starts on; and a caret under each
 character of the span on that line, or one caret where an empty span is, such as the end of the
-source. Since M15.1, each of its notes follows on a line of its own, after `= hint:`, with the `=`
+source. Since M5.1, each of its notes follows on a line of its own, after `= hint:`, with the `=`
 under the bars.
 
 ```text
@@ -184,7 +184,7 @@ main.lit:3:6: error[P0016]: syntax error near 'b'
   as a message's are.
 
 `lunite run` and the prompt show a syntax error that keeps a chunk from compiling as they show a
-runtime error, below, since M15.1: PUC-Rio's message first, then the place, the source line, the
+runtime error, below, since M5.1: PUC-Rio's message first, then the place, the source line, the
 carets, and the notes, with no code or severity.
 
 ```text
@@ -197,11 +197,11 @@ lunite: main.lit:4: 'then' expected near 'end'
 
 Runtime errors from a running script aren't diagnostics. They keep PUC-Rio Lua 5.5.1's wording,
 because scripts match on them, and they have no code or severity. The `lunite` command prints
-them in the text format all the same, and the debugger will from M10.3 (ADR-0029: runtime errors
+them in the text format all the same, and the debugger will from M16.3 (ADR-0029: runtime errors
 with their source line, a caret, and a hint). `lunite::RuntimeError` gives them the location and
 the hint ([`lunite.md`](lunite.md#the-minimal-api)).
 
-Built in M2.21 as described here, in `render_details` in `crates/cli/src/text.rs`, for
+Built in M2.20 as described here, in `render_details` in `crates/cli/src/text.rs`, for
 `lunite run`. A runtime error takes up to five lines:
 
 ```text
@@ -228,15 +228,15 @@ it has: its message alone, or its message and then its hint, after two spaces.
 
 ### The JSON format
 
-Built in M15.5 as described here, in `crates/cli/src/json.rs`, for `lunite run` and `lunite parse`
+Built in M5.5 as described here, in `crates/cli/src/json.rs`, for `lunite run` and `lunite parse`
 (ADR-0084: the errors of `run` as JSON on standard error). `lunite check` will reuse its writer
-(M6.10), and since M15.8 `lunite test` writes an object for each test, on standard output. Each
+(M12.10), and since M5.9 `lunite test` writes an object for each test, on standard output. Each
 object is on one line, which ends with a line feed. Its `type` says what it reports:
 
 - `diagnostic`: a problem that has a code, such as a syntax error
 - `error`: any other error that stopped a script, such as a runtime error
 - `limit`: a limit that stopped a script
-- `test`: how a test of `lunite test` ended (M15.8)
+- `test`: how a test of `lunite test` ended (M5.9)
 
 The names and meanings of the fields are stable, so a program can rely on them. A later version may
 add a field, so a program ignores each one it doesn't know.
@@ -377,13 +377,13 @@ sinks = ["game.run_command"]
 ```
 
 - `P`, `C`, and `M` codes are always errors, so a `[lints]` entry for one is itself an error.
-- `lunite-analysis` reads the file with `lunite-toml` in M6.3, and each tool's spec lists the
+- `lunite-analysis` reads the file with `lunite-toml` in M12.3, and each tool's spec lists the
   settings it adds. Command-line flags override the file.
 
 ## Invariants
 
 1. Every code a tool emits is in the registry, and no two rows share a code. Each row has
-   a page that `lunite explain` prints, and each page a row (M15.6).
+   a page that `lunite explain` prints, and each page a row (M5.6).
 2. Every diagnostic's span lies inside its file.
 3. JSON Lines output parses with `lunite-json`, one object per line, and SARIF output is a valid
    SARIF 2.1.0 log.
@@ -399,15 +399,15 @@ sinks = ["game.run_command"]
   error with the `P` rows of the registry, in order. One in `crates/package/src/metadata/error.rs`
   does the same for the `M` codes of script crates. In `crates/cli/tests/explain.rs`, a test
   compares the names of the pages with the registry, and others check that the code on each page
-  gives the page's code (M15.6).
+  gives the page's code (M5.6).
 - Invariant 2: a property test runs every tool on generated programs, valid and broken, and checks
   each span.
 - Invariant 3: tests parse the JSON Lines output with `lunite-json`, and check SARIF logs for the
-  fields that SARIF 2.1.0 requires. Since M15.5, unit tests in `crates/cli/src/json.rs` check every
+  fields that SARIF 2.1.0 requires. Since M5.5, unit tests in `crates/cli/src/json.rs` check every
   field of each type of object, and that 256 generated messages, made of control characters, line
   separators, and bytes that aren't UTF-8, each give one line that reads back as the same text.
 - Invariant 4: tests cover each comment form, a suppression of an absent code, and a suppression
   of a `P` code.
 - Invariant 5: hostile-input tests in `lunite-analysis` give files with unknown keys, values of the
   wrong type, a `[package]` table, and `[lints]` entries for `P`, `C`, and `M` codes, and expect
-  each exact diagnostic (M6.3).
+  each exact diagnostic (M12.3).

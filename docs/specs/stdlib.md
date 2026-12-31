@@ -12,11 +12,11 @@ and [`sandbox.md`](sandbox.md) (granted libraries, `os.exit`, and file access), 
 standard clock, which counts the wall time since the state was made ([Libraries](#libraries);
 ADR-0067), and object IDs where PUC-Rio prints addresses
 ([Object IDs in output](#object-ids-in-output)). Every function whose work grows with its arguments
-counts it against the instruction limit ([Work units](#work-units)). M2.13 built the base library,
-M3.3 to M3.5 the string library apart from `dump` and `join`, M3.6 the table library, M3.7 the
-`math` and `utf8` libraries, M3.8 the `coroutine` library, and M3.15 the `list`, `tuple`, and `set`
-libraries and `string.join`, M3.9 the `io` and `os` libraries, `dofile`, and `loadfile`, M3.10 the
-`package` library and `require`, M3.11 the `debug` library, and M3.12 `string.dump` and the reading
+counts it against the instruction limit ([Work units](#work-units)). M2.17 built the base library,
+M3.7 to M3.9 the string library apart from `dump` and `join`, M3.10 the table library, M3.11 the
+`list`, `tuple`, and `set` libraries and `string.join`, M3.12 the `math` and `utf8` libraries, M3.13
+the `coroutine` library, M3.16 the `io` and `os` libraries, `dofile`, and `loadfile`, M3.17 the
+`package` library and `require`, M3.19 the `debug` library, and M3.20 `string.dump` and the reading
 of precompiled chunks.
 
 ## Why port behavior and never code
@@ -29,7 +29,7 @@ it does, and its conformance scripts then prove the Rust version does the same.
 
 ## A library that no script changes (ADR-0098)
 
-Today a script can replace a library function for all code in its state. M18.2 makes the library
+Today a script can replace a library function for all code in its state. M6.10 makes the library
 read-only (ADR-0098): a write to a library's table, to the metatable that gives a type its methods,
 or to a global that names the library raises an error. In `package`, `path`, `preload`, `searchers`,
 and `loaded` stay writable, except the entries of `loaded` that hold the library. The host can still
@@ -49,14 +49,14 @@ nothing:
   is what they are for, and `tonumber` still reads a number from a string.
 
 Argument numbers in messages still count from 1, so `#1` is the first argument. A helper module,
-`crates/stdlib/src/arguments.rs` since M2.13, gives every library the same checks, so the wording
+`crates/stdlib/src/arguments.rs` since M2.17, gives every library the same checks, so the wording
 can't drift between them. Its `argument_error`, public since M3.1, makes the error for one argument
 of a native function's call, so the embedding API's Rust functions word their argument errors the
 same way. An argument error is an error value: the string of its message, with the
 chunk and line of the Lua function that called the library function before it, as PUC-Rio's
 `luaL_error` writes them, such as `main.lit:3: bad argument #1 to 'select' (number expected, got
 string)`, and with none when a native function or the host called it, as `pcall(select, "x")` does
-(ADR-0054: M2.13's choices). The message in the parentheses says what was wrong:
+(ADR-0054: M2.17's choices). The message in the parentheses says what was wrong:
 
 | Argument | Message |
 | :- | :- |
@@ -82,9 +82,9 @@ arguments, which PUC-Rio's message calls `bad extra argument #1`.
 A function whose work grows with its arguments counts that work against the instruction limit,
 before it starts wherever it knows the work's size first. [`sandbox.md`](sandbox.md#work-units)
 lists the units of each library, and [Libraries](#libraries) below gives the rules of each function.
-M3.3 to M3.15 built the counts of the functions that go through bytes or elements, and M18.6 those
-of the rest (ADR-0107: one work unit for each 64 bytes in the VM, and one for each byte in the
-library). Four rules hold in every library:
+M3 built the counts of the functions that go through bytes or elements, and M6.4 those of the rest
+(ADR-0107: one work unit for each 64 bytes in the VM, and one for each byte in the library). Four
+rules hold in every library:
 
 - A function that copies a string, or reads a whole one, counts a work unit for each of its bytes: a
   name, a mode, a list of options, a message, or a command, even where it needs only the start. Text
@@ -93,7 +93,7 @@ library). Four rules hold in every library:
   lookup, a comparison, and a collection. Each call that it makes counts one unit.
 - An argument error whose function no call names searches the loaded libraries for one, and counts a
   unit for each key it looks at.
-- In a task made to pause, the functions that began to count in M18.6 finish near the end of a
+- In a task made to pause, the functions that began to count in M6.4 finish near the end of a
   slice, because they count with `NativeCall::spend`. Those that counted before count with
   `Heap::spend`, which ends the task ([`sandbox.md`](sandbox.md#tasks-that-pause)).
 
@@ -101,9 +101,9 @@ library). Four rules hold in every library:
 
 The state counts a function's result, as it counts every object, but not the buffers that the
 function fills while it works. A script decides how long most of them are, so a function checks them
-against the memory limit itself. M3.2 to M3.15 built that for the functions that build long strings
-or move many values, and M18.7 for the rest (ADR-0109: a state's process takes at most 3 times its
-memory limit). Four rules hold in every library:
+against the memory limit itself. M3 built that for the functions that build long strings or move
+many values, and M6.5 for the rest (ADR-0109: a state's process takes at most 3 times its memory
+limit). Four rules hold in every library:
 
 - A function makes room for a buffer before it fills it, and holds the buffer while a script's code
   runs, as [`memory.md`](memory.md#what-the-memory-limit-counts) describes. So `gsub` holds its
@@ -174,12 +174,13 @@ Pattern capture numbers, stack levels, line numbers, `file:seek` offsets, and th
 | `debug` | Every function in §6.10, working on Lunite's frames, locals, and upvalues, with locals, upvalues, and user values counted from 0; `upvalueid` returns an integer ID; hooks run as plain calls (ADR-0072: `debug` on a list of native calls in progress) |
 | `list`, `tuple`, and `set` | The methods of [Lists, tuples, and sets](#lists-tuples-and-sets) |
 
-Built in M2.13 as `lunite_stdlib::open_base`, which puts the base library in a state, with every
-base function but `dofile` and `loadfile`, which M3.9 built into `open_io`, under the file access
-policy, as the paragraph on `io` and `os` below says (ADR-0054); M3.4 built `format`, as [Formatted strings](#formatted-strings) says. M2.14 built `set`
-in it ahead of M3.15 (ADR-0055: `set` built for the scripts that need it), and M3.15 moved it to
-the `set` library, as [Lists, tuples, and sets](#lists-tuples-and-sets) says (ADR-0063: callable
-collection libraries). The code settled what the design left open:
+Built in M2.17 as `lunite_stdlib::open_base`, which puts the base library in a state, with every
+base function but `dofile` and `loadfile`, which M3.16 built into `open_io`, under the file access
+policy, as the paragraph on `io` and `os` below says (ADR-0054); M3.8 built `format`, as [Formatted
+strings](#formatted-strings) says. M2.18 built `set` in it ahead of M3.11 (ADR-0055: `set` built for
+the scripts that need it), and M3.11 moved it to the `set` library, as [Lists, tuples, and
+sets](#lists-tuples-and-sets) says (ADR-0063: callable collection libraries). The code settled what
+the design left open:
 
 - `load` compiles text with the VM's `Vm::load_text`, and reads a precompiled chunk, one that
   starts with the byte 27, with `Vm::load_binary`, as [`bytecode.md`](bytecode.md#chunk-format)
@@ -187,14 +188,14 @@ collection libraries). The code settled what the design left open:
   `Vm::set_binary_chunks` (ADR-0073: precompiled chunks only when the host grants them). Without
   the grant, `load` reads text only, whatever its mode: a precompiled chunk gives
   `attempt to load a binary chunk (mode is 't')`, naming the mode it was given, `bt` by default,
-  without its `b`, as M2.13 built it (ADR-0054). A chunk the reader or the verifier refuses gives
+  without its `b`, as M2.17 built it (ADR-0054). A chunk the reader or the verifier refuses gives
   `nil` and `<name>: bad binary format (<why>)`, the name without its first `@` or `=`, or
   `binary string` for a name that starts with the byte 27, as PUC-Rio's `luaU_undump` names it,
   so `load(c)` of a damaged chunk `c` names the chunk `binary string`. A function loaded from a
   chunk gets fresh upvalues, the first the globals or `env`, whatever its name, and the others
   `nil`, as in PUC-Rio. A reader's error, and `reader function must return a string` for a
   piece that isn't a string, a number included, become `load`'s `nil` and message, as in PUC-Rio.
-  Since M3.2, `load` stops calling a reader once its pieces pass the state's source length, so a
+  Since M3.5, `load` stops calling a reader once its pieces pass the state's source length, so a
   reader that never ends gives `nil` and `source of 18 bytes is longer than the limit of 16 bytes`
   under a limit of 16 bytes with pieces of 2, as a string too long does. A limit's error inside
   `load`, such as the memory limit's when reading the source would pass it, passes `load` to the
@@ -208,18 +209,18 @@ collection libraries). The code settled what the design left open:
   and raises `'__tostring' must return a string` for anything else.
 - `collectgarbage` returns `fail` for every option inside a finalizer, and -1 for `param`, as
   PUC-Rio Lua 5.5.1's `lua_gc` makes it; a parameter's value above 4,294,967,295 is stored as that.
-- Since M3.15, `ipairs` gives every position of a list or a tuple from 0 to `#xs - 1` with its
+- Since M3.11, `ipairs` gives every position of a list or a tuple from 0 to `#xs - 1` with its
   element, `nil` included, reading each element as it is when its turn comes, as `for v in xs`
   does, and `pairs` of a list or a tuple without a `__pairs` gives the same as `ipairs`
   (ADR-0063). A set has no positions, so `pairs` gives it `next`, which takes tables only, as for
   any other value. `rawlen` gives a collection's length, and `tostring` writes a collection as
   [Lists, tuples, and sets](#lists-tuples-and-sets) says.
 
-Built in M3.3 as `lunite_stdlib::open_string`, which puts the string library in a state with
-`string.byte` through `string.upper`, apart from `dump` and `join`. M3.4 added `format` in its
-place in PUC-Rio's order, as [Number formatting](#number-formatting) says, M3.5 added `pack`,
-`packsize`, and `unpack` after `upper`, as [Packing binary data](#packing-binary-data) says, M3.15
-added `join` after them, as [Lists, tuples, and sets](#lists-tuples-and-sets) says, and M3.12
+Built in M3.7 as `lunite_stdlib::open_string`, which puts the string library in a state with
+`string.byte` through `string.upper`, apart from `dump` and `join`. M3.8 added `format` in its
+place in PUC-Rio's order, as [Number formatting](#number-formatting) says, M3.9 added `pack`,
+`packsize`, and `unpack` after `upper`, as [Packing binary data](#packing-binary-data) says, M3.11
+added `join` after them, as [Lists, tuples, and sets](#lists-tuples-and-sets) says, and M3.20
 added `dump` last, in a state whose host grants precompiled chunks.
 It sets the table `string` in the table of globals and in the registry's `_LOADED`, and gives
 strings a metatable whose `__index` is that table, so `s:upper()` calls `string.upper(s)`, as
@@ -254,7 +255,7 @@ converts to a number (ADR-0023). The code settled what the design left open:
   the function's prototypes take, before it copies them and writes the chunk, and counts a work
   unit for each byte of the chunk. A state has `dump` only when its host grants precompiled
   chunks with `Vm::set_binary_chunks`, which `lunite`'s `Libraries::BINARY_CHUNKS` sets since
-  M3.13 (ADR-0073, ADR-0074).
+  M3.21 (ADR-0073, ADR-0074).
 - `gmatch`'s iteration function is a native function that keeps the subject, the pattern, where
   the next search starts, and where the last match ended in its values (ADR-0060). A `^` at the
   start of its pattern is a byte to match, as in PUC-Rio.
@@ -266,7 +267,7 @@ converts to a number (ADR-0023). The code settled what the design left open:
   costs the length of the class's text in the pattern, so 1 for `x`, 2 for `%a`, and the whole of
   `[...]`; a byte that `%b` reads or a back reference compares; a byte that a plain search
   compares; and a byte of the pattern that `find` reads to see whether it holds a special byte.
-  Since M18.6, a `[...]` that never closes counts each byte to the pattern's end, and `gsub` one
+  Since M6.4, a `[...]` that never closes counts each byte to the pattern's end, and `gsub` one
   unit for each `%` of a replacement string at each match, which may add no byte (ADR-0107). `pack`,
   `packsize`, and `unpack` count the units that [Packing binary data](#packing-binary-data) lists.
   The matcher stops when its steps would pass the work units left, so a backtracking pattern stops
@@ -274,7 +275,7 @@ converts to a number (ADR-0023). The code settled what the design left open:
   the buffer under the memory limit first, as the heap's own allocations do
   ([`memory.md`](memory.md#schedule)).
 
-Built in M3.6 as `lunite_stdlib::open_table`, which puts the table library in a state, with
+Built in M3.10 as `lunite_stdlib::open_table`, which puts the table library in a state, with
 `concat`, `create`, `insert`, `pack`, `unpack`, `remove`, `move`, and `sort`, in PUC-Rio's order,
 in the table `table`, which it sets in the table of globals and in the registry's `_LOADED`, as
 PUC-Rio's `luaopen_table` does. Each function is a port of PUC-Rio Lua 5.5.1's `ltablib.c`. The
@@ -316,7 +317,7 @@ work units for each element, and lengths that must be integers):
   holds the next power of two of `nrec`, before it starts the work wherever it knows the work's
   size first. `sort` counts each read and write as it makes it.
 
-Built in M3.7 as `lunite_stdlib::open_math`, which puts the math library in a state, with `abs`
+Built in M3.12 as `lunite_stdlib::open_math`, which puts the math library in a state, with `abs`
 through `type` in PUC-Rio's order, then `pi`, `huge`, `maxinteger`, `mininteger`, `random`, and
 `randomseed`, in the table `math`, which it sets in the table of globals and in the registry's
 `_LOADED`, as PUC-Rio's `luaopen_math` does. Each function is a port of PUC-Rio Lua 5.5.1's
@@ -357,7 +358,7 @@ through `type` in PUC-Rio's order, then `pi`, `huge`, `maxinteger`, `mininteger`
   `randomseed` returns gives away neither the hash key nor `table.sort`'s pivots
   ([`vm.md`](vm.md)).
 
-Built in M3.7 as `lunite_stdlib::open_utf8`, which puts the `utf8` library in a state, with
+Built in M3.12 as `lunite_stdlib::open_utf8`, which puts the `utf8` library in a state, with
 `offset`, `codepoint`, `char`, `len`, `codes`, and `charpattern`, in the table `utf8`, which it sets
 in the table of globals and in the registry's `_LOADED`, as PUC-Rio's `luaopen_utf8` does. Each
 function is a port of PUC-Rio Lua 5.5.1's `lutf8lib.c`. The code settled what the design left open
@@ -394,7 +395,7 @@ function is a port of PUC-Rio Lua 5.5.1's `lutf8lib.c`. The code settled what th
   memory limit. A scan that can't know its length first stops after the units left, so a long run
   of continuation bytes stops at the instruction limit.
 
-Built in M3.8 as `lunite_stdlib::open_coroutine`, which puts the `coroutine` library in a state,
+Built in M3.13 as `lunite_stdlib::open_coroutine`, which puts the `coroutine` library in a state,
 with `create`, `resume`, `running`, `status`, `wrap`, `yield`, `isyieldable`, and `close`, in
 PUC-Rio's order, in the table `coroutine`, which it sets in the table of globals and in the
 registry's `_LOADED`, as PUC-Rio's `luaopen_coroutine` does. Each function is a port of PUC-Rio Lua
@@ -424,7 +425,7 @@ registry's `_LOADED`, as PUC-Rio's `luaopen_coroutine` does. Each function is a 
   limits of the host's call that resumed it, as the main thread's do
   ([`sandbox.md`](sandbox.md#limits)).
 
-Built in M3.9 as `lunite_stdlib::open_io` and `open_os` (ADR-0068: interim options that grant
+Built in M3.16 as `lunite_stdlib::open_io` and `open_os` (ADR-0068: interim options that grant
 `io` and the rest of `os`, the standard streams through the host, local time from the clock, and
 `os.exit` as an error). `open_io` takes a file access policy, a `FileAccess`, and puts the `io`
 library in a state: `close`, `flush`, `input`, `lines`, `open`, `output`, `popen`, `read`,
@@ -435,7 +436,7 @@ does. A file handle is a userdata whose metatable, `FILE*` in the registry, give
 `__tostring`. `open_io` also sets the base functions `dofile` and `loadfile`, under the same
 policy. `open_os` takes an `Os`, `Os::Time` for `clock`, `date`, `difftime`, and `time`,
 `Os::System` for `execute`, `exit`, `getenv`, `remove`, `rename`, `setlocale`, and `tmpname`, which
-M3.13 added so that a host grants each part with a flag of its own (ADR-0074), or `Os::All` for
+M3.21 added so that a host grants each part with a flag of its own (ADR-0074), or `Os::All` for
 every function of §6.9, and the policy that `remove`, `rename`, `tmpname`, and `execute` follow.
 Each function is a port of PUC-Rio Lua 5.5.1's `liolib.c`, `loslib.c`, or `luaL_loadfilex`, and
 returns what PUC-Rio's returns, on x86-64 Linux with glibc, apart from the differences below. The
@@ -453,7 +454,7 @@ code settled what the design left open:
   script writes reaches the host in order; `io.stderr` writes to the error sink, and `io.stdin`
   reads from the input source ([`lunite.md`](lunite.md#the-api)). Each is a file that can't
   be closed, `cannot close standard file`, nor moved in, `Illegal seek`. Without a sink, what is
-  written is dropped, and without an input source, a read finds the end of the file. Since M3.18,
+  written is dropped, and without an input source, a read finds the end of the file. Since M3.26,
   an output sink that stops the script stops `print` and each write to `io.stdout` at the piece
   it stopped on, with the VM's `Error::Stopped` (ADR-0079: an output sink may stop the script).
 - The system's errors are what PUC-Rio's `luaL_fileresult` returns: `nil`, the message, after the
@@ -499,7 +500,7 @@ code settled what the design left open:
 - `io.tmpfile` and `os.tmpname` make a file named `lua_` and six letters and digits, as `mkstemp`
   names one, in the system's directory for temporary files, drawn from `Heap::make_seed`.
   `io.tmpfile` removes its name at once, and `os.tmpname` raises
-  `unable to generate a unique filename` after 100 names that files already have. Since M18.7,
+  `unable to generate a unique filename` after 100 names that files already have. Since M6.5,
   `os.tmpname` removes its file again when the file's name has no room under the memory limit.
 - `loadfile` and `dofile` read a chunk as `luaL_loadfilex` does: past a byte order mark and a first
   line that starts with `#`, which keeps the lines' numbers, and past that line's line feed when a
@@ -534,15 +535,15 @@ code settled what the design left open:
 - Each function counts a work unit for each byte it reads, skips, or writes, and makes room under
   the memory limit for a result before it grows, as ADR-0060 (every string function counts the work
   it does) has the string functions do. A read that waits on a pipe or on the host's input source
-  isn't counted while it waits, so the instruction limit can't stop it (ADR-0068). Since M18.6, each
+  isn't counted while it waits, so the instruction limit can't stop it (ADR-0068). Since M6.4, each
   byte of a file's name, a mode, or a command counts one too, as do the bytes of a variable's name
   and value in `os.getenv`. `os.date` counts one for each byte it writes, or for each two bytes of
   its format when those are more, because a conversion that writes nothing takes two bytes
   (ADR-0107).
 
-Built in M3.10 as `lunite_stdlib::open_package`, which takes a `Loader` and puts the `package`
+Built in M3.17 as `lunite_stdlib::open_package`, which takes a `Loader` and puts the `package`
 library and the global `require` in a state (ADR-0070: the host's loader, the default path, and two
-searchers). M3.23 gives a state without `package` a `require` of its own, as the host's modules
+searchers). M3.18 gives a state without `package` a `require` of its own, as the host's modules
 below describe. `open_package` sets the table `package` in the table of
 globals and in the registry's `_LOADED`, as PUC-Rio's `luaopen_package` does, with `loaded`, which
 is the registry's `_LOADED`; `preload`, the registry's `_PRELOAD`; `path`, `cpath`, `config`,
@@ -595,17 +596,17 @@ differences below. The code settled what the design left open:
 - `require` and `package.searchpath` count a work unit for each byte they compare or make while
   they build the names of the files and the message of the files they tried, and make room under
   the memory limit before each name grows; `require` counts one for each searcher it tries, and
-  the Lua searcher one for each byte it reads, as `loadfile` does (ADR-0060). Since M18.6, each byte
+  the Lua searcher one for each byte it reads, as `loadfile` does (ADR-0060). Since M6.4, each byte
   of the name and the path, and of what a searcher says, counts one too, and a module's source
   counts once more when it is compiled (ADR-0107).
 
-The host's modules, which `require` finds before any other, were built in M3.23 as
+The host's modules, which `require` finds before any other, were built in M3.18 as
 `lunite_stdlib::add_module`, `add_source_module`, and `open_require`, which `Lua::add_module` and
 `Lua::add_source_module` call ([`sandbox.md`](sandbox.md#modules); ADR-0036: modules a host adds
 for `require`; ADR-0071: their cache, and the error of a module not found):
 
 - `open_require` puts the global `require` in a state without `package`. It finds the host's
-  modules, and since M14.5 those of its script crates, and no others, so any other name raises
+  modules, and since M4.4 those of its script crates, and no others, so any other name raises
   `module 'x' not found`, with no colon after it. `open_package` puts in a `require` that looks
   through `package` after them.
 - The first module the host adds makes the registry's table `_HOST_MODULES`, so a state without
@@ -631,7 +632,7 @@ for `require`; ADR-0071: their cache, and the error of a module not found):
   `luaL_error` does, so a script that catches it sees the same message.
 
 The modules of script crates, which `require` finds after the host's and before those of `package`,
-were built in M14.5 in `crates/stdlib/src/resolver.rs`
+were built in M4.4 in `crates/stdlib/src/resolver.rs`
 ([`package.md`](package.md#how-a-state-uses-the-graph); ADR-0081: Lunite packages are Rust crates,
 managed by Cargo):
 
@@ -652,7 +653,7 @@ managed by Cargo):
 - `host_modules` lists the names of the host's modules, in byte order, so that the `lunite` crate
   can refuse a graph with a crate that one of them would hide.
 
-Built in M3.11 as `lunite_stdlib::open_debug`, which puts the `debug` library in a state, with
+Built in M3.19 as `lunite_stdlib::open_debug`, which puts the `debug` library in a state, with
 its 16 functions, in PUC-Rio's order, in the table `debug`, which it sets in the table of globals
 and in the registry's `_LOADED`, as PUC-Rio's `luaopen_debug` does. Each function is a port of
 PUC-Rio Lua 5.5.1's `ldblib.c`, and `traceback` of `luaL_traceback`, built on the VM's levels and
@@ -672,7 +673,7 @@ the main thread's last level):
   gives the name of fixed parameter n, or `nil`. `getuservalue` and `setuservalue` take user
   value 0 when they're given no number, where PUC-Rio takes 1; a number past the userdata's user
   values, or below 0, gives `nil` and changes nothing, as `Heap::user_value` and
-  `Heap::set_user_value` report one a userdata lacks (M3.26).
+  `Heap::set_user_value` report one a userdata lacks (M3.2).
 - `getinfo` fills each option's fields in PUC-Rio's order, so its table's keys come in PUC-Rio's
   order. `source` is the whole chunk name `load` was given, and `short_src` at most 59 bytes of it,
   as PUC-Rio's `luaO_chunkid` writes it. `linedefined` and `lastlinedefined` are the lines of
@@ -706,9 +707,9 @@ the main thread's last level):
   which differ from PUC-Rio's where Lunite adds one, so a count hook can run at another point.
 - `getmetatable` and `setmetatable` reach a metatable that `__metatable` protects, and
   `setmetatable` of a value that isn't a table or a userdata sets its type's metatable, as
-  `Heap::metatable` and `Heap::set_metatable` do (M2.10). `getregistry` returns `Vm::registry`,
+  `Heap::metatable` and `Heap::set_metatable` do (M2.11). `getregistry` returns `Vm::registry`,
   with `_LOADED`, the base library's `_NEXT` and `_IPAIRS`, and `_HOST_MODULES` once the host adds
-  a module, so a script with `debug` can replace a host's module. Since M14.5 it can do the same to
+  a module, so a script with `debug` can replace a host's module. Since M4.4 it can do the same to
   a script crate's, in `_CRATE_MODULES`.
 - `debug.debug` reads each line, at most 249 bytes, as `fgets` with PUC-Rio's buffer of 250 reads
   it, from the input source that `io.stdin` reads, and writes its prompt, `lua_debug> `, and each
@@ -717,7 +718,7 @@ the main thread's last level):
   named `=(debug command)`.
 - Reading a stack's levels counts a work unit for each frame and native call it looks at, and
   makes room for them under the memory limit first, and `traceback` counts a unit for each byte it
-  writes and makes room for its text before it grows. Since M18.6, so does each byte of a string
+  writes and makes room for its text before it grows. Since M6.4, so does each byte of a string
   that a function reads, copies, or makes, such as the options of `getinfo`, the mask of `sethook`,
   the name of a local or an upvalue, and an error that `debug.debug` writes, and each line that
   `getinfo` puts in `activelines`. To name a function, `traceback` searches the loaded libraries as
@@ -747,9 +748,9 @@ from 0 and ranges stop before their end, as everywhere else.
   `", ".join(xs)` does.
 - The `table` library stays, for tables.
 
-Built in M3.15 as `lunite_stdlib::open_list`, `open_tuple`, and `open_set`, each of which puts
+Built in M3.11 as `lunite_stdlib::open_list`, `open_tuple`, and `open_set`, each of which puts
 its library in a state, with `string.join` in `open_string` and the text of a collection in the VM
-([`vm.md`](vm.md)). M2.14 built `set` as a base function ahead of them (ADR-0055), which
+([`vm.md`](vm.md)). M2.18 built `set` as a base function ahead of them (ADR-0055), which
 `open_set` replaces. The code settled what the design left open (ADR-0063: callable libraries,
 Python's sort, errors without the missing value, and `ipairs` to a list's length):
 
@@ -827,7 +828,7 @@ Python's sort, errors without the missing value, and `ipairs` to a list's length
   moves, or compares, and `string.join` one for each value it reads and each byte it makes, before
   it starts the work wherever it knows the work's size first, as the table functions do (ADR-0062).
   `sort` counts one for each element, then one for each comparison as it makes it, and makes room
-  under the memory limit for its buffers of the list's length before it starts. Since M18.6, `set`
+  under the memory limit for its buffers of the list's length before it starts. Since M6.4, `set`
   checks the limit before each value it adds, because values that share one large tuple compare it
   once each (ADR-0107).
 
@@ -852,9 +853,9 @@ spec ::= [[fill]align][sign]['z']['#']['0'][width][grouping]['.' precision][type
   raises an error, and so does a type that doesn't fit the value, such as `d` with a float.
 - Each byte a field produces counts as one work unit against the instruction limit, as
   `string.format`'s output does ([`sandbox.md`](sandbox.md#limits)), and so does each byte of the
-  spec since M18.6.
+  spec since M6.4.
 
-Built in M3.4 as described here, in `crates/vm/src/format.rs`, which follows CPython 3.12's
+Built in M3.8 as described here, in `crates/vm/src/format.rs`, which follows CPython 3.12's
 `formatter_unicode.c` rule by rule, with the base function `format(value [, spec])` in the base
 library and the instruction `FORMAT` in the VM ([`vm.md`](vm.md#f-string-instructions)). The code
 and ADR-0061 (format widths count UTF-8 characters, spec errors use Python's words, and each
@@ -903,7 +904,7 @@ target (ADR-0028). PUC-Rio prints `-nan` for a NaN whose sign is set, so conform
 scripts don't print NaN. The VM gives the text `tostring` writes for a number, as
 [`vm.md`](vm.md#number-to-string) describes.
 
-Built in M3.4 as `string.format`, in `crates/stdlib/src/format.rs`, a port of the behavior of
+Built in M3.8 as `string.format`, in `crates/stdlib/src/format.rs`, a port of the behavior of
 PUC-Rio Lua 5.5.1's `str_format`, with floats written by `lunite_vm::format_float`
 ([`vm.md`](vm.md#number-to-string)). The code settled what the design left open:
 
@@ -935,7 +936,7 @@ PUC-Rio Lua 5.5.1's `str_format`, with floats written by `lunite_vm::format_floa
 - `string.format` counts a work unit for each byte it writes, of the format's text and of each
   conversion, and makes room for its buffer under the memory limit before each piece it adds
   (ADR-0060). A `%s` with a flag, a width, or a precision first searches the whole text for a zero
-  byte, so since M18.6 each byte of the text counts one more (ADR-0107).
+  byte, so since M6.4 each byte of the text counts one more (ADR-0107).
 
 ## Packing binary data
 
@@ -958,7 +959,7 @@ packs and aligns as on x86-64 Linux everywhere.
 | `=` | Little-endian, as `<` sets |
 | `!` without a size | Aligns to 16 bytes, the alignment of C's `long double` on x86-64 Linux |
 
-Built in M3.5 as described here, in `crates/stdlib/src/pack.rs`, a port of the behavior of PUC-Rio
+Built in M3.9 as described here, in `crates/stdlib/src/pack.rs`, a port of the behavior of PUC-Rio
 Lua 5.5.1's `str_pack`, `str_packsize`, and `str_unpack`, and of `getoption` and `getdetails`, which
 read a format. The code settled what the design left open:
 
@@ -987,7 +988,7 @@ read a format. The code settled what the design left open:
   with its size, such as `i4`, `c10`, or `<`, or an `X` with the option after it. `string.pack`
   counts one more for each byte it writes, padding included, and `string.unpack` one for each byte
   of each string it returns; each is counted, and room is made for the bytes under the memory
-  limit, before they are made (ADR-0060). Since M18.6, an item longer than 64 bytes, whose size
+  limit, before they are made (ADR-0060). Since M6.4, an item longer than 64 bytes, whose size
   starts with zeros, counts one for each 64 bytes, and a string whose search for a zero byte ends in
   an error one for each byte (ADR-0107).
 
@@ -1008,10 +1009,10 @@ The `#` keeps an ID from reading as a number or as an address.
 - The text before the ID is the text PUC-Rio Lua 5.5.1 prints before the address: `table: `,
   `function: ` for Lua and native functions alike, `thread: `, or a string `__name` and `: `.
   PUC-Rio Lua 5.5.1's `lua`, run on 2026-12-03, printed `function: 0x...` for `print` and for a
-  Lua function alike. M2.13 built the IDs of `tostring` and `print`, which an f-string's fields
+  Lua function alike. M2.17 built the IDs of `tostring` and `print`, which an f-string's fields
   write too.
 - For a value with no address, such as `nil` or a number, `%p` prints what PUC-Rio Lua 5.5.1
-  prints, `(null)`, padded to the width: `string.format("%8p", nil)` gives `  (null)`. M3.4 built
+  prints, `(null)`, padded to the width: `string.format("%8p", nil)` gives `  (null)`. M3.8 built
   `%p`, with IDs for strings, lists, tuples, and sets, whose text shows no ID; two short strings
   with the same bytes are one string, with one ID ([`memory.md`](memory.md#object-ids)).
 
@@ -1044,25 +1045,25 @@ The `#` keeps an ID from reading as a number or as an address.
   on, each with a Lua 5.5 reference twin that PUC-Rio runs
   ([`04-quality.md`](../04-quality.md#conformance-scripts)), with argument errors caught by `pcall`
   and printed. The positions and ranges in the table above are checked against output written from
-  this spec in `tests/extensions/positions.lit`. Built in M3.3 for the string library as
+  this spec in `tests/extensions/positions.lit`. Built in M3.7 for the string library as
   `tests/conformance/string.lit` and `tests/conformance/patterns.lit`, and the property test of
   `string.sub` in `crates/stdlib/tests/sub.rs`
-  ([`language.md`](language.md#invariants), invariant 4), and in M3.4 for `string.format` as
+  ([`language.md`](language.md#invariants), invariant 4), and in M3.8 for `string.format` as
   `tests/conformance/string_format.lit`, which prints every conversion with its flags, subnormal
   numbers, the largest and smallest floats, the infinities, and each error, and
   `tests/extensions/format.lit`, which prints where Lunite differs: every NaN as `nan`, and the
-  errors of a numeric string or a float where PUC-Rio would convert it. Built in M3.5 for
+  errors of a numeric string or a float where PUC-Rio would convert it. Built in M3.9 for
   `string.pack`, `string.packsize`, and `string.unpack` as `tests/conformance/pack.lit`, which packs
   every option in each byte order and alignment and prints each error, and in
   `crates/stdlib/tests/string.rs`, which checks the errors of a numeric string or a float where
-  PUC-Rio would convert it. Built in M3.6 for the table library as `tests/conformance/table.lit`,
+  PUC-Rio would convert it. Built in M3.10 for the table library as `tests/conformance/table.lit`,
   which runs each function on tables, on tables whose metamethods stand in for elements, and on
   strings, prints the order of equal elements after `sort`, and prints each error;
   `tests/extensions/positions.lit`, which prints the table functions' positions and the errors of a
   numeric string or a float where PUC-Rio would convert it; and `crates/stdlib/tests/table.rs`,
   which checks a userdata that stands in for a table, a length that isn't an integer, an error in a
   metamethod partway through each function, an order function that yields, and the count of
-  results that fits on the stack. Built in M3.7 for the `math` and `utf8` libraries as
+  results that fits on the stack. Built in M3.12 for the `math` and `utf8` libraries as
   `tests/conformance/math.lit`, which prints each float with `%.12g` so a last-bit difference from
   the C library doesn't show, and `tests/conformance/utf8.lit`, each with every function, its edges,
   and each error; `tests/extensions/positions.lit`, which prints the `utf8` functions' positions,
@@ -1071,13 +1072,13 @@ The `#` keeps an ID from reading as a number or as an address.
   `crates/stdlib/tests/utf8.rs`, which check `math.random`'s seeds from the state's seed and from
   `randomseed`, a draw before a failing call's error, `min` and `max` through `__lt`, the count of
   `utf8.codepoint`'s results that fits on the stack, a `lax` whose `__bool` raises an error, and
-  the control value of `codes`'s iteration function. Built in M3.8 for the `coroutine` library as
+  the control value of `codes`'s iteration function. Built in M3.13 for the `coroutine` library as
   `tests/conformance/coroutine.lit`, which passes values both ways, names the main thread, yields
   across `pcall`, `xpcall`, metamethods, and `__close`, prints the positions of `wrap`'s errors,
   closes coroutines with pending `<close>` variables, and prints each error; and
   `crates/stdlib/tests/coroutine.rs`, which checks memory errors through `wrap`, `resume`, and
   `close`, the functions called by the host, and the main thread's one object under the memory
-  limit. Built in M3.9 for the `io` and `os` libraries as `tests/conformance/io.lit`, which opens
+  limit. Built in M3.16 for the `io` and `os` libraries as `tests/conformance/io.lit`, which opens
   files in each mode, writes them, reads them by every format, seeks, closes them, reads lines
   with formats, sets the default files, loads chunks past a byte order mark and a first line that
   starts with `#`, and prints the system's errors and each argument error, and
@@ -1093,7 +1094,7 @@ The `#` keeps an ID from reading as a number or as an address.
   saving time, a clock the host takes away or that gives the time -1, and `os.remove` on an empty
   folder and a full one. Since ADR-0069 (protected calls of a native's own arguments),
   `crates/stdlib/tests/base.rs` checks that `pcall` and `xpcall` take as many arguments as fill the
-  stack, and that an overflow inside their call is theirs to catch. Built in M3.10 for `package` and
+  stack, and that an overflow inside their call is theirs to catch. Built in M3.17 for `package` and
   `require` as `tests/conformance/require.lit`, which requires the modules of
   `tests/conformance/require/`, whose twin requires copies of them: modules that load once, as
   files, folders' `init.lit`, and preload loaders, with the name and data they get; what `require`
@@ -1104,13 +1105,13 @@ The `#` keeps an ID from reading as a number or as an address.
   modules whose value Python's truth calls false; and `crates/stdlib/tests/package.rs`, which
   checks a loader of the host's own and one whose reader fails, a module that is a directory, the
   searchers' argument errors, errors in `package`'s metamethods, and modules that require each
-  other with no end. Built in M3.23 for the host's modules: the examples of `open_require` and
+  other with no end. Built in M3.18 for the host's modules: the examples of `open_require` and
   `add_source_module`, and `crates/lunite/tests/modules.rs`, as
-  [`lunite.md`](lunite.md#tests) lists. Built in M14.5 for the modules of script crates:
+  [`lunite.md`](lunite.md#tests) lists. Built in M4.4 for the modules of script crates:
   `crates/stdlib/tests/resolver.rs`, which gives `require` a resolver of its own and checks what it
   is asked, what each of its answers does with `package` and without, the cache, the hints, a
   resolver that takes another's place, and `host_modules`; and `crates/lunite/tests/packages.rs`, as
-  [`package.md`](package.md#tests) describes. Built in M3.11 for the `debug` library as
+  [`package.md`](package.md#tests) describes. Built in M3.19 for the `debug` library as
   `tests/conformance/debug.lit`, which prints tracebacks of the running thread, of a message
   handler's error, and of coroutines suspended, running, normal, and ended by an error; `getinfo`
   with each option on levels and functions, with the names callers give functions; locals and
@@ -1128,7 +1129,7 @@ The `#` keeps an ID from reading as a number or as an address.
   upvalues, and hooks that the VM gives for values a script can't reach: the host's native call, a
   freed thread, freed values set as a hook or a local, an upvalue with no name, and values that
   aren't live functions.
-  Since M3.12, `string.dump` and the precompiled chunks of `load`, `loadfile`, `dofile`, and
+  Since M3.20, `string.dump` and the precompiled chunks of `load`, `loadfile`, `dofile`, and
   `require` have `tests/extensions/chunks.lit`, which prints a chunk's start, functions loaded back
   with fresh upvalues, each mode, a stripped function's errors and `debug.getinfo`, each refusal of
   the reader, a refusal of the verifier, and a native function that can't be dumped, against
@@ -1141,52 +1142,52 @@ The `#` keeps an ID from reading as a number or as an address.
 - Invariant 2: the limit tests in [`sandbox.md`](sandbox.md#tests), and for the string library,
   `crates/stdlib/tests/string.rs`, which finds the least instruction limit each function runs
   within, by bisection, checks the units it counts for each byte, and checks that it stops at the
-  instruction limit and at the memory limit before its work; since M3.4 it checks `string.format`'s
-  too, with the unit each `%%` counts and the 32 bytes of the ID that `%p` gives, and since M3.5
+  instruction limit and at the memory limit before its work; since M3.8 it checks `string.format`'s
+  too, with the unit each `%%` counts and the 32 bytes of the ID that `%p` gives, and since M3.9
   those of `string.pack`, `string.packsize`, and `string.unpack`, and `crates/vm/tests/library.rs`
-  checks those of `format` and f-string fields. Since M3.6, `crates/stdlib/tests/table.rs` checks
+  checks those of `format` and f-string fields. Since M3.10, `crates/stdlib/tests/table.rs` checks
   the units each table function counts, that `sort` stops with the limit's error at every limit
   below the one it needs, that `concat`, `pack`, and `unpack` stop at the memory limit, and that a
   sort against McIlroy's adversary (a comparator that orders the elements as the sort asks, to make
-  each partition as uneven as it can) draws its pivots from the state's seed. Since M3.15,
+  each partition as uneven as it can) draws its pivots from the state's seed. Since M3.11,
   `crates/stdlib/tests/collections.rs` checks the units each function of the `list`, `tuple`, and
   `set` libraries and `string.join` counts, by bisection, and that `sort` and `join` stop at the
   memory limit before their work, and `crates/vm/tests/library.rs` checks the units and room that
-  the text of a collection takes. Since M3.7, `crates/stdlib/tests/math.rs` checks that `min` and
+  the text of a collection takes. Since M3.12, `crates/stdlib/tests/math.rs` checks that `min` and
   `max` count a unit for each argument after the first and the other math functions none, and
   `crates/stdlib/tests/utf8.rs` the units each `utf8` function counts, a long run of continuation
-  bytes among them, by bisection. Since M3.8, `crates/stdlib/tests/coroutine.rs` checks that the
+  bytes among them, by bisection. Since M3.13, `crates/stdlib/tests/coroutine.rs` checks that the
   `coroutine` functions count no units of their own, and `hostile_sandbox.rs` that a limit stops a
-  coroutine that a script resumes. Since M3.9, `crates/stdlib/tests/io.rs` checks that each read
+  coroutine that a script resumes. Since M3.16, `crates/stdlib/tests/io.rs` checks that each read
   counts a unit for each byte it reads and stops at the instruction limit, that a read makes room
   for what it reads before it reads, and that `dofile` and `loadfile` stop at the memory limit
   both in reading a chunk and in compiling it, and `crates/stdlib/tests/os.rs` checks the unit
-  `os.date` counts for each byte it writes and the room it makes for them. Since M3.10,
+  `os.date` counts for each byte it writes and the room it makes for them. Since M3.17,
   `crates/stdlib/tests/package.rs` checks that a search stops at the instruction limit for the
   bytes it compares in a name and a path and makes of the files it tried, and at the memory limit
   before the names it makes, that a module's read stops at either limit and its compile at the
-  memory limit, and that a long list of searchers stops at the instruction limit. Since M3.11,
+  memory limit, and that a long list of searchers stops at the instruction limit. Since M3.19,
   `crates/stdlib/tests/debug.rs` checks that a traceback, `getinfo` of levels and of a function,
   the reads and changes of locals, upvalues, hooks, and metatables, and the frame that a coroutine
   an error ended keeps stop with the limit's error at every instruction limit and every memory
-  limit below the ones they need. Since M18.6, `crates/lunite/tests/work_units.rs` runs every
+  limit below the ones they need. Since M6.4, `crates/lunite/tests/work_units.rs` runs every
   library function whose work grows with its arguments on large data under a small limit, lists the
   functions whose work doesn't grow, and fails when a function of any library is in neither group;
-  and the tests above check the units that M18.6 added.
-- [Memory](#memory), since M18.7: `crates/lunite/tests/memory_limits.rs` runs every library function
+  and the tests above check the units that M6.4 added.
+- [Memory](#memory), since M6.5: `crates/lunite/tests/memory_limits.rs` runs every library function
   whose work grows with its arguments under many memory limits, and
   `crates/lunite/tests/process_memory.rs` measures the memory of a process that runs them, as
   [`sandbox.md`](sandbox.md#tests) describes for its invariants 12 and 13.
   `crates/stdlib/tests/os.rs` checks that `os.tmpname` leaves no file whose name has no room.
 - Invariant 3: the allowlist test in `hostile_sandbox.rs`.
 - Invariant 4: a property test on generated bit patterns, including every class of special value.
-  Built in M3.4 as `crates/stdlib/tests/format.rs`: 20,000 floats made from random bits, subnormal
+  Built in M3.8 as `crates/stdlib/tests/format.rs`: 20,000 floats made from random bits, subnormal
   numbers, numbers near both ends of the exponents, integers, and the special values with any sign
   and payload, and the ends of each class, each of which reads back, or prints its name.
 - Invariant 5: `tests/extensions/object_ids.lit` prints the formats in the table above, and a
   test runs every conformance script and checks that no output contains `0x` followed by 12 or
-  more hexadecimal digits. Built in M2.14: the conformance runner checks every conformance and
-  extension script's output this way (ADR-0055). Since M3.4, `object_ids.lit` prints `%p` of each
+  more hexadecimal digits. Built in M2.18: the conformance runner checks every conformance and
+  extension script's output this way (ADR-0055). Since M3.8, `object_ids.lit` prints `%p` of each
   kind of object and of values with no address.
 - Invariant 6: a test calls every library function with a numeric string where it takes a number,
   and with a number where it takes a string, and checks that each call raises the wrong-type error:
@@ -1196,23 +1197,23 @@ The `#` keeps an ID from reading as a number or as an address.
   `no_table_function_converts_a_number_or_a_numeric_string` in `crates/stdlib/tests/table.rs` for
   the table library, and `no_math_function_converts_a_numeric_string` in
   `crates/stdlib/tests/math.rs` and `no_utf8_function_converts_a_number_or_a_numeric_string` in
-  `crates/stdlib/tests/utf8.rs` for the `math` and `utf8` libraries. Since M3.9,
+  `crates/stdlib/tests/utf8.rs` for the `math` and `utf8` libraries. Since M3.16,
   `tests/extensions/files.lit` passes a number to each `io` and `os` function that takes a name, a
   mode, a format, a command, a locale, or an option, and a numeral or a float to each that takes
   an integer, `os.time`'s fields among them.
 - Invariant 7: `tests/extensions/format.lit` formats numbers and strings with each part of the
-  mini-language, against output written from Python's documentation of it. Built in M3.4: Python
+  mini-language, against output written from Python's documentation of it. Built in M3.8: Python
   3.12 printed the same lines for the script's first part, its f-strings down to NaN, on
   2026-12-05, and the rest checks Lunite's own rules and each error's message. Unit tests in
   `crates/vm/src/format.rs` check each rule and error with the results CPython 3.12 gives.
 - Invariant 8: a property test, `unpack_reads_back_what_pack_writes` in
-  `crates/stdlib/tests/pack.rs`, built in M3.5, packs and unpacks 2,000 generated formats from
+  `crates/stdlib/tests/pack.rs`, built in M3.9, packs and unpacks 2,000 generated formats from
   seed 0, with every option, byte order, and alignment, integers at the ends of their sizes, and
   floats of any bits, NaNs among them for `d` and `n`, read from 0, from a later position, and from
   a negative one. Unit tests in `crates/stdlib/src/pack.rs` check the reading of each option and
   setting, and each format error.
 - Invariant 9: `sort_is_stable_by_lt_or_by_key_and_reverses_on_request` in
-  `crates/stdlib/tests/collections.rs`, built in M3.15, sorts 50 tuples by a key with five values
+  `crates/stdlib/tests/collections.rs`, built in M3.11, sorts 50 tuples by a key with five values
   and checks the order Rust's stable sort gives, and sorts by key in reverse, where equal keys keep
   their order; `tests/extensions/collections.lit` prints the same for a list of words. The other
   tests in `collections.rs` check each function's outcomes and errors, an `__eq` that changes the

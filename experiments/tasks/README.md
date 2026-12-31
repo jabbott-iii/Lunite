@@ -9,7 +9,7 @@ tries. The test answers two questions:
   tasks on December 27 and 29, 2026.
 - [Do they finish a task for less](#what-the-dense-syntax-costs) in the dense syntax of
   [`dense.md`](../../docs/specs/dense.md), which will replace today's, than in Python? This is the
-  [roadmap](../../docs/roadmap.md)'s M17.3, from December 27, 2026.
+  [roadmap](../../docs/roadmap.md)'s M6.3, from December 27, 2026.
 
 ## How often the models were right
 
@@ -56,7 +56,7 @@ of each model and of each task.
 
 ## What the dense syntax costs
 
-M17.3 asks whether a model finishes a task for less in the dense syntax than in Python. The seven
+M6.3 asks whether a model finishes a task for less in the dense syntax than in Python. The seven
 models did the eight tasks in both. They also did them in the syntax that Lunite has today, in Lua
 5.5, and in a Python without the parts that Lunite would lack. Five of them did them in three
 variants of the dense syntax too.

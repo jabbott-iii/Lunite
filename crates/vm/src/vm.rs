@@ -701,7 +701,7 @@ impl Vm {
     /// Returns the registry, a table that the state makes the first time it is asked for, and
     /// holds a counted reference to until it is dropped, as PUC-Rio Lua 5.5.1's registry holds the
     /// standard library's own values. A caller that keeps it copies it with [`Heap::increment`].
-    /// Scripts can't reach it, until M3.11's `debug.getregistry`.
+    /// Scripts can't reach it, until M3.19's `debug.getregistry`.
     ///
     /// # Errors
     ///

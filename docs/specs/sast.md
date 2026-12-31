@@ -5,7 +5,7 @@ problems in Lua code without running it: untrusted data that reaches a dangerous
 written into the source, weak randomness, and code that breaks out of a sandbox. It tracks data
 across functions and files with taint analysis, reports `S` diagnostics, and writes SARIF for code
 scanning. Hosts declare their own sources and sinks, because a game's chat function or a server's
-request body is untrusted in ways only the host knows. It lands in M8.
+request body is untrusted in ways only the host knows. It lands in M14.
 
 ## Why taint analysis
 

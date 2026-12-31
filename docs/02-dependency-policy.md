@@ -84,25 +84,25 @@ Each row is something Lunite needs, and how it gets it without a third-party pac
 | Code coverage | rustc's `-C instrument-coverage`, with `llvm-profdata` and `llvm-cov` from `llvm-tools` | `cargo xtask coverage` (M0.3) |
 | Fuzzing | A fuzzer of Lunite's own, generating and mutating inputs from a fixed seed | `lunite-fuzz` (M0.4) |
 | Property tests and seeded random numbers in tests | A generator and test runner of Lunite's own | `lunite-testkit` (M0.2) |
-| Benchmarks | Timing with `std::time::Instant` | `cargo xtask bench` (M5.1) |
+| Benchmarks | Timing with `std::time::Instant` | `cargo xtask bench` (M6.8) |
 | Lint and format checks for Rust | Clippy and rustfmt from the toolchain | Check commands in `.claude/rules/rust.md` |
-| Lint and format checks for Lua | Lunite's own linter and formatter | `lunite-lint` and `lunite-fmt` (M7) |
-| Catching breaking API changes | Comparing each release's public items by hand | Release checklist (M12.2) |
+| Lint and format checks for Lua | Lunite's own linter and formatter | `lunite-lint` and `lunite-fmt` (M13) |
+| Catching breaking API changes | Comparing each release's public items by hand | Release checklist (M10.3) |
 | Publishing the crates on crates.io | `cargo publish --workspace` in a workflow of Lunite's own, with `actions/checkout` and the runner's `curl` and `python3`, in place of a publishing action | `.github/workflows/release.yml` (ADR-0052) |
 | Publishing the website | GitHub Pages, with GitHub's own `actions/upload-pages-artifact` and `actions/deploy-pages`, which are part of the platform | `.github/workflows/pages.yml` |
 | Mutation testing | None yet; the backlog holds a tool of Lunite's own | — |
 | Seed for string hashing | Randomness from the standard library's `RandomState` | `lunite-vm` (M2.3) |
 | String hashing | SipHash-1-3 of Lunite's own, checked against the standard library's SipHash-2-4 and CPython's SipHash-1-3 (ADR-0043) | `lunite-vm` (M2.3) |
-| `math.random` | xoshiro256**, the generator PUC-Rio Lua 5.5 uses, so seeded sequences match | `lunite-stdlib` (M3.7) |
-| Number printing and `string.format` | Float formatting of Lunite's own, matching PUC-Rio's output, from the exact digits Rust's standard formatting writes | `lunite-vm` and `lunite-stdlib` (M3.4) |
-| x86-64 and AArch64 machine code | Encoders of Lunite's own | `lunite-jit` (M5.2, M13.1) |
-| Executable memory | Each operating system's own calls, declared against the libraries the standard library links | `lunite-jit` (M5.3, M13.2, ADR-0013) |
-| Math functions with the same bits on every target | A math library of Lunite's own | `lunite-math` (M2.19, ADR-0027) |
-| Tests on Android, iOS, and the web | The platforms' own `adb`, `xcrun simctl`, and browsers, driven by `xtask`, with a browser harness of Lunite's own | `cargo xtask test` (M3.17, ADR-0027) |
-| JSON, JSON-RPC, and SARIF | A JSON crate of Lunite's own | `lunite-json` (M6.9) |
+| `math.random` | xoshiro256**, the generator PUC-Rio Lua 5.5 uses, so seeded sequences match | `lunite-stdlib` (M3.12) |
+| Number printing and `string.format` | Float formatting of Lunite's own, matching PUC-Rio's output, from the exact digits Rust's standard formatting writes | `lunite-vm` and `lunite-stdlib` (M3.8) |
+| x86-64 and AArch64 machine code | Encoders of Lunite's own | `lunite-jit` (M17.1, M18.1) |
+| Executable memory | Each operating system's own calls, declared against the libraries the standard library links | `lunite-jit` (M17.2, M18.2, ADR-0013) |
+| Math functions with the same bits on every target | A math library of Lunite's own | `lunite-math` (M2.6, ADR-0027) |
+| Tests on Android, iOS, and the web | The platforms' own `adb`, `xcrun simctl`, and browsers, driven by `xtask`, with a browser harness of Lunite's own | `cargo xtask test` (M3.25, ADR-0027) |
+| JSON, JSON-RPC, and SARIF | A JSON crate of Lunite's own | `lunite-json` (M12.9) |
 | Command-line arguments | A parser of Lunite's own, on `std::env::args_os` | `lunite-cli` (M1.10) |
-| Packages of Lunite code: manifests, versions, resolution, lock files, fetching, checksums, and a registry | Cargo and crates.io, which are part of the platform | Script crates (M14, ADR-0081) |
-| Finding the crates a project uses | The JSON of `cargo metadata`, read by Lunite's own JSON crate | `lunite-package` (M14.10, ADR-0081) |
-| Tool settings | A TOML file, read by a TOML crate of Lunite's own | `Lunite.toml`; `lunite-toml` (M14.9, ADR-0038) |
+| Packages of Lunite code: manifests, versions, resolution, lock files, fetching, checksums, and a registry | Cargo and crates.io, which are part of the platform | Script crates (M4, ADR-0081) |
+| Finding the crates a project uses | The JSON of `cargo metadata`, read by Lunite's own JSON crate | `lunite-package` (M4.5, ADR-0081) |
+| Tool settings | A TOML file, read by a TOML crate of Lunite's own | `Lunite.toml`; `lunite-toml` (M4.1, ADR-0038) |
 | Editor integration | Lunite's own LSP and DAP servers; no editor extension yet | `lunite-lsp` and `lunite-dap` (ADR-0015) |
 | Lua's official test suite | Not used: it isn't part of the platform as defined above | Backlog |

@@ -1,5 +1,5 @@
 //! Reads `type` declarations and annotations. The translation leaves annotations out, because
-//! today's Lunite has no types and M17.3's test doesn't use them.
+//! today's Lunite has no types and M6.3's test doesn't use them.
 
 use super::{Parser, Place, Rest};
 use crate::ast::{Function, Param, StatKind, Target, TypeDecl};

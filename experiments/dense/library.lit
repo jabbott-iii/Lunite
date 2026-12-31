@@ -1161,7 +1161,7 @@ sum = as_function(total(2), "sum")
 min = of_values_too(extreme(2, "min", false), "min")
 max = of_values_too(extreme(2, "max", true), "max")
 
--- They are methods too, as in M17.3's test, so that its answers still run.
+-- They are methods too, as in M6.3's test, so that its answers still run.
 local COMMON = {sum = total(1), sort = sort}
 COMMON.min, COMMON.max = extreme(1, "min", false), extreme(1, "max", true)
 for name, f in native_pairs(COMMON) do

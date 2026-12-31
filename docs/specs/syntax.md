@@ -6,8 +6,8 @@ for the compiler (ADR-0009: one parser for the compiler and the tools). It also 
 spans, line maps, and the `Diagnostic` type every tool reports ([`diagnostics.md`](diagnostics.md)).
 It accepts the language of [`language.md`](language.md), Lua 5.5's syntax with Python's operators
 (ADR-0023: a language of its own, with Python's operators and 0-based indexes), never panics on any
-input, and enforces the size and nesting limits in [`sandbox.md`](sandbox.md). It landed in M1. M17
-replaces the syntax it reads with a denser one (ADR-0094), and type annotations land in M4.
+input, and enforces the size and nesting limits in [`sandbox.md`](sandbox.md). It landed in M1. M7
+replaces the syntax it reads with a denser one (ADR-0094), and type annotations land in M8.
 
 ## Why one parser with two outputs
 
@@ -121,7 +121,7 @@ the parser reports: `DotDot` and `TildeEqual` are Lua's `..` and `~=`, read so t
 `+` and `!=`; `Unknown` is one byte that starts no token, such as `@`, a lone `!`, or a byte
 outside ASCII, which PUC-Rio's parser reports as an `unexpected symbol`; and `Error` holds bytes
 the lexer couldn't read. The lexer takes the longest token it can, so `list<list<T>>` ends with
-`>>`; the parser of type annotations (M4.3) splits it.
+`>>`; the parser of type annotations (M8.2) splits it.
 
 A numeral reaches as far as PUC-Rio's `read_numeral` reads: every hexadecimal digit and `.` that
 follows, an exponent mark with its sign, and one letter or `_` touching the end, so `3x` and `1..2`
@@ -177,7 +177,7 @@ node that is open, `Token` adds the source's next token to the node that is open
 closes it, and `Error` reports a syntax error.
 
 Built in M1.4 as described here, with the statements and the expressions that statements are built
-from; M1.5 added the rest of the expressions, and M3.24 the `Result`, for a reading that passes its
+from; M1.5 added the rest of the expressions, and M3.4 the `Result`, for a reading that passes its
 budget ([the memory of reading a source](#the-memory-of-reading-a-source)):
 
 ```rust
@@ -195,7 +195,7 @@ pub struct ParseError {
     pub span: Span,
     pub line: u32,
     pub near: Option<Near>,   // None for the errors PUC-Rio writes without `near`
-    pub habit: Option<Box<Habit>>,   // Python's syntax that caused the error (M15.1)
+    pub habit: Option<Box<Habit>>,   // Python's syntax that caused the error (M5.1)
 }
 impl ParseError {
     pub fn message(&self) -> Vec<u8>;   // such as `'then' expected near <eof>`
@@ -214,10 +214,10 @@ and reports each mistake in the same words, on the same line. It also makes the 
 `lparser.c` makes while it parses and that need nothing but the statement and the constructs
 around it: `break outside loop`, `cannot use '...' outside a vararg function`, an unknown
 attribute, a second `<close>` variable in one `local` statement, and a `<close>` attribute in a
-`global` declaration. The checks that need names resolved are the compiler's (M2.5, M2.7): a
+`global` declaration. The checks that need names resolved are the compiler's (M2.5, M2.8): a
 label defined twice, a `goto` with no visible label, and an assignment to a `<const>` variable.
 The check for PUC-Rio's `variable 'x' not declared` will be the compiler's too, in every chunk, from
-M4.6 on (ADR-0086: Lunite is strict only). Lua 5.5 gives that error only after a `global`
+M8.3 on (ADR-0086: Lunite is strict only). Lua 5.5 gives that error only after a `global`
 declaration ends its implicit `global *`, a rule Lunite drops (ADR-0026). Lunite reserves `global`,
 so its messages for a broken `global` statement are those of PUC-Rio built with
 `LUA_COMPAT_GLOBAL` set to 0, such as `<name> expected near <eof>` for `global` alone.
@@ -343,7 +343,7 @@ error it gives is the one PUC-Rio reports, so `x = 1 0x` gives `malformed number
 Reading a source is bounded three times, as [`sandbox.md`](sandbox.md#limits) asks (ADR-0041: 197
 levels of nesting everywhere, and a host's limit on a source's length; ADR-0042: reading a source
 takes at most 176 bytes per byte, counted by a state's memory limit). Built in M1.8 as described
-here, with `memory` added in M3.24:
+here, with `memory` added in M3.4:
 
 ```rust
 pub const MAX_DEPTH: u32 = 197;   // levels of nesting, which no host can raise
@@ -425,9 +425,9 @@ development machine (ADR-0042: reading a source takes at most 176 bytes per byte
 state's memory limit). So 16 MB, the default source limit, takes at most 2.75 GiB. The peak comes
 at the end of a parse, when the tokens, the parser's own lists, and the events it returns are all
 held, or at the end of building the tree, when the tokens, the events, and the tree are. Since
-M3.24, reading counts this memory against `limits.memory`, as
-[the budget](#the-budget-for-the-memory-of-reading-a-source) describes, and since M3.2 a state's
-memory limit passes what the state has left as that budget. Since M18.7, the compiler goes on under
+M3.4, reading counts this memory against `limits.memory`, as
+[the budget](#the-budget-for-the-memory-of-reading-a-source) describes, and since M3.5 a state's
+memory limit passes what the state has left as that budget. Since M6.5, the compiler goes on under
 the same budget ([`compiler.md`](compiler.md#the-memory-of-compiling)).
 
 Built in M1.11. Each entry of the lists takes, on a 64-bit target:
@@ -468,7 +468,7 @@ with an error builds no compact tree, so its peak is its parse's.
 | `a=b;` | 880 | 148 |
 | `1,` in one table | 528 | 146 |
 
-Each number is the peak in bytes of heap for each byte of source. Since M15.1, whose habit adds 8
+Each number is the peak in bytes of heap for each byte of source. Since M5.1, whose habit adds 8
 bytes to each `ParseError`, the lines of `x = = 1` peak at 88, measured the same way on 2026-12-23,
 and the inputs with no error as before. Dense code peaks at 1.3 GiB, and
 `f{}` at 2.6 GiB. Most of a peak is in public types: for `f{}`, the tokens, the events, and the
@@ -485,8 +485,8 @@ soon as a charge would pass it. They count by a fixed charge for each element of
 reading fills, not by what the allocator returns, so the same source counts the same bytes on
 every target, as ADR-0021 (bytes counted alike on all targets) counts the heap. A state's memory
 limit can then refuse a `load` before the host allocates past it, which `Vm::load_text` does
-since M3.2 by passing the bytes the state has left, and reports a refusal as the memory limit's
-error ([`vm.md`](vm.md#limits)). Built in M3.24 as described here.
+since M3.5 by passing the bytes the state has left, and reports a refusal as the memory limit's
+error ([`vm.md`](vm.md#limits)). Built in M3.4 as described here.
 
 Each charge is the size of what it stands for on a 64-bit target, which unit tests check there, and
 the build fails on any target where a type is larger than its charge:
@@ -537,7 +537,7 @@ leave a node without a part it needs. Each of the three steps returns `Error::Ov
 ends. The one charge that comes after its allocation is that of a syntax error's `near` text and
 habit, which the parser counts once the error holds them. The text is at most one token.
 
-Since M18.7, reading also goes on when the system refuses memory (ADR-0109: an allocation whose size
+Since M6.5, reading also goes on when the system refuses memory (ADR-0109: an allocation whose size
 a script decides returns an error). Each list reserves its capacity with `Vec::try_reserve_exact`,
 and a refusal sticks as the budget's does, so each step then ends with `Error::OutOfMemory`, whose
 text is `not enough memory`. A syntax error's own parts, such as its copy of a token, can't report a
@@ -552,7 +552,7 @@ under, and the peak that a budget must hold is the highest count of any step. Th
 bytes and the lossless tree aren't counted: the host holds the source, and only the tools build
 the lossless tree.
 
-Since M18.7, the crate gives what the steps after it need to stay within the same budget:
+Since M6.5, the crate gives what the steps after it need to stay within the same budget:
 
 - `Lexed::budget` returns the budget, and `CompactTree::charge` what the tokens and the tree count.
 - `CompactTree::statements`, `expressions`, `functions`, `parts`, and `text` return the whole lists
@@ -588,11 +588,11 @@ because each charge is its type's size there and the lists grow much as they did
 | `1,` in one table | 146.00 | 146 |
 
 Of the inputs with no error, `f{}` comes closest to the budget, with 11 bytes per byte to spare.
-The line of `x = = 1` is from 2026-12-23, after M15.1 added 8 bytes to each `ParseError`, and the
+The line of `x = = 1` is from 2026-12-23, after M5.1 added 8 bytes to each `ParseError`, and the
 others from 2026-12-04.
 
 A source with an error in every two bytes can take more than the budget. Measured on 2026-12-23,
-16 MB of `);` peaks at 168.5 bytes per byte, and 16 MB of `x;` at 232.5. Before M15.1, they peaked
+16 MB of `);` peaks at 168.5 bytes per byte, and 16 MB of `x;` at 232.5. Before M5.1, they peaked
 at 164.5 and 228.5. The count refuses such a source before it takes more memory than the budget, so
 under a budget of 176 bytes per byte, `x;` repeated gives `Error::OverBudget` in place of its first
 syntax error.
@@ -655,7 +655,7 @@ whose error node marks the place, but it too must fall inside the root. Otherwis
 or `Error::EventsEndEarly`. So every tree that `build` returns holds every token of its source,
 and gives back the source byte for byte. Because a `Token` event must match its token exactly,
 the parser can't yet split one token in two; the parser of type annotations will need that to
-read the `>>` that ends `list<list<T>>` as two `>` (M4.3).
+read the `>>` that ends `list<list<T>>` as two `>` (M8.2).
 
 A node's text is the bytes of the tokens inside it, each with its leading and trailing trivia, so
 the root's text is the whole source. The tree keeps its own copy of the source and the trivia, so
@@ -666,7 +666,7 @@ overflow the call stack, and `children` steps over a child node's descendants in
 
 A view's accessors look among its node's children for each part, and give `None` for a part that
 isn't there, which is how the tools read a source with syntax errors. Every statement and every
-expression has its node kind and its view, and the syntax that M17 and M4 add will get theirs with
+expression has its node kind and its view, and the syntax that M7 and M8 add will get theirs with
 it.
 
 ### Statement nodes
@@ -721,7 +721,7 @@ VarargExpr     ::= '...'
 
 The targets of an assignment are an `ExprList` of names, fields, and indexes, as Lua's `varlist`
 is. `Param` and `AttName` are nodes, though each holds one name so far, because the type
-annotations of M4.3 join them there.
+annotations of M8.2 join them there.
 
 ### Expression nodes
 
@@ -766,7 +766,7 @@ The compact tree is built from the same events, holds only what the compiler nee
 only when there are no errors. It keeps no keyword, symbol, space, comment, or empty statement,
 and it holds names and literals as values: each numeral's [`Number`](#lexer), and each string's
 bytes with its escapes read. It records the span of each part the compiler takes a line from,
-for debug information, and from M4 it keeps type annotations as compact type expressions, so the
+for debug information, and from M8 it keeps type annotations as compact type expressions, so the
 compiler can store JIT hints without the type checker.
 
 Built in M1.7 as described here:
@@ -777,7 +777,7 @@ impl CompactTree {
     pub fn block(&self) -> List<StatId>;   // the chunk's statements
     pub fn eof(&self) -> Span;             // the end of the source
     pub fn lines(&self) -> &LineMap;
-    // Since M18.7, every part of the source, whatever holds it, for a count of them all:
+    // Since M6.5, every part of the source, whatever holds it, for a count of them all:
     pub fn statements(&self) -> &[Stat];
     pub fn expressions(&self) -> &[Expr];
     pub fn functions(&self) -> &[Function];
@@ -856,9 +856,9 @@ reading would pass its budget, with `Error::OverBudget`
 The enums of the compact tree, `StatKind`, `ExprKind`, and the kinds of their parts, are
 exhaustive, unlike `NodeKind`, `TokenKind`, and the views of `ast` (the owner's choice,
 2026-11-26). So the compiler, a crate of its own, can match every kind with no `_` arm, which no
-test could reach, and a kind that M17 or M4 adds will fail the compiler's build until it handles it.
+test could reach, and a kind that M7 or M8 adds will fail the compiler's build until it handles it.
 Adding one breaks the crate's API, which matters only once the crates are released. Its structs are
-`#[non_exhaustive]`, so M4 can add fields, such as a declared name's type.
+`#[non_exhaustive]`, so M8 can add fields, such as a declared name's type.
 
 ## Syntax errors
 
@@ -932,7 +932,7 @@ does, and `ParseError::line` gives the line, both as PUC-Rio's `lparser.c` and `
 A person or a coding agent who knows Python writes `elif`, `def`, or a `:` at the end of a line, and
 gets a message about the token after it. ADR-0083 (a hint and a fix beside a message that doesn't
 change) has the parser add a note and a fix to such an error's `Diagnostic`. Each error keeps its
-code, its message, its line, and its span. Built in M15.1 as described here, in
+code, its message, its line, and its span. Built in M5.1 as described here, in
 `crates/syntax/src/parser/habit.rs`:
 
 ```rust
@@ -981,7 +981,7 @@ pub enum HabitKind {
 
 A Python programmer also expects names that Lunite doesn't define, such as `len`. They are ordinary
 names, so the parser reads them as any other, and only a tool that has found one undefined looks it
-up. Built in M15.2 as described here, in `crates/syntax/src/python_name.rs`:
+up. Built in M5.2 as described here, in `crates/syntax/src/python_name.rs`:
 
 ```rust
 pub enum PythonName { True, False, None, Len, Str, Range }
@@ -992,7 +992,7 @@ impl PythonName {
 ```
 
 [`vm.md`](vm.md#errors) lists each name's hint, and says when a runtime error gets it. The table is
-in this crate because the compiler's undeclared-variable errors (M4.6) will read it too, and
+in this crate because the compiler's undeclared-variable errors (M8.3) will read it too, and
 `lunite-compiler` doesn't depend on `lunite-vm`. Unit tests beside the code check the hint of each
 name, and that a name close to one, such as `Len` or `none`, is none of them.
 
@@ -1066,7 +1066,7 @@ name, and that a name close to one, such as `Len` or `none`, is none of them.
   recursion.
 - Invariant 4: `tests/conformance/syntax_errors.lit` loads broken chunks with `load` and prints each
   message, recorded from its Lua 5.5 twin on PUC-Rio Lua 5.5.1, which the conformance runner
-  compares since M2.14, as invariant 11's test does too. For the lexer's errors,
+  compares since M2.18, as invariant 11's test does too. For the lexer's errors,
   `crates/syntax/tests/lexer.rs` compares the first error of each of 54 broken chunks with the
   message that `load` gave for it on PUC-Rio Lua 5.5.1 on 2026-11-25. For the parser's errors,
   `crates/syntax/tests/parser.rs` compares the first error of each of 188 broken chunks, with
@@ -1117,7 +1117,7 @@ name, and that a name close to one, such as `Len` or `none`, is none of them.
   `Error::OverBudget` and that the peak reads the source as no budget does. It finds the peak of
   256 generated programs by bisection, and checks the same at the peak, one byte below it, and
   eight budgets spread below it. `hostile_syntax.rs` reads each 16 MB input of the timing test
-  under a budget of 176 bytes for each of its bytes. Since M18.7, `budget.rs` also checks what
+  under a budget of 176 bytes for each of its bytes. Since M6.5, `budget.rs` also checks what
   `CompactTree::charge` gives for `x = 1`, and unit tests in `crates/syntax/src/budget.rs` that a
   refusal of the system sticks, with a list that asks for more bytes than any system has.
 - Invariant 8: unit tests in `crates/syntax/src/lexer/numeral.rs` compare 19 hexadecimal floats
@@ -1125,7 +1125,7 @@ name, and that a name close to one, such as `Len` or `none`, is none of them.
   floats written exactly in hexadecimal, and compare 2,000 more of 65 to 128 bits, half of them
   ties, with a model that rounds in a `u128`. `tests/conformance/lexer.lit` prints numerals of each
   form, recorded from its twin on PUC-Rio Lua 5.5.1, which the conformance runner compares since
-  M2.14.
+  M2.18.
 - Invariant 9: a property test in `crates/syntax/tests/tree.rs` gives `SyntaxTree::build` 3,000
   lists of events, many of them changed by one edit that may break the tree, such as an event
   removed or two swapped, and compares its answer with a second working-out of the rule. For each
@@ -1146,7 +1146,7 @@ name, and that a name close to one, such as `Len` or `none`, is none of them.
   with the line PUC-Rio Lua 5.5.1 printed for its twin, recorded in
   `tests/conformance/reference/syntax_errors.out`. `crates/syntax/tests/diagnostic.rs` checks that a
   lexical error comes before a syntax error at the same token, and the code, message, span, and
-  fix of the diagnostic of each kind of error. Since M18.7, it also checks, on generated programs
+  fix of the diagnostic of each kind of error. Since M6.5, it also checks, on generated programs
   damaged in up to four places, that `first_error` gives the first of `source_errors`, and that each
   message quotes no more of the source than its span and 100 bytes.
 - Invariant 14: `crates/syntax/tests/habit.rs` checks the message, note, and fix of each habit on
@@ -1156,7 +1156,7 @@ name, and that a name close to one, such as `Len` or `none`, is none of them.
   error. It also checks that sources close to each habit get no note and no fix, that `elif` and
   `def` are names in a source with no error, and that a file with several mistakes gets one note for
   each. `hostile_syntax.rs` checks the limit on the search, with errors in 40 nested headers around
-  100,000 statements. The expected messages of the other tests, recorded before M15.1, didn't
+  100,000 statements. The expected messages of the other tests, recorded before M5.1, didn't
   change.
 - The memory of reading a source: a test can't measure the heap, because a counting allocator
   needs `unsafe`, so its budget is measured by hand, as

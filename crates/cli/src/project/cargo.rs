@@ -30,7 +30,7 @@ pub(crate) enum Start {
         not(test),
         expect(
             dead_code,
-            reason = "the first command that only reads a project is `check`, from M6.10"
+            reason = "the first command that only reads a project is `check`, from M12.10"
         )
     )]
     Home,

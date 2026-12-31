@@ -50,7 +50,7 @@ lunite-vm = { path = "crates/vm", version = "0.1.0" }
 
 # Every member has the workspace's version, and the release workflow publishes the crates at it
 # when the tag `v<version>` is pushed (`docs/05-release.md`). Version 0.1.0 reserves the crates'
-# names on crates.io (ADR-0052); M12's first release is the first whose API counts as published.
+# names on crates.io (ADR-0052); M10's first release is the first whose API counts as published.
 [workspace.package]
 version = "0.1.0"
 edition = "2024"

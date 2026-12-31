@@ -4,7 +4,7 @@ This spec is the contract between a host and the scripts it runs: which librarie
 reach, which limits stop it, and what a hostile script can and can't do. The VM is the sandbox
 (ADR-0014: hosts allowlist libraries, and the VM enforces limits that `pcall` can't catch).
 `lunite-vm` enforces the limits, `lunite-stdlib` honors the library choices, and `lunite`
-exposes both to hosts. M3.2 built the limits, and M3.13 the library allowlist.
+exposes both to hosts. M3.5 built the limits, and M3.21 the library allowlist.
 
 ## Why the VM is the sandbox
 
@@ -34,7 +34,7 @@ a state unless the host registers it.
 | `debug` | Off | Can read and change any local and upvalue, so it breaks every other boundary |
 | Precompiled chunks | Off | `load` with mode `"b"` and `string.dump` (ADR-0010) |
 
-Built in M3.12, as `Libraries::BINARY_CHUNKS` since M3.13 (ADR-0073: precompiled chunks only when
+Built in M3.20, as `Libraries::BINARY_CHUNKS` since M3.21 (ADR-0073: precompiled chunks only when
 the host grants them). With it, `load`, `loadfile`, `dofile`, and `require` read a precompiled
 chunk when their mode allows `b`, and the string library has `dump`. Without it, each reads text
 only, whatever its mode, and a precompiled chunk gives
@@ -48,15 +48,15 @@ no protected call catches, `InvalidCode` (ADR-0051).
 
 Two presets cover common cases: `Libraries::SAFE`, the defaults above, and `Libraries::ALL`,
 everything, which the `lunite run` command uses because its user runs their own script, and since
-M15.8 `lunite test`, for each test. Since M3.14, `lunite run --sandbox` runs a script in a state made with `Options::default()` instead, so
-a person can see what a script does with the defaults
-([`cli.md`](cli.md#lunite-run)). Since M15.3, `--memory` and `--instructions` each set one limit of
+M5.9 `lunite test`, for each test. Since M3.23, `lunite run --sandbox` runs a script in a state made
+with `Options::default()` instead, so a person can see what a script does with the defaults
+([`cli.md`](cli.md#lunite-run)). Since M5.3, `--memory` and `--instructions` each set one limit of
 `lunite run`, with or without `--sandbox`
 ([`cli.md`](cli.md#runs-that-repeat-and-their-limits-adr-0084)). Since
-M3.20, `Options::trusted()` grants `Libraries::ALL` with `FileAccess::Unrestricted` and no limits,
+M3.22, `Options::trusted()` grants `Libraries::ALL` with `FileAccess::Unrestricted` and no limits,
 as [Limits](#limits) describes (ADR-0075: a trusted state reaches every file).
 
-Built in M3.13 as `lunite::Libraries`, a set of flags that `|` combines and `-` takes apart,
+Built in M3.21 as `lunite::Libraries`, a set of flags that `|` combines and `-` takes apart,
 which `Options::libraries` sets, `SAFE` by default (ADR-0074: libraries granted with a set of
 flags, beside one file access policy and a loader). Each row of the table above has a flag, so a
 host can turn off a library that is on by default too, and no two flags grant the same function:
@@ -87,8 +87,8 @@ process could replace a directory with a symbolic link; Lunite documents this ra
 claim to close it. On the web the standard library has no file system, so a host that grants `io`
 there supplies its own loader.
 
-Built in M3.9 as `lunite_stdlib::FileAccess` (ADR-0068: the paths a directory policy allows),
-which `Options::file_access` takes, `NoFiles` by default. Since M3.13 it grants no library: it
+Built in M3.16 as `lunite_stdlib::FileAccess` (ADR-0068: the paths a directory policy allows),
+which `Options::file_access` takes, `NoFiles` by default. Since M3.21 it grants no library: it
 sets the files that every function that names one reaches, those of `io`, `dofile`, `loadfile`,
 and `os`, and the modules of `package` unless the host gives a loader of its own (ADR-0074):
 
@@ -109,8 +109,8 @@ and `os`, and the modules of `package` unless the host gives a loader of its own
 ### Modules
 
 A host that grants `package` gives it a loader, which opens the files that `require` and
-`package.searchpath` look for. Built in M3.10 as `lunite_stdlib::Loader`, which `FileAccess`
-implements (ADR-0070: the host's loader, the default path, and two searchers). Since M3.13,
+`package.searchpath` look for. Built in M3.17 as `lunite_stdlib::Loader`, which `FileAccess`
+implements (ADR-0070: the host's loader, the default path, and two searchers). Since M3.21,
 `Libraries::PACKAGE` grants `package`, and its loader is the one `Options::loader` gives, or else
 the `Options::file_access` policy (ADR-0074):
 
@@ -120,7 +120,7 @@ the `Options::file_access` policy (ADR-0074):
   the sources it holds.
 - `package.loadlib` never loads a library, and `package.searchers` has no C searcher (ADR-0017).
 
-Every state has `require`, which finds the modules the host added first. Built in M3.23 as
+Every state has `require`, which finds the modules the host added first. Built in M3.18 as
 `Lua::add_module` and `Lua::add_source_module` (ADR-0036: modules a host adds for `require`;
 ADR-0071: their cache, and the error of a module not found):
 
@@ -138,7 +138,7 @@ ADR-0071: their cache, and the error of a module not found):
   `ModuleNotFound`, and its hint names the module the host added whose name is closest, such as
   ``did you mean `game`?``; a script that catches it gets the string of its message.
 
-A host can also install script crates, Rust crates that hold Lunite modules, as M14.5 built them
+A host can also install script crates, Rust crates that hold Lunite modules, as M4.4 built them
 (ADR-0038: packages and modules; ADR-0081: Lunite packages are Rust crates, managed by Cargo;
 [`package.md`](package.md#how-a-state-uses-the-graph)):
 
@@ -164,13 +164,13 @@ A host can also install script crates, Rust crates that hold Lunite modules, as 
 `os.exit` never ends the host process. It stops the script and returns an exit error with the
 status to the host, which the command-line tool turns into the process's exit status.
 
-Built in M3.9 as `lunite::Error::Exit { status, close }` (ADR-0068): like a limit's error, it
+Built in M3.16 as `lunite::Error::Exit { status, close }` (ADR-0068): like a limit's error, it
 passes every protected call, coroutine, metamethod, and finalizer, with no message handler or
 `__close` run for it, and the state takes another call afterward. `close` is the truth of
 `os.exit`'s second argument, which asks the host to drop the state, running its finalizers, before
 it ends.
 
-The host can stop a script too: since M3.18, an output sink that returns `ControlFlow::Break`
+The host can stop a script too: since M3.26, an output sink that returns `ControlFlow::Break`
 stops the script with `lunite::Error::Stopped`, which passes every protected call, coroutine,
 metamethod, and finalizer as `Error::Exit` does (ADR-0079: an output sink may stop the script).
 
@@ -183,7 +183,7 @@ metamethod, and finalizer as `Error::Exit` does (ADR-0079: an output sink may st
 | Call depth | Nested calls, Lua and native | PUC-Rio Lua 5.5.1's fixed limits: 1,000,000 stack slots, and 200 nested calls of native functions, metamethods, and finalizers |
 | String size | Bytes in one string | `2^63 - 1`, limited by memory in practice |
 | Source size | Bytes of one chunk passed to `load` | 16 MB, 16,777,216 bytes |
-| Output, from M18.3 on | Bytes that one call from the host writes to the output and error sinks and to files (ADR-0100) | Not agreed yet |
+| Output, from M6.11 on | Bytes that one call from the host writes to the output and error sinks and to files (ADR-0100) | Not agreed yet |
 | Nesting depth | Nested blocks and expressions in the parser | 197 levels, PUC-Rio Lua 5.5.1's limit for `load` called from a script, which no host can raise |
 
 These defaults come from ADR-0030 (finite limits by default), so a host that sets no limits still
@@ -200,7 +200,7 @@ Reading a source takes memory of its own, at most 176 bytes for each byte of sou
 counted by a state's memory limit; [`syntax.md`](syntax.md#the-memory-of-reading-a-source)).
 `lunite-syntax` counts it by fixed charges, as the heap is counted, against a budget of bytes,
 and refuses a source whose reading would pass it
-([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)). Since M18.7, compiling the
+([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)). Since M6.5, compiling the
 source comes out of the same budget: the compiler works out the most that it can need from the parts
 of the source's tree before it starts ([`compiler.md`](compiler.md#the-memory-of-compiling)). A
 typical script needs about 50 to 60 bytes for each of its bytes in all, so the default limit takes
@@ -213,10 +213,10 @@ ends is refused like a source that is too long.
 
 An instruction or a library function whose work grows with its data counts that work against the
 instruction limit too, in work units, so no script runs long on few instructions.
-[Work units](#work-units) says what each operation counts. Since M18.7, the memory limit covers the
+[Work units](#work-units) says what each operation counts. Since M6.5, the memory limit covers the
 buffers of such work too.
 
-From M18.3 on, a host can also give a state a closure that the VM calls between instructions, at
+From M6.11 on, a host can also give a state a closure that the VM calls between instructions, at
 points that the count of instructions fixes. The closure returns a `ControlFlow`, and breaking stops
 the script with `Error::Stopped`, so a host can end a script after a set time or from another thread
 (ADR-0100: a limit on output, and a host's check on a running script). No time limit is on by
@@ -227,10 +227,10 @@ per call, a collection's finalizers included, and bytes are counted alike on eve
 count starts at zero when the host calls into a state that is running nothing: `exec`, `eval`, a
 call of a Lua function or a resume from Rust, or `Lua::collect`. Everything that call runs counts
 against it, including the finalizers that run during it and the Lua code that the host's Rust
-functions call in turn. Since M3.22, a task that the host made with `pause_on_limit` pauses where
+functions call in turn. Since M3.14, a task that the host made with `pause_on_limit` pauses where
 the budget runs out between two instructions, instead of stopping, and goes on in the host's next
 resume with that call's budget (ADR-0037: scripts that wait on the host;
-[`lunite.md`](lunite.md#tasks-as-m322-built-them)). [Tasks that pause](#tasks-that-pause) says what
+[`lunite.md`](lunite.md#tasks-as-m314-built-them)). [Tasks that pause](#tasks-that-pause) says what
 happens when the budget runs out inside an operation. The host can change the limits between calls,
 so a collection can have a budget other than its scripts'. The memory limit counts the bytes the
 state holds, across calls.
@@ -242,7 +242,7 @@ are ordinary errors that `pcall` catches, and the memory and instruction limits 
 recursion for a host. A string is limited by the memory limit alone, and the nesting depth by the
 parser.
 
-Built in M3.2 as described here, and the defaults in the table in M3.20 (ADR-0075: a trusted state
+Built in M3.5 as described here, and the defaults in the table in M3.22 (ADR-0075: a trusted state
 reaches every file, every heap starts at the finite defaults, and a limit's error names its
 setting). `lunite::Limits`, which re-exports `lunite_vm::Limits`, holds the memory limit in
 bytes, the instruction limit, and the source size; `Options::limits` sets them when a state is made,
@@ -259,7 +259,7 @@ every library and file. A host that only wants the limits off sets `Limits::none
 **A state asks the system for at most 3 times its memory limit at any moment, on top of what the
 process takes without it.** A host can therefore work out the limit from the memory that it can
 spare: with 768 MB for a state, it sets 256 MB, which is the default (ADR-0109: the memory limit
-counts the slots a state keeps, and bounds its process at 3 times the limit). Built in M18.7.
+counts the slots a state keeps, and bounds its process at 3 times the limit). Built in M6.5.
 
 The limit is checked before each allocation, against fixed charges, so a script stops at the same
 point on every target. It covers three kinds of memory, whose sum never passes it
@@ -310,7 +310,7 @@ memory. A plain loop took 12 ns for each instruction, and the slowest script abo
 instruction or unit. On that machine, a script therefore reaches the default limit of 1,000,000,000
 after about 12 s to 6 minutes.
 
-M3 built the counts of tables, collections, and most library functions, and M18.6 those of
+M3 built the counts of tables, collections, and most library functions, and M6.4 those of
 everything else whose work grows with its data (ADR-0107: one work unit for each 64 bytes that the
 VM copies or compares, and counts for compiling, collections, and caught errors). The units come
 from lengths, element counts, and the charges of [`memory.md`](memory.md#charges-and-growth), so a
@@ -391,7 +391,7 @@ end it instead, so these rules let a task with a small budget go on (ADR-0107):
 - A comparison of lists or tuples pauses between two pairs of elements, and goes on from there in
   the next resume.
 - An operator on strings, a chunk that a script loads, the text of a collection, and a library
-  function that began to count in M18.6, such as `print`, finish what they began. Each piece of such
+  function that began to count in M6.4, such as `print`, finish what they began. Each piece of such
   work starts only while the call has taken at most twice its limit. One resume can therefore take
   up to twice its budget, and then one more piece, whose size is that of data that the task already
   holds.
@@ -400,7 +400,7 @@ end it instead, so these rules let a task with a small budget go on (ADR-0107):
 - A finalizer that the budget has no unit for waits for the next collection.
 
 Three things still end the task: an operation that needs more than those rules give it; a library
-function that counted before M18.6, such as a long `string.rep`; and a budget that runs out inside a
+function that counted before M6.4, such as a long `string.rep`; and a budget that runs out inside a
 finalizer, a metamethod that a library function calls, or any other place where a coroutine can't
 yield.
 
@@ -410,7 +410,7 @@ Before the memory limit stops a script, the VM runs the loop collector once, so 
 never cause a limit error. The VM then stops the script and returns `Error::Limit` to the host,
 naming the limit. `pcall` and `xpcall` don't catch it, so a script can't catch the error and keep
 going. The operation that needed the memory leaves nothing behind: a library function's buffers, a
-chunk that was partly loaded, and the values of a coroutine's switch are all released. Since M3.20,
+chunk that was partly loaded, and the values of a coroutine's switch are all released. Since M3.22,
 each limit's message names the method of `Limits` that raises it (ADR-0075):
 
 - `memory limit of 268435456 bytes reached (Limits::memory)`;
@@ -438,12 +438,12 @@ After a limit error, the host may call into the state again, with the same limit
 
 ## Isolation
 
-`lunite mcp`, which M17.13 builds, will run each script it is sent in a state of its own, with no
+`lunite mcp`, which M7.8 builds, will run each script it is sent in a state of its own, with no
 files unless the person who starts it grants a folder (ADR-0104).
 
-From M18.2 on, no script will change the standard library, not even in its own state: a write to a
+From M6.10 on, no script will change the standard library, not even in its own state: a write to a
 library's table, to the metatable of a type, or to a global that names the library raises an error
-(ADR-0098: a read-only standard library). From M19.2 on, a script crate will reach files, programs,
+(ADR-0098: a read-only standard library). From M9.2 on, a script crate will reach files, programs,
 and the environment only with a permission that it declares and its host approves (ADR-0101).
 
 States share nothing. Each has its own registry, globals, string metatable, loaded modules, and
@@ -485,9 +485,9 @@ memory is.
 `crates/lunite/tests/hostile_sandbox.rs` holds the escape attempts, each with its exact error:
 
 - Invariant 1: for every function in the full standard library, a script in a `SAFE` state checks
-  that it is absent unless the table above lists it. Built in M3.12 for precompiled chunks: a
+  that it is absent unless the table above lists it. Built in M3.20 for precompiled chunks: a
   state without the grant has no `string.dump` and reads no binary chunk with `load` in any mode,
-  and a chunk whose code breaks a rule of the verifier never runs. Built in M3.13 for every
+  and a chunk whose code breaks a rule of the verifier never runs. Built in M3.21 for every
   library: the host lists every global of a `SAFE` state and every field of its libraries'
   tables, and they are exactly the names written in the test from this spec and
   [`stdlib.md`](stdlib.md#libraries); a script finds each of the 48 other names of the full
@@ -501,28 +501,28 @@ memory is.
   metamethod, and inside a coroutine.
 - Invariant 4: `..`, absolute paths, symbolic links that leave the directory, empty paths, and paths
   with NUL bytes, and on Windows also drive letters, backslashes, `..\`, and `\\?\` prefixes
-  (ADR-0028: the targets, host services, math, and tests of the six platforms). Built in M3.9 for
+  (ADR-0028: the targets, host services, math, and tests of the six platforms). Built in M3.16 for
   every function that names a file, under `ReadWrite`, `ReadOnly`, and `NoFiles`, with the
-  symbolic links on Unix. M3.18 adds paths outside the directory whose folders don't exist, on
+  symbolic links on Unix. M3.26 adds paths outside the directory whose folders don't exist, on
   every target, and a test that runs only on Windows, with `..\`, both separators in one path,
   drive letters, a path from the root of the drive, and `\\.\` and `\\?\` prefixes.
   `tests/extensions/files.lit` prints the refusals of a folder's policy in a script, against
-  output written from this spec. Built in M3.10 for `package.searchpath` and `require` with
+  output written from this spec. Built in M3.17 for `package.searchpath` and `require` with
   `ReadOnly` and `ReadWrite` as the loader, each of which finds no file outside the directory, and
   `tests/extensions/package.lit` prints one in a script.
-- Invariant 5: `os.exit` with and without a status, inside `pcall` and a coroutine. Built in M3.9,
+- Invariant 5: `os.exit` with and without a status, inside `pcall` and a coroutine. Built in M3.16,
   with the status of `true`, `false`, and integers past 32 bits, and `os.exit` inside `xpcall`, a
   `<close>` block, `coroutine.resume`, a function of `coroutine.wrap`, `__index`, `__tostring`, a
   finalizer, a chunk from `load`, `string.gsub`'s replacement function, and a Rust function that
   returns the error of the Lua function it called.
 - Invariant 6: two states in one test, one changing shared names, the other checking them. Built
-  in M3.23 for the host's modules: in `crates/lunite/tests/modules.rs`, a module one state adds
-  and loads is not found in another. Built in M3.13 for the rest: one state changes globals, the
+  in M3.18 for the host's modules: in `crates/lunite/tests/modules.rs`, a module one state adds
+  and loads is not found in another. Built in M3.21 for the rest: one state changes globals, the
   string library, the metatables of strings, lists, and the globals, `package.loaded`, and
   `package.preload`, and another sees none of it.
 - Invariant 7: scripts pass every kind of object to `tostring`, `print`, `string.format` with
   `%p` and `%s`, `debug.upvalueid`, and error messages, and check that no result contains an
-  address of the test process, read from `/proc/self/maps`. Built in M3.13 as described, with
+  address of the test process, read from `/proc/self/maps`. Built in M3.21 as described, with
   f-string fields, `error`'s value, `debug.traceback`, and the host's error messages too, on
   Linux and Android, which have `/proc/self/maps`: each run of decimal or hexadecimal digits in a
   result is read as a number, and none lies in a mapped range.
@@ -531,7 +531,7 @@ memory is.
   limit, after which the host's next call runs none of the rest and the next `Lua::collect` runs
   them first, in order.
 - Invariant 9: `hostile_sandbox.rs` runs both scripts in a state made with `Options::default()`, and
-  checks each error and the setting it names. Built in M3.20 as described: the endless loop is
+  checks each error and the setting it names. Built in M3.22 as described: the endless loop is
   `while true do end`, and the table stores a string of 1 MB in each pass. A test build runs about
   2.7 million instructions a second on x86-64 Linux, so the loop alone would take about 6 minutes to
   reach 1,000,000,000; `string.rep` of a 64 KB piece first counts 999,948,288 work units in about
@@ -540,12 +540,12 @@ memory is.
   `Options::trusted()` to its end, after the same script stops at that limit in a default state.
 - Invariant 10, for the names that a module's own code requires: a module requires a private module
   of a dependency, a crate its `Cargo.toml` doesn't list, and a module after changing
-  `package.loaded`, and each fails or changes nothing. Built in M14.5, in a `SAFE` state and in one
+  `package.loaded`, and each fails or changes nothing. Built in M4.4, in a `SAFE` state and in one
   with `package`: a hostile crate calls `require` through `pcall`, `xpcall`, `coroutine.wrap`,
   `coroutine.resume`, `string.gsub`'s replacement function, a metamethod, and a chunk from `load`;
   tries names shaped like paths and like the cache's keys; and writes to `package.loaded`,
   `package.preload`, and `package.searchers`.
-- Invariant 11, built in M18.6: `crates/lunite/tests/work_units.rs` runs each operator and each
+- Invariant 11, built in M6.4: `crates/lunite/tests/work_units.rs` runs each operator and each
   library function whose work grows with its data on large data under a limit of 1,000, and does the
   same for lookups, calls, constructors, compiling, and a loop collection with its finalizers. Each
   must stop. It lists the operations whose work doesn't grow, which must finish, and fails when a
@@ -556,13 +556,13 @@ memory is.
   ([`../04-quality.md`](../04-quality.md#lunite-testkit)). [`vm.md`](vm.md#tests),
   [`memory.md`](memory.md#tests), [`stdlib.md`](stdlib.md#tests), and [`lunite.md`](lunite.md#tests)
   list the tests of each part's units, and of the tasks that pause.
-- Invariant 12, built in M18.7: `crates/lunite/tests/process_memory.rs` runs hostile scripts on
+- Invariant 12, built in M6.5: `crates/lunite/tests/process_memory.rs` runs hostile scripts on
   Linux, each in a process of its own, and compares the peak of the memory that the process had,
   which the system reports, with 3 times the limit. One test runs 46 scripts that fill the memory
   with objects, or make buffers of the size of the limit, under a limit of 8 MB. Another runs the
   364 operators and library functions of `crates/lunite/tests/operations/mod.rs` under a limit of
   512 KB, on data of three sizes, up to 87% of the limit.
-- Invariant 13, built in M18.7: two tests of the same file start each process under `ulimit -v`,
+- Invariant 13, built in M6.5: two tests of the same file start each process under `ulimit -v`,
   with 256 MB of addresses. The process reserves all but a few of them and gives its state no memory
   limit. With 4 MB left, 30 scripts fill the memory with objects, and each must get
   `not enough memory` through `pcall`. Two more scripts check what a refusal puts off: a loop
@@ -575,14 +575,14 @@ memory is.
   with its normal result or the limit's error, and leave the state as large as a run without a
   limit does. `crates/lunite/tests/room.rs` does this for the embedding API's conversions.
 
-Built in M3.2 for invariants 2, 3, and 8, apart from the patterns, which M3.3 built, and a
-coroutine that a script resumes, which M3.8 built with the `coroutine` library. M3.3 stops a pattern
-that backtracks 2^25 ways at the instruction limit in `find`, `match`, `gmatch`'s iteration
+Built in M3.5 for invariants 2, 3, and 8, apart from the patterns, which M3.7 built, and a
+coroutine that a script resumes, which M3.13 built with the `coroutine` library. M3.7 stops a
+pattern that backtracks 2^25 ways at the instruction limit in `find`, `match`, `gmatch`'s iteration
 function, and `gsub`, each inside `pcall`, and runs the same pattern to its match where the first
 way it tries matches. For each of the
 memory and instruction limits, `hostile_sandbox.rs` finds the least limit that a piece of work runs
 within, by bisection, in a plain call, inside `pcall`, inside `xpcall` with `print` as its message
-handler, and inside a `__tostring` metamethod, and since M3.8 inside a coroutine that
+handler, and inside a `__tostring` metamethod, and since M3.13 inside a coroutine that
 `coroutine.resume` runs and one that a function of `coroutine.wrap` runs. The host calls `pcall`,
 `xpcall`, `tostring`, `coroutine.resume`, and the wrapped function itself, so the only Lua code the
 call runs is the work's, and one unit less stops it inside them.

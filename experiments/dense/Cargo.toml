@@ -1,4 +1,4 @@
-# The translator from the dense syntax to today's Lunite (M17.2). M17.8 deletes this folder.
+# The translator from the dense syntax to today's Lunite (M6.2). M7.5 deletes this folder.
 #
 # It is an experiment, so it stays out of the workspace, whose checks and coverage leave it out. The
 # empty `[workspace]` table tells Cargo that the root `Cargo.toml` doesn't hold it.

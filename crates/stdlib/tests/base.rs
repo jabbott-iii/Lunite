@@ -155,7 +155,7 @@ fn a_collection_and_a_coroutine_are_named_by_type() {
         "print(thread(print), thread(print))",
         "thread: #1\tthread: #2\n",
     );
-    // Since M3.15, a collection's text is its elements, as an f-string's `!r` writes them
+    // Since M3.11, a collection's text is its elements, as an f-string's `!r` writes them
     // (ADR-0063).
     prints(
         "print([1, 'a'], tostring((1,)), set([1]), set(), ())",

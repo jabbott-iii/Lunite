@@ -5,7 +5,7 @@
 reports `T` diagnostics before a script runs (ADR-0006: types are inline, checked before run, and
 only hints at run time). It reads no types from comments (ADR-0096). Typing is gradual: code without
 annotations is treated as `any` and produces no type errors, so a project can add types one file at
-a time. It lands in M6.4–M6.6, M6.8, and M6.12.
+a time. It lands in M12.4–M12.8.
 
 ## Why gradual typing
 
@@ -55,9 +55,9 @@ Types for the standard library, and for host APIs, come from declaration files: 
 with `declare` statements and no code, such as `declare function print(...: any)`. Lunite ships
 declarations for all of its standard library. Projects list their own in `declarations` in the
 `[tools]` table of `Lunite.toml`
-([`diagnostics.md`](diagnostics.md#configuration-lints-and-tools-in-lunitetoml)). M6.6 settles
+([`diagnostics.md`](diagnostics.md#configuration-lints-and-tools-in-lunitetoml)). M12.6 settles
 the declaration syntax. A host writes its declaration file from the same `Api` description that
-registers its bindings, so the two never drift (ADR-0035: the host's API described once; M6.12).
+registers its bindings, so the two never drift (ADR-0035: the host's API described once; M12.7).
 
 ## Which files are checked
 

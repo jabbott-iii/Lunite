@@ -74,8 +74,8 @@ host allows, within limits the VM enforces (ADR-0014).
     `lunite run` can both use one, and a module can `require` only its own crate, the script crates
     its `Cargo.toml` lists, and its host's modules (ADR-0038: packages and modules).
 12. A coding agent finishes a task in Lunite with fewer tokens than in Python, counting everything
-    it reads to learn Lunite and every retry. The test of M17.3 checks this with several models, and
-    M17.11 repeats it with the finished binary.
+    it reads to learn Lunite and every retry. The test of M6.3 checks this with several models, and
+    M7.10 repeats it with the finished binary.
 
 ## Non-goals
 
@@ -100,9 +100,9 @@ host allows, within limits the VM enforces (ADR-0014).
 ## Budgets
 
 These targets are proposed and not yet agreed. The owner sets each one. The hardware isn't chosen
-yet: M5.1 builds the benchmark runner and records the machine the budgets are measured on. M5.9
-makes each agreed budget for the interpreter a check that fails the build, and M9.6, M5.11, and
-M11.5 add those for the language server, the baseline JIT, and the optimizing JIT. PUC-Rio Lua 5.5.1
+yet: M6.8 builds the benchmark runner and records the machine the budgets are measured on. M11.1
+makes each agreed budget for the interpreter a check that fails the build, and M15.6, M17.8, and
+M19.5 add those for the language server, the baseline JIT, and the optimizing JIT. PUC-Rio Lua 5.5.1
 runs each benchmark's Lua 5.5 twin in `benches/lua/reference/`. For reference, this development
 machine has an Intel Core i7-11800H (x86-64, 16 threads) and 15 GB of memory, running Linux.
 
@@ -125,7 +125,7 @@ Revisit these if any turns out to be wrong.
   releases won't change output that conformance scripts depend on (ADR-0001).
 - Coding agents, not people, write and read most Lunite code (ADR-0093).
 - A model that has read a short reference can write the dense syntax, though it thinks longer than
-  in Python, and the smallest models fail more often (M17.3's test of seven models).
+  in Python, and the smallest models fail more often (M6.3's test of seven models).
 - Hosts are Rust programs. A C or C++ host would need the C API that ADR-0017 rules out.
 - Each Lua state runs on one thread at a time. A host that needs parallel scripts runs one state
   per thread.
@@ -155,42 +155,42 @@ weeks, L is one to three months, and XL is more than three months.
 | VM core: heap, values, tables, interpreter, metamethods, coroutines (M2) | XL | Lua 5.5's behavior where the language keeps it, Python's results for operators, lists, tuples, sets, and truth, reference counting, a deterministic loop collector, and PUC-Rio's error messages |
 | Standard library (M3) | L | `string.format` and number printing that match PUC-Rio byte for byte, patterns, `string.pack`, every position moved to count from 0, Python's format mini-language, and the `list`, `tuple`, and `set` libraries |
 | Embedding API and sandbox (M3) | M | Rust types that tie values to their state, plus limits counted inside library calls |
-| Script crates and modules (M14) | M | A TOML parser that keeps comments for editing, a module graph built from Cargo's metadata or from a host's crates, a namespace for each crate in the VM and the tools, and a generated file of modules |
-| Help for coding agents and newcomers in the binary (M15) | M | Hints for Python's syntax and names, a traceback in the VM, JSON errors, flags for the seed and limits, a page for each diagnostic code, a primer whose examples run as tests, and a test runner |
-| The dense syntax and its reference (M17) | XL | A test with several models, a second parser, compiler changes, types with a fixed field layout, a denser library, every script and Rust test converted, a parser written in Lunite as a test, and a small server for agents without a shell |
-| A faster interpreter and safe defaults (M18) | L | A profile and its fixes, benchmark scripts with Lua 5.5 twins, instructions rewritten in place, a read-only library, two new limits, every operation's work and memory counted, and flags that grant files |
-| Type annotations and strict checks (M4) | M | Annotations that the compiler drops, two checks in every chunk, every wrong name in one run, and strings and lists that grow in place |
-| Permissions for script crates (M19) | M | A key in `Cargo.toml`, a check in each function that reaches outside the state, and hostile tests of crates that borrow each other's functions |
-| First release (M12) | M | Release documents, a security review and its fixes, API review by hand, and package checks |
-| Interpreter budget checks (M16) | S | A check that fails the build when the interpreter exceeds an agreed budget |
-| Type checker (M6) | XL | Gradual types, inference, narrowing, and types for the whole standard library |
-| Linter and formatter (M7) | M | Shared analysis; a formatter that keeps comments and never changes meaning |
-| SAST (M8) | L | Taint analysis across functions and files, and SARIF output |
-| Language server (M9) | L | JSON, JSON-RPC, incremental analysis, and completion on code that doesn't parse yet |
-| Debugger (M10) | M | VM hooks, the debug protocol, and debugging inside a running host |
-| Baseline JIT for x86-64 (M5) | XL | An x86-64 encoder, executable memory, guards, and exits back to the interpreter |
-| JIT on every platform that allows it (M13) | L | An AArch64 encoder and baseline tier, and executable memory, calling conventions, and unwind tables for Windows, macOS, and Android |
-| Optimizing JIT (M11) | XL | SSA form, register allocation, inline caches, and removing redundant counts, for both backends |
-| Math functions with the same bits everywhere (M2.19) | M | Sine, exponent, logarithm, and power within one unit in the last place, from IEEE 754's exact operations only |
-| Six platforms in CI (M3.16–M3.18) | M | Test runners for the Android emulator, the iOS simulator, and a browser harness of Lunite's own, plus eleven CI jobs |
+| Script crates and modules (M4) | M | A TOML parser that keeps comments for editing, a module graph built from Cargo's metadata or from a host's crates, a namespace for each crate in the VM and the tools, and a generated file of modules |
+| Help for coding agents and newcomers in the binary (M5) | M | Hints for Python's syntax and names, a traceback in the VM, JSON errors, flags for the seed and limits, a page for each diagnostic code, a primer whose examples run as tests, and a test runner |
+| The dense syntax and its reference (M7) | XL | A test with several models, a second parser, compiler changes, types with a fixed field layout, a denser library, every script and Rust test converted, a parser written in Lunite as a test, and a small server for agents without a shell |
+| A faster interpreter and safe defaults (M6) | L | A profile and its fixes, benchmark scripts with Lua 5.5 twins, instructions rewritten in place, a read-only library, two new limits, every operation's work and memory counted, and flags that grant files |
+| Type annotations and strict checks (M8) | M | Annotations that the compiler drops, two checks in every chunk, every wrong name in one run, and strings and lists that grow in place |
+| Permissions for script crates (M9) | M | A key in `Cargo.toml`, a check in each function that reaches outside the state, and hostile tests of crates that borrow each other's functions |
+| First release (M10) | M | Release documents, a security review and its fixes, API review by hand, and package checks |
+| Interpreter budget checks (M11) | S | A check that fails the build when the interpreter exceeds an agreed budget |
+| Type checker (M12) | XL | Gradual types, inference, narrowing, and types for the whole standard library |
+| Linter and formatter (M13) | M | Shared analysis; a formatter that keeps comments and never changes meaning |
+| SAST (M14) | L | Taint analysis across functions and files, and SARIF output |
+| Language server (M15) | L | JSON, JSON-RPC, incremental analysis, and completion on code that doesn't parse yet |
+| Debugger (M16) | M | VM hooks, the debug protocol, and debugging inside a running host |
+| Baseline JIT for x86-64 (M17) | XL | An x86-64 encoder, executable memory, guards, and exits back to the interpreter |
+| JIT on every platform that allows it (M18) | L | An AArch64 encoder and baseline tier, and executable memory, calling conventions, and unwind tables for Windows, macOS, and Android |
+| Optimizing JIT (M19) | XL | SSA form, register allocation, inline caches, and removing redundant counts, for both backends |
+| Math functions with the same bits everywhere (M2.6) | M | Sine, exponent, logarithm, and power within one unit in the last place, from IEEE 754's exact operations only |
+| Six platforms in CI (M3.15, M3.25, and M3.26) | M | Test runners for the Android emulator, the iOS simulator, and a browser harness of Lunite's own, plus eleven CI jobs |
 
 ## Top risks and mitigations
 
 | Risk | Mitigation |
 | :- | :- |
-| A loop collection pauses a script longer than its host accepts (ADR-0018) | Self-recursion and classes make no loops; strings and prototypes are never visited; the linter flags loop patterns (M7.2); hosts can turn off collections by allocation count and collect between frames; a proposed budget caps the pause; the backlog holds an incremental collector |
-| Something makes collections happen at different points between runs, between targets, or between the interpreter and the JIT | Only Lua heap bytes count toward the threshold, by fixed charges that no target or allocator changes (ADR-0021); nothing orders by address or hash; the conformance runner compares each script's collection log with the one stored for it, and a fuzz target compares the interpreter's with the JIT's (M5.8) |
-| A bug in generated code breaks memory safety | `unsafe` stays in two modules under seven invariants (ADR-0013); every conformance script also runs with the JIT forced on; a fuzz target compares the interpreter with the JIT (M5.8) |
+| A loop collection pauses a script longer than its host accepts (ADR-0018) | Self-recursion and classes make no loops; strings and prototypes are never visited; the linter flags loop patterns (M13.2); hosts can turn off collections by allocation count and collect between frames; a proposed budget caps the pause; the backlog holds an incremental collector |
+| Something makes collections happen at different points between runs, between targets, or between the interpreter and the JIT | Only Lua heap bytes count toward the threshold, by fixed charges that no target or allocator changes (ADR-0021); nothing orders by address or hash; the conformance runner compares each script's collection log with the one stored for it, and a fuzz target compares the interpreter's with the JIT's (M17.7) |
+| A bug in generated code breaks memory safety | `unsafe` stays in two modules under seven invariants (ADR-0013); every conformance script also runs with the JIT forced on; a fuzz target compares the interpreter with the JIT (M17.7) |
 | Lunite's output differs from PUC-Rio's in details, such as float printing, `string.format`, or error messages | Conformance scripts compare with PUC-Rio's exact output for their Lua 5.5 twins; Lunite ports PUC-Rio's behavior, never its code; differences are fixed or recorded in a decision |
-| The interpreter is too slow for its users: on 2026-12-25, five small programs took about 5 times as long as in Python (ADR-0097), and on 2026-12-26 about 11 times as long as on PUC-Rio Lua | A profile finds the causes (M18.1), and specialized instructions follow (M5.10), both before the first release |
-| Counting references makes the interpreter slower than PUC-Rio's | Benchmarks from M5.1 measure the cost; the optimizing JIT removes redundant counts (M11.2); ADR-0018 names the threshold that reopens the decision |
-| A platform behaves differently: math results, a NaN's sign, stack sizes, or executable memory | `lunite-math` gives the same bits everywhere; every NaN prints as `nan`; nesting tests run on a 256 KB stack; the JIT falls back to the interpreter when a system refuses executable memory (ADR-0028); CI runs every target from M3.18 on |
+| The interpreter is too slow for its users: on 2026-12-25, five small programs took about 5 times as long as in Python (ADR-0097), and on 2026-12-26 about 11 times as long as on PUC-Rio Lua | A profile finds the causes (M6.7), and specialized instructions follow (M6.9), both before the first release |
+| Counting references makes the interpreter slower than PUC-Rio's | Benchmarks from M6.8 measure the cost; the optimizing JIT removes redundant counts (M19.2); ADR-0018 names the threshold that reopens the decision |
+| A platform behaves differently: math results, a NaN's sign, stack sizes, or executable memory | `lunite-math` gives the same bits everywhere; every NaN prints as `nan`; nesting tests run on a 256 KB stack; the JIT falls back to the interpreter when a system refuses executable memory (ADR-0028); CI runs every target from M3.26 on |
 | The plan is large for its team | Milestones deliver usable parts in order: a parser, an interpreter, embedding, script crates, and the rest of the language, then a first release, then the tools, and the optional JIT last (ADR-0091: release once the language is complete) |
-| Models spend more on a task in Lunite than in Python, because they think longer and make more mistakes in a language that they haven't seen. M17.3's test found this for each of its seven models, at a median of 1.77 times the price in the dense syntax | Every construct comes from a widely used language (ADR-0094); the reference stays within 4,200 bytes, about 1,500 tokens (ADR-0095); each mistake that the test recorded gets an error that says what to write instead (M17.10); M17.11 repeats the test before the first release, and a median above 1.77 reopens ADR-0106, in which the owner kept the dense syntax |
-| A script does work, or uses memory or stack, in a way that no limit counts, and slows or ends its host | M18.6, M18.7, and M18.8 look for each such way and close it before the default of `lunite run` relies on the limits; the gaps that the system's allocator leaves stay open, so a host that runs hostile scripts also limits its process (ADR-0109); a security review comes before the first release (M12.5) |
-| An agent runs code that nobody has read, and it reads secrets or deletes files | `lunite run` grants no files, no shell, and no environment without a flag (ADR-0099, M18.4), and limits output as well as memory and work (ADR-0100, M18.3) |
-| A script crate turns hostile in an update | It gets only the permissions that it declares and its host approves (ADR-0101, M19), and it can't change the library for other code (ADR-0098, M18.2) |
-| A hostile project makes `lunite` run a program through Cargo, or read a file outside a crate (ADR-0081, ADR-0082) | `lunite` runs only `cargo metadata`, which runs no crate's code; the commands that only read a project start it outside the project's folder, so its Cargo and rustup settings don't apply; links that leave a crate are refused; hostile-input tests for each, and a fuzz target for the metadata (M14) |
+| Models spend more on a task in Lunite than in Python, because they think longer and make more mistakes in a language that they haven't seen. M6.3's test found this for each of its seven models, at a median of 1.77 times the price in the dense syntax | Every construct comes from a widely used language (ADR-0094); the reference stays within 4,200 bytes, about 1,500 tokens (ADR-0095); each mistake that the test recorded gets an error that says what to write instead (M7.7); M7.10 repeats the test before the first release, and a median above 1.77 reopens ADR-0106, in which the owner kept the dense syntax |
+| A script does work, or uses memory or stack, in a way that no limit counts, and slows or ends its host | M6.4, M6.5, and M6.6 look for each such way and close it before the default of `lunite run` relies on the limits; the gaps that the system's allocator leaves stay open, so a host that runs hostile scripts also limits its process (ADR-0109); a security review comes before the first release (M10.2) |
+| An agent runs code that nobody has read, and it reads secrets or deletes files | `lunite run` grants no files, no shell, and no environment without a flag (ADR-0099, M6.12), and limits output as well as memory and work (ADR-0100, M6.11) |
+| A script crate turns hostile in an update | It gets only the permissions that it declares and its host approves (ADR-0101, M9), and it can't change the library for other code (ADR-0098, M6.10) |
+| A hostile project makes `lunite` run a program through Cargo, or read a file outside a crate (ADR-0081, ADR-0082) | `lunite` runs only `cargo metadata`, which runs no crate's code; the commands that only read a project start it outside the project's folder, so its Cargo and rustup settings don't apply; links that leave a crate are refused; hostile-input tests for each, and a fuzz target for the metadata (M4) |
 | crates.io's team decides that script crates don't belong there (ADR-0081) | The owner asks before the first one is published; each script crate is a Rust library that Cargo builds; paths, Git, and another registry work without crates.io |
 | A conformance script and its Lua 5.5 twin drift apart, so a pair passes while testing different things | Twins keep each statement on the same line and make the same calls in the same order; reviews read them side by side; the runner fails on a script without a twin |
 | Without a coverage-guided fuzzer, deep bugs go unfound | Grammar-based generation of valid Lua, mutation of saved inputs, and differential testing between the interpreter and the JIT (see [`04-quality.md`](04-quality.md)) |

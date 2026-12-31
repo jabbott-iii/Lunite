@@ -17,7 +17,7 @@ It measures three things:
 
 The languages take turns, so that a hot machine slows them all alike, and each time is the median of
 the rounds. A run that other programs disturbed is done again, so the script takes about ten minutes
-on a quiet machine, and longer on one that is busy now and then. `cargo xtask bench` (M5.1) will
+on a quiet machine, and longer on one that is busy now and then. `cargo xtask bench` (M6.8) will
 check Lunite against its budgets; this script only compares languages.
 
 It needs Linux, GNU time at /usr/bin/time, a C compiler, python3, ruby, perl, and node on the PATH,

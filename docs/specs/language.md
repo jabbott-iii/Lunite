@@ -8,14 +8,14 @@ and sets, and Python's rule for which values are false (ADR-0025: four more of P
 It also adds compound assignment, optional type annotations, and classes, and it is strict only:
 every chunk gets arity enforcement and undeclared-variable errors (ADR-0086). This spec defines what
 differs from Lua 5.5; the [Lua 5.5 Reference Manual](https://www.lua.org/manual/5.5/) defines
-everything else. The parser landed in M1. Compound assignment and classes land in M17, and types and
-the strict checks in M4. ADR-0006 (types), ADR-0007 (classes, replaced in part by ADR-0094),
+everything else. The parser landed in M1. Compound assignment and classes land in M7, and types and
+the strict checks in M8. ADR-0006 (types), ADR-0007 (classes, replaced in part by ADR-0094),
 ADR-0024 (the details Python's operators and 0-based indexes leave open), ADR-0026 (the details of
 ADR-0025's features), and ADR-0086 (strict only) shaped it.
 
 ADR-0094 replaces the syntax that this spec describes with a denser one, and [`dense.md`](dense.md)
 holds its grammar. ADR-0106 keeps that choice after a test in which every model cost less in Python.
-M17.4 to M17.7 build the new syntax, and M17.8 moves it into this spec. Until then, this spec
+M7.1 to M7.4 build the new syntax, and M7.5 moves it into this spec. Until then, this spec
 describes what Lunite runs.
 
 [One page](../../crates/cli/pages/primer.md), which `lunite primer` prints, shows the differences
@@ -48,7 +48,7 @@ The extension matters only where Lunite finds a file without being given its nam
 - A script crate's modules are the `.lit` files under its `src/`
   ([`package.md`](package.md#script-crates-and-modules)).
 - `lunite test` runs the `.lit` files directly in `tests/` when the command line names none, and the
-  commands that check code (M6 to M8) will look for `.lit` files the same way.
+  commands that check code (M12 to M14) will look for `.lit` files the same way.
 
 A file that a command line or a script names is read whatever its extension, as `lunite run old.lua`
 and `dofile("rules.txt")` do, and its content decides what it means.
@@ -450,7 +450,7 @@ the innermost scope out, to:
   `<close>` if wanted. Each pass of a loop gets a new `local`, while a function-wide local is one
   variable for the whole call, so closures made in a loop share it, as in Python.
 - A name that no scope declares is a global. Reading one that the state doesn't define either is an
-  [undeclared-variable error](#undeclared-variable-errors) from M4.6 on (ADR-0086: Lunite is strict
+  [undeclared-variable error](#undeclared-variable-errors) from M8.3 on (ADR-0086: Lunite is strict
   only); until then, it reads the global, as in Lua and Python. Lua 5.5's implicit `global *` at the
   start of every chunk is gone (ADR-0026).
 - At the interactive prompt of [`cli.md`](cli.md#the-interactive-prompt-adr-0033), each chunk's
@@ -643,7 +643,7 @@ end
 
 This section was never built. ADR-0094 replaces its syntax: `type Point(x, y) { … }` declares a
 type, whose methods name its fields directly. [`dense.md`](dense.md#types) starts from the behavior
-below and says what changes, and M17.6 builds it.
+below and says what changes, and M7.3 builds it.
 
 ```text
 stat      ::= ['local' | 'global'] 'class' Name ['extends' Name {'.' Name}] {member} 'end'
@@ -703,8 +703,8 @@ print(p:length())  --> 5.0, because length is Point's method and reads only x an
 
 Lunite is strict only: two checks apply to every chunk, whether it is a script, a module, the text
 `load` compiles, a line at the interactive prompt, or a chunk the host loads. No directive, host
-option, or setting turns either one off, and `--!strict` is an ordinary comment. M4.6 builds the
-first check and M4.7 the second. Until then, an undeclared name reads as `nil`, a missing argument
+option, or setting turns either one off, and `--!strict` is an ordinary comment. M8.3 builds the
+first check and M8.5 the second. Until then, an undeclared name reads as `nil`, a missing argument
 is `nil`, and an extra one is dropped, as in Lua.
 
 ### Undeclared-variable errors
@@ -713,7 +713,7 @@ A chunk compiles as if it started with a `global` declaration that lists the nam
 libraries and its host define. An assignment always declares its name, as a local or
 through `global` ([Scoping](#scoping-adr-0025)), so the check is on reads: reading a name that is
 neither a local, declared with `global`, nor one of those names is a compile-time error. PUC-Rio Lua
-5.5.1's message for an undeclared name is recorded in M4.6, and Lunite uses the same wording.
+5.5.1's message for an undeclared name is recorded in M8.3, and Lunite uses the same wording.
 
 ```lua
 print("hello")      -- print is defined by the base library
@@ -723,11 +723,11 @@ global total = 0    -- declares the global total
 total += 1          -- fine
 ```
 
-M4.6 will also give this error the hints that a runtime error gets for Python's names (ADR-0083:
+M8.3 will also give this error the hints that a runtime error gets for Python's names (ADR-0083:
 Python's names get a hint of their own). For `True`, `False`, and `None`, it comes with a fix that
 writes `true`, `false`, or `nil`.
 
-M4.10 will report every undeclared name of a chunk in one run, and not only the first (ADR-0103). It
+M8.4 will report every undeclared name of a chunk in one run, and not only the first (ADR-0103). It
 will also report a call of a library function that doesn't exist, as in `string.upcase(s)`, which
 the compiler can tell once the library is read-only (ADR-0098). Reading such a field without calling
 it stays allowed, so `if string.upcase then` compiles.
@@ -855,23 +855,23 @@ return { load = function(text) return rules.check(json.decode(text)) end }
   parenthesized, and compares it with the grouping that the grammar gives and with the one that a
   separate precedence-climbing function in the test gives.
 - Invariant 2: a property test in `lunite-compiler` compiles generated typed programs with and
-  without their annotations and compares the bytecode (M4.3).
+  without their annotations and compares the bytecode (M8.2).
 - Invariant 3: `tests/extensions/operators.lit` counts the calls of a function that a chained
   comparison and a conditional expression make, and `tests/extensions/compound_assignment.lit`
-  (M17.5) counts calls through metamethods and functions with side effects.
+  (M7.2) counts calls through metamethods and functions with side effects.
 - Invariant 4: a property test in `lunite-stdlib` compares `string.sub` with a slice function
-  written in the test from Python's rules, built in M3.3 as `crates/stdlib/tests/sub.rs`, which
+  written in the test from Python's rules, built in M3.7 as `crates/stdlib/tests/sub.rs`, which
   checks 2,000 strings of up to 20 bytes of any value, with positions near the strings and at the
   ends of the 64-bit integers, and one in `lunite` runs generated numeric
   `for` loops and compares their iterations with a `range` function written the same way, built in
-  M2.14 as `crates/lunite/tests/numeric_for.rs`.
+  M2.18 as `crates/lunite/tests/numeric_for.rs`.
 - Invariant 5: the scripts in `tests/extensions/strict/` will read undeclared names and pass wrong
   counts in chunks loaded each way a script can load one, and tests in `crates/lunite/tests/` will
-  do the same for a host's chunks (M4.6, M4.7).
+  do the same for a host's chunks (M8.3, M8.5).
 - Invariant 6: a test in `lunite-vm` records the heap's size, creates and drops 100,000 instances
-  of a type, and checks the size again (M17.6).
+  of a type, and checks the size again (M7.3).
 - Invariant 7: a property test in `lunite` generates f-strings and compares each with the same
-  fields formatted by `format` and joined (M3.4). Built in M3.4 as
+  fields formatted by `format` and joined (M3.8). Built in M3.8 as
   `crates/lunite/tests/fstrings.rs`: 2,000 f-strings of up to eight parts of text and fields,
   each field with a value of each kind, a conversion, `=`, and a spec that may hold fields of its
   own, run beside the same text joined with `+` and `format`. Both give the same string or raise
@@ -883,7 +883,7 @@ return { load = function(text) return rules.check(json.decode(text)) end }
   each as a model of the rules above, written apart from the compiler, expects.
 - Invariant 9: `tests/extensions/truth.lit` tests each kind of value in each place that tests
   truth: `if`, `while`, `repeat`, `not`, `and`, `or`, and a conditional expression, `__bool`
-  included since M2.10, and lists, tuples, and sets since M2.18 (ADR-0047).
+  included since M2.11, and lists, tuples, and sets since M2.13 (ADR-0047).
 - Invariant 10: a property test in `crates/vm/tests/collections.rs` builds 256 tuples of numbers,
   strings, `nil`, booleans, and tuples nested three deep, each twice, the second with its integers
   as floats, and checks that a table and a set each hold one entry for both copies.

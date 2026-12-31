@@ -4,7 +4,7 @@
 function prototypes that hold them, the binary format of precompiled chunks, and the verifier that
 checks a chunk before it runs. The format is Lunite's own, and chunks compiled by PUC-Rio's
 `luac` don't load (ADR-0010: Lunite's own register bytecode, with every precompiled chunk
-verified). It lands in M2.1; the chunk format and the verifier land in M3.12.
+verified). It lands in M2.1; the chunk format and the verifier land in M3.20.
 
 ## Why a register bytecode of Lunite's own
 
@@ -43,7 +43,7 @@ into its word and whose `decode` unpacks one:
   set, which Rust's compiler builds from `encode`.
 - The opcodes take the bytes 0 to 92, in the order of the tables below. Bytes 93 to 127 are free
   for opcodes that later tasks add. Bytes 128 to 255 are kept for the specialized forms of
-  ADR-0031 (instructions specialized in place), which exist only inside a state (M5.10), so no
+  ADR-0031 (instructions specialized in place), which exist only inside a state (M6.9), so no
   chunk can hold one.
 
 The tables give each opcode's operands and its effect in this notation:
@@ -260,7 +260,7 @@ register, which the next batch starts from ([`compiler.md`](compiler.md#register
   register of `args`, and its `...` is a `VARARGTAB` that reads that table, so `...` shows the
   writes the function makes to it, as in Lua 5.5. When the table's field `n` isn't an integer
   from 0 to 1,073,741,823, `...` raises `vararg table has no proper 'n'`, as PUC-Rio Lua 5.5.1's
-  `getnumargs` does (M2.8).
+  `getnumargs` does (M2.9).
 - The VM sets up a vararg function's frame when it calls it, from the prototype's `is_vararg`, so
   there is no `VARARGPREP`.
 
@@ -287,7 +287,7 @@ register, which the next batch starts from ([`compiler.md`](compiler.md#register
   PUC-Rio Lua 5.5.1's `forprep` keeps it: for an integer loop, the number of passes left after
   this one and the step; for a float loop, the stop and the step. So a body that changes its
   variable through `debug.setlocal` changes the values of the passes after it, and for a float
-  loop their number too, as in PUC-Rio. M2.8 built both instructions on this layout, as
+  loop their number too, as in PUC-Rio. M2.9 built both instructions on this layout, as
   [`vm.md`](vm.md#the-interpreter) describes.
 - A generic `for`'s values are its iterator, its state, its control value, and its closing value,
   in `R[A]` to `R[A+3]`. `TFORPREP` swaps the last two, as PUC-Rio Lua 5.5.1's does, so the
@@ -297,7 +297,7 @@ register, which the next batch starts from ([`compiler.md`](compiler.md#register
   registers in the frame even for a loop with one variable.
 - A generic `for` over a list, a tuple, or a set visits its values, `nil` included
   ([`language.md`](language.md#lists-tuples-and-sets-adr-0025)), so it can't stop at the first
-  `nil` as `TFORLOOP` does. M2.18 runs such a loop in these instructions, with no opcode of its own
+  `nil` as `TFORLOOP` does. M2.13 runs such a loop in these instructions, with no opcode of its own
   (ADR-0050: loops over collections in the `TFOR` instructions): when `R[A]` is a list or a tuple,
   `TFORPREP` puts the position 0 in `R[A+1]`, `TFORCALL` puts the element at the position in
   `R[A+3]` and `nil` in the loop's other variables, and moves the position on, or puts `nil` in
@@ -326,10 +326,10 @@ Two of the language's extensions rested on decision records that were still prop
 2026-11-30, so the owner chose to leave their opcodes to the tasks that build them, which take bytes
 from 93 on:
 
-- `ARITY`, the check of a call's argument count, in M4.7, with the prototype's count of optional
+- `ARITY`, the check of a call's argument count, in M8.5, with the prototype's count of optional
   parameters. It will check every function (ADR-0086: Lunite is strict only).
-- Making an instance of a type and reaching its fields by slot, in M17.6, and a call through `.`,
-  which finds as it runs whether the name is a function that a table holds or a method, in M17.5
+- Making an instance of a type and reaching its fields by slot, in M7.3, and a call through `.`,
+  which finds as it runs whether the name is a function that a table holds or a method, in M7.2
   (ADR-0094: a dense syntax).
 
 ### What PUC-Rio Lua 5.5.1's set has that this one doesn't
@@ -360,13 +360,13 @@ The operands' widths bound what one prototype can hold and how far its code can 
 The compiler stays within these limits, and loads a constant that a `B` or `C` operand can't reach
 into a register first. Where a source needs more, it raises an error, such as PUC-Rio's
 `control structure too long` for a jump; where PUC-Rio Lua 5.5.1's own limit is lower, such as its
-255 upvalues, Lunite keeps PUC-Rio's limit and message. M2.5, M2.6, and M2.7 record each one.
+255 upvalues, Lunite keeps PUC-Rio's limit and message. M2.5, M2.7, and M2.8 record each one.
 M2.5 records the upvalues': a function's 256th upvalue is
 `too many upvalues (limit is 255) in function at line N near 'x'`, as
 [`compiler.md`](compiler.md#compile-errors) gives it.
 
-M2.6 records the limits of the code an expression and a statement that stores values compile to,
-and M2.7 those of the statements that control flow, each as
+M2.7 records the limits of the code an expression and a statement that stores values compile to,
+and M2.8 those of the statements that control flow, each as
 [`compiler.md`](compiler.md#compile-errors) gives its message:
 
 - Registers: PUC-Rio's limit of 255, `too many registers (limit is 255)`, which is the operands'
@@ -409,7 +409,7 @@ pub struct Prototype {
 
 The code settled what the sketch left open:
 
-- `optional_params`, which the arity checks need, comes with `ARITY` in M4.7, as the owner chose on
+- `optional_params`, which the arity checks need, comes with `ARITY` in M8.5, as the owner chose on
   2026-11-30. `strict_arity`, which marked the functions to check, isn't needed: every function is
   checked (ADR-0086).
 - `Prototype` and `DebugInfo` may gain fields, so another crate builds each from its `default` and
@@ -422,16 +422,17 @@ The code settled what the sketch left open:
   captures, or `Upvalue(u)`, one of the enclosing function's own upvalues, which it shares.
 - `DebugInfo` holds the chunk's name, as any bytes, as `load` was given it; the line and the span
   of each word of code, a span being a `ByteRange` of byte offsets into the source, which the
-  compiler records as [`compiler.md`](compiler.md#spans) lists (M2.20); each `LocalVar`, with its name, its register, and the range of code
-  where the register holds it; the name of each upvalue; and the lines the function starts and
-  ends on, as PUC-Rio Lua 5.5.1's parser counts them, which `debug.getinfo` gives as `linedefined`
-  and `lastlinedefined`, 0 for a main chunk; and, for a function whose code has a `SELF`, the name
-  of the local function its running closure is, which error messages and `debug.getinfo` give as
-  an upvalue's, as PUC-Rio names the upvalue it reads in its place (M3.11). A chunk that
-  `string.dump` strips keeps only `line_defined` and `last_line_defined`, as
-  [Chunk format](#chunk-format) says. The chunk's name is an `Arc<[u8]>`, which every prototype of
-  a chunk shares, so a chunk of many functions holds its name once (ADR-0073).
-- A `TypeHint` gives a register a `HintType` over a range of code. M4.3, which has the compiler
+  compiler records as [`compiler.md`](compiler.md#spans) lists (M2.15); each `LocalVar`, with its
+  name, its register, and the range of code where the register holds it; the name of each upvalue;
+  and the lines the function starts and ends on, as PUC-Rio Lua 5.5.1's parser counts them, which
+  `debug.getinfo` gives as `linedefined` and `lastlinedefined`, 0 for a main chunk; and, for a
+  function whose code has a `SELF`, the name of the local function its running closure is, which
+  error messages and `debug.getinfo` give as an upvalue's, as PUC-Rio names the upvalue it reads in
+  its place (M3.19). A chunk that `string.dump` strips keeps only `line_defined` and
+  `last_line_defined`, as [Chunk format](#chunk-format) says. The chunk's name is an `Arc<[u8]>`,
+  which every prototype of a chunk shares, so a chunk of many functions holds its name once
+  (ADR-0073).
+- A `TypeHint` gives a register a `HintType` over a range of code. M8.2, which has the compiler
   record hints, settles which annotations become hints.
 - A prototype holds its children, so cloning, comparing, and dropping one recurse once for each
   level of nesting. The parser's limit of 197 levels bounds that for compiled code, and the chunk
@@ -439,7 +440,7 @@ The code settled what the sketch left open:
 
 ## Chunk format
 
-Built in M3.12 (ADR-0073: precompiled chunks in Lunite's own format). `write_chunk` writes a
+Built in M3.20 (ADR-0073: precompiled chunks in Lunite's own format). `write_chunk` writes a
 prototype and every prototype nested in it as a precompiled chunk, and `read_chunk` reads one back
 and runs the verifier on it. `string.dump` and a binary `load` go through them, as
 [`stdlib.md`](stdlib.md) and [`vm.md`](vm.md) describe. The format is Lunite's own, not PUC-Rio
@@ -471,7 +472,7 @@ A difference is a signed number written zigzag (0, -1, 1, -2, ... as 0, 1, 2, 3,
 lines and spans of nearby code take a byte or two each. Every number of a fixed width is
 little-endian on every platform.
 
-Since M18.7, `write_chunk` counts the bytes of a chunk before it writes them, so the buffer that it
+Since M6.5, `write_chunk` counts the bytes of a chunk before it writes them, so the buffer that it
 returns has no spare room.
 
 A stripped chunk, which `string.dump(f, true)` writes, keeps what PUC-Rio Lua 5.5.1's stripped
@@ -488,7 +489,7 @@ The reader treats every byte as hostile:
   each byte of the chunk, `MEMORY_PER_BYTE`, and stops with `Truncated` past it, which bounds what
   any chunk can make it allocate (invariant 4). It counts against the memory its caller gives too,
   and stops with `OverBudget` past that, which the VM turns into its memory limit's error.
-- Since M18.7, it asks the system for each buffer before it makes it, with 64 KB more, so that it
+- Since M6.5, it asks the system for each buffer before it makes it, with 64 KB more, so that it
   asks once for many small ones, and stops with `OutOfMemory` when the system refuses. The verifier
   decodes each word where the chunk holds it, and takes no memory for a second copy of the code.
 - Prototypes nest at most 200 levels, `MAX_NESTING`, past which a chunk is `TooDeep`, because the
@@ -504,7 +505,7 @@ PUC-Rio's form, `<name>: bad binary format (<why>)`, with Lunite's own reason, s
 
 ## Verifier
 
-Built in M3.12. `verify` checks a prototype and every prototype nested in it, working from a list
+Built in M3.20. `verify` checks a prototype and every prototype nested in it, working from a list
 of its own instead of recursing, and `read_chunk` runs it on every chunk it reads, before any of
 it can run. It checks that:
 
@@ -581,7 +582,7 @@ catches (ADR-0051, ADR-0073). The JIT must check them where the VM does.
   chunk that uses every field, and that counts claiming far more than a chunk holds stop at its
   64 bytes for each byte; `crates/bytecode/tests/chunk.rs` checks that 24 bytes for each byte read
   a chunk of 10,000 `nil` constants, the densest a chunk holds, and the `OverBudget` refusal at
-  every budget under what a chunk that uses every field needs. Since M18.7, a unit test checks when
+  every budget under what a chunk that uses every field needs. Since M6.5, a unit test checks when
   the reader asks the system, and that a buffer larger than any system has is `OutOfMemory`.
 - Invariant 5: `crates/bytecode/tests/instruction.rs` pins the word of one instruction of each
   opcode, and a property test decodes 20,000 words generated from seed 0, each to an instruction
