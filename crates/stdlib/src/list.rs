@@ -11,7 +11,9 @@
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#lists-tuples-and-sets
 
-use lunite_vm::{Arenas, Error, NativeCall, NativeFunction, Value, Vm};
+use std::mem;
+
+use lunite_vm::{Arenas, Error, Handle, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{check_any, check_integer, opt_integer, raise, value};
 use crate::base::first;
@@ -221,16 +223,28 @@ fn sort(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let reverse = call.truth(value(call, 3))?;
     call.heap().list_take(list).and_then(|mut values| {
         let sorted = sort_values(call, &mut values, key, reverse);
-        call.heap().list_restore(list, values).and_then(|held| {
-            // Anything added meanwhile gave the list a buffer of its own.
-            let modified = held.capacity() > 0;
-            release_all(call.heap(), held).and(sorted).and_then(|()| {
-                if modified {
-                    Err(raise(call, b"list modified during sort"))
-                } else {
-                    Ok(())
-                }
-            })
+        put_back(call, list, values, sorted)
+    })
+}
+
+/// Gives `list` back its `values`, whose sort ended with `sorted`, and raises an error when
+/// something changed the list meanwhile.
+#[inline(never)]
+fn put_back(
+    call: &mut NativeCall<'_>,
+    list: Handle,
+    values: Vec<Value>,
+    sorted: Result<(), Error>,
+) -> Result<(), Error> {
+    call.heap().list_restore(list, values).and_then(|held| {
+        // Anything added meanwhile gave the list a buffer of its own.
+        let modified = held.capacity() > 0;
+        release_all(call.heap(), held).and(sorted).and_then(|()| {
+            if modified {
+                Err(raise(call, b"list modified during sort"))
+            } else {
+                Ok(())
+            }
         })
     })
 }
@@ -248,7 +262,7 @@ fn sort_values(
         call.heap()
             .spend(len)
             .and_then(|()| Buffers::new(len))
-            .and_then(|buffers| sort_in(call, values, key, reverse, buffers))
+            .and_then(|mut buffers| sort_in(call, values, key, reverse, &mut buffers))
     })
 }
 
@@ -268,6 +282,7 @@ struct Buffers {
 impl Buffers {
     /// Returns empty buffers for `len` elements, or [`Error::OutOfMemory`] when the system refuses
     /// one.
+    #[inline(never)]
     fn new(len: usize) -> Result<Self, Error> {
         let mut buffers = Self::default();
         buffers
@@ -281,50 +296,58 @@ impl Buffers {
     }
 }
 
-/// Sorts `values` as [`sort_values`] does, in `buffers`.
+/// Sorts `values` as [`sort_values`] does, in `buffers`. What it calls stays out of its frame,
+/// which is on the native stack while `key` and `__lt` run.
+#[inline(never)]
 fn sort_in(
     call: &mut NativeCall<'_>,
     values: &mut [Value],
     key: Value,
     reverse: bool,
-    mut buffers: Buffers,
+    buffers: &mut Buffers,
 ) -> Result<(), Error> {
     let len = values.len();
-    let keys = keys_of(call, values, key, buffers.keys)?;
+    keys_of(call, values, key, &mut buffers.keys)?;
     if reverse {
         buffers.order.extend((0..len).rev());
     } else {
         buffers.order.extend(0..len);
     }
     buffers.scratch.resize(len, 0);
-    let merged = merge_sort(call, &keys, &mut buffers.order, &mut buffers.scratch);
+    let merged = merge_sort(
+        call,
+        &buffers.keys,
+        &mut buffers.order,
+        &mut buffers.scratch,
+    );
     let released = if key == Value::Nil {
         Ok(())
     } else {
-        release_all(call.heap(), keys)
+        release_all(call.heap(), mem::take(&mut buffers.keys))
     };
-    merged.and(released)?;
-    if reverse {
-        buffers.order.reverse();
-    }
-    buffers.old.extend_from_slice(values);
-    for (slot, at) in values.iter_mut().zip(buffers.order) {
-        *slot = buffers.old.get(at).copied().unwrap_or_default();
-    }
-    Ok(())
+    merged.and(released).map(|()| {
+        if reverse {
+            buffers.order.reverse();
+        }
+        buffers.old.extend_from_slice(values);
+        for (slot, &at) in values.iter_mut().zip(&buffers.order) {
+            *slot = buffers.old.get(at).copied().unwrap_or_default();
+        }
+    })
 }
 
-/// Returns `keys`, an empty buffer, with the keys that `values` sort by: the values themselves
+/// Fills `keys`, an empty buffer, with the keys that `values` sort by: the values themselves
 /// without a `key`, borrowed, or the first result of `key` called with each, which the caller owns.
+#[inline(never)]
 fn keys_of(
     call: &mut NativeCall<'_>,
     values: &[Value],
     key: Value,
-    mut keys: Vec<Value>,
-) -> Result<Vec<Value>, Error> {
+    keys: &mut Vec<Value>,
+) -> Result<(), Error> {
     if key == Value::Nil {
         keys.extend_from_slice(values);
-        return Ok(keys);
+        return Ok(());
     }
     for &value in values {
         match call
@@ -332,14 +355,15 @@ fn keys_of(
             .and_then(|results| first(call, results))
         {
             Ok(sorted_by) => keys.push(sorted_by),
-            Err(error) => return release_all(call.heap(), keys).and(Err(error)),
+            Err(error) => return release_all(call.heap(), mem::take(keys)).and(Err(error)),
         }
     }
-    Ok(keys)
+    Ok(())
 }
 
 /// Sorts `order`, positions in `keys`, by the keys at them, stably, with a merge sort that merges
 /// runs of 1, 2, 4, and so on into `scratch`, which is as long.
+#[inline(never)]
 fn merge_sort(
     call: &mut NativeCall<'_>,
     keys: &[Value],

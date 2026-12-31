@@ -1,6 +1,7 @@
 //! The cases the module checks: those found among the embedded files, as the conformance runner
-//! finds them in the repository's folders, the test kit's scripts whose work is counted, the script
-//! crate compiled into the module, and the script of the functions that reach files.
+//! finds them in the repository's folders, the test kit's scripts whose work is counted and those
+//! that nest calls, the script crate compiled into the module, and the script of the functions that
+//! reach files.
 
 use lunite_testkit::expected_from_twin;
 
@@ -25,6 +26,9 @@ const NEEDS_FILES: [&str; 3] = [
 
 /// The file of the test kit's scripts whose work is counted, which are compiled into the module.
 const COUNTED_SCRIPTS: &str = "crates/testkit/src/units.rs";
+
+/// The file of the test kit's scripts that nest calls, which are compiled into the module.
+const NESTED_CALLS: &str = "crates/testkit/src/nesting.rs";
 
 /// The folder of `lunite-fixture`, the script crate compiled into the module.
 const SCRIPT_CRATE: &str = "xtask/webtest/fixture";
@@ -63,6 +67,9 @@ pub(crate) enum Check {
     /// Runs the test kit's scripts whose work is counted, each of which must take the instructions
     /// and work units recorded for it.
     WorkUnits,
+    /// Runs the test kit's scripts that nest calls through Rust, each of which must nest them as
+    /// deep as the VM's limit allows on the stack that the module has, and no deeper.
+    NestedCalls,
     /// Uses the script crate compiled into the module, as a host does.
     ScriptCrate,
     /// Runs the script of the functions that reach files, in a state that may reach every file.
@@ -74,13 +81,18 @@ pub(crate) enum Check {
 }
 
 /// Returns every case of the module: those among the embedded files, then the test kit's scripts
-/// whose work is counted, then the script crate, then the script of the functions that reach files.
-/// Cargo compiles the last three into the module, so none of them is an embedded file.
+/// whose work is counted, then those that nest calls, then the script crate, then the script of the
+/// functions that reach files. Cargo compiles the last four into the module, so none of them is an
+/// embedded file.
 pub(crate) fn every_case() -> Vec<Case> {
     let mut every = cases(FILES);
     every.push(Case {
         path: COUNTED_SCRIPTS,
         check: Check::WorkUnits,
+    });
+    every.push(Case {
+        path: NESTED_CALLS,
+        check: Check::NestedCalls,
     });
     every.push(Case {
         path: SCRIPT_CRATE,
@@ -354,6 +366,13 @@ mod tests {
             Some(Case {
                 path: "xtask/webtest/fixture",
                 check: Check::ScriptCrate,
+            })
+        );
+        assert_eq!(
+            every.pop(),
+            Some(Case {
+                path: "crates/testkit/src/nesting.rs",
+                check: Check::NestedCalls,
             })
         );
         assert_eq!(

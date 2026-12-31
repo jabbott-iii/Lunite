@@ -110,11 +110,11 @@ needs installed.
   Lunite's own, `lunite-webtest`, that runs scripts through `lunite`'s API, serves it with
   a small page from a local HTTP server written with the standard library, and opens the page in a
   headless browser. The page runs the conformance and extension scripts (all but the three that
-  open files), the saved fuzz inputs, the stored collection logs, the test kit's counted scripts, a
-  script crate that Cargo compiles into the module, and a script that asks for files, and posts each
-  result back to the server (ADR-0076: a report through repeated calls of the module's `main`, and
-  no files in a browser). Then it uses the website's front page, where three web apps run on Lunite,
-  as a reader would (ADR-0108). Rust's unit tests run natively.
+  open files), the saved fuzz inputs, the stored collection logs, the test kit's counted scripts and
+  its scripts that nest calls, a script crate that Cargo compiles into the module, and a script that
+  asks for files, and posts each result back to the server (ADR-0076: a report through repeated
+  calls of the module's `main`, and no files in a browser). Then it uses the website's front page,
+  where three web apps run on Lunite, as a reader would (ADR-0108). Rust's unit tests run natively.
 
 On Android and iOS, the command-line tool, the language server, the debug adapter, and the test
 tools that run on the host are left out, and each test program runs with `CARGO_MANIFEST_DIR`
@@ -145,9 +145,26 @@ measured on x86-64 only: Rust 1.100.0's `llvm-profdata` merges no profile that a
   ([`specs/stdlib.md`](specs/stdlib.md#packing-binary-data)).
 - **Stacks.** Mobile threads and browsers give smaller stacks than desktop threads, so the
   hostile-input tests of the parser and the compiler at their nesting limit also run on a thread
-  with a 256 KB stack. A native function's plain calls nest in Rust, up to 200 levels, which took
-  about 541 KB of stack in a release build on x86-64 Linux, so a thread that runs a state needs
-  about 600 KB (ADR-0053), and more for some library functions, which M6.6 measures.
+  with a 256 KB stack. A native function that calls a script's function nests in Rust, up to 200
+  levels, so a thread that runs a state needs a stack of 1 MB in a release build and 4 MB in a debug
+  build (ADR-0110: 200 nested calls in 1 MB of stack). Since M6.6, a test runs 66 kinds of such
+  calls to that limit on each target, on threads of exactly that size, and in the page on the web.
+  A smaller stack can overflow, which ends the host's process. Some threads have a smaller one
+  unless the program asks for more, as the documentation of
+  [Microsoft](https://learn.microsoft.com/en-us/cpp/build/reference/stack-stack-allocations),
+  [Apple](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/Multithreading/CreatingThreads/CreatingThreads.html),
+  and [Rust](https://doc.rust-lang.org/std/thread/#stack-size) says:
+
+  | Thread | Stack by default | Enough for |
+  | :- | -: | :- |
+  | The main thread on Windows | 1 MB | a release build |
+  | The main thread on macOS | 8 MB | both builds |
+  | The main thread on iOS | 1 MB | a release build |
+  | A thread that an app starts on macOS or iOS | 512 KB | neither |
+  | A thread that Rust's `std::thread` starts | 2 MB | a release build |
+
+  A Rust program asks for more with `std::thread::Builder::stack_size`. In a web page, Chrome's
+  JavaScript engine, V8, has 984 KB, of which the 200 levels take at most 475 KB.
 - **Files.** On Windows, the `io` and `os` libraries give each of the system's errors the number
   and message that glibc gives its kind on Linux, and `io` opens a folder for reading as glibc's
   `fopen` does, though Windows opens no folder as a file. So the conformance scripts that open

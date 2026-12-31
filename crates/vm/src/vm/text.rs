@@ -12,8 +12,9 @@
 //! `(1,)`, and `set([1, 2])`, with Python's `[...]` where a collection holds itself (ADR-0026,
 //! ADR-0063).
 
+use super::interpreter::{running, slot};
 use super::metamethods::MAX_NESTED;
-use super::{Frame, VALUE_BYTES, Vm};
+use super::{Flow, Frame, VALUE_BYTES, Vm};
 use crate::format::{self, Formatted, Subject};
 use crate::meta::Event;
 use crate::meter::charge;
@@ -92,6 +93,17 @@ pub fn quoted_len(bytes: &[u8]) -> usize {
         .fold(2, usize::saturating_add)
 }
 
+/// An instruction of an f-string that writes text, with its operands.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum TextOp {
+    /// `REPR`: the `!r` form of register `src`, in `dst`.
+    Repr { dst: u8, src: u8 },
+    /// `JOIN`: the text of the `count` registers from `first`, joined, in `first`.
+    Join { first: u8, count: u8 },
+    /// `FORMAT`: the text of register `value` by the spec in register `spec`, in `dst`.
+    Format { dst: u8, value: u8, spec: u8 },
+}
+
 /// The kind of a collection whose text is written.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Shape {
@@ -120,13 +132,18 @@ impl Vm {
             .metamethod(value, Event::Tostring)
             .and_then(|handler| match (handler, value) {
                 (Value::Nil, Value::String(_)) => self.heap.increment(value).map(|()| value),
-                (Value::Nil, other) => {
-                    let mut text = Vec::new();
-                    self.plain_text(caller, other, &mut text)
-                        .and_then(|()| self.heap.create_string_from(text))
-                }
+                (Value::Nil, other) => self.new_text(caller, other),
                 (handler, _) => self.call_tostring(caller, handler, value),
             })
+    }
+
+    /// Returns a new string of the text of `value`, which has no `__tostring`, as a counted
+    /// reference that the caller owns.
+    #[inline(never)]
+    fn new_text(&mut self, caller: &Frame, value: Value) -> Result<Value, Error> {
+        let mut text = Vec::new();
+        self.plain_text(caller, value, &mut text)
+            .and_then(|()| self.heap.create_string_from(text))
     }
 
     /// Appends the text of `value`, which has no `__tostring`: a collection's elements, as
@@ -372,12 +389,11 @@ impl Vm {
         handler: Value,
         value: Value,
     ) -> Result<Value, Error> {
-        self.plain_call(caller, handler, &[value])
-            .and_then(|results| self.keep_first(results))
-            .and_then(|first| match first {
-                Value::String(_) | Value::Integer(_) | Value::Float(_) => Ok(first),
-                other => self.heap.release(other).and(Err(Error::TostringNotString)),
-            })
+        let results = self.plain_call(caller, handler, &[value]);
+        self.keep_first(results).and_then(|first| match first {
+            Value::String(_) | Value::Integer(_) | Value::Float(_) => Ok(first),
+            other => self.heap.release(other).and(Err(Error::TostringNotString)),
+        })
     }
 
     /// Appends the text of `value` without its `__tostring`: a string's bytes, `nil`, `true`,
@@ -425,11 +441,60 @@ impl Vm {
             .map(|bytes| out.extend_from_slice(bytes))
     }
 
+    /// Runs `op` for the running frame `frame` when nothing it writes can take a call, and
+    /// otherwise leaves it to [`Vm::run_loop`], as the flow this returns says.
+    pub(super) fn text(&mut self, frame: &Frame, op: TextOp) -> Result<Flow, Error> {
+        if self.may_call(frame, op) {
+            Ok(Flow::Text(op))
+        } else {
+            self.run_text(frame, op).map(running)
+        }
+    }
+
+    /// Returns whether `op` may take a call: of the `__tostring` or the `__format` of a value it
+    /// writes, which only a value with a metatable has, or of one that a collection holds.
+    fn may_call(&self, frame: &Frame, op: TextOp) -> bool {
+        let calls = |value| match value {
+            Value::List(_) | Value::Tuple(_) | Value::Set(_) => true,
+            // `REPR` and `JOIN` write a string from its bytes alone.
+            Value::String(_) => matches!(op, TextOp::Format { .. }),
+            other => !matches!(self.heap.metatable(other), Ok(None)),
+        };
+        match op {
+            TextOp::Repr { src: value, .. } | TextOp::Format { value, .. } => {
+                calls(self.register(frame, value))
+            }
+            TextOp::Join { first, count } => self
+                .stack
+                .slice(slot(frame, first), usize::from(count))
+                .iter()
+                .any(|&value| calls(value)),
+        }
+    }
+
+    /// Runs `op` for the running frame `frame`. It isn't inlined, so that its frame isn't part of
+    /// that of [`Vm::execute`].
+    #[inline(never)]
+    pub(super) fn run_text(&mut self, frame: &Frame, op: TextOp) -> Result<(), Error> {
+        match op {
+            TextOp::Repr { dst, src } => self.repr(frame, dst, src),
+            TextOp::Join { first, count } => self.join(frame, first, count),
+            TextOp::Format { dst, value, spec } => match self.register(frame, spec) {
+                Value::String(spec) => {
+                    let value = self.register(frame, value);
+                    self.format(frame, value, Some(spec))
+                        .and_then(|text| self.put(slot(frame, dst), text))
+                }
+                _ => Err(Error::InvalidCode),
+            },
+        }
+    }
+
     /// Runs `JOIN`: puts in register `first` one string, the text of each of the `count` registers
     /// from `first`, joined in order. A string is written as its bytes, since the text between an
     /// f-string's fields is a string too, and any other value as `tostring` gives it.
-    pub(super) fn join(&mut self, frame: &Frame, first: u8, count: u8) -> Result<(), Error> {
-        let start = super::interpreter::slot(frame, first);
+    fn join(&mut self, frame: &Frame, first: u8, count: u8) -> Result<(), Error> {
+        let start = slot(frame, first);
         // A lone string is its own text, so the `JOIN` the compiler adds after an f-string's field
         // keeps it (ADR-0061).
         if count == 1 && matches!(self.stack.get(start), Value::String(_)) {
@@ -448,7 +513,7 @@ impl Vm {
     /// Runs `REPR`: puts in register `dst` the text an f-string field's `!r` writes for register
     /// `src`: a string quoted, as `string.format("%q")` quotes it, after counting the work of its
     /// bytes, and any other value's text, as `tostring` gives it.
-    pub(super) fn repr(&mut self, frame: &Frame, dst: u8, src: u8) -> Result<(), Error> {
+    fn repr(&mut self, frame: &Frame, dst: u8, src: u8) -> Result<(), Error> {
         let mut text = Vec::new();
         let written = match self.register(frame, src) {
             Value::String(handle) => {
@@ -462,7 +527,7 @@ impl Vm {
         };
         written
             .and_then(|()| self.heap.create_string_from(text))
-            .and_then(|string| self.put(super::interpreter::slot(frame, dst), string))
+            .and_then(|string| self.put(slot(frame, dst), string))
     }
 
     /// Returns what `format(value, spec)` gives, as a counted reference that the caller owns, for
@@ -503,12 +568,11 @@ impl Vm {
         value: Value,
         spec: Handle,
     ) -> Result<Value, Error> {
-        self.plain_call(caller, handler, &[value, Value::String(spec)])
-            .and_then(|results| self.keep_first(results))
-            .and_then(|first| match first {
-                Value::String(_) => Ok(first),
-                other => self.heap.release(other).and(Err(Error::FormatNotString)),
-            })
+        let results = self.plain_call(caller, handler, &[value, Value::String(spec)]);
+        self.keep_first(results).and_then(|first| match first {
+            Value::String(_) => Ok(first),
+            other => self.heap.release(other).and(Err(Error::FormatNotString)),
+        })
     }
 
     /// Formats `value`, which has no `__format`, by `spec`, as [`Vm::format`] describes.

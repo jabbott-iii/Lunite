@@ -2961,7 +2961,8 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 ## ADR-0053 — Run coroutines as states the one loop switches between, and let native functions make plain calls
 
 - **Status:** Accepted; ADR-0065 gives the main thread its object and adds the resumes of
-  `coroutine.wrap`'s functions
+  `coroutine.wrap`'s functions, and ADR-0110 makes the frames of plain calls smaller and says how
+  much stack a thread needs for 200 of them
 - **Date:** 2026-12-02
 - **Context:**
   - M2.16 builds threads, `resume`, `yield`, and `close` inside the VM, and the rules for yielding
@@ -6902,3 +6903,94 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     objects are freed, and every script would collect at other points than before.
 - **Revisit when:** a state's process asks the system for more than 3 times its memory limit, or a
   host reports a script that stops at its limit because of slots that it no longer uses.
+
+## ADR-0110 — Fit 200 nested calls in 1 MB of stack, with no large frame waiting while a native function runs
+
+- **Status:** Accepted
+- **Date:** 2026-12-31
+- **Context:**
+  - Some native functions, the ones written in Rust, call a function of the script, as `table.sort`
+    calls its comparator. Each such call runs a loop of the interpreter inside the native function,
+    so each level of nesting takes a part of the thread's stack, the memory where Rust's functions
+    keep their local variables. A script may nest 200 levels (ADR-0053: native functions make plain
+    calls, up to 200 deep). When a stack overflows, the system ends the whole process. No `pcall`
+    catches that, and the host can't either.
+  - The documents said that 200 levels need about 600 KB in a release build. The agent had measured
+    that on 2026-12-02, before the standard library existed. On 2026-12-31, for M6.6, it measured 66
+    kinds of nested calls: one for each function that calls a script back from Rust, and for each
+    thing that the function may call. On x86-64 Linux, 200 levels of one kind took up to 1,585 KB in
+    a release build and 6,617 KB in a debug build.
+  - Windows gives a program's main thread 1 MB, and in a release build 56 of the 66 kinds needed
+    more. Rust gives a new thread 2 MB, and in a debug build 63 kinds needed more. So a script with
+    a mistake, such as an `__lt` that sorts again without end, could end its host's process.
+  - The largest single part was the frame of `Vm::execute`, which runs the instructions. A frame is
+    the part of the stack that one call of a function takes. This one held the temporary values of
+    every kind of instruction, 2,520 bytes in a release build, and it waited while a native function
+    ran, once for each level. `table.sort` also called itself for one of the two parts into which it
+    splits a table, and no limit counted those calls.
+- **Decision** (the owner chose the first point on 2026-12-31, as the agent recommended; the agent
+  settled the rest):
+  - **The limit stays at 200 levels, and the frames get smaller,** until 200 levels of every kind
+    fit in the stack that the documents promise. A thread that runs a state needs 1 MB in a release
+    build. In a debug build, whose frames are larger because the compiler doesn't optimize them, it
+    needs 4 MB.
+  - **No large frame waits while a native function runs.** The loop is a small function,
+    `Vm::run_loop`. It calls `execute`, which runs instructions until the script needs something
+    else, such as a native function, and then returns what that is. The loop calls the native
+    function itself, so `execute`'s frame is gone by then.
+  - **The library follows the same rule.** A step that needs many variables, before a function calls
+    the script or after it, is a function of its own, whose frame is gone during the call. The
+    compiler often copies a function into its caller, and the caller's frame then holds the
+    variables of both. So these functions have the attribute `#[inline(never)]`, which tells the
+    compiler not to.
+  - **`table.sort` doesn't call itself.** It keeps the parts that it has still to sort in a list of
+    at most 32, and sorts them in the same order as before, which is PUC-Rio's.
+  - **`require` finds a module first and runs it afterward,** when the functions that searched for
+    it have returned.
+  - **One list of scripts checks the promise.** The test kit holds a script for each of the 66
+    kinds, which nests one level past the limit and then up to it. The tests run each on a thread
+    with exactly the stack that the documents promise for the build, on every target, and the web
+    harness runs them in a browser. On Linux, Windows, and macOS, CI also runs them in a release
+    build. A new library function that calls a script gets a script of its own in the list.
+- **Consequences:**
+  - Good: on Linux and Android, the most stack that 200 levels of one kind take is less than half of
+    what it was:
+
+    | Where the agent measured it | Release build, before | Now | Debug build, before | Now |
+    | :- | -: | -: | -: | -: |
+    | Linux on x86-64 | 1,585 KB | 726 KB | 6,617 KB | 2,579 KB |
+    | Android on x86-64, in an emulator | 1,584 KB | 722 KB | 6,613 KB | 2,575 KB |
+    | Android on AArch64, in the same emulator | 1,665 KB | 769 KB | 7,442 KB | 2,788 KB |
+    | V8, the JavaScript engine of Chrome and Node, which has 984 KB | 850 KB | 475 KB | — | — |
+
+  - Good: the other targets should have room too. The agent couldn't run them, so it estimated their
+    figures from the frame sizes that the compiler reports: at most 840 KB in a release build, on
+    Windows, and about 2,900 KB in a debug build, on macOS. For Android on AArch64, estimates made
+    the same way were within 3% of the measured figures in a release build, and 3% to 7% too low in
+    a debug build. CI's jobs on those targets run the test itself.
+  - Good: 21 scripts, 14 of them benchmarks from `benches/lua/`, take 4.0% fewer processor cycles
+    than before, by their geometric mean, on x86-64 Linux.
+  - Bad: five of the 21 take more. The largest increases are 5.3%, in a script that compares lists
+    and tuples, and 5.1%, in the benchmark `logs`.
+  - Bad: Rust has no way to state how large a frame may be. A change to one of these functions, or a
+    new release of the compiler, can use up the room that is left, and only the tests show it.
+  - Bad: a host's own functions come on top. A Rust function of the host's that calls a script adds
+    its frame to every level, so 1 KB of local variables takes 200 KB of stack.
+  - Bad: some threads have too little stack unless the program asks for more. A thread that an app
+    starts on macOS or iOS has 512 KB, and one that Rust starts has 2 MB, too little for a debug
+    build. The documents tell hosts to ask for it
+    ([`03-platforms.md`](03-platforms.md#the-same-results-on-every-target)).
+- **Alternatives considered:**
+  - **A limit of 100 levels,** with the old frames: a script that Lua 5.5 runs would stop, such as
+    one that writes a linked list of 150 nodes through a `__tostring` that calls `tostring`, and a
+    debug build would still need 4 MB.
+  - **A larger stack that hosts must give,** 2 MB in a release build and 8 MB in a debug build, with
+    no change to the code: the main thread of a Windows program would always be too small, and a
+    host that doesn't know the rule would lose its process to a script.
+  - **Native functions that return to the loop** and go on when the script's function has returned,
+    as PUC-Rio's `lua_callk` allows: a level would take no stack, but every library function that
+    calls a script would be written as steps, which ADR-0053 rejected.
+  - **A stack that grows in pieces:** Rust's standard library has none, so it would take `unsafe`
+    code or a third-party package.
+- **Revisit when:** the test of nested calls fails on a target or with a new release of the
+  compiler, or M17's JIT adds frames of its own to each level.

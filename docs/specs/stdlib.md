@@ -127,6 +127,23 @@ limit). Four rules hold in every library:
 What the system keeps for an open file isn't counted, nor are the file's buffers of at most 4,096
 bytes each. The system limits how many files a process can open.
 
+## Stack
+
+A function that calls a script waits on the thread's stack until the script's function returns, and
+that function may call the library again, up to 200 levels deep. So the local variables of such a
+function take their space up to 200 times, on a stack of 1 MB in a release build and 4 MB in a debug
+build (ADR-0110: 200 nested calls in 1 MB of stack). Since M6.6, three rules hold for each function
+that calls a script:
+
+- It keeps little on the stack during the call. A step that needs many variables, before the call or
+  after it, is a function of its own with the attribute `#[inline(never)]`, which has returned by
+  then. So `list.sort` makes its buffers in one function, calls `key` for each element in another,
+  compares in a third, and gives the elements back in a fourth.
+- It doesn't call itself while it calls the script, because no limit counts such calls.
+- The test kit has a script for each thing that it may call, such as an order function and an
+  element's `__lt` for `table.sort`. A test runs each on exactly the promised stack
+  ([`../04-quality.md`](../04-quality.md#lunite-testkit)).
+
 ## Positions and ranges
 
 A position counts from 0, and a negative position counts back from the end, with -1 the last. A
@@ -311,12 +328,15 @@ work units for each element, and lengths that must be integers):
   `invalid order function for sorting` where PUC-Rio's does, so equal elements end in the same
   order. It compares with `<` through `NativeCall::less_than`, which calls `__lt`, or calls its
   order function by a plain call, so the order function can't yield (ADR-0053), and tests the
-  function's first result by Python's truth ([`language.md`](language.md#truth-adr-0025)). Once a
-  partition leaves its smaller part shorter than a 128th of its larger part, PUC-Rio picks the
-  pivot of each range of more than 100 elements that it sorts after that at random, from bits that
-  `luaL_makeseed` makes from the current time and a stack address; `sort` takes them from
-  `Heap::pivot_bits`, a stream from the state's seed, so a state with the same seed sorts the same
-  way on every run, and a script that doesn't know the seed can't make every partition uneven.
+  function's first result by Python's truth ([`language.md`](language.md#truth-adr-0025)). PUC-Rio's
+  quicksort calls itself for the smaller part. Since M6.6, `sort` doesn't: it puts the larger part
+  in a list, which holds at most 32 parts, and goes on with the smaller one, so the order is the
+  same ([Stack](#stack)). Once a partition leaves its smaller part shorter than a 128th of its
+  larger part, PUC-Rio picks the pivot of each range of more than 100 elements that it sorts after
+  that at random, from bits that `luaL_makeseed` makes from the current time and a stack address;
+  `sort` takes them from `Heap::pivot_bits`, a stream from the state's seed, so a state with the
+  same seed sorts the same way on every run, and a script that doesn't know the seed can't make
+  every partition uneven.
 - Each function counts a work unit for each element it reads or writes, `concat` one for each byte
   it makes, and `create` one for each slot of its array part and each node of its hash part, which
   holds the next power of two of `nrec`, before it starts the work wherever it knows the work's
@@ -598,13 +618,14 @@ differences below. The code settled what the design left open:
   `package.searchers`, and the Lua searcher `package.path`, from the `package` table, through its
   metamethods too.
 - The loader runs with a plain call, so a yield inside a module raises
-  `attempt to yield across a C-call boundary`, as in PUC-Rio. A module that requires itself while
-  it runs, directly or through others, runs again, since `package.loaded` doesn't hold it yet.
-  Modules that require each other with no end raise `C stack overflow` when 200 plain calls are
-  nested. PUC-Rio's parser counts its nesting against the same limit of 200 C calls and reaches it
-  first, so PUC-Rio raises `error loading module 'b' from file './b.lua':`, a line feed, a tab, and
-  `C stack overflow`, an intended difference: Lunite's parser has its own depth limit, which the
-  plain calls don't share.
+  `attempt to yield across a C-call boundary`, as in PUC-Rio. Since M6.6, `require` runs the loader,
+  or the function of a source module, when the functions that searched for it have returned
+  ([Stack](#stack)). A module that requires itself while it runs, directly or through others, runs
+  again, since `package.loaded` doesn't hold it yet. Modules that require each other with no end
+  raise `C stack overflow` when 200 plain calls are nested. PUC-Rio's parser counts its nesting
+  against the same limit of 200 C calls and reaches it first, so PUC-Rio raises
+  `error loading module 'b' from file './b.lua':`, a line feed, a tab, and `C stack overflow`, an
+  intended difference: Lunite's parser has its own depth limit, which the plain calls don't share.
 - `require` and `package.searchpath` count a work unit for each byte they compare or make while
   they build the names of the files and the message of the files they tried, and make room under
   the memory limit before each name grows; `require` counts one for each searcher it tries, and
@@ -1191,6 +1212,9 @@ The `#` keeps an ID from reading as a number or as an address.
   `crates/lunite/tests/process_memory.rs` measures the memory of a process that runs them, as
   [`sandbox.md`](sandbox.md#tests) describes for its invariants 12 and 13.
   `crates/stdlib/tests/os.rs` checks that `os.tmpname` leaves no file whose name has no room.
+- [Stack](#stack), since M6.6: `crates/lunite/tests/nested_calls.rs` nests 200 calls through each
+  function that calls a script, for each thing that it may call, as [`vm.md`](vm.md#tests) says for
+  its invariant 23.
 - Files on the web: `xtask/webtest/unrestricted.lit` calls the functions that reach files in a state
   with `Unrestricted`. The web harness checks what each gives in a browser, and its own tests check
   what each gives natively ([`04-quality.md`](../04-quality.md#lunite-webtest)).

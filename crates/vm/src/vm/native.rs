@@ -67,7 +67,7 @@ pub struct NativeCall<'a> {
     count: usize,
     /// The frame of the Lua function that called the native function, or a frame of no function
     /// when the host or the VM did.
-    caller: Frame,
+    caller: &'a Frame,
     /// The request the native function made, if any.
     pub(super) request: Option<Request>,
     /// The slot and the length of the list of frames where a plain call that an error stopped
@@ -75,6 +75,17 @@ pub struct NativeCall<'a> {
     /// catches the error closes their `<close>` variables.
     pub(super) failed: Option<(usize, usize)>,
     /// The frames that the native function gave the error it returns, if any.
+    pub(super) traceback: Vec<TraceFrame>,
+}
+
+/// What a native function leaves in its call when it returns.
+#[derive(Debug)]
+pub(super) struct Ended {
+    /// The request it made, if any.
+    pub(super) request: Option<Request>,
+    /// Where a plain call that an error stopped began, as in [`NativeCall`].
+    pub(super) failed: Option<(usize, usize)>,
+    /// The frames it gave the error it returned, if any.
     pub(super) traceback: Vec<TraceFrame>,
 }
 
@@ -125,7 +136,7 @@ impl<'a> NativeCall<'a> {
         native: Handle,
         first: usize,
         count: usize,
-        caller: Frame,
+        caller: &'a Frame,
     ) -> Self {
         Self {
             vm,
@@ -136,6 +147,15 @@ impl<'a> NativeCall<'a> {
             request: None,
             failed: None,
             traceback: Vec::new(),
+        }
+    }
+
+    /// Ends the call, and returns what the native function left in it.
+    pub(super) fn end(self) -> Ended {
+        Ended {
+            request: self.request,
+            failed: self.failed,
+            traceback: self.traceback,
         }
     }
 }
@@ -278,6 +298,7 @@ impl NativeCall<'_> {
     /// # Ok(())
     /// # }
     /// ```
+    #[inline]
     pub fn holding<T>(
         &mut self,
         len: usize,
@@ -285,11 +306,9 @@ impl NativeCall<'_> {
         operation: impl FnOnce(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let before = self.vm.heap.meter.aside();
-        let done = self
-            .vm
-            .heap
-            .hold_buffer(len, each)
-            .and_then(|()| operation(self));
+        // A buffer that gets no room sets nothing aside.
+        self.vm.heap.hold_buffer(len, each)?;
+        let done = operation(self);
         self.vm.heap.meter.give_back(before);
         done
     }
@@ -382,7 +401,7 @@ impl NativeCall<'_> {
     /// of a name of more than 1,024 bytes (ADR-0109).
     pub fn called_as(&mut self) -> Result<Option<Variable>, Error> {
         self.vm
-            .called_as(&self.caller)
+            .called_as(self.caller)
             .map(|name| self.vm.variable(name))
             .transpose()
     }
@@ -576,9 +595,11 @@ impl NativeCall<'_> {
     ) -> Result<R, Error> {
         let settled = self.settle();
         let (at, frames) = (self.vm.stack.len(), self.vm.frames.len());
-        settled
-            .and_then(|()| run(self.vm, &self.caller))
-            .inspect_err(|_| self.failed = Some((at, frames)))
+        let ran = settled.and_then(|()| run(self.vm, self.caller));
+        if ran.is_err() {
+            self.failed = Some((at, frames));
+        }
+        ran
     }
 
     /// Returns what `tostring` gives for `value`, as PUC-Rio Lua 5.5.1's `luaL_tolstring` does, as
@@ -597,16 +618,23 @@ impl NativeCall<'_> {
     /// levels, counting the plain calls around it, and [`Error::InstructionLimit`] or
     /// [`Error::MemoryLimit`] when its bytes would pass a limit.
     pub fn tostring(&mut self, value: Value) -> Result<Value, Error> {
-        let position = self.position(1);
         self.calling(|vm, caller| vm.tostring(caller, value))
-            .map_err(|error| match error {
-                Error::TostringNotString => Error::Runtime(Box::new(RuntimeError::new(
-                    Error::TostringNotString,
-                    position,
-                    None,
-                ))),
-                other => other,
-            })
+            .map_err(|error| self.not_a_string(error))
+    }
+
+    /// Returns the error of a `__tostring` that returned another value than a string or a number,
+    /// with the position that [`NativeCall::tostring`] gives it, and any other error as it is.
+    #[cold]
+    #[inline(never)]
+    fn not_a_string(&self, error: Error) -> Error {
+        match error {
+            Error::TostringNotString => Error::Runtime(Box::new(RuntimeError::new(
+                Error::TostringNotString,
+                self.position(1),
+                None,
+            ))),
+            other => other,
+        }
     }
 
     /// Returns what `format(value, spec)` gives, as a counted reference that the native function
@@ -1144,7 +1172,7 @@ impl NativeCall<'_> {
         // Each frame is a level, and so may be a native function above it.
         let levels = below.len().saturating_mul(2).saturating_add(1);
         self.vm.heap.work.add(level.saturating_sub(1).min(levels));
-        position_at_level(&self.vm.heap, below, &self.caller, level)
+        position_at_level(&self.vm.heap, below, self.caller, level)
     }
 
     /// Returns the owner that [`Heap::set_owner`] gave the closest Lua function on the stack: the
@@ -1154,7 +1182,7 @@ impl NativeCall<'_> {
     /// coroutine. Returns `None` when that function has no owner, or the host made the call.
     #[must_use]
     pub fn caller_owner(&self) -> Option<Owner> {
-        self.vm.owner_of(&self.caller, self.failed)
+        self.vm.owner_of(self.caller, self.failed)
     }
 
     /// Reads the levels of the stack of the thread `thread`, or of the running thread for `None`,
@@ -1171,7 +1199,7 @@ impl NativeCall<'_> {
     /// [`Error::InstructionLimit`] when the work units would pass the instruction limit, and
     /// [`Error::MemoryLimit`] or [`Error::OutOfMemory`] when there is no room for the levels.
     pub fn stack_levels(&mut self, thread: Option<Handle>) -> Result<StackLevels, Error> {
-        self.vm.stack_levels(thread, &self.caller, self.failed)
+        self.vm.stack_levels(thread, self.caller, self.failed)
     }
 
     /// Returns what `debug.getinfo` gives of level `level` of `levels`, which
@@ -1347,16 +1375,38 @@ impl Vm {
         if self.nested >= MAX_NESTED {
             return Err(Error::CStackOverflow);
         }
-        self.heap.work.add(1 + value_units(arguments.len()));
         let (func, frames, nested) = (self.stack.len(), self.frames.len(), self.nested);
+        let ready = self.place_call(caller, function, arguments);
+        self.nested += 1;
+        let results = ready.and_then(|kind| self.run(func, arguments.len(), kind));
+        self.nested = nested;
+        if results.is_ok() {
+            self.frames.truncate(frames);
+        }
+        results
+    }
+
+    /// Puts `function` and `arguments` on top of the stack for a plain call, and `caller`'s frame
+    /// in the list of suspended frames, and returns the kind of the call. It counts the call's work
+    /// units. It is a function of its own so that its frame isn't on the native stack during the
+    /// call.
+    #[inline(never)]
+    fn place_call(
+        &mut self,
+        caller: &Frame,
+        function: Value,
+        arguments: &[Value],
+    ) -> Result<Kind, Error> {
+        self.heap.work.add(1 + value_units(arguments.len()));
         // A Lua function's frame waits below the call; the host's place has no frame.
         let (kind, waiting) = if caller.kind == Kind::Base {
             (Kind::Host, Ok(()))
         } else {
+            let suspended = self.frames.len() + 1;
             let reserved = self.heap.with_room(|heap| {
                 meter::reserve(
                     &mut self.frames,
-                    frames + 1,
+                    suspended,
                     MAX_SLOTS,
                     FRAME_CHARGE,
                     &mut heap.meter,
@@ -1364,8 +1414,7 @@ impl Vm {
             });
             (Kind::Plain, reserved.map(|()| self.frames.push(*caller)))
         };
-        self.nested += 1;
-        let results = waiting
+        waiting
             .and_then(|()| {
                 std::iter::once(&function)
                     .chain(arguments)
@@ -1375,8 +1424,6 @@ impl Vm {
                             .and_then(|()| self.stack.push(value, &mut self.heap))
                     })
             })
-            .and_then(|()| self.run(func, arguments.len(), kind));
-        self.nested = nested;
-        results.inspect(|_| self.frames.truncate(frames))
+            .map(|()| kind)
     }
 }

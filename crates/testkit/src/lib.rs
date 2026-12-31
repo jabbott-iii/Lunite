@@ -1,8 +1,8 @@
-//! `lunite-testkit` holds the test tools that Lunite writes for itself: a seeded random
-//! generator, a property-test runner that shrinks a failing case, generators of valid Lunite
-//! programs and of TOML and JSON documents, what a conformance script must print, and scripts whose
-//! work is counted. ADR-0002 (Lunite uses no third-party code) rules out test libraries, so these
-//! take their place.
+//! `lunite-testkit` holds the test tools that Lunite writes for itself: a seeded random generator,
+//! a property-test runner that shrinks a failing case, generators of valid Lunite programs and of
+//! TOML and JSON documents, what a conformance script must print, scripts whose work is counted,
+//! and scripts that nest calls as deep as the VM lets them. ADR-0002 (Lunite uses no third-party
+//! code) rules out test libraries, so these take their place.
 //!
 //! The other crates use it only as a dev-dependency, and the fuzzer, `lunite-fuzz`, and the web
 //! harness's module, `lunite-webtest`, as a dependency. It is never published, as the [quality document] describes, and it
@@ -27,6 +27,10 @@
 //! - Work units: [`wrong_counts`] checks that each script of a fixed list takes the instructions and
 //!   work units recorded for it, which are the same on every target, for the tests of the
 //!   embedding API and for the web harness's module.
+//! - Nested calls: [`wrong_nestings`] checks that calls nest as deep as the VM's limit allows, and
+//!   no deeper, through each function that calls a script back from Rust, for the same two runners.
+//!   [`on_documented_stack`] runs a test on a thread with the stack that the documents tell a host
+//!   to give one.
 //!
 //! # Example
 //!
@@ -76,6 +80,7 @@
 //! [quality document]: https://github.com/jabbott-iii/Lunite/blob/main/docs/04-quality.md#lunite-testkit
 
 mod json;
+mod nesting;
 mod program;
 mod property;
 mod rng;
@@ -84,6 +89,7 @@ mod twin;
 mod units;
 
 pub use json::generate_json;
+pub use nesting::{Input, NESTED_MODULE, on_documented_stack, wrong_nestings};
 pub use program::generate_program;
 pub use property::{Config, Failure, Outcome, Source};
 pub use rng::{SplitMix64, Xoshiro256StarStar};

@@ -1,16 +1,22 @@
-//! Runs a case's script or saved input through `lunite`'s API, and checks what it printed, as
-//! the conformance runner in `crates/lunite/tests/conformance.rs` does. It also checks what the
-//! test kit's counted scripts take, as `crates/lunite/tests/work_units.rs` does, uses the script
-//! crate compiled into the module, as a host does, and checks what the functions that reach files
-//! do where there are none.
+//! Runs a case's script or saved input through `lunite`'s API, and checks what it printed, as the
+//! conformance runner in `crates/lunite/tests/conformance.rs` does. It also checks what the test
+//! kit's counted scripts take, as `crates/lunite/tests/work_units.rs` does, and how deep its
+//! scripts nest calls, as `crates/lunite/tests/nested_calls.rs` does, uses the script crate
+//! compiled into the module, as a host does, and checks what the functions that reach files do
+//! where there are none.
 
 use std::cell::RefCell;
 use std::fmt::Write as _;
+use std::io::Read;
 use std::rc::Rc;
 use std::time::Duration;
 
-use lunite::{ChunkMode, Clock, Error, Libraries, Limit, Limits, Lua, ModuleGraph, Options, Value};
-use lunite_testkit::wrong_counts;
+use lunite::{
+    ChunkMode, Clock, Error, Function, Libraries, Limit, Limits, Lua, MetaMethod, ModuleGraph,
+    Options, UserData, UserDataMethods, Value,
+};
+use lunite_package::{Module, Package};
+use lunite_testkit::{NESTED_MODULE, wrong_counts, wrong_nestings};
 
 use crate::files::{Embedded, FolderLoader};
 
@@ -81,6 +87,20 @@ nil\tInput/output error\t5
 false\tunable to generate a unique filename
 nil\tInput/output error\t5\tnil
 ";
+
+/// The file of a module that the scripts of [`nested_calls`] require.
+static NESTED_FILES: &[Embedded] = &[Embedded {
+    path: "nested/nested_file.lit",
+    bytes: NESTED_MODULE.as_bytes(),
+}];
+
+/// The script crate whose root module the scripts of [`nested_calls`] require.
+static NESTED_CRATE: Package = Package::new(
+    "nested_crate",
+    "0.1.0",
+    &[Module::exported("", NESTED_MODULE.as_bytes())],
+    &[],
+);
 
 /// The clock of every state that runs a script of the repository or a saved input: always at the
 /// Unix epoch, since none of them reads the time. A state in a browser has no clock of its own, and
@@ -192,6 +212,65 @@ fn ends(source: &str, memory: Option<u64>, limit: u64) -> bool {
     lua.set_limits(memory.map_or(limits, |memory| limits.memory(memory)));
     let ended = lua.load(source).name("=counted").args(arguments).exec();
     ended == memory.map_or(Ok(()), |memory| Err(Error::Limit(Limit::Memory(memory))))
+}
+
+/// Checks that calls nest as deep as the VM's limit allows, and no deeper, through each function
+/// that calls a script back from Rust, on the stack that this module has. Returns what failed.
+pub(crate) fn nested_calls() -> Result<(), String> {
+    all_right(&wrong_nestings(|_, script, input| nest(&script, input)))
+}
+
+/// A userdata that calls the function it gets.
+struct Caller;
+
+impl UserData for Caller {
+    const NAME: &'static str = "Caller";
+
+    fn add_methods(methods: &mut UserDataMethods<Self>) {
+        methods.add_method("call", |cx, _, f: Function| f.call::<_, _, ()>(cx, ()));
+        methods.add_meta_method(MetaMethod::Call, |cx, _, f: Function| {
+            f.call::<_, _, ()>(cx, ())
+        });
+        methods.add_meta_method(MetaMethod::Index, |cx, _, f: Function| {
+            f.call::<_, _, ()>(cx, ())
+        });
+    }
+}
+
+/// Runs `script`, which reads `input`, in a fresh state with hash seed 0, every library, no limits,
+/// and the functions and modules that [`wrong_nestings`] asks for, and returns the text it returns,
+/// or its error's message.
+fn nest(script: &str, input: impl Read + 'static) -> Result<String, String> {
+    let options = Options::default()
+        .hash_seed(0)
+        .limits(Limits::none())
+        .clock(Epoch)
+        .libraries(Libraries::ALL)
+        .loader(FolderLoader {
+            files: NESTED_FILES,
+            folder: "nested",
+        });
+    let mut lua = Lua::new(options).expect(OPENS);
+    lua.set_output_sink(|_| ());
+    lua.set_error_sink(|_| ());
+    lua.set_input_source(input);
+    lua.add_source_module("nested_host", NESTED_MODULE)
+        .expect(OPENS);
+    lua.add_packages(ModuleGraph::of(&[&NESTED_CRATE]).expect("a graph of one crate"))
+        .expect(OPENS);
+    let call = lua.create_function(|cx, f: Function| f.call::<_, _, ()>(cx, ()));
+    let object = lua.create_userdata(Caller);
+    let globals = lua.globals().expect(OPENS);
+    globals
+        .raw_set(&mut lua, "call", call.expect(OPENS))
+        .expect(OPENS);
+    globals
+        .raw_set(&mut lua, "object", object.expect(OPENS))
+        .expect(OPENS);
+    lua.load(script)
+        .name("=main")
+        .eval()
+        .map_err(|error| error.to_string())
 }
 
 /// Returns `wrong`, a line for each thing that went wrong, as an error, or no error for no line.
@@ -355,9 +434,13 @@ fn first_difference(printed: &[u8], expected: &[u8]) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io;
+
+    use lunite_testkit::on_documented_stack;
+
     use super::{
-        Printed, Run, all_right, compare, ends, holds_an_address, input, reaches_files, run,
-        script, script_crate, with_every_file, with_the_crate, work_units,
+        Printed, Run, all_right, compare, ends, holds_an_address, input, nest, nested_calls,
+        reaches_files, run, script, script_crate, with_every_file, with_the_crate, work_units,
     };
     use crate::files::Embedded;
 
@@ -518,6 +601,23 @@ mod tests {
         assert!(ends(&passes, Some(1 << 20), 100_000));
         assert!(!ends("return 1", Some(1 << 20), 2));
         assert!(!ends("error('stop')", None, 100_000));
+    }
+
+    #[test]
+    fn calls_nest_up_to_the_limit_on_the_documented_stack() {
+        assert_eq!(on_documented_stack("nested calls", nested_calls), Ok(()));
+    }
+
+    #[test]
+    fn a_script_that_nests_calls_gives_its_text_or_its_errors_message() {
+        assert_eq!(
+            nest("return io.read('a')", "typed".as_bytes()),
+            Ok("typed".to_owned())
+        );
+        assert_eq!(
+            nest("error('stop')", io::empty()),
+            Err("main:1: stop".to_owned())
+        );
     }
 
     #[test]

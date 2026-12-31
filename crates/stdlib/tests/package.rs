@@ -12,6 +12,7 @@ use std::io::{self, Cursor, ErrorKind, Read};
 use std::rc::Rc;
 
 use lunite_stdlib::{FileAccess, Loader, open_base, open_package, open_string, open_table};
+use lunite_testkit::on_documented_stack;
 use lunite_vm::{Arenas, Error, Limits, Vm};
 
 /// A reader that fails, as a file does when the system can't read it.
@@ -391,21 +392,15 @@ fn a_long_list_of_searchers_stops_at_the_instruction_limit() {
 
 #[test]
 fn modules_that_require_each_other_with_no_end_raise_c_stack_overflow() {
-    // Each `require` runs its module with a plain call, and a plain call takes 13,600 bytes of
-    // stack in a debug build on the x86-64 Linux development machine, so the 200 levels run on a
-    // thread with room for them. PUC-Rio's parser reaches the limit of nested C calls first, so its
-    // message is `error loading module 'b' from file './b.lit':` and then `C stack overflow`.
-    let printed = std::thread::Builder::new()
-        .stack_size(16 << 20)
-        .spawn(|| {
-            let mut state = State::new(Bundled::of(&[
-                ("./a.lit", "return require('b')"),
-                ("./b.lit", "return require('a')"),
-            ]));
-            state.run("print(pcall(require, 'a'))\nprint(package.loaded.a, package.loaded.b)")
-        })
-        .expect("the thread starts")
-        .join()
-        .expect("the thread doesn't panic");
+    // Each `require` runs its module with a plain call. PUC-Rio's parser reaches the limit of
+    // nested C calls first, so its message is `error loading module 'b' from file './b.lit':` and
+    // then `C stack overflow`.
+    let printed = on_documented_stack("a loop of files", || {
+        let mut state = State::new(Bundled::of(&[
+            ("./a.lit", "return require('b')"),
+            ("./b.lit", "return require('a')"),
+        ]));
+        state.run("print(pcall(require, 'a'))\nprint(package.loaded.a, package.loaded.b)")
+    });
     assert_eq!(printed, "false\tC stack overflow\nnil\tnil\n");
 }

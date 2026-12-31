@@ -21,7 +21,8 @@
 //! metamethod, and goes on when the instruction runs again in the next call from the host.
 
 use super::metamethods::{Finish, Then};
-use super::{Frame, Vm};
+use super::operators::{branch, ordered};
+use super::{Flow, Frame, Vm};
 use crate::collection::MAX_DEPTH;
 use crate::meta::Event;
 use crate::meter;
@@ -107,43 +108,24 @@ enum Next {
 }
 
 /// What a step of a comparison leads to.
-#[derive(Clone, Copy, Debug)]
-enum Flow {
+#[derive(Debug)]
+enum Step {
     /// The comparison goes on.
     Go(Next),
-    /// The comparison has its answer, or waits when it is `None`.
-    Done(Option<bool>),
+    /// The comparison ends, or waits.
+    Stop(Stop),
 }
 
-/// Where a comparison runs, which decides how it calls a metamethod.
+/// Why a run of a comparison stops.
 #[derive(Debug)]
-enum Site<'f> {
-    /// An instruction of the running frame, which waits while each metamethod runs in a frame of
-    /// its own, and runs again once it returns.
-    Instruction(&'f mut Frame),
-    /// A native function that the frame called, which calls each metamethod by a plain call.
-    Native(&'f Frame),
-}
-
-impl Site<'_> {
-    /// Returns the slot of register 0 of the frame, which the comparison's levels record.
-    const fn base(&self) -> usize {
-        match self {
-            Self::Instruction(frame) => frame.base,
-            Self::Native(frame) => frame.base,
-        }
-    }
-}
-
-/// How a question was settled.
-#[derive(Clone, Copy, Debug)]
-enum Settled {
-    /// Its answer is known.
+enum Stop {
+    /// It has its answer.
     Known(bool),
-    /// A level of its own asks the next question.
-    Pushed,
-    /// A metamethod decides it, and the comparison waits.
-    Waiting,
+    /// The metamethod `handler`, called with `x` and `y`, decides a pair of elements: the truth of
+    /// its first result is the answer.
+    Call { handler: Value, x: Value, y: Value },
+    /// The instruction limit, whose error this is, refused the next pair of elements.
+    Limit(Error),
 }
 
 /// Returns whether `a` and `b` are two lists or two tuples.
@@ -192,8 +174,9 @@ impl Vm {
     }
 
     /// Runs the comparison that `question` starts, or goes on with the one that waited in `frame`'s
-    /// running instruction, if any. Returns its answer, or `None` while it waits, for a metamethod
-    /// or for a paused task's next call from the host; the instruction then runs again.
+    /// running instruction, if any. Once it has its answer, the instruction skips the next one
+    /// unless the answer is `jump_if`. Until then the comparison waits, for a metamethod or for a
+    /// paused task's next call from the host, and the instruction runs again. Returns how to go on.
     ///
     /// # Errors
     ///
@@ -204,11 +187,31 @@ impl Vm {
         &mut self,
         frame: &mut Frame,
         question: Question,
-    ) -> Result<Option<bool>, Error> {
+        jump_if: bool,
+    ) -> Result<Flow, Error> {
         let (start, next) = self
             .resume(frame)
             .unwrap_or((self.levels.len(), Next::Ask(question)));
-        self.drive_from(&mut Site::Instruction(frame), start, next)
+        self.drive(frame.base, start, next)
+            .and_then(|stop| match stop {
+                Stop::Known(answer) => Ok(branch(frame, answer, jump_if)),
+                Stop::Call { handler, x, y } => self.push_waiting(frame, start).and_then(|()| {
+                    let at = self.stack.len();
+                    let finish = Finish::Truth(Then::Element);
+                    self.call_meta(frame, handler, &[x, y], at, finish)
+                }),
+                // Where a task may pause, the comparison waits instead: `frame` goes back to the
+                // instruction, before which the task pauses, and which goes on with the comparison
+                // in the next call from the host.
+                Stop::Limit(_) if self.pausing().is_some() => {
+                    self.push_waiting(frame, start).map(|()| {
+                        frame.pc = frame.pc.wrapping_sub(1);
+                        Flow::Run
+                    })
+                }
+                Stop::Limit(limit) => Err(limit),
+            })
+            .or_else(|error| self.drop_comparison(start).and(Err(error)))
     }
 
     /// Returns the answer to `question`, `x == y`, `x < y`, or `x <= y`, for a native function
@@ -225,30 +228,53 @@ impl Vm {
         caller: &Frame,
         question: Question,
     ) -> Result<bool, Error> {
+        // Two numbers or two strings, which a sort compares most, need neither levels nor calls.
+        match question {
+            Question::Order(x, y, or_equal) if ordered(x, y) => return self.order(x, y, or_equal),
+            Question::Equal(x, y) if ordered(x, y) => return self.raw_equal(x, y),
+            Question::Order(..) | Question::Equal(..) | Question::Contains(..) => {}
+        }
         let start = self.levels.len();
-        // A comparison from a native function never waits, so its answer is always there.
-        self.drive_from(&mut Site::Native(caller), start, Next::Ask(question))
-            .map(|answer| answer.unwrap_or(false))
+        let mut next = Next::Ask(question);
+        loop {
+            // A comparison from a native function never waits: each metamethod is called here, once
+            // `drive` has returned, so that its frame isn't on the native stack meanwhile.
+            let (handler, operands) = match self.drive(caller.base, start, next) {
+                Ok(Stop::Known(answer)) => return Ok(answer),
+                Ok(Stop::Call { handler, x, y }) => (handler, [x, y]),
+                Ok(Stop::Limit(error)) | Err(error) => {
+                    return self.drop_comparison(start).and(Err(error));
+                }
+            };
+            let results = self.plain_call(caller, handler, &operands);
+            next = Next::Answer(self.truth_of_results(caller, start, results)?);
+        }
     }
 
-    /// Runs a comparison whose first level, if it has any, is at position `start`, from `next`, as
-    /// [`Vm::drive`] does, and drops its levels and waiting entries when it fails.
-    fn drive_from(
+    /// Returns the truth of the first of `results`, which the metamethod of a comparison from a
+    /// native function gave, or drops the comparison's levels when it failed.
+    #[inline(never)]
+    fn truth_of_results(
         &mut self,
-        site: &mut Site<'_>,
+        caller: &Frame,
         start: usize,
-        next: Next,
-    ) -> Result<Option<bool>, Error> {
-        let driven = self.drive(site, start, next);
-        if driven.is_err() {
-            // The levels and the waiting entry of a comparison that failed are dropped with it.
-            let waiting = self
-                .waiting
-                .partition_point(|waiting| waiting.start < start);
-            self.waiting.truncate(waiting);
-            return self.drop_levels(start).and(driven);
-        }
-        driven
+        results: Result<Vec<Value>, Error>,
+    ) -> Result<bool, Error> {
+        let truth = self.keep_first(results).and_then(|result| {
+            let truth = self.truth_plain(caller, result);
+            self.heap.release(result).and(truth)
+        });
+        truth.or_else(|error| self.drop_comparison(start).and(Err(error)))
+    }
+
+    /// Drops the levels and the waiting entry of a comparison that failed, whose first level, if it
+    /// has any, is at position `start`.
+    fn drop_comparison(&mut self, start: usize) -> Result<(), Error> {
+        let waiting = self
+            .waiting
+            .partition_point(|waiting| waiting.start < start);
+        self.waiting.truncate(waiting);
+        self.drop_levels(start)
     }
 
     /// Returns whether a comparison waits in `frame`'s running instruction, which runs again to go
@@ -277,84 +303,69 @@ impl Vm {
         self.drop_levels(levels)
     }
 
-    /// Runs a comparison from `next` until it has an answer for its first question, or waits.
-    fn drive(
-        &mut self,
-        site: &mut Site<'_>,
-        start: usize,
-        mut next: Next,
-    ) -> Result<Option<bool>, Error> {
+    /// Runs a comparison whose first level, if it has any, is at position `start`, from `next`,
+    /// until it has an answer for its first question, or something else has to come first. `base`
+    /// is the slot of register 0 of the frame whose instruction, or native function, compares.
+    #[inline(never)]
+    fn drive(&mut self, base: usize, start: usize, mut next: Next) -> Result<Stop, Error> {
         loop {
             let step = match next {
-                Next::Advance => self.next_question(site, start),
-                Next::Ask(question) => {
-                    self.settle(site, start, question)
-                        .map(|settled| match settled {
-                            Settled::Known(answer) => Flow::Go(Next::Answer(answer)),
-                            Settled::Pushed => Flow::Go(Next::Advance),
-                            Settled::Waiting => Flow::Done(None),
-                        })
+                Next::Advance => self.next_question(),
+                Next::Ask(question) => self.settle(base, start, question),
+                Next::Answer(answer) if self.levels.len() <= start => {
+                    Ok(Step::Stop(Stop::Known(answer)))
                 }
-                Next::Answer(answer) if self.levels.len() <= start => Ok(Flow::Done(Some(answer))),
                 Next::Answer(answer) => self
                     .take_answer(answer)
-                    .map(|finished| Flow::Go(finished.map_or(Next::Advance, Next::Answer))),
+                    .map(|finished| Step::Go(finished.map_or(Next::Advance, Next::Answer))),
             };
             next = match step? {
-                Flow::Go(following) => following,
-                Flow::Done(answer) => return Ok(answer),
+                Step::Go(following) => following,
+                Step::Stop(stop) => return Ok(stop),
             };
         }
     }
 
     /// Settles `question` from the values alone where it can, by a level of its own for two lists
-    /// or two tuples, or by calling a metamethod, for which the comparison then waits.
-    fn settle(
-        &mut self,
-        site: &mut Site<'_>,
-        start: usize,
-        question: Question,
-    ) -> Result<Settled, Error> {
+    /// or two tuples, or by a metamethod, which the caller calls.
+    fn settle(&mut self, base: usize, start: usize, question: Question) -> Result<Step, Error> {
+        let known = |answer| Step::Go(Next::Answer(answer));
         // The values settle most questions of equality, long strings byte by byte.
         if let Question::Equal(x, y) = question
             && self.raw_equal(x, y)?
         {
-            return Ok(Settled::Known(true));
+            return Ok(known(true));
         }
         match question {
             Question::Equal(x, y) => match (x, y) {
                 (Value::List(p), Value::List(q)) | (Value::Tuple(p), Value::Tuple(q)) => {
                     if self.heap.len_of(p) == self.heap.len_of(q) {
-                        self.push_level(site.base(), start, Goal::Equal, x, y)
+                        self.push_level(base, start, Goal::Equal, x, y)
                     } else {
-                        Ok(Settled::Known(false))
+                        Ok(known(false))
                     }
                 }
-                (Value::Set(p), Value::Set(q)) => self
-                    .within_budget(|heap| heap.sets_equal(p, q))
-                    .map(Settled::Known),
+                (Value::Set(p), Value::Set(q)) => {
+                    self.within_budget(|heap| heap.sets_equal(p, q)).map(known)
+                }
                 (Value::Table(_), Value::Table(_)) | (Value::Userdata(_), Value::Userdata(_)) => {
-                    self.binary_handler(x, y, Event::Eq).and_then(|handler| {
+                    self.binary_handler(x, y, Event::Eq).map(|handler| {
                         if handler == Value::Nil {
-                            Ok(Settled::Known(false))
+                            known(false)
                         } else {
-                            self.call_for(site, start, handler, x, y)
+                            Step::Stop(Stop::Call { handler, x, y })
                         }
                     })
                 }
-                _ => Ok(Settled::Known(false)),
+                _ => Ok(known(false)),
             },
             Question::Order(x, y, or_equal) => match (x, y) {
-                _ if sequences(x, y) => {
-                    self.push_level(site.base(), start, Goal::Order(or_equal), x, y)
-                }
+                _ if sequences(x, y) => self.push_level(base, start, Goal::Order(or_equal), x, y),
                 (Value::Set(p), Value::Set(q)) => self
                     .within_budget(|heap| heap.subset(p, q, !or_equal))
-                    .map(Settled::Known),
+                    .map(known),
                 (Value::Integer(_) | Value::Float(_), Value::Integer(_) | Value::Float(_))
-                | (Value::String(_), Value::String(_)) => {
-                    self.order(x, y, or_equal).map(Settled::Known)
-                }
+                | (Value::String(_), Value::String(_)) => self.order(x, y, or_equal).map(known),
                 _ => {
                     let event = if or_equal { Event::Le } else { Event::Lt };
                     self.binary_handler(x, y, event).and_then(|handler| {
@@ -364,12 +375,12 @@ impl Vm {
                                 right: y.type_name(),
                             })
                         } else {
-                            self.call_for(site, start, handler, x, y)
+                            Ok(Step::Stop(Stop::Call { handler, x, y }))
                         }
                     })
                 }
             },
-            Question::Contains(x, y) => self.push_level(site.base(), start, Goal::Contains, x, y),
+            Question::Contains(x, y) => self.push_level(base, start, Goal::Contains, x, y),
         }
     }
 
@@ -386,7 +397,7 @@ impl Vm {
         goal: Goal,
         a: Value,
         b: Value,
-    ) -> Result<Settled, Error> {
+    ) -> Result<Step, Error> {
         if self.levels.len() - start >= MAX_DEPTH {
             return Err(Error::CStackOverflow);
         }
@@ -413,71 +424,8 @@ impl Vm {
                     ordering: false,
                     base,
                 });
-                Settled::Pushed
+                Step::Go(Next::Advance)
             })
-    }
-
-    /// Settles a question by the metamethod `handler`, called with `x` and `y` for the comparison
-    /// that starts at `start`: an instruction waits for it, and a native function calls it by a
-    /// plain call and takes the truth of its first result at once.
-    fn call_for(
-        &mut self,
-        site: &mut Site<'_>,
-        start: usize,
-        handler: Value,
-        x: Value,
-        y: Value,
-    ) -> Result<Settled, Error> {
-        match site {
-            Site::Instruction(frame) => self.wait(frame, start, handler, x, y),
-            Site::Native(caller) => self
-                .plain_call(caller, handler, &[x, y])
-                .and_then(|results| self.keep_first(results))
-                .and_then(|result| {
-                    let truth = self.truth_plain(caller, result);
-                    self.heap.release(result).and(truth)
-                })
-                .map(Settled::Known),
-        }
-    }
-
-    /// Calls the metamethod `handler` with `x` and `y` for the comparison that starts at `start`,
-    /// which waits for it in `frame`'s running instruction.
-    fn wait(
-        &mut self,
-        frame: &mut Frame,
-        start: usize,
-        handler: Value,
-        x: Value,
-        y: Value,
-    ) -> Result<Settled, Error> {
-        self.push_waiting(frame, start)
-            .and_then(|()| {
-                let at = self.stack.len();
-                self.call_meta(frame, handler, &[x, y], at, Finish::Truth(Then::Element))
-            })
-            .map(|()| Settled::Waiting)
-    }
-
-    /// Stops the comparison that starts at `start` between two pairs of elements, where `limit`,
-    /// the instruction limit's error, refused the next one. Where a task may pause, an instruction's
-    /// comparison waits instead: `frame` goes back to the instruction, before which the task
-    /// pauses, and which goes on with the comparison in the next call from the host.
-    fn stop_between(
-        &mut self,
-        site: &mut Site<'_>,
-        start: usize,
-        limit: Error,
-    ) -> Result<Flow, Error> {
-        match site {
-            Site::Instruction(frame) if self.pausing().is_some() => {
-                self.push_waiting(frame, start).map(|()| {
-                    frame.pc = frame.pc.wrapping_sub(1);
-                    Flow::Done(None)
-                })
-            }
-            Site::Instruction(_) | Site::Native(_) => Err(limit),
-        }
     }
 
     /// Adds the comparison that starts at `start`, in `frame`'s running instruction, to the list of
@@ -535,10 +483,9 @@ impl Vm {
 
     /// Asks the next question of the top level, which counts one work unit, or gives its answer
     /// when it has asked about every pair, after dropping it. Each element is read as it is now, so
-    /// a list a metamethod changed is compared as it is. Once the comparison that starts at `start`
-    /// has taken the call past its instruction limit, it stops here, as [`Vm::stop_between`] says,
-    /// with the question still to ask.
-    fn next_question(&mut self, site: &mut Site<'_>, start: usize) -> Result<Flow, Error> {
+    /// a list a metamethod changed is compared as it is. Once the comparison has taken the call
+    /// past its instruction limit, it stops here, with the question still to ask.
+    fn next_question(&mut self) -> Result<Step, Error> {
         // Only a comparison with a level asks for its next question.
         let level = self.levels.last().copied().unwrap_or(Level {
             goal: Goal::Equal,
@@ -577,23 +524,15 @@ impl Vm {
             }
         };
         if matches!(next, Next::Answer(_)) {
-            return self.pop_level().map(|()| Flow::Go(next));
+            return self.pop_level().map(|()| Step::Go(next));
         }
-        match self.heap.check_limit() {
+        Ok(match self.heap.check_limit() {
             Ok(()) => {
                 self.heap.work.step();
-                Ok(Flow::Go(next))
+                Step::Go(next)
             }
-            Err(limit) => self.stop_between(site, start, limit),
-        }
-    }
-
-    /// Finishes a test whose comparison gave `answer`, skipping the next instruction unless it is
-    /// `jump_if`; a comparison that waits for a metamethod finishes later.
-    pub(super) fn finish_test(frame: &mut Frame, answer: Option<bool>, jump_if: bool) {
-        if let Some(answer) = answer {
-            super::operators::branch(frame, answer, jump_if);
-        }
+            Err(limit) => Step::Stop(Stop::Limit(limit)),
+        })
     }
 }
 

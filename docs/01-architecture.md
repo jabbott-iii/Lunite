@@ -56,7 +56,7 @@ describes; the `lunite` crate's scope is `lunite`.
 | `lunite-cli` | The `lunite` command, including asking Cargo for a project's crates | all of the above | Yes | [cli](specs/cli.md) | M1.10 |
 | `lunite-testkit` | Seeded random generator, property tests, source generators, what a conformance script must print | — | No: a dependency of tests and test tools only | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.2 |
 | `lunite-fuzz` | The fuzzer and its targets, in `fuzz/` | testkit, the crates it targets | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.4 |
-| `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite, testkit, fixture | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.25 |
+| `lunite-webtest` | The WebAssembly test module the browser harness runs, in `xtask/webtest/` | lunite, package, testkit, fixture | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M3.25 |
 | `lunite-fixture` | The script crate that the browser harness runs, in `xtask/webtest/fixture/` | package | No | [04-quality](04-quality.md#lunite-webtest) | M4.7 |
 | `xtask` | `cargo xtask apps`, `coverage`, `fuzz`, `record`, `site`, `test`, and `bench` | — | No | [04-quality](04-quality.md#the-projects-own-test-tools) | M0.3 |
 
@@ -263,13 +263,14 @@ and each module loads once per state.
 
 No crate starts a thread or an async runtime. A Lua state is used from one thread at a time, and its
 coroutines run on the thread that resumes them, in the same loop of the interpreter, with no native
-stack of their own. A native function's plain calls do nest in Rust, so that thread needs about 600
-KB of stack for their 200 levels in a release build (ADR-0053), and more for some library functions,
-which M6.6 measures. A host that needs scripts in parallel creates one state per thread; states
-share nothing. A state can't move between threads either: `Lua` and its handles aren't `Send`
-(ADR-0058: a state stays on one thread), so a host's Rust functions and sinks need not be `Send`.
-The debug server in a host (M16.4) waits for messages inside the VM's debug hook instead of on a
-thread of its own.
+stack of their own. A native function that calls a script's function, as `table.sort` calls its
+comparator, does nest in Rust, up to 200 levels deep. So that thread needs a stack of 1 MB in a
+release build and 4 MB in a debug build (ADR-0110: 200 nested calls in 1 MB of stack), and
+[`03-platforms.md`](03-platforms.md#the-same-results-on-every-target) lists the threads that have
+less. A host that needs scripts in parallel creates one state per thread; states share nothing. A
+state can't move between threads either: `Lua` and its handles aren't `Send` (ADR-0058: a state
+stays on one thread), so a host's Rust functions and sinks need not be `Send`. The debug server in a
+host (M16.4) waits for messages inside the VM's debug hook instead of on a thread of its own.
 
 ## Configuration
 

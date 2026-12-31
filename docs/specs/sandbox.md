@@ -242,6 +242,13 @@ are ordinary errors that `pcall` catches, and the memory and instruction limits 
 recursion for a host. A string is limited by the memory limit alone, and the nesting depth by the
 parser.
 
+**A host gives the thread that runs a state a stack of 1 MB, or 4 MB in a debug build.** The 200
+nested calls of native functions use that stack, and they fit in it (ADR-0110: 200 nested calls in
+1 MB of stack). On a smaller one, a script can overflow it before it reaches the limit, and then the
+system ends the host's process. A Rust function of the host's that calls a script adds its own frame
+to each level. [`03-platforms.md`](../03-platforms.md#the-same-results-on-every-target) lists the
+threads that have less than 1 MB unless the program asks for more.
+
 Built in M3.5 as described here, and the defaults in the table in M3.22 (ADR-0075: a trusted state
 reaches every file, every heap starts at the finite defaults, and a limit's error names its
 setting). `lunite::Limits`, which re-exports `lunite_vm::Limits`, holds the memory limit in
@@ -480,6 +487,9 @@ memory is.
     the host makes for itself.
 13. When the system refuses memory whose size a script decides, the script gets `not enough memory`,
     `pcall` catches it, and the process goes on.
+14. On a thread with a stack of 1 MB in a release build, or 4 MB in a debug build, no script
+    overflows the stack through Lunite's own functions: nested calls end with `C stack overflow`,
+    and the process goes on.
 
 ## Tests
 
@@ -572,6 +582,10 @@ memory is.
   finalizer whose look at the weak tables it refuses runs once a later collection has the memory.
   With 1 MB left, the 364 operators and library functions run on data of 45% and 85% of it, and each
   must finish or get that error. The process, and in the first test the state too, must then go on.
+- Invariant 14, since M6.6: the test of nested calls, which [`vm.md`](vm.md#tests) describes for its
+  invariant 23, runs each kind of nested call past the limit on a thread with exactly that stack.
+  Threads of 256 KB hold the parser and the compiler at their nesting limits
+  ([`syntax.md`](syntax.md#tests)).
 - Invariants 2 and 12, for each operation: `crates/lunite/tests/memory_limits.rs` runs the same
   364 on every target under many memory limits, from none left to just enough. Each run must end
   with its normal result or the limit's error, and leave the state as large as a run without a

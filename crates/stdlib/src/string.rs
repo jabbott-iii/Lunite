@@ -538,6 +538,21 @@ fn find_or_match(call: &mut NativeCall<'_>, report: Report) -> Result<(), Error>
         return call.push(Value::Nil);
     };
     let asked = report == Report::Bounds && call.truth(value(call, 4))?;
+    push_match(call, subject, pattern, from, report, asked)
+}
+
+/// Pushes what `report` asks of the first match of `pattern` in the string `subject` from `from`
+/// on, for which a pattern is plain text when `asked` says so. It is a function of its own so that
+/// the matcher isn't on the native stack while a `__bool` runs.
+#[inline(never)]
+fn push_match(
+    call: &mut NativeCall<'_>,
+    subject: Handle,
+    pattern: Handle,
+    from: usize,
+    report: Report,
+    asked: bool,
+) -> Result<(), Error> {
     let found = with_matcher(call, subject, pattern, |matcher| {
         if report == Report::Bounds && (asked || matcher.is_plain()?) {
             matcher.search_plain(from)
@@ -775,11 +790,7 @@ fn gsub(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let mut buffer = Vec::new();
     let (mut src, mut last, mut count, mut changed) = (0, None, 0, false);
     while count < most {
-        let found = with_matcher(call, subject, pattern, |matcher| {
-            matcher.strip_anchor();
-            matcher.search(src, last)
-        })?;
-        let Some(found) = found else {
+        let Some(found) = next_match(call, subject, pattern, src, last)? else {
             break;
         };
         count += 1;
@@ -798,10 +809,28 @@ fn gsub(call: &mut NativeCall<'_>) -> Result<(), Error> {
     replaced.and_then(|()| call.push(Value::Integer(count)))
 }
 
+/// Returns the next match of `pattern` in the string `subject` from `src` on that doesn't end at
+/// `last`, the end of the match before. It is a function of its own so that the matcher isn't on
+/// the native stack while a replacement function runs.
+#[inline(never)]
+fn next_match(
+    call: &mut NativeCall<'_>,
+    subject: Handle,
+    pattern: Handle,
+    src: usize,
+    last: Option<usize>,
+) -> Result<Option<Match>, Error> {
+    with_matcher(call, subject, pattern, |matcher| {
+        matcher.strip_anchor();
+        matcher.search(src, last)
+    })
+}
+
 /// Adds to `buffer` the subject's bytes from `src` to the start of `found`, and what `replacement`
 /// makes of `found`, and returns whether that changed the match, as PUC-Rio's `add_value` does. Each
 /// `%` of a replacement string counts a work unit, on top of the bytes it adds. The buffer is held
 /// while a function, or a table's `__index`, runs (ADR-0109).
+#[inline(never)]
 fn replace(
     call: &mut NativeCall<'_>,
     buffer: &mut Vec<u8>,
@@ -810,21 +839,36 @@ fn replace(
     src: usize,
     found: &Match,
 ) -> Result<bool, Error> {
-    let before = src..found.start;
-    let whole = found.start..found.end;
     let held = buffer.capacity();
     let value = match replacement {
         Replacement::Text(template) => {
+            let before = src..found.start;
             return add_template(call, buffer, subject, before, template, found).map(|()| true);
         }
         Replacement::Call(function) => call.holding(held, 1, |call| {
             call_replacement(call, subject, function, found)
-        })?,
+        }),
         Replacement::Index(table) => call.holding(held, 1, |call| {
             index_replacement(call, subject, table, found)
-        })?,
+        }),
     };
-    let before = Part::Subject(before);
+    value.and_then(|value| add_value(call, buffer, subject, src, found, value))
+}
+
+/// Adds to `buffer` the subject's bytes from `src` to the start of `found`, and `value`, what a
+/// function or a table gave for `found`, or the match itself for `nil` or `false`, as [`replace`]
+/// describes. It takes over `value`, a counted reference.
+#[inline(never)]
+fn add_value(
+    call: &mut NativeCall<'_>,
+    buffer: &mut Vec<u8>,
+    subject: Handle,
+    src: usize,
+    found: &Match,
+    value: Value,
+) -> Result<bool, Error> {
+    let whole = found.start..found.end;
+    let before = Part::Subject(src..found.start);
     match value {
         Value::Nil | Value::Boolean(false) => {
             add(call, buffer, subject, &[before, Part::Subject(whole)]).map(|()| false)
@@ -850,15 +894,38 @@ fn call_replacement(
     function: Value,
     found: &Match,
 ) -> Result<Value, Error> {
-    let pieces = found
+    let mut arguments = Vec::new();
+    let results = capture_values(call, subject, found, &mut arguments)
+        .and_then(|()| call.call(function, &arguments));
+    take_first(call, arguments, results)
+}
+
+/// Adds to `arguments` the value of each capture of `found`, a match in the string `subject`, or of
+/// the whole match when there are none, each a counted reference that the caller owns.
+#[inline(never)]
+fn capture_values(
+    call: &mut NativeCall<'_>,
+    subject: Handle,
+    found: &Match,
+    arguments: &mut Vec<Value>,
+) -> Result<(), Error> {
+    found
         .captures
         .all_or_whole()
-        .map_err(|stop| stopped(call, stop))?;
-    let mut arguments = Vec::new();
-    let made = pieces.into_iter().try_for_each(|piece| {
-        piece_value(call, subject, piece).map(|argument| arguments.push(argument))
-    });
-    let results = made.and_then(|()| call.call(function, &arguments));
+        .map_err(|stop| stopped(call, stop))?
+        .into_iter()
+        .try_for_each(|piece| {
+            piece_value(call, subject, piece).map(|argument| arguments.push(argument))
+        })
+}
+
+/// Releases the `arguments` of a call that ended with `results`, and returns its first result.
+#[inline(never)]
+fn take_first(
+    call: &mut NativeCall<'_>,
+    arguments: Vec<Value>,
+    results: Result<Vec<Value>, Error>,
+) -> Result<Value, Error> {
     let released = arguments
         .into_iter()
         .try_for_each(|argument| call.heap().release(argument));

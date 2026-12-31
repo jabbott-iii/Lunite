@@ -192,15 +192,12 @@ impl Vm {
 
     /// Handles `error`, raised while `frame` ran: the innermost protected call of the running
     /// thread that the innermost loop of the interpreter running in it started catches it, and the
-    /// loop goes on as [`Vm::proceed`] says. In a coroutine that no such loop runs in, an error that
-    /// no protected call catches ends the coroutine, and its resumer goes on. Returns the error when
-    /// no protected call of the loop catches it, or when it is an internal error or a limit's, which
-    /// no protected call catches (ADR-0051, ADR-0014).
-    pub(super) fn catch(
-        &mut self,
-        frame: &mut Frame,
-        error: Error,
-    ) -> Result<Option<usize>, Error> {
+    /// loop goes on as the flow this returns says. In a coroutine that no such loop runs in, an
+    /// error that no protected call catches ends the coroutine, and its resumer goes on. Returns
+    /// the error when no protected call of the loop catches it, or when it is an internal error or
+    /// a limit's, which no protected call catches (ADR-0051, ADR-0014).
+    #[inline(never)]
+    pub(super) fn catch(&mut self, frame: &mut Frame, error: Error) -> Result<Flow, Error> {
         let mut error = self.raised(frame, error);
         loop {
             if error.is_uncatchable() {
@@ -225,8 +222,8 @@ impl Vm {
                 (None, None, Some(thread)) => self.kill(frame, thread, error),
                 (None, _, _) => return Err(error),
             };
-            match flow.and_then(|flow| self.proceed(frame, flow)) {
-                Ok(done) => return Ok(done),
+            match flow {
+                Ok(flow) => return Ok(flow),
                 Err(next) => error = self.raised(frame, next),
             }
         }
@@ -350,6 +347,7 @@ impl Vm {
     /// and the call goes after it. A `__close` that would be the 201st nested call raises
     /// `C stack overflow` instead. When no variable is left, the protected call ends with `false`
     /// and the error's value.
+    #[inline(never)]
     pub(super) fn close_next(&mut self, frame: &mut Frame) -> Result<Flow, Error> {
         self.innermost().and_then(|protection| {
             let next = self

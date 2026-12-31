@@ -161,6 +161,7 @@ version = "0.1.0"
 dependencies = [
  "lunite",
  "lunite-fixture",
+ "lunite-package",
  "lunite-testkit",
 ]
 

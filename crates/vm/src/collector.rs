@@ -558,10 +558,22 @@ impl Heap {
     /// Returns [`Error::StaleHandle`] as [`Heap::collect`] does.
     pub(crate) fn collect_if_due(&mut self) -> Result<(), Error> {
         if self.collection_due() {
-            unless_refused(self.collect().map(drop), ())
+            self.collect_on_schedule()
         } else {
             Ok(())
         }
+    }
+
+    /// Runs the loop collection that the schedule calls for, as [`Heap::collect_if_due`] says.
+    #[inline(never)]
+    fn collect_on_schedule(&mut self) -> Result<(), Error> {
+        unless_refused(self.collect().map(drop), ())
+    }
+
+    /// Returns whether something waits for the next safe point: a loop collection that the schedule
+    /// by allocation count calls for, or a finalizer.
+    pub(crate) fn safe_point_due(&self) -> bool {
+        self.collection_due() || self.has_finalizers()
     }
 
     /// Returns the bytes allocated since the last collection ended.

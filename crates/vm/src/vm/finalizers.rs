@@ -81,6 +81,7 @@ impl Vm {
     ///
     /// Returns the errors of [`Vm::run_finalizers`], and [`Error::MemoryLimit`] when the list of
     /// suspended frames can't grow.
+    #[inline(never)]
     pub(super) fn finalize_after(&mut self, frame: &Frame) -> Result<(), Error> {
         let frames = self.frames.len();
         let ran = self

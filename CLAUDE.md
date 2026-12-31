@@ -138,7 +138,9 @@ and `NativeCall::raw_equal`, with which a native function counts its work as an 
 limit, with `Heap::reserve`, `NativeCall::holding`, and their like, with which a native function
 does the same, and an error wherever the system refuses memory whose size a script decides, after a
 loop collection and a second try, and `Heap::spend_units` and `NativeCall::spend_units`, which count
-whole, on every target, a number of units that a script chooses (M6.5); `lunite-stdlib`, which holds
+whole, on every target, a number of units that a script chooses (M6.5), and a loop, `Vm::run_loop`,
+whose instructions run in `Vm::execute`, a function that returns before a native function runs, so
+that its large frame doesn't wait on the stack (M6.6); `lunite-stdlib`, which holds
 the base library: every base function of Lua 5.5 but `dofile`
 and `loadfile`, which M3.16 built with `io`, with PUC-Rio's results and argument errors, `select`
 and `ipairs` counting from 0, and no argument converted between strings and numbers (M2.17), and
@@ -184,8 +186,10 @@ asks for the modules of script crates, after the host's modules and before `pack
 of the code that calls it, `set_resolver`, a cache of those modules that no script reaches, and
 `host_modules`, the names of the modules a host added (M4.4), and a work unit for each byte in the
 functions that counted none, such as `print` and `error` (M6.4), and room under the memory limit
-for each of their buffers (M6.5); `lunite`, which holds the
-embedding API: the minimal API, `Lua`, whose states have the base, string, table, `list`, `tuple`,
+for each of their buffers (M6.5), and functions that keep little on the stack while they call a
+script, so that 200 nested calls fit in 1 MB, or 4 MB in a debug build (M6.6); `lunite`, which
+holds the embedding API: the minimal API, `Lua`, whose states have the base, string, table, `list`,
+`tuple`,
 `set`, `math`, `utf8`, and `coroutine` libraries and the time functions of `os`, its options, output
 and warning sinks, and collection log, chunks of source text that `exec` runs and `eval` converts
 the result of through `FromLua`, and its errors, and the conformance runner in its tests, which runs
@@ -309,7 +313,9 @@ random generator and the property-test runner (M0.2) and the generators of valid
 valid TOML documents (M4.1), and of valid JSON documents (M12.9), and `expected_from_twin`, which
 gives what a conformance script must print from its twin's recorded output (ADR-0092), and
 `wrong_counts`, which checks the instructions and work units that each script of a fixed list takes
-(M6.4); `lunite-fuzz`, the fuzzer, with its two fixture targets (M0.4), the `lexer` and `parser`
+(M6.4), and `wrong_nestings`, which checks that each function that calls a script back from Rust
+nests 200 calls, on a thread with the stack that the documents promise (M6.6); `lunite-fuzz`, the
+fuzzer, with its two fixture targets (M0.4), the `lexer` and `parser`
 targets, which also run generated programs (M1.9), of which `parser` also resolves the names of each
 valid input (M2.5) and compiles it (M2.7), and the `compiler` target, which checks the code of each
 input that compiles by the verifier's rules, and that the VM loads exactly the inputs that compile
@@ -328,7 +334,8 @@ mean in it (M4.5); and `xtask`, which holds `cargo xtask coverage` (M0.3), `carg
 natively, on Android through `adb`, in the iOS simulator through `xcrun simctl spawn`, and in a
 headless browser through `lunite-webtest`, the web harness's module, which runs the conformance and
 extension scripts but the three that open files, the saved fuzz inputs, the stored collection logs,
-the scripts of `wrong_counts` (M6.4), `lunite-fixture`, a script crate compiled into it (M4.7), and
+the scripts of `wrong_counts` (M6.4) and `wrong_nestings` (M6.6), `lunite-fixture`, a script crate
+compiled into it (M4.7), and
 a script that asks for files, and reports through repeated calls of its `main`, after which the
 browser uses the website's front page as a reader would (M3.25; CI runs its iOS runner in a booted
 iPhone simulator on a Mac, M3.26). `tests/conformance/` holds 22 scripts, `hello.lit`, `lexer.lit`,
@@ -366,8 +373,9 @@ script, a package outside the workspace whose tests CI doesn't run (M6.2). `expe
 holds the test on AI models: eight tasks with hidden checks, every answer of seven models, and
 tables of how often each was right and what it cost. M6.3 ran it in both syntaxes, in Python, and
 in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs also
-show it in LuaJIT, JavaScript, Ruby, and Perl. The next task is M6.6, which makes 200 nested calls
-fit in the stack that the documents promise.
+show it in LuaJIT, JavaScript, Ruby, and Perl. M6.6, which makes 200 nested calls fit in
+the stack that the documents promise, is built, and its box waits for a CI run on every target. The
+next task is M6.7, which finds where the interpreter's time goes.
 
 ## Read before working
 

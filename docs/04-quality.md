@@ -210,7 +210,20 @@ published (M0.2):
   the system's memory. A test of `lunite` runs all 21 on every target that runs Rust's tests, and
   `lunite-webtest` in a browser, so a script stops at the same point on every target. A change to
   what an operation counts changes these numbers. Before you record a new one, work out from the
-  change how much it must differ.
+  change how much it must differ;
+- `wrong_nestings` (M6.6), which holds 66 scripts, one for each function that calls a script back
+  from Rust and each thing that the function may call. `table.sort`, for example, has one for its
+  order function and one for an element's `__lt`. Each script nests its calls one level past the
+  VM's limit of 200, which must raise `C stack overflow`, and then up to the limit, which must
+  succeed. The function gives a line for each script that does anything else. A runner gives each
+  script a thread of its own, with exactly the stack that the documents promise: 1 MB in a release
+  build and 4 MB in a debug build (ADR-0110: 200 nested calls in 1 MB of stack). A stack that
+  overflows ends the process, and no test can catch that. So the thread has the script's name, and
+  one of the last lines of the output says which it was: `thread 'table.sort, __lt'`, a number, and
+  `has overflowed its stack`. `crates/lunite/tests/nested_calls.rs` runs all 66 on every target that
+  runs Rust's tests, and `lunite-webtest` in a browser. A new library function that calls a script
+  gets a script here for each thing that it may call;
+- `on_documented_stack` (M6.6), which runs a test on a thread with that same stack.
 
 A generator is a function that builds a case from the random choices of a `Source`, which records
 each choice. To shrink a failing case, the runner edits that record: it deletes runs of choices and
@@ -446,8 +459,9 @@ next, because a child runs many inputs, and shrinking runs one again alone.
 The WebAssembly test module of the browser harness, in `xtask/webtest/` (M3.25). Rust's test harness
 can't run in a browser, so this module, built for `wasm32-unknown-unknown`, checks scripts through
 `lunite`'s API: the conformance and extension scripts with their stored collection logs, the saved
-fuzz inputs, the test kit's counted scripts, a script crate, and a script that asks for files. It
-reports each result to the page that loaded it, `xtask/webtest/page.html`.
+fuzz inputs, the test kit's counted scripts and its scripts that nest calls, a script crate, and a
+script that asks for files. It reports each result to the page that loaded it,
+`xtask/webtest/page.html`.
 `cargo xtask test --target wasm32-unknown-unknown` serves the module and the page from a local HTTP
 server written with the standard library, opens the page in a headless browser, and collects the
 results (ADR-0027: a browser harness of Lunite's own). ADR-0076 settles how it reports and what it
@@ -467,6 +481,10 @@ leaves out:
   `crates/testkit/src/units.rs`. It finds the least instruction limit under which each script ends,
   each time in a fresh state with the hash seed 0, every library, a clock fixed at the start of
   1970, and no other limit than the memory limit of the scripts that need one.
+- It runs the test kit's scripts that nest calls as one case (M6.6), which it reports as
+  `crates/testkit/src/nesting.rs`. Each runs in a fresh state with the hash seed 0, every library,
+  no limits, and a clock fixed at the start of 1970. The web has no threads, so the scripts run on
+  the stack that the browser gives the page.
 - It uses a script crate next (M4.7): `lunite-fixture`, in `xtask/webtest/fixture/`, which it
   depends on, as any host depends on a script crate, so Cargo compiles the crate's modules into it.
   A script requires the root module and the exported one, and is refused the private one. It runs
@@ -802,6 +820,14 @@ covers `x86_64-unknown-linux-gnu`:
 | Test (`wasm32-unknown-unknown`) | `ubuntu-latest` | The web harness, with the website's web apps, in headless Google Chrome |
 | Coverage (Windows) | `windows-latest` | `cargo xtask coverage` |
 | Coverage (macOS) | `macos-latest` | `cargo xtask coverage` |
+
+These jobs run the tests in a debug build. The documents promise a release build a smaller stack for
+nested calls, so the Test job and the five jobs that run `cargo test` natively also run that test in
+a release build (M6.6):
+
+```bash
+cargo test --release --package lunite --test nested_calls --locked
+```
 
 The Fuzz job starts from seed 0 each time, so it makes nearly the same inputs on every run. M6.13
 adds a workflow that fuzzes each target every night from a new seed. GitHub turns off a scheduled

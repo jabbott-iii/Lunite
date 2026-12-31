@@ -183,9 +183,11 @@
 //!   [`Error::YieldAcrossBoundary`]. More than 200 resumes nested at once are refused with
 //!   `C stack overflow`.
 //! - A plain call, [`NativeCall::call`], runs a loop of the interpreter inside the native's call,
-//!   so it uses the native stack: on x86-64 Linux each of the 200 levels it may nest takes about
-//!   2.7 KB in a release build and 13.6 KB in a debug build, so a thread that runs a state needs
-//!   room for 200 of them.
+//!   so it uses the native stack, and may nest 200 levels deep. A thread that runs a state needs a
+//!   stack of 1 MB in a release build and 4 MB in a debug build (ADR-0110: 200 nested calls in 1 MB
+//!   of stack), and 200 levels through any function of the standard library fit in it. A native
+//!   function's own frame waits there at every level, so a function that makes plain calls keeps
+//!   it small.
 //! - A loop collection runs at a safe point, after the instruction whose allocations pass the
 //!   schedule's pause, when a script or the host asks for one, or inside an allocation that the
 //!   memory limit or the system refuses, which it then tries once more; never inside a finalizer.

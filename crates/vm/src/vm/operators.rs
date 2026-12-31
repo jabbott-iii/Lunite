@@ -16,7 +16,7 @@ use std::cmp::Ordering;
 use super::compare::{Question, sequences};
 use super::interpreter::integer;
 use super::metamethods::{Finish, Then, is_number};
-use super::{Frame, Vm};
+use super::{Flow, Frame, Vm};
 use crate::collection::SetOp;
 use crate::meta::Event;
 use crate::number::{self, Arithmetic, Bitwise};
@@ -49,7 +49,7 @@ const fn bitwise_event(op: Bitwise) -> Event {
 
 /// Returns whether two values compare without a metamethod: two numbers, or two strings. Two
 /// lists, two tuples, and two sets compare before this is asked.
-const fn ordered(a: Value, b: Value) -> bool {
+pub(super) const fn ordered(a: Value, b: Value) -> bool {
     is_number(a) && is_number(b) || matches!((a, b), (Value::String(_), Value::String(_)))
 }
 
@@ -81,12 +81,12 @@ const fn set_operator(op: Bitwise) -> Option<SetOp> {
 }
 
 /// Moves `frame` past the next instruction, a jump, unless a test's `result` is `jump_if`, as each
-/// test of the bytecode spec's "Jumps and tests" does. Returns `None`: the frame goes on.
-pub(super) const fn branch(frame: &mut Frame, result: bool, jump_if: bool) -> Option<usize> {
+/// test of the bytecode spec's "Jumps and tests" does. Returns [`Flow::Run`]: the frame goes on.
+pub(super) const fn branch(frame: &mut Frame, result: bool, jump_if: bool) -> Flow {
     if result != jump_if {
         frame.pc = frame.pc.saturating_add(1);
     }
-    None
+    Flow::Run
 }
 
 /// Returns whether `needle` occurs in `haystack`, in time linear in their lengths and with no
@@ -198,7 +198,7 @@ impl Vm {
         op: Arithmetic,
         a: Value,
         b: Value,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         let needs = Self::needs_arithmetic_metamethod(op == Arithmetic::Add, a, b)
             && !collection_arithmetic(op, a, b);
         self.binary(
@@ -261,7 +261,7 @@ impl Vm {
         op: Bitwise,
         a: Value,
         b: Value,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         let sets = match (a, b, set_operator(op)) {
             (Value::Set(a), Value::Set(b), Some(op)) => Some((op, a, b)),
             _ => None,
@@ -296,7 +296,7 @@ impl Vm {
     /// Puts `#R[src]` in register `dst`: a string's length in bytes, a list's, a tuple's, or a
     /// set's exact length, or the result of the value's `__len` metamethod, or a table's border
     /// when it has none. A string or a collection never calls `__len`.
-    pub(super) fn length(&mut self, frame: &mut Frame, dst: u8, src: u8) -> Result<(), Error> {
+    pub(super) fn length(&mut self, frame: &mut Frame, dst: u8, src: u8) -> Result<Flow, Error> {
         let value = self.register(frame, src);
         let needs = !matches!(
             value,
@@ -345,16 +345,14 @@ impl Vm {
         a: Value,
         b: Value,
         jump_if: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         if self.resuming(frame) || sequences(a, b) && a != b {
-            return self
-                .comparison(frame, Question::Equal(a, b))
-                .map(|answer| Self::finish_test(frame, answer, jump_if));
+            return self.comparison(frame, Question::Equal(a, b), jump_if);
         }
         if let (Value::Set(x), Value::Set(y)) = (a, b) {
             return self
                 .within_budget(|heap| heap.sets_equal(x, y))
-                .map(|equal| branch_on(frame, equal, jump_if));
+                .map(|equal| branch(frame, equal, jump_if));
         }
         let handler = match (a, b) {
             (Value::Table(x), Value::Table(y)) | (Value::Userdata(x), Value::Userdata(y))
@@ -367,7 +365,7 @@ impl Vm {
         handler.and_then(|handler| {
             if handler == Value::Nil {
                 self.raw_equal(a, b)
-                    .map(|equal| branch_on(frame, equal, jump_if))
+                    .map(|equal| branch(frame, equal, jump_if))
             } else {
                 let at = self.stack.len();
                 let finish = Finish::Truth(Then::Branch(jump_if));
@@ -388,16 +386,14 @@ impl Vm {
         b: Value,
         or_equal: bool,
         jump_if: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         if self.resuming(frame) || sequences(a, b) {
-            return self
-                .comparison(frame, Question::Order(a, b, or_equal))
-                .map(|answer| Self::finish_test(frame, answer, jump_if));
+            return self.comparison(frame, Question::Order(a, b, or_equal), jump_if);
         }
         if let (Value::Set(x), Value::Set(y)) = (a, b) {
             return self
                 .within_budget(|heap| heap.subset(x, y, !or_equal))
-                .map(|result| branch_on(frame, result, jump_if));
+                .map(|result| branch(frame, result, jump_if));
         }
         let event = if or_equal { Event::Le } else { Event::Lt };
         let handler = if ordered(a, b) {
@@ -408,7 +404,7 @@ impl Vm {
         handler.and_then(|handler| {
             if handler == Value::Nil {
                 self.order(a, b, or_equal)
-                    .map(|result| branch_on(frame, result, jump_if))
+                    .map(|result| branch(frame, result, jump_if))
             } else {
                 let at = self.stack.len();
                 let finish = Finish::Truth(Then::Branch(jump_if));
@@ -428,23 +424,21 @@ impl Vm {
         key: Value,
         container: Value,
         jump_if: bool,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         if self.resuming(frame) {
-            return self
-                .comparison(frame, Question::Contains(container, key))
-                .map(|answer| Self::finish_test(frame, answer, jump_if));
+            return self.comparison(frame, Question::Contains(container, key), jump_if);
         }
         self.heap
             .metamethod(container, Event::Contains)
             .and_then(|handler| {
                 if handler == Value::Nil {
                     match container {
-                        Value::List(_) | Value::Tuple(_) => self
-                            .comparison(frame, Question::Contains(container, key))
-                            .map(|answer| Self::finish_test(frame, answer, jump_if)),
+                        Value::List(_) | Value::Tuple(_) => {
+                            self.comparison(frame, Question::Contains(container, key), jump_if)
+                        }
                         _ => self
                             .contains(key, container)
-                            .map(|found| branch_on(frame, found, jump_if)),
+                            .map(|found| branch(frame, found, jump_if)),
                     }
                 } else {
                     let at = self.stack.len();
@@ -540,12 +534,6 @@ impl Vm {
             (_, other) => Err(Error::Membership(other.type_name())),
         }
     }
-}
-
-/// Moves `frame` past the next instruction unless `result` is `jump_if`, as [`branch`] does, for a
-/// test whose handler returns nothing.
-fn branch_on(frame: &mut Frame, result: bool, jump_if: bool) {
-    branch(frame, result, jump_if);
 }
 
 #[cfg(test)]

@@ -12,8 +12,11 @@ use lunite_bytecode::{Instruction, UpvalueDesc};
 use super::metamethods::{Callee, Then, is_number};
 use super::names::Name;
 use super::native::Request;
+use super::text::TextOp;
 use super::thread::Purpose;
-use super::{FRAME_CHARGE, Flow, Frame, Kind, NativeLevel, Thread, Vm, for_loop, operators};
+use super::{
+    FRAME_CHARGE, Flow, Frame, Kind, NativeLevel, Results, Thread, Vm, for_loop, operators,
+};
 use crate::collection;
 use crate::function::{Cell, cells_charge};
 use crate::meta::Event;
@@ -26,9 +29,9 @@ use crate::{Arenas, Error, Handle, Value};
 /// The largest count a named vararg table's field `n` may hold: PUC-Rio Lua 5.5.1's `INT_MAX / 2`.
 const MAX_VARARGS: i64 = 1_073_741_823;
 
-/// Returns `None`: after the instruction, the running frame goes on.
-const fn running((): ()) -> Option<usize> {
-    None
+/// Returns [`Flow::Run`]: after the instruction, the running frame goes on.
+pub(super) const fn running((): ()) -> Flow {
+    Flow::Run
 }
 
 /// Returns the stack slot of `register` in `frame`.
@@ -99,43 +102,38 @@ fn back(pc: usize, count: u16) -> usize {
 }
 
 impl Vm {
-    /// Runs `frame`, and the frames it calls, in the threads it resumes too, until the call that
-    /// started the loop returns, and returns the number of results it left at its function's slot.
-    /// An error goes to the innermost protected call that [`Vm::catch`] finds, and stops the loop
-    /// when none catches it. When the instruction budget runs out before an instruction of a task
-    /// that may pause, the task pauses and the loop stops, as [`Vm::pause`] says. After each
-    /// instruction, a safe point, a loop collection runs when the schedule by allocation count
-    /// calls for one, and then the finalizers that wait run; a limit that stops one of them stops
-    /// the loop.
-    pub(super) fn execute(&mut self, mut frame: Frame) -> Result<usize, Error> {
+    /// Runs the instructions of `frame`, and of the Lua functions it calls and returns to, until
+    /// one asks for more than the running frame, such as a call of a native function, or until a
+    /// loop collection or a finalizer has to come before the next, and returns how to go on, which
+    /// [`Vm::run_loop`] does. When the instruction budget runs out before an instruction of a task
+    /// that may pause, the task is to pause there.
+    ///
+    /// It isn't inlined, so that its frame, which takes the most of the native stack, is gone from
+    /// there whenever another loop of the interpreter may start (ADR-0110).
+    ///
+    /// # Errors
+    ///
+    /// Returns the error that an instruction raised, or the instruction limit's.
+    #[inline(never)]
+    pub(super) fn execute(&mut self, frame: &mut Frame) -> Result<Flow, Error> {
         loop {
-            let stepped = match self.heap.count_instruction() {
+            if let Err(limit) = self.heap.count_instruction() {
                 // The budget ran out between two instructions, where a task resumed with
                 // `OnLimit::Pause` may pause instead of stopping.
-                Err(limit) => self
+                return self
                     .pausing()
-                    .map_or(Err(limit), |task| self.pause(&mut frame, task)),
-                Ok(()) => self
-                    .trace(&frame)
-                    .and_then(|()| self.step(&mut frame))
-                    .and_then(|done| self.heap.collect_if_due().map(|()| done)),
-            };
-            let done = match stepped {
-                Ok(done) => done,
-                Err(error) => self.catch(&mut frame, error)?,
-            };
-            if let Some(results) = done {
-                return Ok(results);
+                    .map_or(Err(limit), |task| Ok(Flow::Pause(task)));
             }
-            if self.heap.has_finalizers() {
-                self.finalize_after(&frame)?;
+            let ran = self.trace(frame).and_then(|()| self.step(frame));
+            if !matches!(ran, Ok(Flow::Run)) || self.heap.safe_point_due() {
+                return ran;
             }
         }
     }
 
-    /// Runs the running frame's next instruction, which the instruction budget has counted. Returns
-    /// the number of results when it returned from the frame the host called.
-    fn step(&mut self, frame: &mut Frame) -> Result<Option<usize>, Error> {
+    /// Runs the running frame's next instruction, which the instruction budget has counted, and
+    /// returns how to go on.
+    fn step(&mut self, frame: &mut Frame) -> Result<Flow, Error> {
         let instruction = self.fetch(frame)?;
         match instruction {
             Instruction::Move { dst, src } => self
@@ -179,12 +177,12 @@ impl Vm {
                     self.name(frame, name)
                         .and_then(|name| Err(Error::ReadBeforeAssignment(name)))
                 } else {
-                    Ok(None)
+                    Ok(Flow::Run)
                 }
             }
             Instruction::CheckGlobal { src, name } => {
                 if self.register(frame, src) == Value::Nil {
-                    Ok(None)
+                    Ok(Flow::Run)
                 } else {
                     self.name(frame, name)
                         .and_then(|name| Err(Error::GlobalAlreadyDefined(name)))
@@ -204,23 +202,22 @@ impl Vm {
                     self.upvalue(frame, upvalue),
                     self.constant(frame, usize::from(key)),
                 );
-                self.get_into(frame, dst, object, key).map(running)
+                self.get_into(frame, dst, object, key)
             }
             Instruction::GetTable { dst, table, key } => {
                 let (object, key) = (self.register(frame, table), self.register(frame, key));
-                self.get_into(frame, dst, object, key).map(running)
+                self.get_into(frame, dst, object, key)
             }
             Instruction::GetI { dst, table, index } => {
                 let object = self.register(frame, table);
                 self.get_into(frame, dst, object, Value::Integer(i64::from(index)))
-                    .map(running)
             }
             Instruction::GetField { dst, table, key } => {
                 let (object, key) = (
                     self.register(frame, table),
                     self.constant(frame, usize::from(key)),
                 );
-                self.get_into(frame, dst, object, key).map(running)
+                self.get_into(frame, dst, object, key)
             }
             Instruction::SetTabUp { upvalue, key, src } => {
                 let (object, key, value) = (
@@ -228,7 +225,7 @@ impl Vm {
                     self.constant(frame, usize::from(key)),
                     self.register(frame, src),
                 );
-                self.set_into(frame, object, key, value).map(running)
+                self.set_into(frame, object, key, value)
             }
             Instruction::SetTable { table, key, src } => {
                 let (object, key, value) = (
@@ -236,12 +233,11 @@ impl Vm {
                     self.register(frame, key),
                     self.register(frame, src),
                 );
-                self.set_into(frame, object, key, value).map(running)
+                self.set_into(frame, object, key, value)
             }
             Instruction::SetI { table, index, src } => {
                 let (object, value) = (self.register(frame, table), self.register(frame, src));
                 self.set_into(frame, object, Value::Integer(i64::from(index)), value)
-                    .map(running)
             }
             Instruction::SetField { table, key, src } => {
                 let (object, key, value) = (
@@ -249,11 +245,9 @@ impl Vm {
                     self.constant(frame, usize::from(key)),
                     self.register(frame, src),
                 );
-                self.set_into(frame, object, key, value).map(running)
+                self.set_into(frame, object, key, value)
             }
-            Instruction::Method { dst, object, key } => {
-                self.method(frame, dst, object, key).map(running)
-            }
+            Instruction::Method { dst, object, key } => self.method(frame, dst, object, key),
             Instruction::NewTable { dst, array, hash } => self
                 .heap
                 .create_table(usize::from(array), usize::from(hash))
@@ -264,7 +258,7 @@ impl Vm {
             }
             Instruction::Jmp { offset } => {
                 frame.pc = jump(frame.pc, offset.get());
-                Ok(None)
+                Ok(Flow::Run)
             }
             Instruction::Call {
                 func,
@@ -274,7 +268,6 @@ impl Vm {
                 let at = slot(frame, func);
                 let count = self.count(at + 1, args);
                 self.invoke(frame, at, count, Kind::Lua(results.checked_sub(1)))
-                    .and_then(|flow| self.proceed(frame, flow))
             }
             Instruction::TailCall { func, args } => self.tail_call(frame, func, args),
             Instruction::Return { first, values } => {
@@ -300,9 +293,7 @@ impl Vm {
             Instruction::ForPrep { base, skip } => self.for_prep(frame, base, skip).map(running),
             Instruction::ForLoop { base, back } => self.for_loop(frame, base, back).map(running),
             Instruction::TForPrep { base, skip } => self.tfor_prep(frame, base, skip).map(running),
-            Instruction::TForCall { base, results } => {
-                self.tfor_call(frame, base, results).map(running)
-            }
+            Instruction::TForCall { base, results } => self.tfor_call(frame, base, results),
             Instruction::TForLoop { base, back: count } => {
                 let at = slot(frame, base);
                 // A loop over a list or a tuple goes on while its position is set, since its
@@ -314,14 +305,14 @@ impl Vm {
                 if going != Value::Nil {
                     frame.pc = back(frame.pc, count);
                 }
-                Ok(None)
+                Ok(Flow::Run)
             }
             Instruction::Closure { dst, child } => self.closure(frame, dst, child).map(running),
             Instruction::Close { first } => {
                 let level = slot(frame, first);
                 self.close(level)
                     .and_then(|()| self.close_variable(frame, level, level))
-                    .map(|_| None)
+                    .map(|closed| closed.unwrap_or(Flow::Run))
             }
             Instruction::Tbc { src } => self.mark_closable(frame, usize::from(src)).map(running),
             Instruction::Extra { .. } => Err(Error::InvalidCode),
@@ -448,32 +439,30 @@ impl Vm {
             Instruction::AddI { dst, lhs, value } => {
                 self.binary_op(frame, dst, Arithmetic::Add, lhs, Operand::Integer(value))
             }
-            Instruction::Unm { dst, src } => self
-                .unary_meta(frame, dst, src, Event::Unm, is_number, number::negate)
-                .map(running),
+            Instruction::Unm { dst, src } => {
+                self.unary_meta(frame, dst, src, Event::Unm, is_number, number::negate)
+            }
             Instruction::Plus { dst, src } => {
                 self.unary(frame, dst, src, number::plus).map(running)
             }
-            Instruction::BNot { dst, src } => self
-                .unary_meta(
-                    frame,
-                    dst,
-                    src,
-                    Event::BNot,
-                    |value| matches!(value, Value::Integer(_)),
-                    number::bit_not,
-                )
-                .map(running),
+            Instruction::BNot { dst, src } => self.unary_meta(
+                frame,
+                dst,
+                src,
+                Event::BNot,
+                |value| matches!(value, Value::Integer(_)),
+                number::bit_not,
+            ),
             Instruction::Not { dst, src } => {
                 let value = self.register(frame, src);
-                self.truth_then(frame, value, Then::Not(dst)).map(running)
+                self.truth_then(frame, value, Then::Not(dst))
             }
-            Instruction::Len { dst, src } => self.length(frame, dst, src).map(running),
-            Instruction::Repr { dst, src } => self.repr(frame, dst, src).map(running),
-            Instruction::Join { first, count } => self.join(frame, first, count).map(running),
+            Instruction::Len { dst, src } => self.length(frame, dst, src),
+            Instruction::Repr { dst, src } => self.text(frame, TextOp::Repr { dst, src }),
+            Instruction::Join { first, count } => self.text(frame, TextOp::Join { first, count }),
             Instruction::Eq { lhs, rhs, jump_if } => {
                 let (a, b) = (self.register(frame, lhs), self.register(frame, rhs));
-                self.equal(frame, a, b, jump_if).map(running)
+                self.equal(frame, a, b, jump_if)
             }
             Instruction::Is { lhs, rhs, jump_if } => self
                 .raw_equal(self.register(frame, lhs), self.register(frame, rhs))
@@ -498,11 +487,11 @@ impl Vm {
             }
             Instruction::Lt { lhs, rhs, jump_if } => {
                 let (a, b) = (self.register(frame, lhs), self.register(frame, rhs));
-                self.compare(frame, a, b, false, jump_if).map(running)
+                self.compare(frame, a, b, false, jump_if)
             }
             Instruction::Le { lhs, rhs, jump_if } => {
                 let (a, b) = (self.register(frame, lhs), self.register(frame, rhs));
-                self.compare(frame, a, b, true, jump_if).map(running)
+                self.compare(frame, a, b, true, jump_if)
             }
             Instruction::LtI {
                 lhs,
@@ -511,7 +500,6 @@ impl Vm {
             } => {
                 let a = self.register(frame, lhs);
                 self.compare(frame, a, Value::Integer(value.into()), false, jump_if)
-                    .map(running)
             }
             Instruction::LeI {
                 lhs,
@@ -520,7 +508,6 @@ impl Vm {
             } => {
                 let a = self.register(frame, lhs);
                 self.compare(frame, a, Value::Integer(value.into()), true, jump_if)
-                    .map(running)
             }
             Instruction::GtI {
                 lhs,
@@ -529,7 +516,6 @@ impl Vm {
             } => {
                 let b = self.register(frame, lhs);
                 self.compare(frame, Value::Integer(value.into()), b, false, jump_if)
-                    .map(running)
             }
             Instruction::GeI {
                 lhs,
@@ -538,21 +524,18 @@ impl Vm {
             } => {
                 let b = self.register(frame, lhs);
                 self.compare(frame, Value::Integer(value.into()), b, true, jump_if)
-                    .map(running)
             }
             Instruction::In { lhs, rhs, jump_if } => {
                 let (key, container) = (self.register(frame, lhs), self.register(frame, rhs));
-                self.membership(frame, key, container, jump_if).map(running)
+                self.membership(frame, key, container, jump_if)
             }
             Instruction::Test { src, jump_if } => {
                 let value = self.register(frame, src);
                 self.truth_then(frame, value, Then::Branch(jump_if))
-                    .map(running)
             }
             Instruction::TestSet { dst, src, jump_if } => {
                 let value = self.register(frame, src);
                 self.truth_then(frame, value, Then::TestSet { dst, src, jump_if })
-                    .map(running)
             }
             Instruction::NewList { dst, capacity } => self
                 .heap
@@ -571,15 +554,9 @@ impl Vm {
                     _ => Err(Error::InvalidCode),
                 }
             }
-            Instruction::Format { dst, value, spec } => match self.register(frame, spec) {
-                Value::String(spec) => {
-                    let value = self.register(frame, value);
-                    self.format(frame, value, Some(spec))
-                        .and_then(|text| self.put(slot(frame, dst), text))
-                        .map(running)
-                }
-                _ => Err(Error::InvalidCode),
-            },
+            Instruction::Format { dst, value, spec } => {
+                self.text(frame, TextOp::Format { dst, value, spec })
+            }
         }
     }
 
@@ -592,7 +569,7 @@ impl Vm {
         op: impl Into<Binary>,
         lhs: u8,
         rhs: Operand,
-    ) -> Result<Option<usize>, Error> {
+    ) -> Result<Flow, Error> {
         let a = self.register(frame, lhs);
         let b = match rhs {
             Operand::Register(register) => self.register(frame, register),
@@ -603,7 +580,6 @@ impl Vm {
             Binary::Arithmetic(op) => self.arithmetic(frame, dst, op, a, b),
             Binary::Bitwise(op) => self.bitwise(frame, dst, op, a, b),
         }
-        .map(running)
     }
 
     /// Returns the running frame's next instruction, and moves past it.
@@ -785,7 +761,7 @@ impl Vm {
 
     /// Runs `METHOD`: puts the object in `dst + 1`, then its field `key` in `dst`, through
     /// `__index` metamethods.
-    fn method(&mut self, frame: &mut Frame, dst: u8, object: u8, key: u8) -> Result<(), Error> {
+    fn method(&mut self, frame: &mut Frame, dst: u8, object: u8, key: u8) -> Result<Flow, Error> {
         let object = self.register(frame, object);
         let key = self.constant(frame, usize::from(key));
         self.copy_to(slot(frame, dst) + 1, object)
@@ -846,8 +822,7 @@ impl Vm {
     /// Calls the value in slot `func` with the `count` arguments after it, through `__call`
     /// metamethods, for a return that does what `kind` says. A Lua function's frame becomes the
     /// running one, and `frame` waits for it to return, unless it is of no function; a native
-    /// function runs to its end, and its results are then delivered, or the request it made goes
-    /// on. [`Vm::proceed`] goes on from the flow this returns.
+    /// function's call is left to [`Vm::run_loop`], as the flow this returns says.
     pub(super) fn invoke(
         &mut self,
         frame: &mut Frame,
@@ -885,19 +860,11 @@ impl Vm {
                             self.hook_lua_call(frame).map(|()| Flow::Run)
                         })
                 }
-                Callee::Native(native) => {
-                    let level = NativeLevel::new(func, native, kind, added(asked, count));
-                    self.call_native(frame, level, count)
-                        .and_then(|(results, request)| match request {
-                            None => Ok(Flow::Returned {
-                                func,
-                                first: func + 1 + count,
-                                count: results,
-                                kind,
-                            }),
-                            Some(request) => self.request(frame, func, results, request, kind),
-                        })
-                }
+                Callee::Native(native) => Ok(Flow::Native {
+                    level: NativeLevel::new(func, native, kind, added(asked, count)),
+                    count,
+                    results: Results::Placed,
+                }),
             })
     }
 
@@ -905,7 +872,7 @@ impl Vm {
     /// frame `frame` for a return that does what `kind` says, made, with the `pushed` values it
     /// pushed last. An error the request raises gets no position, as an error a native function
     /// returns gets none (ADR-0051).
-    fn request(
+    pub(super) fn request(
         &mut self,
         frame: &mut Frame,
         func: usize,
@@ -932,7 +899,7 @@ impl Vm {
     /// Runs `TAILCALL`: closes the running frame's cells, then calls the value in `func`, through
     /// `__call` metamethods, in the running frame's place, so its results go to the running frame's
     /// caller. The compiler emits no `TAILCALL` where a `<close>` variable is open.
-    fn tail_call(&mut self, frame: &mut Frame, func: u8, args: u8) -> Result<Option<usize>, Error> {
+    fn tail_call(&mut self, frame: &mut Frame, func: u8, args: u8) -> Result<Flow, Error> {
         let at = slot(frame, func);
         let count = self.count(at + 1, args);
         if self.to_close.last().is_some_and(|&open| open >= frame.base) {
@@ -957,22 +924,12 @@ impl Vm {
                     }),
                 // A native function a tail call reaches is called by the instruction, as PUC-Rio
                 // calls a C function there, so its level is no tail call's.
-                Callee::Native(native) => {
-                    let level = NativeLevel::new(at, native, Kind::Lua(None), added(asked, count));
-                    self.call_native(frame, level, count)
-                        .and_then(|(results, request)| match request {
-                            None => self
-                                .hook_native_return(frame, at, at + 1 + count, results)
-                                .and_then(|()| self.leave(frame, at + 1 + count, results)),
-                            // A request can't take the frame's place: the frame waits for it with
-                            // every result kept, and its `RETURN` after the `TAILCALL` returns them.
-                            Some(request) => {
-                                self.request(frame, at, results, request, Kind::Lua(None))
-                            }
-                        })
-                }
+                Callee::Native(native) => Ok(Flow::Native {
+                    level: NativeLevel::new(at, native, Kind::Lua(None), added(asked, count)),
+                    count,
+                    results: Results::Returned,
+                }),
             })
-            .and_then(|flow| self.proceed(frame, flow))
     }
 
     /// Runs a return of the `count` values from slot `first`: closes the frame's `<close>`
@@ -982,17 +939,13 @@ impl Vm {
         frame: &mut Frame,
         first: usize,
         count: usize,
-    ) -> Result<Option<usize>, Error> {
+    ) -> Result<Flow, Error> {
         let base = frame.base;
         self.close(base)
             .and_then(|()| self.close_variable(frame, base, first + count))
-            .and_then(|closed| {
-                if closed {
-                    Ok(None)
-                } else {
-                    self.leave(frame, first, count)
-                        .and_then(|flow| self.proceed(frame, flow))
-                }
+            .and_then(|closed| match closed {
+                Some(flow) => Ok(flow),
+                None => self.leave(frame, first, count),
             })
     }
 
@@ -1160,20 +1113,20 @@ impl Vm {
     /// value in `base + 3`, from a copy of the three in `base + 3` to `base + 5`, keeping `results`
     /// results from `base + 3`. A list, a tuple, or a set in place of the iterator gives its next
     /// value instead, without a call.
-    fn tfor_call(&mut self, frame: &mut Frame, base: u8, results: u8) -> Result<(), Error> {
+    fn tfor_call(&mut self, frame: &mut Frame, base: u8, results: u8) -> Result<Flow, Error> {
         let at = slot(frame, base);
         match self.stack.get(at) {
-            Value::List(handle) | Value::Tuple(handle) => {
-                self.next_element(at, handle, usize::from(results))
-            }
-            Value::Set(handle) => self.next_member(at, handle, usize::from(results)),
+            Value::List(handle) | Value::Tuple(handle) => self
+                .next_element(at, handle, usize::from(results))
+                .map(running),
+            Value::Set(handle) => self
+                .next_member(at, handle, usize::from(results))
+                .map(running),
             _ => self
                 .copy_to(at + 5, self.stack.get(at + 3))
                 .and_then(|()| self.copy_to(at + 4, self.stack.get(at + 1)))
                 .and_then(|()| self.copy_to(at + 3, self.stack.get(at)))
-                .and_then(|()| self.invoke(frame, at + 3, 2, Kind::Lua(Some(results))))
-                .and_then(|flow| self.proceed(frame, flow))
-                .map(drop),
+                .and_then(|()| self.invoke(frame, at + 3, 2, Kind::Lua(Some(results)))),
         }
     }
 

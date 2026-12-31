@@ -17,7 +17,7 @@ use lunite_vm::{Arenas, Error, Handle, NativeCall, Owner, Value, Vm};
 
 use crate::arguments::{get, room_for_copies, spend_bytes, table_handle, userdata_at};
 use crate::base::subtable;
-use crate::package::{Loading, put, run_source};
+use crate::package::{Found, Loading, compiled, put};
 use crate::string::text;
 
 /// The registry's userdata of the state's [`Resolver`], which the host sets. No script reaches it,
@@ -186,18 +186,18 @@ pub fn set_resolver(vm: &mut Vm, resolver: Rc<dyn Resolver>) -> Result<(), Error
     })
 }
 
-/// Pushes the module that `name` means to the code of the crate `from`, or to code outside every
-/// crate for `None`, loading it the first time, or returns why it means none, as
-/// [`Unresolved::NoCrate`] without a hint in a state without a resolver.
+/// Finds the module that `name` means to the code of the crate `from`, or to code outside every
+/// crate for `None`: pushes it when it has loaded, and else compiles it. Returns why the name means
+/// none instead, which is [`Unresolved::NoCrate`] without a hint in a state without a resolver.
 ///
 /// The resolver reads the whole name, so each of its bytes counts a work unit first, and copies it
 /// into its messages, so the name needs room for the copies, which are text: each byte that isn't
 /// valid UTF-8 takes three (ADR-0109).
-pub(crate) fn require_crate(
+pub(crate) fn find_crate(
     call: &mut NativeCall<'_>,
     from: Option<Owner>,
     name: Handle,
-) -> Result<Result<(), Unresolved>, Error> {
+) -> Result<Result<Found, Unresolved>, Error> {
     let crates = call.registry().and_then(|registry| {
         let held = get(call.heap(), registry, RESOLVER)?;
         let crates = userdata_at::<Crates>(call.heap(), held);
@@ -209,36 +209,36 @@ pub(crate) fn require_crate(
     let len = text(call.heap(), name).len();
     spend_bytes(call, name).and_then(|()| room_for_copies(call.heap(), len.saturating_mul(3)))?;
     match crates.0.resolve(from, text(call.heap(), name)) {
-        Ok(module) => load(call, &module).map(Ok),
+        Ok(module) => find_module(call, &module).map(Ok),
         Err(unresolved) => Ok(Err(unresolved)),
     }
 }
 
-/// Pushes `module` from the registry's `_CRATE_MODULES`, running it first unless it is there.
-fn load(call: &mut NativeCall<'_>, module: &CrateModule<'_>) -> Result<(), Error> {
+/// Pushes `module` from the registry's `_CRATE_MODULES`, or compiles it when it isn't there.
+fn find_module(call: &mut NativeCall<'_>, module: &CrateModule<'_>) -> Result<Found, Error> {
     let cache = call
         .registry()
         .and_then(|registry| subtable(call.heap(), registry, CRATE_MODULES))?;
     let key = format!("{}:{}", module.owner.0, module.name);
-    let loaded = call.heap().create_string(key.as_bytes()).and_then(|key| {
-        let loaded = load_into(call, cache, key, module);
-        call.heap().release(key).and(loaded)
+    let found = call.heap().create_string(key.as_bytes()).and_then(|key| {
+        let found = find_in(call, cache, key, module);
+        call.heap().release(key).and(found)
     });
-    call.heap().release(cache).and(loaded)
+    call.heap().release(cache).and(found)
 }
 
-/// Pushes what the table `cache` holds for `key`, the key of `module`, running the module first
-/// when it holds nothing.
-fn load_into(
+/// Pushes what the table `cache` holds for `key`, the key of `module`, or compiles the module when
+/// it holds nothing.
+fn find_in(
     call: &mut NativeCall<'_>,
     cache: Value,
     key: Value,
     module: &CrateModule<'_>,
-) -> Result<(), Error> {
+) -> Result<Found, Error> {
     let entry =
         table_handle(cache).map_or(Ok(Value::Nil), |table| call.heap().table_get(table, key));
     if !matches!(entry, Ok(Value::Nil)) {
-        return entry.and_then(|entry| call.push(entry));
+        return entry.and_then(|entry| call.push(entry).map(|()| Found::Loaded));
     }
     let name = module.whole_name();
     let loading = Loading {
@@ -251,7 +251,7 @@ fn load_into(
     call.heap()
         .create_string(name.as_bytes())
         .and_then(|given| {
-            let ran = run_source(call, cache, key, given, &loading);
-            call.heap().release(given).and(ran)
+            let ready = compiled(call, cache, key, given, &loading);
+            call.heap().release(given).and(ready).map(Found::Source)
         })
 }

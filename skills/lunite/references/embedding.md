@@ -92,7 +92,11 @@ fn main() -> Result<(), Error> {
   endless loop and a growing table, but known gaps remain.
 - Every operation takes its state first: `&mut lua` in the host, and the first
   argument, `cx`, in a Rust function that a script calls.
-- A state and its values stay on the thread that made them.
+- A state and its values stay on the thread that made them. That thread needs a
+  stack of 1 MB in a release build and 4 MB in a debug build, or a script's
+  nested calls can overflow it, which ends the process. Rust gives a new thread
+  2 MB, so in a debug build, ask for more with
+  `std::thread::Builder::stack_size`.
 - `i64` takes an integer, never a float. `f64` takes both. Strings and numbers
   never convert to each other. `Option<T>` takes `nil` as `None`. `Vec<T>` is a
   list, `HashMap<K, V>` a table, `HashSet<T>` a set, and `Vec<u8>` a string's

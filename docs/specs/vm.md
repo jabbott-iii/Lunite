@@ -333,6 +333,17 @@ settled what the design left open:
   makes the callee's the running one, and a return makes the caller's the running one again, so
   nesting depth costs no Rust stack. A call that would need more than 1,000,000 slots, PUC-Rio Lua 5.5.1's
   `LUAI_MAXSTACK`, raises `stack overflow`, as PUC-Rio's does.
+- **No large frame waits while a native function runs.** A native function may run a loop of the
+  interpreter inside it, up to 200 deep ([Coroutines](#coroutines)), so whatever waits on the
+  thread's stack below it is there up to 200 times. Since M6.6, `Vm::run_loop` is the loop, and it
+  has a small frame. It calls `Vm::execute`, which runs instructions until the script needs
+  something else, and then returns a `Flow` that says what: a native function to call, an f-string's
+  field to write, a task to pause, or the end of a call. So the frame of `execute`, the largest, is
+  gone by the time the loop does that. The compiler would otherwise copy what the loop calls into
+  the loop, and give its frame room for the variables of all of it, so each of those functions has
+  the attribute `#[inline(never)]`. `Vm::run_native` calls the native function, and does what comes
+  before and after in two functions of their own, whose frames are gone while it runs (ADR-0110: 200
+  nested calls in 1 MB of stack).
 - **Results go to the function's slot.** A return moves its results down to the slot of the
   function it returns from, keeps as many as the caller asked for, with `nil` for each one missing,
   and releases every value above them. A call that keeps every result sets the top after the last.
@@ -1134,14 +1145,15 @@ thread's object, and `wrap`'s resumes). The code settled what the design left op
 - **Plain calls.** `NativeCall::call` runs a function in a loop of the interpreter of its own,
   inside the native's call, with the Lua function that called the native waiting below it, so
   positions inside reach it. It counts as a nested call, and the 201st raises `C stack overflow`.
-  On the x86-64 Linux development machine each level takes 2,704 bytes of Rust stack in a release
-  build and 13,600 in a debug build, so 200 levels take about 541 KB and 2.7 MB. An error that no
-  protected call inside it catches leaves its frames on the stack for the protected call that
-  catches the error once the native returns it, which closes their `<close>` variables with the
-  error; a native function that drops the error has those frames left without their `__close`
-  calls before it pushes, calls, or asks again, or when it returns. A message handler that runs then
-  doesn't see the Lua function in which the error was raised among its levels, though it sees those
-  that called it. PUC-Rio Lua 5.5.1 shows both.
+  Each level takes a part of the thread's stack, so the thread needs 1 MB in a release build and
+  4 MB in a debug build. On x86-64 Linux, 200 levels through any function of the library take at
+  most 726 KB and 2,579 KB of it (ADR-0110). An error that no protected call inside it catches
+  leaves its frames on the register stack for the protected call that catches the error once the
+  native returns it, which closes their `<close>` variables with the error; a native function that
+  drops the error has those frames left without their `__close` calls before it pushes, calls, or
+  asks again, or when it returns. A message handler that runs then doesn't see the Lua function in
+  which the error was raised among its levels, though it sees those that called it. PUC-Rio Lua
+  5.5.1 shows both.
 - **The host's resumes.** Built in M3.14, with the choices of ADR-0066 (tasks run only from the
   host, and a pause holds a task's whole chain of coroutines), in `crates/vm/src/vm/task.rs`.
   `Vm::resume_coroutine(thread, arguments, on_limit)` resumes a coroutine as a call from the host,
@@ -1289,6 +1301,9 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
     code runs on its way.
 22. A load, a resume, or a yield that the memory limit stops leaves the state as it was: no function
     of the chunk stays, and each coroutine is as it was before, or dead.
+23. On a thread with a stack of 1 MB in a release build, or 4 MB in a debug build, 200 nested calls
+    succeed through each native function of the library, whatever it calls, and one more raises
+    `C stack overflow`, which `pcall` catches.
 
 ## Tests
 
@@ -1496,6 +1511,14 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   coroutine whose error finds no room on the resumer's stack is dead.
   `crates/lunite/tests/memory_limits.rs` checks the bytes of the state after every operator and
   library function under many limits ([`sandbox.md`](sandbox.md#tests)).
+- Invariant 23, since M6.6: `crates/lunite/tests/nested_calls.rs` runs the test kit's 66 scripts,
+  one for each function that calls a script and each thing that it may call, each on a thread of its
+  own with exactly that stack ([`../04-quality.md`](../04-quality.md#lunite-testkit)). The web
+  harness runs them in a browser. The older tests of plain calls nested to the limit run on the same
+  stack: a test-written native function's in `crates/vm/tests/coroutines.rs`, a hook's in
+  `crates/stdlib/tests/debug.rs`, and those of modules that require each other, in
+  `crates/stdlib/tests/package.rs`, `crates/lunite/tests/modules.rs`, and
+  `crates/lunite/tests/packages.rs`.
 - [Debug hooks](#debug-hooks), since M3.19: `tests/conformance/debug.lit` prints the levels,
   names, locals, upvalues, and hook events of the running thread and of coroutines against
   PUC-Rio's output, and `tests/extensions/debug.lit` where they differ on purpose, as

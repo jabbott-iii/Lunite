@@ -118,7 +118,7 @@ rustup target add wasm32-unknown-unknown
   window and a profile of its own in `target/webtest/profile`. After the scripts, it uses the
   website's front page as a reader would, as
   [`docs/04-quality.md`](docs/04-quality.md#web-apps-in-the-page) describes. It ends with
-  `wasm32-unknown-unknown: 53 passed, 0 failed, 4 skipped`: the run leaves out the saved input of
+  `wasm32-unknown-unknown: 59 passed, 0 failed, 4 skipped`: the run leaves out the saved input of
   a fuzzer fixture, which fails on purpose, and the three scripts that open files, as ADR-0076 in
   [`docs/decisions.md`](docs/decisions.md) describes.
 
@@ -169,10 +169,11 @@ Update them in the same change, in the shape
 - Open each pull request against `main`. Its template asks what changed and why, how you checked
   it, and what is left for later.
 - Every check in "Make a change" must pass. On each pull request, the continuous integration (CI)
-  workflow, `.github/workflows/ci.yml`, runs each check as a job of its own, and fuzzes each fuzz
-  target for 60 s, as [`docs/04-quality.md`](docs/04-quality.md#continuous-integration) describes.
-  CodeQL also scans the code. The pull request shows each job's result, and a failed job's log
-  shows the command that failed, so you can run it again on your machine.
+  workflow, `.github/workflows/ci.yml`, runs each check as a job of its own, fuzzes each fuzz
+  target for 60 s, and tests nested calls in a release build too, as
+  [`docs/04-quality.md`](docs/04-quality.md#continuous-integration) describes. CodeQL also scans the
+  code. The pull request shows each job's result, and a failed job's log shows the command that
+  failed, so you can run it again on your machine.
 - [@jabbott-iii](https://github.com/jabbott-iii) reviews each pull request, as
   `.github/CODEOWNERS` assigns.
 

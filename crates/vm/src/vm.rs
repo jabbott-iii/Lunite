@@ -28,23 +28,24 @@ use std::convert::identity;
 use std::fmt;
 use std::io::{self, Read};
 use std::iter;
-use std::mem;
 use std::ops::ControlFlow;
 use std::rc::Rc;
 
 use lunite_bytecode::Prototype;
 
 use crate::error::Position;
-use crate::function::Cell;
+use crate::function::{Callable, Cell};
 use crate::meter;
 use crate::stack::{MAX_SLOTS, Stack};
 use crate::work::{byte_units, value_units};
 use crate::{Arenas, Clock, Error, Handle, Heap, Value};
 
 use debug::{Hook, NativeLevel};
+use interpreter::running;
 use metamethods::Finish;
-use native::{Called, Request};
+use native::{Called, Ended, Request};
 use protect::Protection;
+use text::TextOp;
 use thread::State;
 use traceback::Traceback;
 
@@ -407,13 +408,25 @@ impl Kind {
     }
 }
 
-/// What the interpreter's loop does after a call ends or an error is caught.
+/// What the interpreter's loop, [`Vm::run_loop`], does next.
 #[derive(Clone, Copy, Debug)]
 enum Flow {
     /// The running frame goes on.
     Run,
     /// The host's call ended with this many results at its function's slot.
     Done(usize),
+    /// The running frame calls the native function of `level`, in its slot, with the `count`
+    /// arguments after it.
+    Native {
+        level: NativeLevel,
+        count: usize,
+        results: Results,
+    },
+    /// The running frame's instruction writes text, which may take calls.
+    Text(TextOp),
+    /// The instruction budget ran out before the running frame's next instruction, and this task
+    /// pauses.
+    Pause(Handle),
     /// A call of kind `kind`, whose function was in slot `func`, ended with `count` results from
     /// slot `first`, which its kind delivers.
     Returned {
@@ -425,6 +438,40 @@ enum Flow {
     /// Leaving the frames above the innermost protected call goes on, with the error's value at
     /// the top of the stack.
     Unwind,
+}
+
+/// What becomes of the results of a native function that the running frame calls.
+#[derive(Clone, Copy, Debug)]
+enum Results {
+    /// They go where the kind of the call says.
+    Placed,
+    /// The running frame returns them as its own, because its `TAILCALL` made the call.
+    Returned,
+}
+
+/// What a loop of the interpreter finds in the state when it starts, and puts back when it ends.
+#[derive(Clone, Copy, Debug)]
+struct Outer {
+    /// The running coroutine.
+    running: Option<Handle>,
+    /// The first protected call of the loop around.
+    base: Option<usize>,
+    /// The count of calls that can't yield.
+    nny: usize,
+    /// The count of protected calls.
+    protections: usize,
+}
+
+/// What comes before the running frame's next instruction in the interpreter's loop.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Before {
+    /// Nothing, because the call has only started, or a task pauses.
+    Nothing,
+    /// The finalizers that wait, after an instruction that failed.
+    Finalizers,
+    /// The whole safe point after an instruction that ran to its end: a loop collection, when the
+    /// schedule by allocation count calls for one, and then the finalizers that wait.
+    SafePoint,
 }
 
 /// What the interpreter knows of a running Lua function.
@@ -843,14 +890,20 @@ impl Vm {
         }
     }
 
-    /// Returns the first of `results`, a counted reference that the caller owns, or `nil` when
-    /// there are none, releasing the others.
-    pub(super) fn keep_first(&mut self, results: Vec<Value>) -> Result<Value, Error> {
-        let mut results = results.into_iter();
-        let first = results.next().unwrap_or(Value::Nil);
-        results
-            .try_for_each(|other| self.heap.release(other))
-            .map(|()| first)
+    /// Returns the first of `results`, which a plain call gave, as a counted reference that the
+    /// caller owns, or `nil` when there are none, releasing the others.
+    #[inline(never)]
+    pub(super) fn keep_first(
+        &mut self,
+        results: Result<Vec<Value>, Error>,
+    ) -> Result<Value, Error> {
+        results.and_then(|results| {
+            let mut results = results.into_iter();
+            let first = results.next().unwrap_or(Value::Nil);
+            results
+                .try_for_each(|other| self.heap.release(other))
+                .map(|()| first)
+        })
     }
 
     /// Releases the value of `error` when it is an [`Error::Value`], whose counted reference
@@ -900,24 +953,35 @@ impl Vm {
         func: usize,
         begin: impl FnOnce(&mut Self, &mut Frame) -> Result<Flow, Error>,
     ) -> Result<Vec<Value>, Error> {
-        let (start, outer, nny) = (self.running, self.base, self.nny);
-        let base = self.protections.len();
-        self.base = Some(base);
+        let outer = Outer {
+            running: self.running,
+            base: self.base,
+            nny: self.nny,
+            protections: self.protections.len(),
+        };
+        self.base = Some(outer.protections);
         self.nny += 1;
         let mut frame = Frame::base();
-        let ran = begin(self, &mut frame)
-            .and_then(|flow| self.proceed(&mut frame, flow))
-            .or_else(|error| self.catch(&mut frame, error))
-            .and_then(|done| match done {
-                Some(kept) => Ok(kept),
-                None => self.execute(frame),
-            });
+        let begun = begin(self, &mut frame);
+        let ran = self.run_loop(&mut frame, begun);
+        self.leave_loop(func, outer, ran)
+    }
+
+    /// Leaves a loop of the interpreter, which ended as `ran` says, for what was around it,
+    /// `outer`, and returns the results that the call left from slot `func` on.
+    #[inline(never)]
+    fn leave_loop(
+        &mut self,
+        func: usize,
+        outer: Outer,
+        ran: Result<usize, Error>,
+    ) -> Result<Vec<Value>, Error> {
         if ran.is_err() {
-            self.abandon_threads(start);
-            self.protections.truncate(base);
+            self.abandon_threads(outer.running);
+            self.protections.truncate(outer.protections);
         }
-        self.base = outer;
-        self.nny = nny;
+        self.base = outer.base;
+        self.nny = outer.nny;
         let kept = ran?;
         let mut results = Vec::new();
         let taken = self.heap.reserve_exact(&mut results, kept, VALUE_BYTES);
@@ -928,6 +992,65 @@ impl Vm {
             .truncate(func, &mut self.heap)
             .and(taken)
             .map(|()| results)
+    }
+
+    /// Runs `frame`, and the frames it calls, in the threads it resumes too, from what `begun`
+    /// started until the call that started the loop returns, and returns the number of results it
+    /// left at its function's slot. An error goes to the innermost protected call that
+    /// [`Vm::catch`] finds, and stops the loop when none catches it.
+    ///
+    /// [`Vm::execute`] runs the instructions, and returns whenever one asks for more than that,
+    /// such as a call of a native function, which this loop then does. The frame of `execute` takes
+    /// more of the native stack than the rest of a nested call, and a native function may run a
+    /// loop of its own, so `execute` must not wait there meanwhile (ADR-0110). For the same reason,
+    /// no large function that this loop calls is inlined into it.
+    ///
+    /// After each instruction comes a safe point: a loop collection runs when the schedule by
+    /// allocation count calls for one, and then the finalizers that wait run; a limit that stops
+    /// one of them stops the loop. When a task pauses, the loop stops too, as [`Vm::pause`] says.
+    #[inline]
+    fn run_loop(&mut self, frame: &mut Frame, begun: Result<Flow, Error>) -> Result<usize, Error> {
+        let mut before = Before::Nothing;
+        let mut next = begun;
+        loop {
+            next = match next {
+                Ok(flow @ (Flow::Run | Flow::Done(_))) if before == Before::SafePoint => {
+                    before = Before::Finalizers;
+                    self.heap.collect_if_due().map(|()| flow)
+                }
+                Ok(Flow::Done(kept)) => return Ok(kept),
+                Ok(Flow::Run) => {
+                    if before == Before::Finalizers && self.heap.has_finalizers() {
+                        self.finalize_after(frame)?;
+                    }
+                    before = Before::SafePoint;
+                    self.execute(frame)
+                }
+                Ok(Flow::Native {
+                    level,
+                    count,
+                    results,
+                }) => self.run_native(frame, level, count, results),
+                Ok(Flow::Text(op)) => self.run_text(frame, op).map(running),
+                Ok(Flow::Pause(task)) => {
+                    before = Before::Nothing;
+                    self.pause(frame, task)
+                }
+                Ok(Flow::Returned {
+                    func,
+                    first,
+                    count,
+                    kind,
+                }) => self.complete(frame, func, first, count, kind),
+                Ok(Flow::Unwind) => self.close_next(frame),
+                Err(error) => {
+                    if before == Before::SafePoint {
+                        before = Before::Finalizers;
+                    }
+                    Ok(self.catch(frame, error)?)
+                }
+            };
+        }
     }
 
     /// Abandons every frame of the call whose function is in slot `func`, all but the first
@@ -1008,73 +1131,122 @@ impl Vm {
     }
 
     /// Calls the native function of `level`, in its slot, with the `count` arguments after it, for
-    /// the running frame `caller`, and returns the number of values it pushed after them and the
-    /// request it made, if any. Its call is in progress from now until its results are placed, and
-    /// the call hook runs first, if one is set (ADR-0072). An error it returns gets no position, as
-    /// an error a C function raises gets none in PUC-Rio (ADR-0051). The frames of a plain call
-    /// that failed, and whose error the native dropped, are left before its results are counted.
-    fn call_native(
+    /// the running frame `frame`, and returns how to go on: with the values it pushed after them,
+    /// as `results` says, or with the request it made. Its call is in progress from now until its
+    /// results are placed, and the call hook runs first, if one is set (ADR-0072).
+    ///
+    /// The function may run a loop of the interpreter, so what comes before and after it is in
+    /// functions of their own, whose frames aren't on the native stack meanwhile.
+    #[inline(never)]
+    fn run_native(
+        &mut self,
+        frame: &mut Frame,
+        level: NativeLevel,
+        count: usize,
+        results: Results,
+    ) -> Result<Flow, Error> {
+        let function = self.start_native(frame, level, count)?;
+        let mut call = NativeCall::new(self, level.native, level.slot + 1, count, frame);
+        let ran = function.run(&mut call);
+        let ended = call.end();
+        drop(function);
+        self.end_native(frame, level, count, results, ran, ended)
+    }
+
+    /// Starts the call of the native function of `level`, with the `count` arguments after it, for
+    /// the running frame `caller`: ends the stack after the arguments, records the call as in
+    /// progress, and runs the call hook, if one is set. Returns the function, or the error of one
+    /// of these steps, as [`Vm::native_error`] gives it.
+    #[inline(never)]
+    fn start_native(
         &mut self,
         caller: &Frame,
         level: NativeLevel,
         count: usize,
-    ) -> Result<(usize, Option<Request>), Error> {
-        let (native, func) = (level.native, level.slot);
-        let first = func + 1;
-        let end = first + count;
-        let mut request = None;
-        let mut failed = None;
-        let mut traceback = Vec::new();
-        let called = self
-            .stack
-            .truncate(end, &mut self.heap)
+    ) -> Result<Rc<Callable>, Error> {
+        self.stack
+            .truncate(level.slot + 1 + count, &mut self.heap)
             .and_then(|()| self.begin_native(level))
             .and_then(|()| self.hook_native_call(caller, count))
             .and_then(|()| {
                 self.heap
                     .natives
-                    .get(native)
+                    .get(level.native)
                     .map(|native| Rc::clone(&native.function))
             })
-            .and_then(|function| {
-                let mut call = NativeCall::new(self, native, first, count, *caller);
-                let called = function.run(&mut call);
-                request = call.request.take();
-                failed = call.failed.take();
-                traceback = mem::take(&mut call.traceback);
-                called
-            });
-        match called {
-            Ok(()) => failed
-                .map_or(Ok(()), |failed| self.leave_failed(failed))
-                .map(|()| {
-                    // A protected call of the native's arguments counts them as values it pushed.
-                    let start = match request {
-                        Some(Request::Protected {
-                            called: Called::Arguments,
-                            ..
-                        }) => first,
-                        _ => end,
-                    };
-                    (self.stack.len().saturating_sub(start), request)
-                }),
-            Err(error) => {
-                let error = if caller.kind == Kind::Base {
-                    error
-                } else {
-                    error.raised_by_native()
-                };
-                self.raised_by_native(caller, failed, traceback, &error);
-                // The handler of a protected call the native asked for is the request's to release.
-                match request {
-                    Some(Request::Protected {
-                        handler: Some(handler),
-                        ..
-                    }) => self.heap.release(handler).and(Err(error)),
-                    _ => Err(error),
-                }
-            }
+            .map_err(|error| self.native_error(caller, None, Vec::new(), error))
+    }
+
+    /// Goes on after the native function of `level`, called with `count` arguments, returned `ran`
+    /// and left `ended` in its call, as [`Vm::run_native`] says. The frames of a plain call that
+    /// failed, and whose error the function dropped, are left before its results are counted.
+    #[inline(never)]
+    fn end_native(
+        &mut self,
+        frame: &mut Frame,
+        level: NativeLevel,
+        count: usize,
+        results: Results,
+        ran: Result<(), Error>,
+        ended: Ended,
+    ) -> Result<Flow, Error> {
+        let Ended {
+            request,
+            failed,
+            traceback,
+        } = ended;
+        let func = level.slot;
+        let first = func + 1 + count;
+        if let Err(error) = ran {
+            let error = self.native_error(frame, failed, traceback, error);
+            // The handler of a protected call the native asked for is the request's to release.
+            return match request {
+                Some(Request::Protected {
+                    handler: Some(handler),
+                    ..
+                }) => self.heap.release(handler).and(Err(error)),
+                _ => Err(error),
+            };
         }
+        let left = failed.map_or(Ok(()), |failed| self.leave_failed(failed));
+        // A protected call of the native's arguments counts them as values it pushed.
+        let start = match request {
+            Some(Request::Protected {
+                called: Called::Arguments,
+                ..
+            }) => func + 1,
+            _ => first,
+        };
+        let pushed = self.stack.len().saturating_sub(start);
+        left.and_then(|()| match (request, results) {
+            // A request can't take the frame's place in a tail call: the frame waits for it with
+            // every result kept, and its `RETURN` after the `TAILCALL` returns them.
+            (Some(request), _) => self.request(frame, func, pushed, request, level.kind),
+            (None, Results::Placed) => self.complete(frame, func, first, pushed, level.kind),
+            (None, Results::Returned) => self
+                .hook_native_return(frame, func, first, pushed)
+                .and_then(|()| self.leave(frame, first, pushed)),
+        })
+    }
+
+    /// Returns `error`, which ended the call of a native function that the frame `caller` made, as
+    /// it leaves the call: with no position, as an error a C function raises gets none in PUC-Rio
+    /// (ADR-0051), and with its traceback, for which `failed` and `given` are what
+    /// [`Vm::raised_by_native`] takes.
+    fn native_error(
+        &mut self,
+        caller: &Frame,
+        failed: Option<(usize, usize)>,
+        given: Vec<TraceFrame>,
+        error: Error,
+    ) -> Error {
+        let error = if caller.kind == Kind::Base {
+            error
+        } else {
+            error.raised_by_native()
+        };
+        self.raised_by_native(caller, failed, given, &error);
+        error
     }
 
     /// Moves the `count` results from slot `first` down to slot `func`, keeping `wanted` of them,
@@ -1136,9 +1308,8 @@ impl Vm {
                                 self.nested -= 1;
                                 self.finish(frame, callee.func, finish)
                             }
-                            _ => Ok(()),
-                        })
-                        .map(|()| Flow::Run),
+                            _ => Ok(Flow::Run),
+                        }),
                     Kind::Protected
                     | Kind::Handler
                     | Kind::Unwind
@@ -1157,6 +1328,7 @@ impl Vm {
     /// in slot `func`: runs the return hook of a native function's call, if one is set, places as
     /// many as the kind keeps at `func`, then goes on as the kind says, for `frame`, the caller's
     /// frame when the call was a Lua function's or a metamethod's.
+    #[inline(never)]
     fn complete(
         &mut self,
         frame: &mut Frame,
@@ -1190,7 +1362,6 @@ impl Vm {
                         self.nested -= 1;
                         self.finish(frame, func, finish)
                     })
-                    .map(|()| Flow::Run)
             }
             Kind::Protected => self
                 .innermost()
@@ -1211,26 +1382,6 @@ impl Vm {
             Kind::Coroutine => self.end_coroutine(frame, func, kept),
             Kind::Closing => self.end_close(frame, kept),
         })
-    }
-
-    /// Goes on from `flow` until a Lua frame runs, returning `None`, or the host's call ends,
-    /// returning its number of results: delivers each call's results, and leaves the frames above
-    /// the innermost protected call while an error unwinds to it.
-    fn proceed(&mut self, frame: &mut Frame, flow: Flow) -> Result<Option<usize>, Error> {
-        let mut flow = flow;
-        loop {
-            flow = match flow {
-                Flow::Run => return Ok(None),
-                Flow::Done(kept) => return Ok(Some(kept)),
-                Flow::Returned {
-                    func,
-                    first,
-                    count,
-                    kind,
-                } => self.complete(frame, func, first, count, kind)?,
-                Flow::Unwind => self.close_next(frame)?,
-            };
-        }
     }
 
     /// Closes every open cell that names slot `level` or one above it, over the value of its slot.

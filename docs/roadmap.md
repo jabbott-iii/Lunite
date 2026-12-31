@@ -4722,6 +4722,24 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     them in a release build. That figure was measured before the standard library existed. The agent
     found on 2026-12-26 that some of the library's functions need more. M3.26 was to check the
     figure on each target, and its notes record no measurement.
+  - Note: 2026-12-31, the owner chose smaller frames (ADR-0110: 200 nested calls in 1 MB of stack).
+    The limit stays at 200, and a thread that runs a state needs 1 MB of stack in a release build
+    and 4 MB in a debug build. ADR-0110 gives the figures before and after, and the options.
+  - Note: 2026-12-31, how the agent measured them: it gave a thread a stack of 64 MB, ran one script
+    of `crates/testkit/src/nesting.rs` on it, and looked for the deepest byte of the stack that
+    wasn't zero anymore. Reading the stack takes `unsafe` code, so that program isn't in the
+    repository. In Node, it ran each script with smaller and smaller values of V8's option
+    `--stack-size`, down to the least at which the script still nested 200 calls.
+  - Note: 2026-12-31, one cause wasn't in the plain calls. `table.sort` called itself for a part of
+    its table, and no limit counted those calls. A comparator that sorted again could run under
+    several of them, so that kind took the most stack in a debug build, 6,617 KB. `sort` doesn't
+    call itself anymore.
+  - Note: 2026-12-31, the test passed on x86-64 Linux, and on Android on x86-64 and AArch64 in an
+    emulator, in both builds, and the web harness passed in Chrome and Firefox.
+  - ⏳ needs GitHub Actions: observe that a CI run passes on every target, with the step "Check that
+    200 nested calls fit in the stack that a release build promises" in the Test job and the five
+    native jobs. Then tick the box, and take the gap in the use of the stack out of `README.md`,
+    `site/index.html`, and `site/faq/index.md`
   - Depends: M3.26
   - Do:
     - Measure the stack that 200 levels take through each kind of native function, in a release and
@@ -4757,6 +4775,11 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     in `Vm::fetch`, and 14% in `binary_op`; `sieve` 23% each in `Vm::execute` and `Vm::for_loop`,
     11% in `Table::get`, and 9% in `Heap::table_set`; `objects` 10% in `Vm::execute` and 8% in
     `Heap::free_dying`; and `words` 13% in `Vm::execute`.
+  - Note (from M6.6): 2026-12-31, the loop is now `Vm::run_loop`, and `Vm::execute` returns to it
+    for each native function. Three of the five programs take fewer processor cycles than before:
+    `loop` 15.0%, `fib` 10.7%, and `sieve` 9.0%. The other two changed by less than 1%. What the
+    loop calls must stay out of its frame, with `#[inline(never)]`, or 200 nested calls don't fit in
+    1 MB of stack anymore (ADR-0110), and `crates/lunite/tests/nested_calls.rs` fails.
   - Depends: M3.21
   - Do:
     - Profile each of the five programs, and record the functions that take the most time. Show the
@@ -6195,6 +6218,11 @@ scripts (ADR-0102).
   - Verify: `cargo test -p lunite --features jit --test conformance --locked`
 
 - [ ] **M17.5 — jit: calls, returns, and on-stack replacement**
+  - Note (from M6.6): 2026-12-31, 200 nested calls must fit in 1 MB of stack in a release build and
+    4 MB in a debug build (ADR-0110), and `crates/lunite/tests/nested_calls.rs` checks that. The
+    interpreter returns from `Vm::execute` to `Vm::run_loop` before a native function runs, so that
+    no large frame waits on the stack. The frame of compiled code must be gone by then too, or be
+    small.
   - Depends: M17.4
   - Do:
     - Compile calls, returns, varargs, and tail calls, and enter hot loops through on-stack
@@ -6216,6 +6244,8 @@ scripts (ADR-0102).
     it, and `Vm::pause` stops the chain before that instruction if the walk reaches a task resumed
     with `OnLimit::Pause` before a call that can't yield. Compiled code that hands the instruction
     to the interpreter gets the same pause.
+  - Note (from M6.6): 2026-12-31, `Vm::execute` now returns `Flow::Pause` when the walk reaches such
+    a task, and `Vm::run_loop` then calls `Vm::pause`.
   - Note (from M3.19): the interpreter runs the hooks in `crates/vm/src/vm/debug.rs`:
     `Vm::trace` before each instruction for the line and count hooks, `hook_lua_call` and
     `hook_native_call` when a call starts, and `hook_return` and `hook_native_return` before a

@@ -117,7 +117,7 @@ table library since M3.10, the `list`, `tuple`, and `set` libraries since M3.11,
 Built in M3.1, on top of the minimal API, as the crate's documentation on docs.rs describes item by
 item. ADR-0058 (a state stays on one thread) decided that neither `Lua` nor any handle is `Send`,
 so a state and the values taken from it stay on the thread that made it, and moved the limits to
-M3.5 and userdata to M3.2.
+M3.5 and userdata to M3.2. [`sandbox.md`](sandbox.md#limits) gives the stack that this thread needs.
 
 ### Every operation takes its state
 

@@ -1,8 +1,9 @@
 //! `lunite-webtest` is the WebAssembly module that the browser test harness runs. In a browser, and
 //! through the API of the `lunite` crate, it checks the conformance and extension scripts, their
-//! stored collection logs, the saved fuzz inputs, the test kit's scripts whose work is counted, a
-//! script crate compiled into it, and what a script gets that asks for files where there are none.
-//! It hands its report to the page that loaded it, as the [quality document] describes.
+//! stored collection logs, the saved fuzz inputs, the test kit's scripts whose work is counted and
+//! those that nest calls, a script crate compiled into it, and what a script gets that asks for
+//! files where there are none. It hands its report to the page that loaded it, as the [quality
+//! document] describes.
 //!
 //! `cargo xtask test --target wasm32-unknown-unknown` builds the crate's binary for
 //! `wasm32-unknown-unknown`, serves it with the page `xtask/webtest/page.html` from a local HTTP
@@ -50,6 +51,13 @@
 //! again and again under other instruction limits, each time in a fresh state with hash seed 0,
 //! every library, a clock at the Unix epoch, and no other limit but the memory limit of the scripts
 //! that need one.
+//!
+//! The next is `crates/testkit/src/nesting.rs`, the file of the test kit's scripts that nest calls
+//! through Rust, which Cargo compiles into this module too. Each nests 200 calls through another
+//! function that calls a script back, and gets `C stack overflow` from one more, on the stack that
+//! the module and the browser give it (ADR-0110: 200 nested calls in 1 MB of stack). A stack that
+//! overflows instead ends the module. Each runs in a fresh state with hash seed 0, every library,
+//! no limits, a clock at the Unix epoch, and the modules and functions that the scripts ask for.
 //!
 //! The next case is `xtask/webtest/fixture`, the folder of `lunite-fixture`, a script crate: a Rust
 //! crate that also holds Lunite modules, which Cargo compiles into this module as it does into any

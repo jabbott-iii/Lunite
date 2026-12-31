@@ -1356,11 +1356,8 @@ impl Vm {
     /// frames, the running thread's parts wait in its object, as those of each coroutine between it
     /// and `task` do, and `task` notes which thread ran. Then the host's call that resumed `task`
     /// ends with no results, and its loop stops.
-    pub(super) fn pause(
-        &mut self,
-        frame: &mut Frame,
-        task: Handle,
-    ) -> Result<Option<usize>, Error> {
+    #[inline(never)]
+    pub(super) fn pause(&mut self, frame: &mut Frame, task: Handle) -> Result<Flow, Error> {
         let top = self.running.unwrap_or(task);
         self.suspend(frame)
             .and_then(|()| {
@@ -1380,17 +1377,7 @@ impl Vm {
                     .and_then(|()| self.resume_caller(frame, resumer.call))
                     .map(|()| resumer.call)
             })
-            .and_then(|call| {
-                self.proceed(
-                    frame,
-                    Flow::Returned {
-                        func: call.func,
-                        first: call.func,
-                        count: 0,
-                        kind: call.returns,
-                    },
-                )
-            })
+            .and_then(|call| self.complete(frame, call.func, call.func, 0, call.returns))
     }
 
     /// Starts the host's resume of the coroutine `thread`, whose function is in slot `func` with

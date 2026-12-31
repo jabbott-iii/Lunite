@@ -126,6 +126,15 @@
 //!
 //! - A state runs on the thread that made it: neither [`Lua`] nor any handle is `Send`
 //!   (ADR-0058), so Rust functions and sinks need not be `Send` either.
+//! - That thread needs a stack of 1 MB in a release build and 4 MB in a debug build (ADR-0110: 200
+//!   nested calls in 1 MB of stack). A library function that calls a script's function, as
+//!   `table.sort` calls its comparator, waits on the stack until that function returns, and a
+//!   script may nest 200 such calls. On a smaller stack they can overflow it, and then the system
+//!   ends the process. The main thread of a Windows program has 1 MB, and a thread that Rust starts
+//!   has 2 MB. Both have room for a release build and neither for a debug build, whose host starts
+//!   a thread for its states with [`Builder::stack_size`](std::thread::Builder::stack_size). A Rust
+//!   function of the host's that calls a script waits there too, once for each level, so it keeps
+//!   its large values on the heap.
 //! - A handle names its object in one state. Using it after the state is dropped returns
 //!   [`Error::StateDropped`], and with another state [`Error::WrongState`] (ADR-0034). Dropping
 //!   the last clone of a handle lets the state release the object at its next operation.

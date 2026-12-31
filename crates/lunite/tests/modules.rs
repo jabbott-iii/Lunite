@@ -15,6 +15,7 @@ use lunite::{
     Error, ErrorKind, Gc, Libraries, Limit, Limits, Loader, Lua, Options, Poll, RuntimeError,
     Table, Value,
 };
+use lunite_testkit::on_documented_stack;
 
 /// The hash seed of every state here, so that runs repeat.
 const SEED: u64 = 5;
@@ -471,24 +472,18 @@ fn reading_a_source_module_counts_against_the_instruction_limit_and_the_source_l
 
 #[test]
 fn source_modules_that_require_each_other_with_no_end_raise_c_stack_overflow() {
-    // Each `require` runs its module with a plain call, as a file's module runs, so the 200 levels
-    // of plain calls run on a thread with room for them, as `package`'s own test of a loop does.
-    let ran = std::thread::Builder::new()
-        .stack_size(16 << 20)
-        .spawn(|| {
-            let mut lua = state();
-            lua.add_source_module("a", "return require('b')")
-                .expect("the module is added");
-            lua.add_source_module("b", "return require('a')")
-                .expect("the module is added");
-            // A state's values stay on its thread, so the error comes back as its message.
-            lua.load("return pcall(require, 'a')")
-                .eval::<(bool, String)>()
-                .map_err(|error| error.to_string())
-        })
-        .expect("the thread starts")
-        .join()
-        .expect("the thread doesn't panic");
+    // Each `require` runs its module with a plain call, as a file's module runs.
+    let ran = on_documented_stack("a loop of a host's modules", || {
+        let mut lua = state();
+        lua.add_source_module("a", "return require('b')")
+            .expect("the module is added");
+        lua.add_source_module("b", "return require('a')")
+            .expect("the module is added");
+        // A state's values stay on its thread, so the error comes back as its message.
+        lua.load("return pcall(require, 'a')")
+            .eval::<(bool, String)>()
+            .map_err(|error| error.to_string())
+    });
     assert_eq!(ran, Ok((false, "C stack overflow".to_owned())));
 }
 

@@ -436,7 +436,7 @@ fn sort(call: &mut NativeCall<'_>) -> Result<(), Error> {
             stack: Vec::new(),
             fault: None,
         };
-        let sorted = sorter.sort(1, up, 0);
+        let sorted = sorter.sort(up);
         sorter.pop(sorter.stack.len());
         return sorted.and(sorter.fault.map_or(Ok(()), Err));
     }
@@ -456,6 +456,15 @@ struct Sorter<'c, 'a> {
     /// The first error of counting or releasing a reference the sort holds, which only a stale
     /// handle gives, kept for the end of the sort, as these steps can't fail in PUC-Rio's.
     fault: Option<Error>,
+}
+
+/// A part of the array that a sort has still to put in order: its elements `lo` to `up`, and the
+/// random bits that pick its pivot, or 0 for the middle element.
+#[derive(Clone, Copy, Debug)]
+struct Part {
+    lo: u32,
+    up: u32,
+    rnd: u32,
 }
 
 impl Sorter<'_, '_> {
@@ -533,69 +542,85 @@ impl Sorter<'_, '_> {
         raise(self.call, b"invalid order function for sorting")
     }
 
-    /// Sorts elements `lo` to `up`, as PUC-Rio's `auxsort` does: it orders the first, the middle,
-    /// and the last, partitions the range around the middle one, sorts the smaller part by
-    /// recursion and the larger in the loop, and takes a random pivot from the heap's seed once a
-    /// partition leaves its parts too unequal.
-    fn sort(&mut self, lo: u32, up: u32, rnd: u32) -> Result<(), Error> {
-        let (mut lo, mut up, mut rnd) = (lo, up, rnd);
-        while lo < up {
-            self.get(lo)?;
+    /// Sorts elements 1 to `up`, as PUC-Rio's `auxsort` does: it splits the range in two around a
+    /// pivot, sorts the smaller part, and then the larger one, with a random pivot from the heap's
+    /// seed when the split left them too unequal. PUC-Rio's sorts the smaller part by recursion.
+    /// Here the larger part waits in a list instead, which holds at most 32 of them, since a
+    /// comparator may call deeper, and each level of recursion would then stay on the native stack.
+    fn sort(&mut self, up: u32) -> Result<(), Error> {
+        let mut part = Part { lo: 1, up, rnd: 0 };
+        let mut waiting = Vec::new();
+        loop {
+            if let Some(p) = self.split(part)? {
+                let Part { lo, up, rnd } = part;
+                let before = Part { lo, up: p - 1, rnd };
+                let after = Part { lo: p + 1, up, rnd };
+                if p - lo < up - p {
+                    part = before;
+                    waiting.push((after, p - lo));
+                } else {
+                    part = after;
+                    waiting.push((before, up - p));
+                }
+            } else {
+                let Some((larger, smaller)) = waiting.pop() else {
+                    return Ok(());
+                };
+                part = larger;
+                if part.up.wrapping_sub(part.lo) / 128 > smaller {
+                    part.rnd = self.call.heap().pivot_bits();
+                }
+            }
+        }
+    }
+
+    /// Orders the first, the middle, and the last element of `part`, partitions it around the
+    /// middle one, and returns the pivot's index, or `None` when that leaves nothing to sort.
+    fn split(&mut self, part: Part) -> Result<Option<u32>, Error> {
+        let Part { lo, up, rnd } = part;
+        if lo >= up {
+            return Ok(None);
+        }
+        self.get(lo)?;
+        self.get(up)?;
+        // a[up] < a[lo]?
+        if self.less(1, 2)? {
+            self.set2(lo, up)?;
+        } else {
+            self.pop(2);
+        }
+        if up - lo == 1 {
+            return Ok(None);
+        }
+        let p = if up - lo < RANDOM_LIMIT || rnd == 0 {
+            lo.wrapping_add(up) / 2
+        } else {
+            choose_pivot(lo, up, rnd)
+        };
+        self.get(p)?;
+        self.get(lo)?;
+        // a[p] < a[lo]?
+        if self.less(2, 1)? {
+            self.set2(p, lo)?;
+        } else {
+            self.pop(1);
             self.get(up)?;
-            // a[up] < a[lo]?
+            // a[up] < a[p]?
             if self.less(1, 2)? {
-                self.set2(lo, up)?;
+                self.set2(p, up)?;
             } else {
                 self.pop(2);
             }
-            if up - lo == 1 {
-                return Ok(());
-            }
-            let mut p = if up - lo < RANDOM_LIMIT || rnd == 0 {
-                lo.wrapping_add(up) / 2
-            } else {
-                choose_pivot(lo, up, rnd)
-            };
-            self.get(p)?;
-            self.get(lo)?;
-            // a[p] < a[lo]?
-            if self.less(2, 1)? {
-                self.set2(p, lo)?;
-            } else {
-                self.pop(1);
-                self.get(up)?;
-                // a[up] < a[p]?
-                if self.less(1, 2)? {
-                    self.set2(p, up)?;
-                } else {
-                    self.pop(2);
-                }
-            }
-            if up - lo == 2 {
-                return Ok(());
-            }
-            // The pivot, a[p], goes to a[up - 1], with a copy on the stack for the partition.
-            self.get(p)?;
-            self.duplicate();
-            self.get(up - 1)?;
-            self.set2(p, up - 1)?;
-            p = self.partition(lo, up)?;
-            let smaller = if p - lo < up - p {
-                self.sort(lo, p - 1, rnd)?;
-                let smaller = p - lo;
-                lo = p + 1;
-                smaller
-            } else {
-                self.sort(p + 1, up, rnd)?;
-                let smaller = up - p;
-                up = p - 1;
-                smaller
-            };
-            if up.wrapping_sub(lo) / 128 > smaller {
-                rnd = self.call.heap().pivot_bits();
-            }
         }
-        Ok(())
+        if up - lo == 2 {
+            return Ok(None);
+        }
+        // The pivot, a[p], goes to a[up - 1], with a copy on the stack for the partition.
+        self.get(p)?;
+        self.duplicate();
+        self.get(up - 1)?;
+        self.set2(p, up - 1)?;
+        self.partition(lo, up).map(Some)
     }
 
     /// Partitions elements `lo` to `up` around the pivot on top of the stack, which is also

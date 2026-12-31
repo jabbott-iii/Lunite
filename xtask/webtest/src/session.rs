@@ -72,6 +72,7 @@ impl Session {
                 Ok(())
             }
             Check::WorkUnits => check::work_units(),
+            Check::NestedCalls => check::nested_calls(),
             Check::ScriptCrate => check::script_crate(),
             Check::ReachesFiles => check::reaches_files(),
             Check::Skip(why) => return format!("skip {}: {why}\n", case.path),
@@ -101,6 +102,8 @@ pub(crate) fn escape(text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use lunite_testkit::on_documented_stack;
+
     use super::{Session, escape};
     use crate::cases::{Case, FIXTURE, NO_FILE_SYSTEM, cases, every_case};
     use crate::files::{Embedded, FILES};
@@ -177,7 +180,8 @@ mod tests {
 
     #[test]
     fn every_case_passes_natively_but_those_left_out() {
-        let report = report(FILES, every_case(), 1 << 20);
+        // One of the cases nests calls as deep as they go, on the stack that the session has.
+        let report = on_documented_stack("the session", || report(FILES, every_case(), 1 << 20));
         let lines: Vec<&str> = report.lines().collect();
         let count = |start: &str| lines.iter().filter(|line| line.starts_with(start)).count();
         let failed: Vec<&str> = lines
@@ -186,8 +190,8 @@ mod tests {
             .filter(|line| line.starts_with("fail "))
             .collect();
         assert_eq!(failed, Vec::<&str>::new());
-        assert_eq!(count("run "), 42);
-        assert_eq!(count("pass "), 38);
+        assert_eq!(count("run "), 43);
+        assert_eq!(count("pass "), 39);
         let skipped: Vec<&str> = lines
             .iter()
             .copied()

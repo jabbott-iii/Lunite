@@ -44,7 +44,7 @@ pub(super) struct NativeLevel {
     /// The function.
     pub(super) native: Handle,
     /// What its return does, which tells a finalizer's call and a hook's from the others.
-    kind: Kind,
+    pub(super) kind: Kind,
     /// The number of `__call` metamethods its call went through.
     extra: u8,
 }

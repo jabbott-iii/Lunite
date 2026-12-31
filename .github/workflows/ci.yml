@@ -3,10 +3,11 @@
 # own, so a pull request shows which one failed, and the owner makes each job required before a
 # merge to `main`. The checks run on x86-64 Linux; from the job "Test (<triple>)" on, the tests also
 # run on each other target of `docs/03-platforms.md`, through `cargo xtask test`, and coverage also
-# on Windows and macOS. Each job installs the Rust version that `rust-toolchain.toml` pins, with its
-# components, and fails if it runs longer than 30 minutes. Every action is pinned to a full commit
-# hash, with its release's tag in a comment, and Dependabot proposes each new release
-# (`.github/dependabot.yml`).
+# on Windows and macOS. The tests run in a debug build, and on Linux, Windows, and macOS the test of
+# nested calls also runs in a release build, for which the documents promise a smaller stack. Each
+# job installs the Rust version that `rust-toolchain.toml` pins, with its components, and fails if
+# it runs longer than 30 minutes. Every action is pinned to a full commit hash, with its release's
+# tag in a comment, and Dependabot proposes each new release (`.github/dependabot.yml`).
 name: "CI"
 
 on:
@@ -77,6 +78,8 @@ jobs:
           rustc --version
       - name: "Run the tests, the conformance scripts, and every saved fuzz input"
         run: cargo test --workspace --locked
+      - name: "Check that 200 nested calls fit in the stack that a release build promises"
+        run: cargo test --release --package lunite --test nested_calls --locked
 
   doc:
     name: "Documentation"
@@ -208,6 +211,8 @@ jobs:
           rustc --version
       - name: "Run the tests natively"
         run: cargo xtask test --target "$TARGET"
+      - name: "Check that 200 nested calls fit in the stack that a release build promises"
+        run: cargo test --release --package lunite --test nested_calls --locked
 
   android:
     name: "Test (x86_64-linux-android)"

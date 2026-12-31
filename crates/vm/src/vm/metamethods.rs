@@ -12,9 +12,9 @@
 
 use std::iter;
 
-use super::interpreter::slot;
+use super::interpreter::{running, slot};
 use super::operators::branch;
-use super::{CLOSE_CHARGE, Frame, Kind, Vm};
+use super::{CLOSE_CHARGE, Flow, Frame, Kind, Vm};
 use crate::meta::Event;
 use crate::meter;
 use crate::stack::MAX_SLOTS;
@@ -101,9 +101,10 @@ pub(super) const fn is_number(value: Value) -> bool {
 
 impl Vm {
     /// Calls the metamethod `function` with `arguments`, from slot `at`, for the instruction the
-    /// running frame `frame` runs, and finishes the instruction as `finish` says: at once for a
-    /// native function, and when it returns for a Lua function, whose frame becomes the running
-    /// one. The values from `at` on are no longer needed, so the call takes their place.
+    /// running frame `frame` runs, and finishes the instruction as `finish` says when it returns: a
+    /// Lua function's frame becomes the running one, and a native function's call is left to
+    /// [`Vm::run_loop`], as the flow this returns says. The values from `at` on are no longer
+    /// needed, so the call takes their place.
     pub(super) fn call_meta(
         &mut self,
         frame: &mut Frame,
@@ -111,7 +112,7 @@ impl Vm {
         arguments: &[Value],
         at: usize,
         finish: Finish,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         if self.nested >= MAX_NESTED {
             return Err(Error::CStackOverflow);
         }
@@ -130,8 +131,6 @@ impl Vm {
                 self.nested += 1;
                 self.invoke(frame, at, arguments.len(), Kind::Meta(finish))
             })
-            .and_then(|flow| self.proceed(frame, flow))
-            .map(drop)
     }
 
     /// Finishes the instruction that the running frame `frame` ran when it called a metamethod,
@@ -141,24 +140,26 @@ impl Vm {
         frame: &mut Frame,
         at: usize,
         finish: Finish,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         let result = self.stack.take(at);
-        self.stack
+        let finished = self
+            .stack
             .truncate(at, &mut self.heap)
             .and_then(|()| {
                 self.heap
                     .with_room(|heap| self.stack.ensure(frame.extent, &mut heap.meter))
             })
             .and_then(|()| match finish {
-                Finish::Store(dst) => self.copy_to(slot(frame, dst), result),
-                Finish::Discard => Ok(()),
+                Finish::Store(dst) => self.copy_to(slot(frame, dst), result).map(running),
+                Finish::Discard => Ok(Flow::Run),
                 Finish::Truth(then) => self.truth_then(frame, result, then),
                 Finish::Bool(then) => match result {
                     Value::Boolean(truth) => self.then(frame, truth, then),
                     other => Err(Error::BoolNotBoolean(other.type_name())),
                 },
-            })
-            .and(self.heap.release(result))
+            });
+        let released = self.heap.release(result);
+        finished.and_then(|flow| released.map(|()| flow))
     }
 
     /// Goes on as `then` says with the truth of `value`, or calls `value`'s `__bool` metamethod to
@@ -168,7 +169,7 @@ impl Vm {
         frame: &mut Frame,
         value: Value,
         then: Then,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         self.heap.decide(value).and_then(|decided| match decided {
             Ok(truth) => self.then(frame, truth, then),
             Err(handler) => {
@@ -179,22 +180,21 @@ impl Vm {
     }
 
     /// Goes on as `then` says with `truth`.
-    fn then(&mut self, frame: &mut Frame, truth: bool, then: Then) -> Result<(), Error> {
+    fn then(&mut self, frame: &mut Frame, truth: bool, then: Then) -> Result<Flow, Error> {
         match then {
-            Then::Branch(jump_if) => {
-                branch(frame, truth, jump_if);
-                Ok(())
-            }
-            Then::Not(dst) => self.put(slot(frame, dst), Value::Boolean(!truth)),
+            Then::Branch(jump_if) => Ok(branch(frame, truth, jump_if)),
+            Then::Not(dst) => self
+                .put(slot(frame, dst), Value::Boolean(!truth))
+                .map(running),
             Then::TestSet { dst, src, jump_if } => {
                 if truth == jump_if {
                     self.copy_to(slot(frame, dst), self.register(frame, src))
+                        .map(running)
                 } else {
-                    branch(frame, truth, jump_if);
-                    Ok(())
+                    Ok(branch(frame, truth, jump_if))
                 }
             }
-            Then::Element => self.decide_element(frame, truth),
+            Then::Element => self.decide_element(frame, truth).map(running),
         }
     }
 
@@ -227,7 +227,7 @@ impl Vm {
         event: Event,
         needs_metamethod: bool,
         plain: impl FnOnce(&mut Self, Value, Value) -> Result<Value, Error>,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         let (a, b) = operands;
         let handler = if needs_metamethod {
             self.binary_handler(a, b, event)
@@ -236,7 +236,9 @@ impl Vm {
         };
         handler.and_then(|handler| {
             if handler == Value::Nil {
-                plain(self, a, b).and_then(|value| self.put(slot(frame, dst), value))
+                plain(self, a, b)
+                    .and_then(|value| self.put(slot(frame, dst), value))
+                    .map(running)
             } else {
                 let at = self.stack.len();
                 self.call_meta(frame, handler, &[a, b], at, Finish::Store(dst))
@@ -263,7 +265,7 @@ impl Vm {
         event: Event,
         takes: fn(Value) -> bool,
         operator: fn(Value) -> Result<Value, Error>,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         let value = self.register(frame, src);
         self.binary(
             frame,
@@ -292,11 +294,13 @@ impl Vm {
         dst: u8,
         object: Value,
         key: Value,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         let mut object = object;
         for step in 0..MAX_TAG_LOOP {
             match self.index_step(object, key) {
-                Ok(Step::Done(value)) => return self.copy_to(slot(frame, dst), value),
+                Ok(Step::Done(value)) => {
+                    return self.copy_to(slot(frame, dst), value).map(running);
+                }
                 Ok(Step::Call(handler)) => {
                     let at = self.stack.len();
                     return self.call_meta(frame, handler, &[object, key], at, Finish::Store(dst));
@@ -332,9 +336,8 @@ impl Vm {
             match self.index_step(object, key)? {
                 Step::Done(value) => return self.heap.increment(value).map(|()| value),
                 Step::Call(handler) => {
-                    return self
-                        .plain_call(caller, handler, &[object, key])
-                        .and_then(|results| self.keep_first(results));
+                    let results = self.plain_call(caller, handler, &[object, key]);
+                    return self.keep_first(results);
                 }
                 Step::Next(next) => object = self.follow(next),
             }
@@ -348,16 +351,22 @@ impl Vm {
     pub(super) fn truth_plain(&mut self, caller: &Frame, value: Value) -> Result<bool, Error> {
         self.heap.decide(value).and_then(|decided| match decided {
             Ok(truth) => Ok(truth),
-            Err(handler) => self
-                .plain_call(caller, handler, &[value])
-                .and_then(|results| self.keep_first(results))
-                .and_then(|result| {
-                    let truth = match result {
-                        Value::Boolean(truth) => Ok(truth),
-                        other => Err(Error::BoolNotBoolean(other.type_name())),
-                    };
-                    self.heap.release(result).and(truth)
-                }),
+            Err(handler) => {
+                let results = self.plain_call(caller, handler, &[value]);
+                self.given_truth(results)
+            }
+        })
+    }
+
+    /// Returns the first of `results`, which a table's `__bool` gave, when it is a boolean.
+    #[inline(never)]
+    fn given_truth(&mut self, results: Result<Vec<Value>, Error>) -> Result<bool, Error> {
+        self.keep_first(results).and_then(|result| {
+            let truth = match result {
+                Value::Boolean(truth) => Ok(truth),
+                other => Err(Error::BoolNotBoolean(other.type_name())),
+            };
+            self.heap.release(result).and(truth)
         })
     }
 
@@ -377,9 +386,9 @@ impl Vm {
                 Step::Done(Value::Table(table)) => return self.heap.table_set(table, key, value),
                 Step::Done(Value::List(list)) => return self.heap.list_store(list, key, value),
                 Step::Call(handler) => {
+                    let results = self.plain_call(caller, handler, &[object, key, value]);
                     return self
-                        .plain_call(caller, handler, &[object, key, value])
-                        .and_then(|results| self.keep_first(results))
+                        .keep_first(results)
                         .and_then(|first| self.heap.release(first));
                 }
                 // As in `set_into`, a step that finds a table or a list to store into is an arm
@@ -403,8 +412,8 @@ impl Vm {
         if handler == Value::Nil {
             self.raw_length(value)
         } else {
-            self.plain_call(caller, handler, &[value, value])
-                .and_then(|results| self.keep_first(results))
+            let results = self.plain_call(caller, handler, &[value, value]);
+            self.keep_first(results)
         }
     }
 
@@ -452,15 +461,15 @@ impl Vm {
         object: Value,
         key: Value,
         value: Value,
-    ) -> Result<(), Error> {
+    ) -> Result<Flow, Error> {
         let mut object = object;
         for step in 0..MAX_TAG_LOOP {
             match self.new_index_step(object, key) {
                 Ok(Step::Done(Value::Table(table))) => {
-                    return self.heap.table_set(table, key, value);
+                    return self.heap.table_set(table, key, value).map(running);
                 }
                 Ok(Step::Done(Value::List(list))) => {
-                    return self.heap.list_store(list, key, value);
+                    return self.heap.list_store(list, key, value).map(running);
                 }
                 Ok(Step::Call(handler)) => {
                     let at = self.stack.len();
@@ -595,16 +604,17 @@ impl Vm {
     /// Closes the open `<close>` variable highest in the stack, if it is at slot `level` or
     /// above, by calling its `__close` metamethod with its value, as PUC-Rio Lua 5.5.1's
     /// `luaF_close` does when no error closes it. The running instruction, `CLOSE` or a return,
-    /// then runs again, to close the next one, so this returns whether it called one. The call
-    /// goes after the slot `keep`, so the values below it stay, such as a return's results.
+    /// then runs again, to close the next one, so this returns how the call goes on, or `None` when
+    /// there was none to close. The call goes after the slot `keep`, so the values below it stay,
+    /// such as a return's results.
     pub(super) fn close_variable(
         &mut self,
         frame: &mut Frame,
         level: usize,
         keep: usize,
-    ) -> Result<bool, Error> {
+    ) -> Result<Option<Flow>, Error> {
         let Some(&at) = self.to_close.last().filter(|&&at| at >= level) else {
-            return Ok(false);
+            return Ok(None);
         };
         self.to_close.pop();
         let value = self.stack.get(at);
@@ -615,7 +625,7 @@ impl Vm {
             .and_then(|handler| {
                 self.call_meta(frame, handler, &[value], keep.max(at + 1), Finish::Discard)
             })
-            .map(|()| true)
+            .map(Some)
             // An error names the instruction that ran, not the one before it. A call that fails
             // leaves `frame` as it was, or of no function, whose position nothing reads.
             .inspect_err(|_| frame.pc = pc)

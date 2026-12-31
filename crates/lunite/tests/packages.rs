@@ -15,6 +15,7 @@ use lunite::{
     Options, PackageId, Poll, RuntimeError, Table, Value,
 };
 use lunite_package::{Dependency, Module, Package};
+use lunite_testkit::on_documented_stack;
 
 /// The hash seed of every state here, so that runs repeat.
 const SEED: u64 = 5;
@@ -704,32 +705,26 @@ fn an_error_in_a_module_names_the_module_and_the_module_runs_again() {
 
 #[test]
 fn modules_that_require_each_other_with_no_end_raise_c_stack_overflow() {
-    // Each `require` runs its module with a plain call, as a host's module runs, so the 200 levels
-    // of plain calls run on a thread with room for them.
-    let ran = std::thread::Builder::new()
-        .stack_size(16 << 20)
-        .spawn(|| {
-            let round = package(
-                "round",
-                vec![
-                    Module::exported("a", b"return require('round.b')"),
-                    Module::exported("b", b"return require('round.a')"),
-                ],
-            );
-            // No module of the loop stays loaded, so the second `require` starts it again. A
-            // state's values stay on its thread, so an error comes back as its message.
-            state(&[round])
-                .load(
-                    "local _, first = pcall(require, 'round.a')
-                    local ok, second = pcall(require, 'round.a')
-                    return ok, first, second",
-                )
-                .eval::<(bool, String, String)>()
-                .map_err(|error| error.to_string())
-        })
-        .expect("the thread starts")
-        .join()
-        .expect("the thread doesn't panic");
+    // Each `require` runs its module with a plain call, as a host's module runs.
+    let ran = on_documented_stack("a loop of a crate's modules", || {
+        let round = package(
+            "round",
+            vec![
+                Module::exported("a", b"return require('round.b')"),
+                Module::exported("b", b"return require('round.a')"),
+            ],
+        );
+        // No module of the loop stays loaded, so the second `require` starts it again. A state's
+        // values stay on its thread, so an error comes back as its message.
+        state(&[round])
+            .load(
+                "local _, first = pcall(require, 'round.a')
+                local ok, second = pcall(require, 'round.a')
+                return ok, first, second",
+            )
+            .eval::<(bool, String, String)>()
+            .map_err(|error| error.to_string())
+    });
     let message = "C stack overflow".to_owned();
     assert_eq!(ran, Ok((false, message.clone(), message)));
 }

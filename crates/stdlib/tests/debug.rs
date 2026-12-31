@@ -11,6 +11,7 @@ use std::io::{self, Cursor, Read};
 use std::rc::Rc;
 
 use lunite_stdlib::{open_base, open_coroutine, open_debug, open_string};
+use lunite_testkit::on_documented_stack;
 use lunite_vm::{Arenas, Error, Limits, Value, Vm};
 
 /// A state with the base, string, `coroutine`, and `debug` libraries, and what it wrote to its
@@ -260,23 +261,16 @@ fn a_hooks_results_are_dropped() {
 fn a_hook_201_plain_calls_deep_raises_c_stack_overflow() {
     // `tostring` calls `__tostring` as a plain call, so each level of `deep` is one plain call
     // deeper, and a call hook is one more, whose error has the position of the function it runs
-    // for, as PUC-Rio's has. A plain call takes 13,600 bytes of stack in a debug
-    // build on the x86-64 Linux development machine, so the 200 levels run on a thread with room
-    // for them.
+    // for, as PUC-Rio's has.
     let source = "local depth = {n = 0} \
          local function deep(n) depth.n = n \
            return tostring(setmetatable({}, {__tostring = function() return deep(n + 1) end})) end \
          if ... then debug.sethook(function() end, 'c') end \
          local ok, message = pcall(deep, 0) debug.sethook() print(ok, message, depth.n)";
-    let printed = std::thread::Builder::new()
-        .stack_size(16 << 20)
-        .spawn(move || {
-            let mut state = State::new();
-            [false, true].map(|hooked| state.run_with(source, &[Value::Boolean(hooked)]))
-        })
-        .expect("the thread starts")
-        .join()
-        .expect("the thread doesn't panic");
+    let printed = on_documented_stack("a hook", move || {
+        let mut state = State::new();
+        [false, true].map(|hooked| state.run_with(source, &[Value::Boolean(hooked)]))
+    });
     assert_eq!(
         printed,
         [

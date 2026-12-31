@@ -9,8 +9,10 @@ each script may reach and how much it may use.
 them. A new, shorter syntax will replace today's before that release. In December 2026, seven AI
 models did eight tasks in it and in Python, and [each one cost less in
 Python](experiments/tasks/README.md). The project's owner chose to go on with the new syntax all the
-same. The next step in the [roadmap](docs/roadmap.md) is its task M6.6: making deeply nested calls
-fit in the stack (the memory of calls in progress) that the documents promise.
+same. The newest change in the [roadmap](docs/roadmap.md), its task M6.6, makes deeply nested calls
+fit in the stack (the memory of calls in progress) that the documents promise. It waits for its
+tests to run on every platform. The next step is M6.7: finding where the interpreter spends its
+time.
 
 ## What it looks like
 

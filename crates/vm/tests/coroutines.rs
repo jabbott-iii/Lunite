@@ -13,6 +13,7 @@ use std::sync::Arc;
 
 use lunite_compiler::compile;
 use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+use lunite_testkit::on_documented_stack;
 use lunite_vm::{
     Arenas, Collectable, Error, Handle, Heap, NativeCall, NativeFunction, OnLimit, Resumed,
     RuntimeError, ThreadStatus, Value, Vm,
@@ -1142,18 +1143,11 @@ fn a_plain_call_returns_results_and_counts_as_a_nested_call() {
          return x, y, call(status, co)",
         &["2", "1", "suspended"],
     );
-    // Each plain call runs a loop of the interpreter in Rust: on the x86-64 Linux development
-    // machine a level takes 13,600 bytes of stack in a debug build and 2,704 in a release build, so
-    // the 200 levels run on a thread with room for a debug build's 2.7 MB.
-    let nested = std::thread::Builder::new()
-        .stack_size(16 << 20)
-        .spawn(|| {
-            run("local function deep(n) return call(deep, n + 1) end\n\
-                 return pcall(deep, 0)")
-        })
-        .expect("the thread starts")
-        .join()
-        .expect("the thread doesn't panic");
+    // Each plain call runs a loop of the interpreter in Rust, on the native stack.
+    let nested = on_documented_stack("plain calls", || {
+        run("local function deep(n) return call(deep, n + 1) end\n\
+             return pcall(deep, 0)")
+    });
     assert_eq!(
         nested,
         Ok(vec!["false".to_owned(), "C stack overflow".to_owned()])
