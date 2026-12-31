@@ -12,16 +12,16 @@ use lunite_vm::{
 };
 
 use crate::api;
-use crate::error::{Fault, bare};
+use crate::error::{Fault, refused};
 use crate::function::create;
 use crate::libraries::{self, Libraries};
-use crate::multi::{counted_all, owned_all, release_all};
+use crate::multi::{counted_all, release_all, results};
 use crate::packages::Packages;
 use crate::state::{Access, Shared, create_table, enter, sealed};
 use crate::userdata::{self, UserData};
 use crate::{
     Api, Context, Error, FromLuaMulti, Function, IntoLua, IntoLuaMulti, PackageId, Table, Task,
-    Thread, UserDataRef, Value, Values,
+    Thread, UserDataRef, Value,
 };
 
 /// The most bytes of a chunk's name that a message shows: PUC-Rio Lua 5.5.1's `LUA_IDSIZE`, which
@@ -348,7 +348,7 @@ impl Lua {
                     packages: None,
                 }
             })
-            .map_err(bare)
+            .map_err(refused)
     }
 
     /// Sets the limits the state's scripts run under, in place of those set before, from the next
@@ -574,6 +574,10 @@ impl Lua {
     /// each 64 bytes of a string, and one for each element of a list, a tuple, a set, or a table
     /// that it converts. The function's own work counts nothing (ADR-0107: one work unit for each
     /// 64 bytes in the VM).
+    ///
+    /// The copies of its arguments also need room under the memory limit until the function
+    /// returns, so a script whose argument has none stops with [`Error::Limit`] before the function
+    /// runs. What the function allocates itself, or keeps, isn't counted (ADR-0109).
     ///
     /// The function lives in the state as long as a script, a value, or a handle refers to it;
     /// what its closure captures is freed with it. Handles it captures keep their objects alive
@@ -1107,11 +1111,23 @@ impl<'lua> Chunk<'lua> {
     ///
     /// # Errors
     ///
-    /// Returns the errors of [`Chunk::exec`], and [`Error::FromLua`] when `R` can't hold the
-    /// results.
+    /// Returns the errors of [`Chunk::exec`], [`Error::FromLua`] when `R` can't hold the results,
+    /// and [`Error::Limit`] when the copies of the results have no room under the memory limit.
+    ///
+    /// ```
+    /// use lunite::{Error, Limit, Limits, Lua, Options};
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// let mut lua = Lua::new(Options::default().limits(Limits::default().memory(1 << 20)))?;
+    /// // The state holds the string, but has no room under its limit of 1 MB for a copy of it.
+    /// let long = lua.load("return ('x'):rep(600000)").eval::<String>();
+    /// assert_eq!(long, Err(Error::Limit(Limit::Memory(1 << 20))));
+    /// # Ok(())
+    /// # }
+    /// ```
     pub fn eval<R: FromLuaMulti>(self) -> Result<R, Error> {
-        let (lua, results) = self.run(owned_all);
-        results.and_then(|results| R::from_lua_multi(&mut Values::new(results), lua))
+        let (lua, values) = self.run(|_, _, values| Ok(values));
+        values.and_then(|values| results(lua, values))
     }
 
     /// Compiles the chunk and returns it as a function, which runs it each time it is called,

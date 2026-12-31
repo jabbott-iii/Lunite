@@ -327,6 +327,13 @@ fn wrapped(call: &mut NativeCall<'_>) -> Result<(), Error> {
     call.resume_wrapped(thread)
 }
 
+/// Resumes the coroutine that is its only upvalue, so that the call takes no slot of the resumer's
+/// stack but its own.
+fn resume_held(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    let thread = thread_of(call.upvalue(0).unwrap_or(Value::Nil))?;
+    call.resume(thread)
+}
+
 /// The native functions every test's state has as globals.
 const NATIVES: [(&str, NativeFunction); 27] = [
     ("create", create),
@@ -1351,6 +1358,166 @@ fn every_thread_a_growing_script_makes_stops_at_the_memory_limit() {
         );
         vm.heap_mut().release(chunk).expect("a release");
     }
+}
+
+/// Coroutines that switch in every way: with values both ways, through one another, with an error,
+/// and with a close. The table `all`, a global, holds each.
+const SWITCHES: &str = "local function keep(f)\n\
+    local co = create(f)\n\
+    all[#all] = co\n\
+    return co\n\
+    end\n\
+    local inner = keep(function(a, b)\n\
+    local c = yield(b, a)\n\
+    yield(c, spread(9))\n\
+    return spread(40)\n\
+    end)\n\
+    local outer = keep(function(n)\n\
+    local first, second = [resume(inner, n, 2)], [resume(inner, 3)]\n\
+    yield(#first, #second)\n\
+    local last = [resume(inner)]\n\
+    return #last\n\
+    end)\n\
+    local failing = keep(function() local x <close> = setmetatable({}, {__close = function() end})\n\
+    yield() error('failed') end)\n\
+    local wrapping = keep(function() yield(wrapped(keep(function(...) return ... end), 1, 2)) end)\n\
+    local broken = keep(function() local missing = nil return missing + 1 end)\n\
+    local counts = [resume(outer, 1)]\n\
+    resume(failing)\n\
+    resume(wrapping)\n\
+    resume(broken)\n\
+    return [counts, resume(outer), resume(failing), close(failing), close(wrapping)]";
+
+/// Returns [`state`] with an empty table as its global `all`.
+fn state_with_all() -> Vm {
+    let mut vm = state();
+    assert_eq!(run_in(&mut vm, "global all = {}"), Ok(Vec::new()));
+    vm
+}
+
+#[test]
+fn a_memory_limit_leaves_no_coroutine_half_switched() {
+    let mut vm = state_with_all();
+    let done = run_in(&mut vm, SWITCHES);
+    assert_eq!(done, Ok(vec!["list".to_owned()]));
+    let mut stopped = 0;
+    for extra in (0..).step_by(8) {
+        let mut vm = state_with_all();
+        let chunk = load(&mut vm, SWITCHES);
+        let limit = vm.heap().bytes() + extra;
+        vm.heap_mut()
+            .set_limits(lunite_vm::Limits::default().memory(limit));
+        let results = vm.call(chunk, &[]);
+        vm.heap_mut().set_limits(lunite_vm::Limits::default());
+        vm.heap_mut().release(chunk).expect("a release");
+        // Each coroutine is out of its turn, whichever allocation was the first to be refused, and
+        // the host closes it as any other.
+        let settled = "for i = 0, #all - 1 do\n\
+            local s = status(all[i])\n\
+            if s != 'suspended' and s != 'dead' then return s end\n\
+            close(all[i])\n\
+            if status(all[i]) != 'dead' then return 'not closed' end\n\
+            end\n\
+            return 'settled'";
+        let settled = run_in(&mut vm, settled);
+        assert_eq!(settled, Ok(vec!["settled".to_owned()]), "{extra} bytes");
+        match results {
+            Ok(values) => {
+                assert_eq!(described(&mut vm, values), ["list"], "{extra} bytes");
+                break;
+            }
+            Err(error) => assert_eq!(error, Error::MemoryLimit { limit }, "{extra} bytes"),
+        }
+        stopped += 1;
+    }
+    // Each of the switches had its turn to be stopped.
+    assert!(stopped > 500, "{stopped} limits stopped the script");
+}
+
+#[test]
+fn a_coroutine_that_fails_is_dead_even_if_its_error_has_no_room_on_the_resumer_s_stack() {
+    let mut refused = 0;
+    // The resumer's frame lies above `below` values, and calls `resume_held` in its last register,
+    // so for one of these counts the call takes the last slot that the stack has, and `false` and
+    // the error need a stack twice as large, for which the limit has no room.
+    for below in 1_100..1_160 {
+        let mut vm = state();
+        let co = values_in(&mut vm, "return create(function() error('failed', 0) end)")
+            .expect("a coroutine")[0];
+        let heap = vm.heap_mut();
+        let held = heap
+            .create_native_with_upvalues(resume_held, &[co])
+            .expect("a native function");
+        let chunk = load(
+            &mut vm,
+            "local count, held = ...\n\
+             local function f(...) local a, b, c held() end\n\
+             f(spread(count))",
+        );
+        let limit = vm.heap().bytes() + 25_000;
+        vm.heap_mut()
+            .set_limits(lunite_vm::Limits::default().memory(limit));
+        let results = vm.call(chunk, &[Value::Integer(below), held]);
+        vm.heap_mut().set_limits(lunite_vm::Limits::default());
+        let thread = thread_of(co).expect("a thread");
+        match results {
+            Ok(values) => {
+                assert_eq!(values, [], "{below}");
+                assert_eq!(vm.thread_status(thread), Ok(ThreadStatus::Dead), "{below}");
+            }
+            Err(error) => {
+                assert_eq!(error, Error::MemoryLimit { limit }, "{below}");
+                // Without room for the values below, the coroutine never ran.
+                refused += usize::from(vm.thread_status(thread) == Ok(ThreadStatus::Dead));
+            }
+        }
+        // A coroutine that the error ended keeps it for what closes it.
+        if vm.thread_status(thread) == Ok(ThreadStatus::Dead) {
+            let closed = host_close(&mut vm, thread);
+            assert_eq!(closed, Err("failed".to_owned()), "{below}");
+        }
+    }
+    assert_eq!(refused, 1);
+}
+
+#[test]
+fn a_resume_that_the_memory_limit_stopped_passes_its_values_the_next_time() {
+    let mut passed = 0;
+    for extra in (0..2_000).step_by(8) {
+        let mut vm = state();
+        let made = "local co = create(function(a, b) local c = yield(b, a) return c end)\n\
+            return co, function(...) local a, b, c = resume(...) return a, b, c end";
+        let made = values_in(&mut vm, made).expect("a coroutine");
+        let [co, through] = made[..] else {
+            panic!("two values: {made:?}");
+        };
+        // The function's frame waits while the coroutine runs, in a list that is empty before.
+        let limit = vm.heap().bytes() + extra;
+        vm.heap_mut()
+            .set_limits(lunite_vm::Limits::default().memory(limit));
+        let values = [co, Value::Integer(1), Value::Integer(2)];
+        let first = vm.call(through, &values);
+        vm.heap_mut().set_limits(lunite_vm::Limits::default());
+        let thread = thread_of(co).expect("a thread");
+        let next = host_resume(&mut vm, thread, &values[1..], OnLimit::Stop);
+        match first {
+            // The coroutine waits in its yield for its third value.
+            Ok(values) => {
+                assert_eq!(described(&mut vm, values), ["true", "2", "1"]);
+                assert_eq!(next, "returned 1", "{extra} bytes");
+            }
+            Err(error) => {
+                assert_eq!(error, Error::MemoryLimit { limit }, "{extra} bytes");
+                let dead = "refused: cannot resume dead coroutine";
+                assert!(["yielded 2 1", dead].contains(&next.as_str()), "{next}");
+                passed += usize::from(next == "yielded 2 1");
+            }
+        }
+        for value in [co, through] {
+            vm.heap_mut().release(value).expect("a release");
+        }
+    }
+    assert!(passed > 0, "no limit stopped a resume before it began");
 }
 
 #[test]

@@ -17,12 +17,15 @@
 
 use std::cell::Cell as Place;
 use std::fmt;
+use std::iter;
 use std::num::NonZeroU32;
 use std::rc::Rc;
+use std::slice;
 
 use lunite_bytecode::{Constant, DebugInfo, Prototype, UpvalueDesc};
 
 use crate::meter::charge;
+use crate::string::{ENTRY_CHARGE, string_charge};
 use crate::vm::NativeCall;
 use crate::{Arenas, Error, Handle, Heap, Object, Value};
 
@@ -246,14 +249,13 @@ impl Native {
         self.upvalues().iter().map(Place::get)
     }
 
-    /// Takes the counted references of the native function's upvalues out, leaving `nil` in their
-    /// places, for the function's object being freed: a call that still runs it reads `nil` from
-    /// then on.
-    pub(crate) fn take_references(&self) -> Vec<Value> {
+    /// Takes the counted references of the native function's upvalues out, one at a time, leaving
+    /// `nil` in their places, for the function's object being freed: a call that still runs it
+    /// reads `nil` from then on.
+    pub(crate) fn take_references(&self) -> impl Iterator<Item = Value> + '_ {
         self.upvalues()
             .iter()
             .map(|place| place.replace(Value::Nil))
-            .collect()
     }
 }
 
@@ -285,7 +287,7 @@ impl Object for Cell {
 struct Pending {
     prototype: Prototype,
     children: std::vec::IntoIter<Prototype>,
-    loaded: Vec<Result<Handle, Error>>,
+    loaded: Vec<Handle>,
 }
 
 impl Pending {
@@ -294,15 +296,45 @@ impl Pending {
         let children = std::mem::take(&mut prototype.children).into_iter();
         Self {
             prototype,
+            loaded: Vec::with_capacity(children.len()),
             children,
-            loaded: Vec::new(),
         }
     }
 }
 
-/// Returns the bytes a closure with `cells` cells counts.
-pub(crate) fn closure_charge(cells: usize) -> u64 {
-    Closure::CHARGE.saturating_add(charge(cells, CELL_CHARGE))
+/// Returns the bytes that [`Heap::load`] takes for `root` and every prototype nested in it besides
+/// the lists it takes over from them: what their slots, their constants, and their children count,
+/// and their strings.
+pub(crate) fn load_room(root: &Prototype) -> u64 {
+    let mut room: u64 = 0;
+    // Each entry is the children of a prototype that are still to be counted, so the list is no
+    // longer than the prototypes nest deep.
+    let mut pending = vec![slice::from_ref(root)];
+    while let Some(prototypes) = pending.last_mut() {
+        let Some((prototype, rest)) = prototypes.split_first() else {
+            pending.pop();
+            continue;
+        };
+        *prototypes = rest;
+        let strings = prototype.constants.iter().map(|constant| match constant {
+            Constant::String(bytes) => string_charge(bytes.len()).saturating_add(ENTRY_CHARGE),
+            Constant::Nil | Constant::Boolean(_) | Constant::Integer(_) | Constant::Float(_) => 0,
+        });
+        room = strings
+            .chain([
+                Proto::CHARGE,
+                charge(prototype.constants.len(), CONSTANT_CHARGE),
+                charge(prototype.children.len(), CHILD_CHARGE),
+            ])
+            .fold(room, u64::saturating_add);
+        pending.push(&prototype.children);
+    }
+    room
+}
+
+/// Returns the bytes that a closure's `cells` cells count, on top of its object's charge.
+pub(crate) fn cells_charge(cells: usize) -> u64 {
+    charge(cells, CELL_CHARGE)
 }
 
 impl Heap {
@@ -311,11 +343,14 @@ impl Heap {
     /// string in the heap. It works from a list of its own instead of recursing, so a prototype
     /// nested to any depth takes the same stack.
     ///
+    /// The lists of a prototype's constants and children can't say that the system refused them, so
+    /// the caller asks it for [`load_room`] first.
+    ///
     /// # Errors
     ///
-    /// Returns [`Error::OutOfMemory`] when an allocation fails. The objects made before it stay in
-    /// the heap until it is dropped, as [`Arena::insert`](crate::Arena::insert) leaves an object's
-    /// references when it can't insert it.
+    /// Returns [`Error::MemoryLimit`] when what the prototypes count would pass the memory limit
+    /// after a loop collection, and [`Error::OutOfMemory`] when the system refuses an allocation.
+    /// Nothing of `root` stays in the heap then.
     pub(crate) fn load(&mut self, root: Prototype) -> Result<Handle, Error> {
         let mut parents: Vec<Pending> = Vec::new();
         let mut current = Pending::new(root);
@@ -324,22 +359,32 @@ impl Heap {
                 parents.push(std::mem::replace(&mut current, Pending::new(child)));
                 continue;
             }
-            let loaded = self.insert_proto(current.prototype, current.loaded);
-            match parents.pop() {
-                Some(parent) => {
+            match (
+                self.insert_proto(current.prototype, current.loaded),
+                parents.pop(),
+            ) {
+                (Ok(child), Some(parent)) => {
                     current = parent;
-                    current.loaded.push(loaded);
+                    current.loaded.push(child);
                 }
-                None => return loaded,
+                (Ok(root), None) => return Ok(root),
+                (Err(error), parent) => {
+                    let loaded = parents
+                        .into_iter()
+                        .chain(parent)
+                        .flat_map(|parent| parent.loaded);
+                    return self.let_go_of_code(iter::empty(), loaded).and(Err(error));
+                }
             }
         }
     }
 
-    /// Puts `prototype`, whose children are already in the heap as `children`, in the heap.
+    /// Puts `prototype`, whose children are already in the heap as `children`, in the heap. When it
+    /// can't, it lets go of the children and of the constants that it made.
     fn insert_proto(
         &mut self,
         prototype: Prototype,
-        children: Vec<Result<Handle, Error>>,
+        children: Vec<Handle>,
     ) -> Result<Handle, Error> {
         let Prototype {
             code,
@@ -351,32 +396,49 @@ impl Heap {
             debug,
             ..
         } = prototype;
-        children
-            .into_iter()
-            .collect::<Result<Vec<_>, _>>()
-            .and_then(|children| {
-                constants
-                    .into_iter()
-                    .map(|constant| self.constant(constant))
-                    .collect::<Result<Vec<_>, _>>()
-                    .map(|constants| Proto {
-                        code,
-                        constants,
-                        children,
-                        upvalues,
-                        params,
-                        is_vararg,
-                        max_registers,
-                        debug,
-                        owner: None,
-                    })
-            })
-            .and_then(|proto| {
-                let charge = proto.parts_charge();
-                self.make_room(Proto::CHARGE.saturating_add(charge))
-                    .and_then(|()| self.prototypes.insert(proto, &mut self.meter))
-                    .inspect(|_| self.meter.charge(charge))
-            })
+        let mut proto = Proto {
+            code,
+            // Collecting the constants could reuse their buffer, whose elements are larger.
+            constants: Vec::with_capacity(constants.len()),
+            children,
+            upvalues,
+            params,
+            is_vararg,
+            max_registers,
+            debug,
+            owner: None,
+        };
+        let filled = constants.into_iter().try_for_each(|constant| {
+            self.constant(constant)
+                .map(|value| proto.constants.push(value))
+        });
+        let charge = proto.parts_charge();
+        match filled.and_then(|()| self.make_room_for(|heap| &heap.prototypes, charge)) {
+            Ok(()) => self
+                .prototypes
+                .insert(proto, &mut self.meter)
+                .inspect(|_| self.meter.charge(charge)),
+            Err(error) => self
+                .let_go_of_code(proto.constants.into_iter(), proto.children.into_iter())
+                .and(Err(error)),
+        }
+    }
+
+    /// Releases the counted references to `constants` and to `prototypes`, which a chunk that
+    /// couldn't load leaves, and frees what no other reference holds.
+    pub(crate) fn let_go_of_code(
+        &mut self,
+        constants: impl Iterator<Item = Value>,
+        prototypes: impl Iterator<Item = Handle>,
+    ) -> Result<(), Error> {
+        let mut released = Ok(());
+        for value in constants {
+            released = released.and(self.decrement_value(value, true));
+        }
+        for proto in prototypes {
+            released = released.and(self.prototypes.decrement(proto));
+        }
+        released.and(self.free_pending())
     }
 
     /// Returns `constant` as a value, a counted reference that the caller owns.
@@ -428,22 +490,31 @@ impl Heap {
             return Ok(());
         };
         let main = self.closures.get(handle).map(|closure| closure.proto)?;
-        // It works from a list of its own instead of recursing, as loading a prototype does.
-        let mut pending = vec![main];
-        let mut owned = Ok(());
-        while let Some(handle) = pending.pop() {
-            owned = owned.and(self.prototypes.get_mut(handle).map(|proto| {
+        // It works from a list of its own instead of recursing, as loading a prototype does. Each
+        // entry is a prototype and how many of its children are done, so the list is no longer than
+        // the prototypes nest deep.
+        let mut pending: Vec<(Handle, usize)> = vec![(main, 0)];
+        while let Some((handle, done)) = pending.last_mut() {
+            // Each prototype lives as long as the closure or the prototype that refers to it.
+            let child = self.prototypes.get_mut(*handle).ok().and_then(|proto| {
                 proto.owner = owner;
-                pending.extend(&proto.children);
-            }));
+                proto.children.get(*done).copied()
+            });
+            *done += 1;
+            match child {
+                Some(child) => pending.push((child, 0)),
+                None => {
+                    pending.pop();
+                }
+            }
         }
-        owned
+        Ok(())
     }
 
     /// Returns a new closure of the prototype `proto` with `cells`, taking over the counted
     /// references to both, as a counted reference that the caller owns. A closure counts 48 bytes
-    /// and 8 for each cell, which [`closure_charge`] gives, and which the caller makes room for
-    /// first, since the references would stay counted if the closure were refused.
+    /// and 8 for each cell, for which the caller makes room first, since the references would stay
+    /// counted if the closure were refused.
     pub(crate) fn create_closure(
         &mut self,
         proto: Handle,
@@ -579,7 +650,7 @@ impl Heap {
     ) -> Result<Value, Error> {
         let len = upvalues.len();
         let mut places = Vec::new();
-        self.make_room(Native::CHARGE.saturating_add(charge(len, NATIVE_UPVALUE_CHARGE)))
+        self.make_room_for(|heap| &heap.natives, charge(len, NATIVE_UPVALUE_CHARGE))
             .and_then(|()| places.try_reserve_exact(len).map_err(Error::from))
             .and_then(|()| {
                 places.resize_with(len, || Place::new(Value::Nil));
@@ -655,7 +726,7 @@ impl Heap {
     /// Returns a new native function that runs `callable`, as a counted reference that the caller
     /// owns.
     fn new_native(&mut self, callable: Callable) -> Result<Value, Error> {
-        self.make_room(Native::CHARGE)
+        self.make_room_for(|heap| &heap.natives, 0)
             .and_then(|()| {
                 self.natives.insert(
                     Native {

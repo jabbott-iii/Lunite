@@ -15,6 +15,7 @@ use crate::arguments::{check_any, opt_integer, raise};
 use crate::base::push_copy;
 use crate::collection::{
     built, check_list, check_tuple, constructor_values, length, list_of, open_collection,
+    values_buffer,
 };
 use crate::string::{clamp, integer};
 
@@ -151,16 +152,6 @@ fn element(heap: &Heap, sequence: Handle, at: usize) -> Option<Value> {
         .and_then(|values| values.get(at).copied())
 }
 
-/// Returns the elements from `start` to `stop - 1` of the list or the tuple `sequence` names, none
-/// when `start` isn't before `stop`.
-pub(crate) fn elements_in(heap: &Heap, sequence: Handle, start: usize, stop: usize) -> Vec<Value> {
-    heap.elements(sequence)
-        .ok()
-        .and_then(|values| values.get(start..stop))
-        .unwrap_or_default()
-        .to_vec()
-}
-
 /// Returns whether `element` equals `wanted`, as `==` finds it, after counting a work unit. The
 /// element is held while an `__eq` it calls runs, which may take it out of its collection.
 fn matches(call: &mut NativeCall<'_>, element: Value, wanted: Value) -> Result<bool, Error> {
@@ -239,10 +230,14 @@ pub(crate) fn copy_of(
     start: usize,
     stop: usize,
 ) -> Result<(), Error> {
-    let values = elements_in(call.heap(), sequence, start, stop);
-    call.heap()
-        .spend(values.len())
-        .and_then(|()| kind.build(call.heap(), &values))
+    let heap = call.heap();
+    values_buffer(heap, stop.saturating_sub(start))
+        .and_then(|mut values| {
+            let copied = heap.elements(sequence).ok();
+            let copied = copied.and_then(|elements| elements.get(start..stop));
+            values.extend_from_slice(copied.unwrap_or_default());
+            kind.build(heap, &values)
+        })
         .and_then(|copy| call.push(copy))
 }
 
@@ -250,13 +245,14 @@ pub(crate) fn copy_of(
 /// `too many results to unpack` when the stack has no room for them.
 pub(crate) fn unpack(call: &mut NativeCall<'_>, kind: Kind) -> Result<(), Error> {
     let (sequence, start, stop) = range(call, kind, 2)?;
-    let values = elements_in(call.heap(), sequence, start, stop);
-    if !call.can_push(values.len()) {
+    let count = stop.saturating_sub(start);
+    if !call.can_push(count) {
         return Err(raise(call, b"too many results to unpack"));
     }
-    call.heap().spend(values.len()).and_then(|()| {
-        values
-            .into_iter()
-            .try_for_each(|value| push_copy(call, value))
+    call.heap().spend(count).and_then(|()| {
+        (start..stop).try_for_each(|at| {
+            let unpacked = element(call.heap(), sequence, at).unwrap_or_default();
+            push_copy(call, unpacked)
+        })
     })
 }

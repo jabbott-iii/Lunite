@@ -9,9 +9,13 @@
 //! and the same source counts the same bytes on every target. The count never comes from what the
 //! allocator returns, as the heap's count doesn't (ADR-0021: bytes counted alike on all targets).
 //!
-//! A refusal sticks: once the meter has refused a charge, it refuses every later one, and the
-//! functions here add nothing more to any list. So the part that reads the source can finish its
-//! step without checking after each push, and check the meter once, at a point of its own.
+//! A refusal sticks: once the meter has refused a charge, or the system an allocation, the meter
+//! refuses every later charge, and the functions here add nothing more to any list. So the part
+//! that reads the source can finish its step without checking after each push, and check the meter
+//! once, at a point of its own.
+
+use std::collections::TryReserveError;
+use std::hint;
 
 use crate::compact::{
     AttName, Branch, Comparison, Expr, ExprId, FStringPart, Function, Name, Stat, StatId,
@@ -22,18 +26,33 @@ use crate::{Error, Event, Habit, LexError, NodeKind, ParseError, Token, Trivia};
 /// The capacity a list takes when it first grows by doubling, as the heap's buffers do.
 const MIN_CAPACITY: usize = 4;
 
+/// The bytes that the small allocations of one error take at most, besides its copies of the
+/// source's text: the error's own box, its habit's, and its place in the list of errors when that
+/// is short.
+const ERROR_PARTS: usize = 1_024;
+
+/// Why a [`Meter`] refuses every charge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Refusal {
+    /// A charge would have passed the budget.
+    OverBudget,
+    /// The system refused an allocation.
+    OutOfMemory,
+}
+
 /// Counts the bytes that reading a source holds, against a budget.
 ///
 /// A charge that would take the count past the budget is refused, and so is every charge after
-/// it, so the count never passes the budget.
+/// it, so the count never passes the budget. Every charge after an allocation that the system
+/// refused is refused too.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Meter {
     /// The bytes counted.
     bytes: u64,
     /// The most bytes the count may reach.
     budget: u64,
-    /// Whether the meter has refused a charge.
-    over: bool,
+    /// Why the meter refuses every charge, or `None` while it refuses none.
+    refusal: Option<Refusal>,
 }
 
 impl Meter {
@@ -43,7 +62,11 @@ impl Meter {
         Self {
             bytes,
             budget,
-            over: bytes > budget,
+            refusal: if bytes > budget {
+                Some(Refusal::OverBudget)
+            } else {
+                None
+            },
         }
     }
 
@@ -57,21 +80,46 @@ impl Meter {
         self.budget
     }
 
-    /// Returns whether the meter has refused a charge.
-    pub(crate) const fn is_over(&self) -> bool {
-        self.over
+    /// Returns whether the meter has refused a charge, or the system an allocation.
+    pub(crate) const fn has_refused(&self) -> bool {
+        self.refusal.is_some()
     }
 
     /// Adds `bytes` to the count and returns `true`, or, when the count would pass the budget or
-    /// the meter has refused a charge before, counts nothing and returns `false`.
+    /// the meter or the system has refused before, counts nothing and returns `false`.
     pub(crate) const fn charge(&mut self, bytes: u64) -> bool {
+        if self.has_refused() {
+            return false;
+        }
         let total = self.bytes.saturating_add(bytes);
-        if self.over || total > self.budget {
-            self.over = true;
+        if total > self.budget {
+            self.refusal = Some(Refusal::OverBudget);
             return false;
         }
         self.bytes = total;
         true
+    }
+
+    /// Returns whether the system gave the memory that `reserved` says was asked for, and refuses
+    /// every charge from now on if it didn't.
+    fn given(&mut self, reserved: Result<(), TryReserveError>) -> bool {
+        if reserved.is_err() {
+            self.refusal = Some(Refusal::OutOfMemory);
+        }
+        reserved.is_ok()
+    }
+
+    /// Returns whether an error can take a copy of `len` bytes of the source, and the small
+    /// allocations that come with one, none of which can say that the system refused it. It asks
+    /// the system for all of them at once and gives them back, so that they find room, and refuses
+    /// every charge from now on if the system refuses. It charges nothing: the error's own charge
+    /// comes when it goes in its list.
+    pub(crate) fn has_room_for_error(&mut self, len: usize) -> bool {
+        let mut whole: Vec<u8> = Vec::new();
+        let asked = whole.try_reserve_exact(len.saturating_add(ERROR_PARTS));
+        // The compiler may leave out an allocation that nothing looks at.
+        hint::black_box(&whole);
+        !self.has_refused() && self.given(asked)
     }
 
     /// Takes `bytes` off the count, for memory given back.
@@ -79,14 +127,15 @@ impl Meter {
         self.bytes = self.bytes.saturating_sub(bytes);
     }
 
-    /// Returns [`Error::OverBudget`] if the meter has refused a charge.
+    /// Returns [`Error::OverBudget`] if the meter has refused a charge, or [`Error::OutOfMemory`]
+    /// if the system refused an allocation first.
     pub(crate) const fn check(&self) -> Result<(), Error> {
-        if self.over {
-            Err(Error::OverBudget {
+        match self.refusal {
+            None => Ok(()),
+            Some(Refusal::OverBudget) => Err(Error::OverBudget {
                 budget: self.budget,
-            })
-        } else {
-            Ok(())
+            }),
+            Some(Refusal::OutOfMemory) => Err(Error::OutOfMemory),
         }
     }
 }
@@ -146,15 +195,15 @@ impl Growth {
 ///
 /// A list without the room grows as `growth` says, or to just the elements it must hold when that
 /// is more, and reserves exactly that capacity. The meter is charged for each element of capacity
-/// added first, and when it refuses, or has refused before, the list is left as it is, and this
-/// returns `false`.
+/// added first, and when it refuses, or has refused before, or the system refuses the memory, the
+/// list is left as it is, and this returns `false`.
 pub(crate) fn make_room<T: Charged>(
     list: &mut Vec<T>,
     additional: usize,
     growth: Growth,
     meter: &mut Meter,
 ) -> bool {
-    if meter.is_over() {
+    if meter.has_refused() {
         return false;
     }
     let capacity = list.capacity();
@@ -163,11 +212,8 @@ pub(crate) fn make_room<T: Charged>(
         return true;
     }
     let target = growth.grown(capacity).max(needed);
-    if !meter.charge(charge_of::<T>(target - capacity)) {
-        return false;
-    }
-    list.reserve_exact(target - list.len());
-    true
+    meter.charge(charge_of::<T>(target - capacity))
+        && meter.given(list.try_reserve_exact(target - list.len()))
 }
 
 /// Appends `item` to `list`, which grows as `growth` says when it is full, and returns whether it
@@ -296,7 +342,8 @@ mod tests {
     #[test]
     fn starts_over_its_budget_when_an_earlier_step_holds_more() {
         let meter = Meter::new(21, 20);
-        assert!(meter.is_over());
+        assert!(meter.has_refused());
+        assert_eq!(meter.check(), Err(Error::OverBudget { budget: 20 }));
         assert_eq!(meter.budget(), 20);
     }
 
@@ -355,6 +402,35 @@ mod tests {
         let mut roomy: Vec<u32> = Vec::with_capacity(4);
         assert!(!push(&mut roomy, 1, Growth::Double, &mut meter));
         assert!(roomy.is_empty());
+    }
+
+    #[test]
+    fn leaves_a_list_as_it_is_when_the_system_refuses_and_refuses_every_charge_after_it() {
+        let mut meter = Meter::new(0, u64::MAX);
+        let mut list: Vec<u8> = vec![1];
+        // No system has this many bytes.
+        let most = isize::MAX.unsigned_abs() - 1;
+        assert!(!make_room(&mut list, most, Growth::Exact, &mut meter));
+        assert_eq!((list.as_slice(), list.capacity()), (&[1][..], 1));
+        assert!(meter.has_refused());
+        assert_eq!(meter.check(), Err(Error::OutOfMemory));
+        assert!(!meter.charge(1), "a refusal sticks");
+        assert!(!push(&mut list, 2, Growth::Double, &mut meter));
+        assert_eq!(meter.check(), Err(Error::OutOfMemory));
+    }
+
+    #[test]
+    fn finds_room_for_an_error_only_while_nothing_was_refused() {
+        let mut meter = Meter::new(0, 0);
+        assert!(meter.has_room_for_error(100));
+        assert_eq!((meter.bytes(), meter.check()), (0, Ok(())));
+        assert!(!meter.has_room_for_error(isize::MAX.unsigned_abs()));
+        assert_eq!(meter.check(), Err(Error::OutOfMemory));
+        assert!(!meter.has_room_for_error(100), "a refusal sticks");
+
+        let mut over = Meter::new(1, 0);
+        assert!(!over.has_room_for_error(0));
+        assert_eq!(over.check(), Err(Error::OverBudget { budget: 0 }));
     }
 
     #[test]

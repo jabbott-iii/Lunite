@@ -20,7 +20,7 @@ use super::{
     Conversion, Expr, ExprId, ExprKind, FStringField, FStringPart, Function, FunctionId, List,
     Name, Stat, StatId, StatKind, TableField, Target, TargetKind, UnaryOp, Vararg,
 };
-use crate::budget::{Charged, Growth, Meter, charge_of, events_charge, make_room, push, release};
+use crate::budget::{Charged, Growth, Meter, events_charge, make_room, push, release};
 use crate::lexer::{Quoting, fstring_text_value, index, string_value};
 use crate::{
     Error, Event, Lexed, NodeKind, Number, SourceId, Span, Token, TokenKind, numeral_value,
@@ -44,13 +44,11 @@ pub(super) fn build(source: &[u8], lexed: &Lexed, events: &[Event]) -> Result<Co
     if !lexed.errors().is_empty() {
         return Err(Error::SourceHasErrors);
     }
-    // The tokens and the events are held while the tree is built, and the tree keeps a copy of
-    // the line map.
-    let held = lexed.charge().saturating_add(events_charge(events));
-    let mut meter = Meter::new(held, lexed.budget());
-    meter.charge(charge_of::<u32>(lexed.lines().line_count()));
-    meter.check()?;
-    let mut builder = Builder::new(source, lexed, meter);
+    // The tokens and the events are held while the tree is built.
+    let events_held = events_charge(events);
+    let held = lexed.charge().saturating_add(events_held);
+    let mut builder = Builder::new(source, lexed, Meter::new(held, lexed.budget()));
+    builder.meter.check()?;
     builder.reserve(events);
     builder.meter.check()?;
     for (at, event) in events.iter().enumerate() {
@@ -62,7 +60,10 @@ pub(super) fn build(source: &[u8], lexed: &Lexed, events: &[Event]) -> Result<Co
         builder.meter.check()?;
         stepped?;
     }
-    builder.into_tree()
+    builder.into_tree().map(|mut tree| {
+        tree.charge = tree.charge.saturating_sub(events_held);
+        tree
+    })
 }
 
 /// The builder's state: the tree so far, the nodes that are open, and their items.
@@ -348,9 +349,8 @@ enum Trailing {
 
 impl<'s> Builder<'s> {
     /// Returns a builder for `source`, whose tokens are `lexed`, with nothing read, which charges
-    /// its lists to `meter`. The meter must hold the charge of the copy of the line map the tree
-    /// keeps.
-    fn new(source: &'s [u8], lexed: &'s Lexed, meter: Meter) -> Self {
+    /// its lists to `meter`, the copy of the line map that the tree keeps first.
+    fn new(source: &'s [u8], lexed: &'s Lexed, mut meter: Meter) -> Self {
         let tokens = lexed.tokens();
         // The last token is always `Eof`, and every token names the same source.
         let id = tokens
@@ -363,7 +363,7 @@ impl<'s> Builder<'s> {
                 start: 0,
                 end: 0,
             },
-            lines: lexed.lines().clone(),
+            lines: lexed.lines().copied(&mut meter),
             stats: Vec::new(),
             exprs: Vec::new(),
             functions: Vec::new(),
@@ -377,6 +377,7 @@ impl<'s> Builder<'s> {
             fields: Vec::new(),
             comparisons: Vec::new(),
             parts: Vec::new(),
+            charge: 0,
         };
         Self {
             source,
@@ -657,8 +658,9 @@ impl<'s> Builder<'s> {
         Ok(())
     }
 
-    /// Returns the tree, once the events have closed the root. The root is a chunk, whose last
-    /// token is `Eof`, the source's last, so every token is named once it is closed.
+    /// Returns the tree, once the events have closed the root, with everything that the meter
+    /// counts but the builder's own lists as its charge. The root is a chunk, whose last token is
+    /// `Eof`, the source's last, so every token is named once it is closed.
     fn into_tree(mut self) -> Result<CompactTree, Error> {
         if !self.open.is_empty() {
             return Err(Error::EventsEndEarly);
@@ -669,6 +671,10 @@ impl<'s> Builder<'s> {
         };
         self.tree.block = block;
         self.tree.eof = eof;
+        release(self.open, &mut self.meter);
+        release(self.items, &mut self.meter);
+        release(self.statements, &mut self.meter);
+        self.tree.charge = self.meter.bytes();
         Ok(self.tree)
     }
 }

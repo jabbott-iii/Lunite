@@ -5,6 +5,7 @@
 //! the lexer's tokens, the trees' nodes, and the diagnostics that every tool reports.
 
 use crate::Error;
+use crate::budget::{Growth, Meter, make_room};
 
 /// The length of the longest source, in bytes, that this crate accepts: `u32::MAX - 1`, which
 /// is 4,294,967,294.
@@ -90,10 +91,14 @@ impl LineMap {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::SourceTooLong`] if `source` is longer than [`MAX_SOURCE_LEN`] bytes.
+    /// Returns [`Error::SourceTooLong`] if `source` is longer than [`MAX_SOURCE_LEN`] bytes, and
+    /// [`Error::OutOfMemory`] when the system refuses the memory for the map.
     pub fn new(source: &[u8]) -> Result<Self, Error> {
-        let len = checked_len(source.len(), MAX_SOURCE_LEN)?;
-        Ok(Self::counting_from(source, 0, len, count_lines(source, 0)))
+        checked_len(source.len(), MAX_SOURCE_LEN).and_then(|len| {
+            let mut meter = Meter::new(0, u64::MAX);
+            let lines = Self::counting_from(source, 0, len, &mut meter);
+            meter.check().map(|()| lines)
+        })
     }
 
     /// Builds the line map of `source`, whose length `len` [`checked_len`] gave, as
@@ -104,18 +109,28 @@ impl LineMap {
     /// its first `\n`, were empty, so a lone `\r` in it ends no line. The lexer builds the line
     /// map of such a file with `from` at that `\n`. `from` past the end counts no line breaks.
     ///
-    /// `lines` must be what [`count_lines`] gives for `source` and `from`: the map holds exactly
-    /// that many line starts, so the lexer can charge them before they are allocated.
-    pub(crate) fn counting_from(source: &[u8], from: usize, len: u32, lines: usize) -> Self {
-        let mut starts = Vec::with_capacity(lines);
-        starts.push(0);
-        starts.extend(line_breaks(source, from, len));
+    /// The list of line starts is charged to `meter` before it is made, at exactly its length. When
+    /// the meter or the system refuses it, the map is empty, and means nothing.
+    pub(crate) fn counting_from(source: &[u8], from: usize, len: u32, meter: &mut Meter) -> Self {
+        let mut starts = Vec::new();
+        if make_room(&mut starts, count_lines(source, from), Growth::Exact, meter) {
+            starts.push(0);
+            starts.extend(line_breaks(source, from, len));
+        }
         Self { starts, len }
     }
 
-    /// Returns the number of lines, which is the number of line starts the map holds.
-    pub(crate) fn line_count(&self) -> usize {
-        self.starts.len()
+    /// Returns a copy of the map, whose list is charged to `meter` before it is made, or an empty
+    /// one, which means nothing, when the meter or the system refuses it.
+    pub(crate) fn copied(&self, meter: &mut Meter) -> Self {
+        let mut starts = Vec::new();
+        if make_room(&mut starts, self.starts.len(), Growth::Exact, meter) {
+            starts.extend_from_slice(&self.starts);
+        }
+        Self {
+            starts,
+            len: self.len,
+        }
     }
 
     /// Returns the line and the column of the byte at `offset`, both counted from 1, with the
@@ -151,7 +166,7 @@ pub(crate) fn checked_len(len: usize, limit: u32) -> Result<u32, Error> {
 
 /// Returns the number of lines of `source`, counting only the line breaks that start at offset
 /// `from` or after it, as [`LineMap::counting_from`] counts them.
-pub(crate) fn count_lines(source: &[u8], from: usize) -> usize {
+fn count_lines(source: &[u8], from: usize) -> usize {
     line_breaks(source, from, 0).count().saturating_add(1)
 }
 

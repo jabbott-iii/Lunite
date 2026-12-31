@@ -97,6 +97,31 @@ library). Four rules hold in every library:
   slice, because they count with `NativeCall::spend`. Those that counted before count with
   `Heap::spend`, which ends the task ([`sandbox.md`](sandbox.md#tasks-that-pause)).
 
+## Memory
+
+The state counts a function's result, as it counts every object, but not the buffers that the
+function fills while it works. A script decides how long most of them are, so a function checks them
+against the memory limit itself. M3.2 to M3.15 built that for the functions that build long strings
+or move many values, and M18.7 for the rest (ADR-0109: a state's process takes at most 3 times its
+memory limit). Four rules hold in every library:
+
+- A function makes room for a buffer before it fills it, and holds the buffer while a script's code
+  runs, as [`memory.md`](memory.md#what-the-memory-limit-counts) describes. So `gsub` holds its
+  result while a replacement function runs, `load` the pieces read so far while its reader runs,
+  `sort` its buffers to the end, and `require` the message of the files it tried while a searcher
+  runs.
+- A function copies a string only when it needs to change it or to keep it across a call. `print`
+  and `io.write` write one from where the heap holds it, and a result of more than 40 bytes takes
+  over the buffer it was built in.
+- A name that goes to the system, such as a file's or a command's, needs room for 8 copies of it,
+  and a name that goes to a host's resolver of script crates for 24. The calls make copies of their
+  own, which can't report that the system refused them.
+- An error's message needs room too. When a long one has none, the call raises the limit's error in
+  its place.
+
+What the system keeps for an open file isn't counted, nor are the file's buffers of at most 4,096
+bytes each. The system limits how many files a process can open.
+
 ## Positions and ranges
 
 A position counts from 0, and a negative position counts back from the end, with -1 the last. A
@@ -474,7 +499,8 @@ code settled what the design left open:
 - `io.tmpfile` and `os.tmpname` make a file named `lua_` and six letters and digits, as `mkstemp`
   names one, in the system's directory for temporary files, drawn from `Heap::make_seed`.
   `io.tmpfile` removes its name at once, and `os.tmpname` raises
-  `unable to generate a unique filename` after 100 names that files already have.
+  `unable to generate a unique filename` after 100 names that files already have. Since M18.7,
+  `os.tmpname` removes its file again when the file's name has no room under the memory limit.
 - `loadfile` and `dofile` read a chunk as `luaL_loadfilex` does: past a byte order mark and a first
   line that starts with `#`, which keeps the lines' numbers, and past that line's line feed when a
   precompiled chunk follows it, at most the state's source length, and named after the file, or
@@ -1147,6 +1173,11 @@ The `#` keeps an ID from reading as a number or as an address.
   library function whose work grows with its arguments on large data under a small limit, lists the
   functions whose work doesn't grow, and fails when a function of any library is in neither group;
   and the tests above check the units that M18.6 added.
+- [Memory](#memory), since M18.7: `crates/lunite/tests/memory_limits.rs` runs every library function
+  whose work grows with its arguments under many memory limits, and
+  `crates/lunite/tests/process_memory.rs` measures the memory of a process that runs them, as
+  [`sandbox.md`](sandbox.md#tests) describes for its invariants 12 and 13.
+  `crates/stdlib/tests/os.rs` checks that `os.tmpname` leaves no file whose name has no room.
 - Invariant 3: the allowlist test in `hostile_sandbox.rs`.
 - Invariant 4: a property test on generated bit patterns, including every class of special value.
   Built in M3.4 as `crates/stdlib/tests/format.rs`: 20,000 floats made from random bits, subnormal

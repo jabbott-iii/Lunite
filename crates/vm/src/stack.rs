@@ -78,8 +78,8 @@ impl Stack {
     ///
     /// Returns [`Error::StackOverflow`] when `len` is more than 1,000,000, and from then on lets
     /// the stack hold 200 slots more, until [`Stack::recover`]; past those it returns
-    /// [`Error::ErrorInErrorHandling`]. Returns [`Error::OutOfMemory`] when the system refuses the
-    /// allocation.
+    /// [`Error::ErrorInErrorHandling`]. Returns [`Error::MemoryLimit`] when the slots would pass
+    /// the memory limit, and [`Error::OutOfMemory`] when the system refuses them.
     pub(crate) fn ensure(&mut self, len: usize, meter: &mut Meter) -> Result<(), Error> {
         if len <= self.slots.len() {
             return Ok(());

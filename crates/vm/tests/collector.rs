@@ -746,6 +746,103 @@ fn an_ephemeron_entry_whose_key_and_value_a_collection_frees_goes_with_them() {
     assert!(heap.bytes() < entries);
 }
 
+/// Returns the bytes that `heap` counts once `count` weak tables came and went: the names of the
+/// metatables' events, and the list of weak tables.
+fn after_weak_tables(heap: &mut Heap, count: usize) -> u64 {
+    let tables: Vec<Handle> = (0..count).map(|_| weak_table(heap, b"k")).collect();
+    for table in tables {
+        heap.release(Value::Table(table)).expect("a release");
+    }
+    heap.collect().expect("a collection");
+    heap.bytes()
+}
+
+#[test]
+fn an_ephemeron_table_that_is_its_own_key_keeps_the_value_while_something_reaches_it() {
+    let mut heap = Heap::with_seed(11);
+    let empty = after_weak_tables(&mut heap, 1);
+    let own = weak_table(&mut heap, b"k");
+    let value = table(&mut heap);
+    set_field(&mut heap, value, b"table", Value::Table(own));
+    heap.table_set(own, Value::Table(own), Value::Table(value))
+        .expect("a store");
+    heap.release(Value::Table(value)).expect("a release");
+    let both = |heap: &Heap| [own, value].map(|handle| alive(heap, handle));
+    heap.collect().expect("a collection");
+    assert_eq!(both(&heap), [true, true]);
+    // The value refers to the table, and the table to the value for as long as it lives itself.
+    heap.release(Value::Table(own)).expect("a release");
+    assert_eq!(both(&heap), [true, true]);
+    heap.collect().expect("a collection");
+    assert_eq!(both(&heap), [false, false]);
+    assert_eq!(heap.bytes(), empty);
+}
+
+#[test]
+fn a_key_of_several_ephemeron_tables_keeps_its_value_while_one_of_them_lives() {
+    let mut heap = Heap::with_seed(12);
+    let [first, second] = [(); 2].map(|()| weak_table(&mut heap, b"k"));
+    // Only a collection frees the first table, since it holds itself under a key that is no object.
+    named_loop(&mut heap, first);
+    let (key, value) = (table(&mut heap), table(&mut heap));
+    set_field(&mut heap, value, b"key", Value::Table(key));
+    for ephemerons in [first, second] {
+        heap.table_set(ephemerons, Value::Table(key), Value::Table(value))
+            .expect("a store");
+    }
+    heap.release(Value::Table(value)).expect("a release");
+    let all = |heap: &Heap| [first, second, key, value].map(|handle| alive(heap, handle));
+    heap.collect().expect("a collection");
+    assert_eq!(all(&heap), [true; 4]);
+    heap.release(Value::Table(first)).expect("a release");
+    heap.collect().expect("a collection");
+    assert_eq!(all(&heap), [false, true, true, true]);
+    // Now the value keeps its key, and the table the value only as long as the key lives.
+    heap.release(Value::Table(key)).expect("a release");
+    heap.collect().expect("a collection");
+    assert_eq!(all(&heap), [false, true, false, false]);
+    assert_eq!(heap.table_entries(second), Ok(0));
+}
+
+#[test]
+fn a_loop_of_ephemeron_tables_through_each_other_s_keys_is_freed_whole() {
+    let mut heap = Heap::with_seed(13);
+    let empty = after_weak_tables(&mut heap, 5);
+    // Table n maps key n to key n + 1, and every key holds every table.
+    let tables = [(); 5].map(|()| weak_table(&mut heap, b"k"));
+    let keys = [(); 5].map(|()| table(&mut heap));
+    for n in 0..5 {
+        heap.table_set(
+            tables[n],
+            Value::Table(keys[n]),
+            Value::Table(keys[(n + 1) % 5]),
+        )
+        .expect("a store");
+        for (held, name) in tables.iter().zip([b"a", b"b", b"c", b"d", b"e"]) {
+            set_field(&mut heap, keys[n], name, Value::Table(*held));
+        }
+    }
+    let live = |heap: &Heap| {
+        tables
+            .into_iter()
+            .chain(keys)
+            .filter(|&handle| alive(heap, handle))
+            .count()
+    };
+    for handle in tables {
+        heap.release(Value::Table(handle)).expect("a release");
+    }
+    for &handle in &keys[1..] {
+        heap.release(Value::Table(handle)).expect("a release");
+    }
+    // One key keeps the tables, which pass on from each key to the next.
+    heap.collect().expect("a collection");
+    assert_eq!(live(&heap), 10);
+    heap.release(Value::Table(keys[0])).expect("a release");
+    heap.collect().expect("a collection");
+    assert_eq!((live(&heap), heap.bytes()), (0, empty));
+}
+
 #[test]
 fn a_full_list_of_candidates_drops_the_freed_ones_before_it_grows() {
     let mut heap = Heap::with_seed(9);
@@ -841,6 +938,91 @@ fn a_finalized_table_keeps_what_it_reaches_until_the_collection_after_its_finali
         ),
     );
     assert_eq!(said(), ["finalize parent child", "entries 1", "entries 0"]);
+}
+
+#[test]
+fn garbage_that_refers_to_a_finalized_table_is_freed_at_once_and_the_table_later() {
+    let mut vm = state();
+    vm.heap_mut().set_automatic(false);
+    run(
+        &mut vm,
+        &format!(
+            "{FINALIZE}
+             local function make()
+               local kept = setmetatable({{name = 'kept'}}, gc)
+               kept.self = kept
+               -- Nothing that the finalizer reaches refers to this one.
+               local loop = {{name = 'loop', first = kept, second = kept}}
+               loop.self = loop
+             end
+             make()
+             collect()
+             collect()"
+        ),
+    );
+    assert_eq!(said(), ["finalize kept nil"]);
+    let freed: Vec<usize> = vm
+        .heap()
+        .collections()
+        .iter()
+        .map(|collection| collection.freed.len())
+        .collect();
+    assert_eq!(freed, [1, 1]);
+}
+
+#[test]
+fn a_finalized_table_and_what_it_alone_reaches_leave_the_weak_values_under_every_key() {
+    let mut vm = state();
+    vm.heap_mut().set_automatic(false);
+    run(
+        &mut vm,
+        "global weak = setmetatable({}, {__mode = 'v'})
+         global both = setmetatable({}, {__mode = 'kv'})
+         global shared = {name = 'shared'}
+         local gc = {__gc = function(o)
+           say('in', weak[0], weak.parent, weak[o.key], weak.child, both[o.child], entries(both))
+           say('still', weak[1].name, weak.shared.name)
+         end}
+         local function make()
+           local parent = setmetatable({}, gc)
+           parent.child, parent.shared, parent.key = {parent = parent}, shared, {}
+           weak[0], weak[1] = parent, shared
+           weak.parent, weak.child, weak.shared = parent, parent.child, shared
+           weak[parent.key], both[parent.child] = parent, parent
+         end
+         make()
+         say('before', entries(weak), entries(both))
+         collect()
+         say('after', entries(weak), entries(both))",
+    );
+    assert_eq!(
+        said(),
+        [
+            "before 6 1",
+            "in nil nil nil nil nil 0",
+            "still shared shared",
+            "after 2 0"
+        ]
+    );
+}
+
+#[test]
+fn a_freed_weak_table_keeps_no_finalizer_from_running_or_its_object_in_the_weak_values() {
+    // The list of weak tables keeps a freed one until it is full or a collection runs, so the
+    // finalizer runs while the list holds the first table, which is gone, and the second.
+    let mut vm = state();
+    run(
+        &mut vm,
+        "local function weak() return setmetatable({}, {__mode = 'v'}) end\n\
+         weak()\n\
+         local kept = weak()\n\
+         local function make()\n\
+         kept.object = setmetatable({}, {__gc = function() say('finalized') say(kept.object) end})\n\
+         end\n\
+         make()\n\
+         say('the end')",
+    );
+    assert_eq!(said(), ["finalized", "nil", "the end"]);
 }
 
 #[test]

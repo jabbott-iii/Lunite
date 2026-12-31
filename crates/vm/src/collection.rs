@@ -14,6 +14,7 @@ use std::hash::{BuildHasherDefault, DefaultHasher};
 use std::mem;
 
 use crate::arena::Arena;
+use crate::hash::Stream;
 use crate::meter::{self, Meter};
 use crate::number;
 use crate::string::Strings;
@@ -357,8 +358,8 @@ impl Heap {
     /// [`Heap::create_list`] makes it, without a loop collection.
     fn new_list(&mut self, capacity: usize) -> Result<Handle, Error> {
         let mut values = Vec::new();
-        self.meter
-            .admit(Sequence::CHARGE.saturating_add(meter::charge(capacity, ELEMENT_CHARGE)))
+        self.sequences
+            .admit(meter::charge(capacity, ELEMENT_CHARGE), &self.meter)
             .and_then(|()| values.try_reserve_exact(capacity).map_err(Error::from))
             .and_then(|()| {
                 // The buffer holds no value yet, so an arena that refuses it leaves nothing counted.
@@ -401,8 +402,8 @@ impl Heap {
         source: impl Fn(&Self, usize) -> Value,
         kind: fn(Handle) -> Value,
     ) -> Result<Value, Error> {
-        self.meter
-            .admit(Sequence::CHARGE.saturating_add(meter::charge(count, ELEMENT_CHARGE)))
+        self.sequences
+            .admit(meter::charge(count, ELEMENT_CHARGE), &self.meter)
             .and_then(|()| {
                 self.sequences
                     .insert(Sequence::default(), &mut self.meter)
@@ -923,44 +924,37 @@ impl Heap {
     fn work_out_hash(&mut self, tuple: Handle, level: usize) -> Result<(u64, u8), Error> {
         let len = self.len_of(tuple);
         self.work.add(value_units(len) + usize::from(level > 1));
-        let mut bytes = Vec::new();
-        bytes
-            .try_reserve_exact(len.saturating_mul(9))
-            .map_err(Error::from)
+        let mut hash = Stream::new(self.key);
+        let mut depth = 1;
+        let mut found = Ok(());
+        for index in 0..len {
+            let value = self.value_at(tuple, index);
+            found = found.and_then(|()| match value {
+                Value::List(_) | Value::Set(_) => Err(Error::Unhashable(value.type_name())),
+                Value::Tuple(inner) => self.hash_tuple(inner, level + 1).map(|(_, inner)| {
+                    depth = depth.max(usize::from(inner) + 1);
+                }),
+                _ => Ok(()),
+            });
+            let (tag, word) = element_word(
+                value,
+                &self.sequences,
+                &mut self.strings,
+                self.key,
+                &mut self.work,
+            );
+            hash.write(tag, word);
+        }
+        // A depth of 0 means the hash isn't worked out, and a tuple's depth is at least 1.
+        found
             .and_then(|()| {
-                let mut depth = 1;
-                let mut found = Ok(());
-                for index in 0..len {
-                    let value = self.value_at(tuple, index);
-                    found = found.and_then(|()| match value {
-                        Value::List(_) | Value::Set(_) => Err(Error::Unhashable(value.type_name())),
-                        Value::Tuple(inner) => {
-                            self.hash_tuple(inner, level + 1).map(|(_, inner)| {
-                                depth = depth.max(usize::from(inner) + 1);
-                            })
-                        }
-                        _ => Ok(()),
-                    });
-                    let (tag, word) = element_word(
-                        value,
-                        &self.sequences,
-                        &mut self.strings,
-                        self.key,
-                        &mut self.work,
-                    );
-                    bytes.push(tag);
-                    bytes.extend_from_slice(&word.to_le_bytes());
-                }
-                // A depth of 0 means the hash isn't worked out, and a tuple's depth is at least 1.
-                found.and_then(|()| {
-                    u8::try_from(depth)
-                        .ok()
-                        .filter(|&depth| usize::from(depth) <= MAX_DEPTH)
-                        .ok_or(Error::CStackOverflow)
-                })
+                u8::try_from(depth)
+                    .ok()
+                    .filter(|&depth| usize::from(depth) <= MAX_DEPTH)
+                    .ok_or(Error::CStackOverflow)
             })
             .and_then(|depth| {
-                let hash = self.key.hash(&bytes);
+                let hash = hash.finish();
                 self.sequences.get_mut(tuple).map(|sequence| {
                     sequence.hash = hash;
                     sequence.depth = depth;
@@ -1016,8 +1010,8 @@ impl Heap {
     fn new_set(&mut self, capacity: usize) -> Result<Handle, Error> {
         Sizes::new(0, capacity).and_then(|sizes| {
             self.with_room(|heap| {
-                heap.meter
-                    .admit(Table::CHARGE.saturating_add(sizes.charge()))
+                heap.sets
+                    .admit(sizes.charge(), &heap.meter)
                     .and_then(|()| Table::new(sizes))
                     .and_then(|members| heap.sets.insert(members, &mut heap.meter))
                     .inspect(|_| heap.meter.charge(sizes.charge()))
@@ -1133,33 +1127,31 @@ impl Heap {
             })
     }
 
-    /// Returns the members of the set `set` names, without counted references of their own, in
-    /// the order `next` visits them: none for a handle that names no set, which no caller passes.
-    /// Each slot and node it looks at counts one work unit, as `next` counts them, so a set that
-    /// lost most of its members counts more than those it has left.
+    /// Appends the members of the set `set` names to `list`, without counted references of their
+    /// own, in the order `next` visits them: none for a handle that names no set, which no caller
+    /// passes. Each slot and node it looks at counts one work unit, as `next` counts them, so a set
+    /// that lost most of its members counts more than those it has left. The list has to fit under
+    /// the memory limit.
     ///
     /// # Errors
     ///
     /// Returns [`Error::InstructionLimit`] when its work units would pass the instruction limit,
-    /// and [`Error::OutOfMemory`] when an allocation is refused.
-    fn members(&mut self, set: Handle) -> Result<Vec<Value>, Error> {
-        self.spend(self.sets.get(set).map_or(0, Table::positions))
-            .and_then(|()| {
-                let members = self.sets.get(set).ok();
-                let mut list = Vec::new();
-                list.try_reserve_exact(members.map_or(0, Table::entries))
-                    .map_err(Error::from)
-                    .map(|()| {
-                        list.extend(members.into_iter().flat_map(Table::keys));
-                        list
-                    })
-            })
+    /// and the errors of [`Heap::reserve_exact`] when the list can't take them.
+    fn members(&mut self, set: Handle, list: &mut Vec<Value>) -> Result<(), Error> {
+        let (positions, entries) = self
+            .sets
+            .get(set)
+            .map_or((0, 0), |set| (set.positions(), set.entries()));
+        self.spend(positions)
+            .and_then(|()| self.reserve_exact(list, entries, ELEMENT_CHARGE))
+            .map(|()| list.extend(self.sets.get(set).into_iter().flat_map(Table::keys)))
     }
 
-    /// Looks up each of `members` in the set `set`, and passes it to `visit` with whether the set
-    /// holds it, until `visit` returns `false`. A lookup counts work units for what it compares, a
-    /// long string or the parts of a tuple, and can't stop partway, so the instruction limit is
-    /// checked after each: members that share one large tuple would otherwise compare it once each.
+    /// Looks up each of `members` in the set `set`, and passes `members`, its position, and whether
+    /// the set holds it to `visit`, until `visit` returns `false`. A lookup counts work units for
+    /// what it compares, a long string or the parts of a tuple, and can't stop partway, so the
+    /// instruction limit is checked after each: members that share one large tuple would otherwise
+    /// compare it once each.
     ///
     /// # Errors
     ///
@@ -1167,15 +1159,15 @@ impl Heap {
     fn look_up(
         &mut self,
         set: Handle,
-        members: &[Value],
-        mut visit: impl FnMut(Value, bool) -> bool,
+        members: &mut [Value],
+        mut visit: impl FnMut(&mut [Value], usize, bool) -> bool,
     ) -> Result<(), Error> {
         let left = self.work_left().unwrap_or(u64::MAX);
         self.with_set(set, |set, cx, _| {
             let start = cx.work.units();
-            members.iter().all(|&member| {
-                let held = set.get(member, cx) != Value::Nil;
-                visit(member, held) && cx.work.units() - start <= left
+            (0..members.len()).all(|at| {
+                let held = set.get(members[at], cx) != Value::Nil;
+                visit(members, at, held) && cx.work.units() - start <= left
             });
         })
         .and_then(|()| self.check_limit())
@@ -1275,15 +1267,17 @@ impl Heap {
     /// # Errors
     ///
     /// Returns [`Error::InstructionLimit`] when its work units would pass the instruction limit,
-    /// and [`Error::OutOfMemory`] when an allocation is refused.
+    /// and [`Error::MemoryLimit`] or [`Error::OutOfMemory`] when a list of `a`'s members, of 16
+    /// bytes each, finds no room.
     pub(crate) fn subset(&mut self, a: Handle, b: Handle, proper: bool) -> Result<bool, Error> {
         let (left, right) = (self.set_len(a).unwrap_or(0), self.set_len(b).unwrap_or(0));
         if left > right || proper && left == right {
             return Ok(false);
         }
-        self.members(a).and_then(|members| {
+        let mut members = Vec::new();
+        self.members(a, &mut members).and_then(|()| {
             let mut held = true;
-            self.look_up(b, &members, |_, found| {
+            self.look_up(b, &mut members, |_, _, found| {
                 held = found;
                 found
             })
@@ -1307,12 +1301,14 @@ impl Heap {
     /// Returns a new set of the members `op` takes from the sets `a` and `b`, as a counted
     /// reference that the caller owns, as `a | b`, `a & b`, `a - b`, and `a ^ b` give it: the
     /// members of `a` that it keeps, in `a`'s order, then those of `b`. Each slot and node of
-    /// either set counts one work unit, and each lookup what it compares.
+    /// either set counts one work unit, and each lookup what it compares. It puts the members in a
+    /// list first, of 16 bytes each, which has to fit under the memory limit beside the new set
+    /// (ADR-0109).
     ///
     /// # Errors
     ///
     /// Returns [`Error::InstructionLimit`] when its work units would pass the instruction limit,
-    /// [`Error::MemoryLimit`] when the new set would pass the memory limit after a loop
+    /// [`Error::MemoryLimit`] when the list or the new set would pass the memory limit after a loop
     /// collection, [`Error::OutOfMemory`] or [`Error::TableOverflow`] when the new set can't hold
     /// them, and [`Error::StaleHandle`] when `a` or `b` names no live set.
     ///
@@ -1351,31 +1347,29 @@ impl Heap {
             SetOp::SymmetricDifference => (|found| !found, |found| !found),
         };
         let mut kept = Vec::new();
-        self.members(a)
-            .and_then(|left| self.members(b).map(|right| (left, right)))
-            .and_then(|(left, right)| {
-                kept.try_reserve_exact(left.len().saturating_add(right.len()))
-                    .map_err(Error::from)
-                    .map(|()| (left, right))
-            })
-            .and_then(|(left, right)| {
-                // `kept` has room for every member of both, so these pushes don't allocate.
-                self.look_up(b, &left, |member, held| {
-                    if from_a(held) {
-                        kept.push(member);
-                    }
-                    true
-                })
-                .and_then(|()| {
-                    self.look_up(a, &right, |member, held| {
-                        if from_b(held) {
-                            kept.push(member);
+        [(a, b, from_a), (b, a, from_b)]
+            .into_iter()
+            .try_for_each(|(set, other, keep)| {
+                let start = kept.len();
+                self.members(set, &mut kept).and_then(|()| {
+                    // The members kept move to the front of those just added, in their order.
+                    let mut end = 0;
+                    let done = self.look_up(other, &mut kept[start..], |members, at, held| {
+                        if keep(held) {
+                            members[end] = members[at];
+                            end += 1;
                         }
                         true
-                    })
+                    });
+                    kept.truncate(start + end);
+                    done
                 })
             })
-            .and_then(|()| self.new_set(kept.len()))
+            .and_then(|()| {
+                self.holding(kept.capacity(), ELEMENT_CHARGE, |heap| {
+                    heap.new_set(kept.len())
+                })
+            })
             .and_then(|handle| {
                 // The new set has a node for each member it takes, so no member makes it rehash.
                 let mut added = Ok(());

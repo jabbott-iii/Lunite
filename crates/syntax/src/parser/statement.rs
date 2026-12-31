@@ -479,8 +479,9 @@ impl Parser<'_> {
             b"const" => Attribute::Plain,
             b"close" => Attribute::Close,
             other => {
+                let room = self.meter.has_room_for_error(other.len());
                 let error = ParseErrorKind::UnknownAttribute {
-                    name: other.to_vec(),
+                    name: if room { other.to_vec() } else { Vec::new() },
                 };
                 self.error_at(error, name.span);
                 Attribute::Plain

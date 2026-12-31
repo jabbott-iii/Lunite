@@ -7,13 +7,10 @@ use std::rc::Rc;
 
 use lunite_vm::{Arenas, Heap};
 
+use crate::copies::{ITEM, References, copying, reserve};
 use crate::error::Fault;
-use crate::state::{Access, Shared, State};
+use crate::state::{Access, Shared, State, within};
 use crate::{Error, ErrorKind, FromLua, IntoLua, TypeInfo, TypeInfoMulti, Types, Value};
-
-/// The bytes of a string that the API copies out of a state for each work unit it counts, as many
-/// as the VM copies for one (ADR-0107: one work unit for each 64 bytes in the VM).
-const UNIT_BYTES: usize = 64;
 
 /// The values of a call's arguments or results, which [`FromLuaMulti`] takes in order.
 ///
@@ -96,7 +93,8 @@ pub trait FromLuaMulti: TypeInfoMulti + Sized {
     ///
     /// # Errors
     ///
-    /// Returns the error of the first value that its Rust type can't hold.
+    /// Returns the error of the first value that doesn't convert, as [`FromLua::from_lua`] gives
+    /// it.
     fn from_lua_multi<S: State>(values: &mut Values, lua: &mut S) -> Result<Self, Error>;
 }
 
@@ -165,16 +163,34 @@ impl<T: TypeInfo> TypeInfoMulti for Variadic<T> {
 
 impl<T: FromLua> FromLuaMulti for Variadic<T> {
     fn from_lua_multi<S: State>(values: &mut Values, lua: &mut S) -> Result<Self, Error> {
-        (0..values.len())
-            .map(|_| T::from_lua(values.next_value(), lua))
-            .collect::<Result<_, _>>()
-            .map(Self)
+        copying(lua, |lua| {
+            let mut items = Vec::new();
+            reserve(lua, &mut items, values.len())
+                .and_then(|()| {
+                    (0..values.len()).try_for_each(|_| {
+                        T::from_lua(values.next_value(), lua).map(|item| items.push(item))
+                    })
+                })
+                .map(|()| Self(items))
+        })
     }
 }
 
 impl<T: IntoLua> IntoLuaMulti for Variadic<T> {
     fn into_lua_multi<S: State>(self, lua: &mut S) -> Result<Vec<Value>, Error> {
-        self.0.into_iter().map(|item| item.into_lua(lua)).collect()
+        let mut values = Vec::new();
+        within(lua, |_, access| {
+            access
+                .heap()
+                .reserve_exact(&mut values, self.0.len(), ITEM)
+                .map_err(Fault::Vm)
+        })
+        .and_then(|()| {
+            self.0
+                .into_iter()
+                .try_for_each(|item| item.into_lua(lua).map(|value| values.push(value)))
+        })
+        .map(|()| values)
     }
 }
 
@@ -235,93 +251,61 @@ tuple!(A a, B b, C c, D d, E e, F f);
 tuple!(A a, B b, C c, D d, E e, F f, G g);
 tuple!(A a, B b, C c, D d, E e, F f, G g, H h);
 
-/// Calls `function`, a value of `access`'s state, with `args`, and returns its results.
+/// Calls `function`, a value of `access`'s state, with `args`, and returns its results, counted
+/// references that the caller owns, for [`results`] to convert.
 pub(crate) fn call<A: Access + ?Sized>(
     shared: &Rc<Shared>,
     access: &mut A,
     function: lunite_vm::Value,
     args: &[Value],
-) -> Result<Vec<Value>, Fault> {
+) -> Result<Vec<lunite_vm::Value>, Fault> {
     counted_all(shared, access.heap(), args).and_then(|args| {
         let results = access.call(function, &args);
         release_all(access.heap(), args)
             .and(results)
             .map_err(Fault::Vm)
-            .and_then(|results| owned_all(shared, access, results))
+    })
+}
+
+/// Converts `values`, counted references that the caller owned, into `R`, in `lua`.
+pub(crate) fn results<S: State, R: FromLuaMulti>(
+    lua: &mut S,
+    values: Vec<lunite_vm::Value>,
+) -> Result<R, Error> {
+    copying(lua, |lua| {
+        let (shared, access) = lua.parts();
+        References::new(shared, values)
+            .copies(access)
+            .map_err(|fault| fault.into_error(shared, access))
+            .and_then(|values| R::from_lua_multi(&mut Values::new(values), lua))
     })
 }
 
 /// Returns each of `values` as a new counted reference that the caller owns, or the first failure,
 /// having released those made before it.
-pub(crate) fn counted_all(
+pub(crate) fn counted_all<'v>(
     shared: &Rc<Shared>,
     heap: &mut Heap,
-    values: &[Value],
+    values: impl IntoIterator<Item = &'v Value>,
 ) -> Result<Vec<lunite_vm::Value>, Fault> {
-    let mut counted = Vec::with_capacity(values.len());
-    let made = values.iter().try_for_each(|value| {
-        value
-            .to_counted(shared, heap)
-            .map(|value| counted.push(value))
-    });
+    let values = values.into_iter();
+    let mut counted = Vec::new();
+    let made = heap
+        .reserve_exact(&mut counted, values.size_hint().0, ITEM)
+        .map_err(Fault::Vm)
+        .and_then(|()| {
+            values.into_iter().try_for_each(|value| {
+                value
+                    .to_counted(shared, heap)
+                    .map(|value| counted.push(value))
+            })
+        });
     match made {
         Ok(()) => Ok(counted),
         Err(fault) => release_all(heap, counted)
             .map_err(Fault::Vm)
             .and(Err(fault)),
     }
-}
-
-/// Returns each of `values`, counted references that the caller owned, as the API's values, once
-/// the bytes of the strings among them are counted, or releases them all when the instruction limit
-/// refuses that.
-pub(crate) fn owned_all<A: Access + ?Sized>(
-    shared: &Rc<Shared>,
-    access: &mut A,
-    values: Vec<lunite_vm::Value>,
-) -> Result<Vec<Value>, Fault> {
-    let heap = access.heap();
-    let bytes = values.iter().fold(0, |bytes: usize, &value| {
-        let len = match value {
-            lunite_vm::Value::String(string) => heap.string_bytes(string).map_or(0, <[u8]>::len),
-            _ => 0,
-        };
-        bytes.saturating_add(len)
-    });
-    match access.spend(bytes / UNIT_BYTES) {
-        Ok(()) => values
-            .into_iter()
-            .map(|value| Value::from_owned(shared, access.heap(), value))
-            .collect(),
-        Err(limit) => release_all(access.heap(), values).and(Err(limit)),
-    }
-    .map_err(Fault::Vm)
-}
-
-/// Returns `value`, a counted reference that the caller owned, as one of the API's values, as
-/// [`owned_all`] returns several.
-pub(crate) fn owned<A: Access + ?Sized>(
-    shared: &Rc<Shared>,
-    access: &mut A,
-    value: lunite_vm::Value,
-) -> Result<Value, Fault> {
-    owned_all(shared, access, vec![value]).map(|mut values| values.pop().unwrap_or(Value::Nil))
-}
-
-/// Returns each of `values`, which the caller borrows, as the API's values, which count their own
-/// references.
-pub(crate) fn borrowed_all<A: Access + ?Sized>(
-    shared: &Rc<Shared>,
-    access: &mut A,
-    values: &[lunite_vm::Value],
-) -> Result<Vec<Value>, Fault> {
-    let heap = access.heap();
-    values
-        .iter()
-        .map(|&value| heap.increment(value).map(|()| value))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(Fault::Vm)
-        .and_then(|values| owned_all(shared, access, values))
 }
 
 /// Releases each of `values`, counted references that the caller owned, even after one fails, and

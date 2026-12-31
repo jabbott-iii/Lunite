@@ -355,15 +355,12 @@ fn check_function(prototype: &Prototype) -> Result<(), Rule> {
             registers: prototype.max_registers,
         });
     }
-    let code = prototype
-        .code
-        .iter()
-        .enumerate()
-        .map(|(pc, &word)| decode(pc, word))
-        .collect::<Result<Vec<_>, _>>()?;
-    for (pc, &instruction) in code.iter().enumerate() {
-        check_instruction(prototype, &code, pc, instruction)?;
+    for (pc, &word) in prototype.code.iter().enumerate() {
+        decode(pc, word)?;
     }
+    let code = Code(&prototype.code);
+    code.instructions()
+        .try_for_each(|(pc, instruction)| check_instruction(prototype, code, pc, instruction))?;
     if !matches!(
         code.last(),
         Some(Instruction::Return { .. } | Instruction::Return0 | Instruction::Return1 { .. })
@@ -383,6 +380,30 @@ fn check_function(prototype: &Prototype) -> Result<(), Rule> {
     Ok(())
 }
 
+/// The code of a prototype, each word of which decodes. It decodes a word each time a check asks
+/// for it, so that verifying a chunk takes no memory for a second copy of the chunk's code.
+#[derive(Clone, Copy)]
+struct Code<'a>(&'a [u32]);
+
+impl<'a> Code<'a> {
+    /// Returns the instruction at `pc`, or `None` past the end.
+    fn get(self, pc: usize) -> Option<Instruction> {
+        self.0
+            .get(pc)
+            .and_then(|&word| Instruction::decode(word).ok())
+    }
+
+    /// Returns the last instruction, or `None` for code without any.
+    fn last(self) -> Option<Instruction> {
+        self.0.len().checked_sub(1).and_then(|pc| self.get(pc))
+    }
+
+    /// Returns each instruction, in order, after its index.
+    fn instructions(self) -> impl Iterator<Item = (usize, Instruction)> + 'a {
+        (0..self.0.len()).filter_map(move |pc| self.get(pc).map(|instruction| (pc, instruction)))
+    }
+}
+
 /// Decodes `word`, the word of code at `pc`, into its instruction.
 fn decode(pc: usize, word: u32) -> Result<Instruction, Rule> {
     Instruction::decode(word).map_err(|error| match error {
@@ -394,14 +415,14 @@ fn decode(pc: usize, word: u32) -> Result<Instruction, Rule> {
 /// Checks `instruction`, at `pc` in `code`, the code of `prototype`.
 fn check_instruction(
     prototype: &Prototype,
-    code: &[Instruction],
+    code: Code<'_>,
     pc: usize,
     instruction: Instruction,
 ) -> Result<(), Rule> {
     let after_extra_taker = pc
         .checked_sub(1)
         .and_then(|before| code.get(before))
-        .is_some_and(|&before| takes_extra(before));
+        .is_some_and(takes_extra);
     match (instruction, after_extra_taker) {
         (Instruction::Extra { .. }, false) => return Err(Rule::StrayExtra { pc }),
         (Instruction::Extra { .. }, true) => return Ok(()),
@@ -648,7 +669,7 @@ fn past_range(first: u8, count: u32) -> u32 {
 /// variable, which makes it a string. `next` is the word after the instruction, whose `EXTRA`
 /// holds the index that a `LOADKX` names. A `CHECKASSIGNED` or `CHECKGLOBAL` whose `Bx` is 0 names
 /// none, because the name's index doesn't fit in 16 bits.
-fn constant(instruction: Instruction, next: Option<&Instruction>) -> Option<(usize, bool)> {
+fn constant(instruction: Instruction, next: Option<Instruction>) -> Option<(usize, bool)> {
     use Instruction as I;
     let (index, name) = match (instruction, next) {
         (I::LoadK { constant, .. }, _) => (u32::from(constant), false),
@@ -748,7 +769,7 @@ fn jump(instruction: Instruction) -> Option<i64> {
 
 /// Whether `instruction`, at `pc` in `code`, pairs with the other instructions of its loop, as
 /// [`Rule::Unpaired`] describes. Any other instruction pairs with nothing.
-fn paired(code: &[Instruction], pc: usize, instruction: Instruction) -> bool {
+fn paired(code: Code<'_>, pc: usize, instruction: Instruction) -> bool {
     use Instruction as I;
     match instruction {
         I::ForPrep { base, skip } => {
@@ -776,11 +797,11 @@ fn paired(code: &[Instruction], pc: usize, instruction: Instruction) -> bool {
 
 /// The instruction where a jump of `offset` from the instruction at `pc` lands, counted from the
 /// instruction after it, or `None` outside `code`.
-fn at(code: &[Instruction], pc: usize, offset: i64) -> Option<Instruction> {
+fn at(code: Code<'_>, pc: usize, offset: i64) -> Option<Instruction> {
     isize::try_from(offset)
         .ok()
         .and_then(|offset| (pc + 1).checked_add_signed(offset))
-        .and_then(|target| code.get(target).copied())
+        .and_then(|target| code.get(target))
 }
 
 /// Whether a child's `upvalue` comes from inside `parent`: one of the registers of its frame, or

@@ -189,16 +189,16 @@
 //! - A loop collection runs at a safe point, after the instruction whose allocations pass the
 //!   schedule's pause, when a script or the host asks for one, or inside an allocation that the
 //!   memory limit or the system refuses, which it then tries once more; never inside a finalizer.
-//! - The bytes the heap counts never pass its memory limit: an allocation that would pass it after
-//!   that collection returns [`Error::MemoryLimit`]. A call from the host, [`Vm::call`],
-//!   [`Vm::collect`], [`Vm::resume_coroutine`], or [`Vm::close_coroutine`], stops at the first
-//!   instruction past its instruction limit with [`Error::InstructionLimit`], counting from 0 at
-//!   its start, finalizers included (ADR-0021), unless a coroutine that the host resumed with
-//!   [`OnLimit::Pause`] pauses there.
-//!   Neither error is caught by a protected call or a `resume`, and no Lua code runs after one
-//!   stops a call: no `__close`, no message handler, and no finalizer, which wait for the next
-//!   collection (ADR-0059). [`Error::Exit`], from `os.exit`, and [`Error::Stopped`], from the
-//!   host's output sink, stop a call the same way.
+//! - The bytes the heap counts never pass its memory limit, together with the free slots its arenas
+//!   keep and the buffers that functions fill while they work (ADR-0109): an allocation that would
+//!   pass it after that collection returns [`Error::MemoryLimit`]. A call from the host,
+//!   [`Vm::call`], [`Vm::collect`], [`Vm::resume_coroutine`], or [`Vm::close_coroutine`], stops at
+//!   the first instruction past its instruction limit with [`Error::InstructionLimit`], counting
+//!   from 0 at its start, finalizers included (ADR-0021), unless a coroutine that the host resumed
+//!   with [`OnLimit::Pause`] pauses there. Neither error is caught by a protected call or a
+//!   `resume`, and no Lua code runs after one stops a call: no `__close`, no message handler, and
+//!   no finalizer, which wait for the next collection (ADR-0059). [`Error::Exit`], from `os.exit`,
+//!   and [`Error::Stopped`], from the host's output sink, stop a call the same way.
 //!
 //! [VM spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/vm.md
 //! [memory spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/memory.md
@@ -234,7 +234,7 @@ pub use clock::SystemClock;
 pub use clock::{Clock, Zone};
 pub use collection::SetOp;
 pub use collector::{Collectable, Collection, CollectorMode, CollectorParam};
-pub use error::{Error, Hint, Position, RuntimeError, Variable, VariableKind};
+pub use error::{Error, Hint, Lossy, Position, RuntimeError, Variable, VariableKind};
 pub use float::{Notation, format_float};
 pub use function::{NativeClosure, NativeFunction, Owner};
 pub use heap::Heap;

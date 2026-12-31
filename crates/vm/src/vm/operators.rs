@@ -89,45 +89,102 @@ pub(super) const fn branch(frame: &mut Frame, result: bool, jump_if: bool) -> Op
     None
 }
 
-/// Returns whether `needle` occurs in `haystack`, in time linear in their lengths, by the
-/// Knuth–Morris–Pratt search, so that no pair of strings makes `in` run long. The empty string
-/// occurs in every string.
-fn occurs(needle: &[u8], haystack: &[u8]) -> Result<bool, Error> {
-    let Some(rest) = needle.get(1..) else {
-        return Ok(true);
+/// Returns whether `needle` occurs in `haystack`, in time linear in their lengths and with no
+/// memory of its own, so that no pair of strings makes `in` run long, or take more memory than the
+/// strings do (ADR-0109). The empty string occurs in every string.
+///
+/// It is the two-way search of Maxime Crochemore and Dominique Perrin's "Two-way string-matching"
+/// (1991), which glibc's `memmem` and Rust's `str::find` use too. [`cut`] splits the needle in two.
+/// At each place in the haystack, the search compares the second part from its start, and the first
+/// part only once all of the second fits. The cut is such that no occurrence starts between a place
+/// where the second part stops fitting and one byte past that point, so the search never looks
+/// back further than the first part.
+fn occurs(needle: &[u8], haystack: &[u8]) -> bool {
+    let (cut, period) = cut(needle);
+    let Some(&first) = needle.get(cut) else {
+        return true;
     };
-    // `border[i]` is the length of the longest proper prefix of `needle[..=i]` that ends it too.
-    let mut border = Vec::new();
-    border
-        .try_reserve_exact(needle.len())
-        .map_err(Error::from)
-        .map(|()| {
-            border.push(0);
-            let mut matched = 0;
-            for &byte in rest {
-                matched = advance(needle, &border, matched, byte);
-                border.push(matched);
-            }
-            let mut matched = 0;
-            haystack.iter().any(|&byte| {
-                matched = advance(needle, &border, matched, byte);
-                matched == needle.len()
-            })
-        })
+    // When the first part comes again one period later, the whole needle repeats itself at that
+    // distance. Otherwise no occurrence starts before the longer part has been passed.
+    let repeats = needle[period..].starts_with(&needle[..cut]);
+    let shift = if repeats {
+        period
+    } else {
+        cut.max(needle.len() - cut) + 1
+    };
+    // The bytes at the needle's start that the place before this one showed to fit.
+    let mut known = 0;
+    let mut at = 0;
+    loop {
+        if known == 0 {
+            // No occurrence starts before the second part's first byte fits.
+            let rest = haystack.get(at + cut..).unwrap_or_default();
+            let Some(skipped) = rest.iter().position(|&byte| byte == first) else {
+                return false;
+            };
+            at += skipped;
+        }
+        let Some(window) = haystack.get(at..at + needle.len()) else {
+            return false;
+        };
+        let start = known.max(cut);
+        let fits = needle[start..]
+            .iter()
+            .zip(&window[start..])
+            .take_while(|(a, b)| a == b)
+            .count();
+        if start + fits < needle.len() {
+            at += start + fits - cut + 1;
+            known = 0;
+        } else if needle[known.min(cut)..cut] == window[known.min(cut)..cut] {
+            return true;
+        } else {
+            at += shift;
+            known = if repeats { needle.len() - period } else { 0 };
+        }
+    }
 }
 
-/// Returns how much of `needle` is matched after `byte`, when `matched` bytes of it were matched
-/// before: one more if `byte` comes next in it, or the most that a shorter match leaves. `matched`
-/// is less than the needle's length, and `border` holds its value for each byte before.
-fn advance(needle: &[u8], border: &[usize], mut matched: usize, byte: u8) -> usize {
-    while matched > 0 && needle.get(matched) != Some(&byte) {
-        matched = border.get(matched - 1).copied().unwrap_or(0);
-    }
-    if needle.get(matched) == Some(&byte) {
-        matched + 1
+/// Returns where [`occurs`] cuts `needle`, and the period of the part from there on: the least
+/// distance at which it repeats itself. The cut is the later start of its two greatest suffixes, by
+/// the order of bytes and by the opposite order.
+fn cut(needle: &[u8]) -> (usize, usize) {
+    let forward = greatest_suffix(needle, |a, b| a < b);
+    let backward = greatest_suffix(needle, |a, b| a > b);
+    if forward.0 > backward.0 {
+        forward
     } else {
-        matched
+        backward
     }
+}
+
+/// Returns the start and the period of the greatest suffix of `needle`, by the order in which
+/// `less` compares bytes.
+fn greatest_suffix(needle: &[u8], less: fn(u8, u8) -> bool) -> (usize, usize) {
+    // The greatest suffix found so far starts at `start` and repeats itself every `period` bytes
+    // up to `next`, where the suffix it is compared with starts, `offset` bytes of which are equal.
+    let (mut start, mut period) = (0, 1);
+    let (mut next, mut offset) = (1, 0);
+    while let Some(&byte) = needle.get(next + offset) {
+        let greatest = needle[start + offset];
+        if byte == greatest {
+            offset += 1;
+            if offset == period {
+                next += period;
+                offset = 0;
+            }
+        } else if less(byte, greatest) {
+            next += offset + 1;
+            offset = 0;
+            period = next - start;
+        } else {
+            start = next;
+            next += 1;
+            offset = 0;
+            period = 1;
+        }
+    }
+    (start, period)
 }
 
 impl Vm {
@@ -181,20 +238,17 @@ impl Vm {
     /// Returns a new string, the bytes of `a` followed by those of `b`, as a counted reference.
     fn join_strings(&mut self, a: Handle, b: Handle) -> Result<Value, Error> {
         let mut joined = Vec::new();
-        self.spend(byte_units(self.both_lengths(a, b)))
-            .and_then(|()| self.heap.string_bytes(a))
-            .and_then(|a| {
-                self.heap.string_bytes(b).and_then(|b| {
-                    joined
-                        .try_reserve_exact(a.len().saturating_add(b.len()))
-                        .map_err(Error::from)
-                        .map(|()| {
-                            joined.extend_from_slice(a);
-                            joined.extend_from_slice(b);
-                        })
+        let len = self.both_lengths(a, b);
+        self.spend(byte_units(len))
+            .and_then(|()| self.heap.reserve_exact(&mut joined, len, 1))
+            .and_then(|()| {
+                [a, b].into_iter().try_for_each(|part| {
+                    self.heap
+                        .string_bytes(part)
+                        .map(|bytes| joined.extend_from_slice(bytes))
                 })
             })
-            .and_then(|()| self.heap.create_string(&joined))
+            .and_then(|()| self.heap.create_string_from(joined))
     }
 
     /// Puts `a op b` in register `dst`, for a bitwise operator, or calls its metamethod: two
@@ -480,7 +534,7 @@ impl Vm {
                 .and_then(|needle| {
                     self.heap
                         .string_bytes(haystack)
-                        .and_then(|haystack| occurs(needle, haystack))
+                        .map(|haystack| occurs(needle, haystack))
                 }),
             (other, Value::String(_)) => Err(Error::MembershipInString(other.type_name())),
             (_, other) => Err(Error::Membership(other.type_name())),
@@ -516,11 +570,34 @@ mod tests {
             (b"aaa", b"aabaa", false),
         ];
         for (needle, haystack, found) in cases {
-            assert_eq!(
-                occurs(needle, haystack),
-                Ok(found),
-                "{needle:?} {haystack:?}"
-            );
+            assert_eq!(occurs(needle, haystack), found, "{needle:?} {haystack:?}");
+        }
+    }
+
+    #[test]
+    fn a_search_finds_what_comparing_at_every_place_finds() {
+        /// Returns every string of `len` bytes made of `letters`.
+        fn strings(letters: &[u8], len: u32) -> Vec<Vec<u8>> {
+            let base = letters.len();
+            (0..base.pow(len))
+                .map(|n| {
+                    (0..len)
+                        .map(|digit| letters[n / base.pow(digit) % base])
+                        .collect()
+                })
+                .collect()
+        }
+        // Two letters give every way in which a needle can repeat itself, and three give every
+        // order of its greatest suffixes.
+        for (letters, needles, haystacks) in [(&b"ab"[..], 0..=7, 11), (b"abc", 0..=4, 6)] {
+            let haystacks = strings(letters, haystacks);
+            for needle in needles.flat_map(|len| strings(letters, len)) {
+                for haystack in &haystacks {
+                    let found =
+                        needle.is_empty() || haystack.windows(needle.len()).any(|w| w == needle);
+                    assert_eq!(occurs(&needle, haystack), found, "{needle:?} {haystack:?}");
+                }
+            }
         }
     }
 
@@ -530,6 +607,9 @@ mod tests {
         let haystack = vec![b'a'; 1_000_000];
         let mut needle = vec![b'a'; 500_000];
         needle.push(b'b');
-        assert_eq!(occurs(&needle, &haystack), Ok(false));
+        assert!(!occurs(&needle, &haystack));
+        // A needle that fits everywhere but in its first byte.
+        needle.rotate_right(1);
+        assert!(!occurs(&needle, &haystack));
     }
 }

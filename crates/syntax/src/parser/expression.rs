@@ -408,7 +408,8 @@ impl Parser<'_> {
 
     /// Reports the current token as an `unexpected symbol`, and recovers as `skip` says.
     fn unexpected_symbol(&mut self, skip: Skip) {
-        let near = self.near(self.token());
+        let token = self.token();
+        let near = self.near(token);
         self.error_with(ParseErrorKind::UnexpectedSymbol, near, skip);
     }
 

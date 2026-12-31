@@ -186,7 +186,7 @@
         <ul>
           <li><b>It computes slowly.</b> <a href="#benchmarks">15 programs</a> take about 4 times as long as in Python, and 7 times as long as in Lua.</li>
           <li><b>It isn’t finished.</b> The syntax will change before the first release, and today’s scripts will then stop running.</li>
-          <li><b>It can’t hold hostile scripts yet.</b> The limits don’t count all memory and stack use.</li>
+          <li><b>It can’t hold hostile scripts yet.</b> The limits don’t cover all use of the stack, the memory of calls in progress.</li>
           <li><b>AI models know other languages better.</b> In a test, seven models <a href="#accuracy">made fewer mistakes</a> in all of them, and each did its tasks <a href="#agents">for less in Python</a>.</li>
           <li><b>It has few libraries and tools.</b> There is no JSON or network library, and no type checker or debugger yet.</li>
         </ul>
@@ -975,7 +975,7 @@ impl App {
     <dl class="verdicts">
       <div><dt>To try it out</dt><dd><b>Yes.</b> Run scripts, type at a prompt, or embed it in an experiment.</dd></div>
       <div><dt>For code you want to keep</dt><dd><b>Not yet.</b> The syntax will change before the first release, and scripts in today’s syntax will then stop running.</dd></div>
-      <div><dt>For scripts you don’t trust</dt><dd><b>Not yet.</b> The limits don’t count all memory and stack use yet, and the security review is still to come.</dd></div>
+      <div><dt>For scripts you don’t trust</dt><dd><b>Not yet.</b> The limits don’t cover all use of the stack yet, and the security review is still to come.</dd></div>
       <div><dt>Where speed matters</dt><dd><b>Not yet.</b> The interpreter is several times slower than Python’s.</dd></div>
     </dl>
     <div class="lists">

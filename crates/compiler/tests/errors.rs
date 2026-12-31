@@ -265,6 +265,18 @@ fn the_first_error_in_the_source_is_the_one_reported() {
 }
 
 #[test]
+fn a_refusal_of_memory_names_the_budget_or_only_the_system() {
+    let mut error = error("nonlocal z");
+    error.kind = ErrorKind::OverBudget { budget: 2_000 };
+    assert_eq!(
+        error.to_string(),
+        "compiling the source takes more memory than the budget of 2000 bytes"
+    );
+    error.kind = ErrorKind::OutOfMemory;
+    assert_eq!(error.to_string(), "not enough memory");
+}
+
+#[test]
 fn display_writes_the_message_without_the_line() {
     let error = error("local x <const> = 1\nx = 2");
     assert_eq!(error.to_string(), "attempt to assign to const variable 'x'");

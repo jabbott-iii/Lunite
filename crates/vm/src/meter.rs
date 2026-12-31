@@ -1,16 +1,27 @@
 //! The count of a heap's bytes, and the rule by which its buffers grow. Both live here because they
 //! decide together how much memory a state counts, the same way on every target (ADR-0021).
 
+use std::cell::Cell;
 use std::collections::{TryReserveError, VecDeque};
+use std::hint;
 
 use crate::Error;
+
+/// The bytes that a meter asks the system for ahead of what it counts, so that small blocks, which
+/// can't report a refusal, find memory: see [`Meter::admit`]. It is less than 128 KB, from which on
+/// the C libraries of Linux give a freed block back to the system at once.
+const SPARE: u64 = 96 << 10;
+
+/// How far the count moves before the meter asks the system again: less than [`SPARE`], so that
+/// some of what it got the last time is always left.
+const STEP: u64 = 64 << 10;
 
 /// Counts the bytes a heap holds, by the fixed charges of the memory spec's "Memory accounting".
 ///
 /// The count never comes from `size_of`, `Vec::capacity`, or the allocator, so the same
 /// allocations count the same bytes on every target and with every allocator. An [`Arena`]
-/// charges an object's [`Object::CHARGE`] when it inserts the object and refunds it when it frees
-/// it, and a buffer charges its capacity times the charge of each element.
+/// charges an object's [`Object::CHARGE`] when it inserts the object, and takes it off the count
+/// when it frees the object, and a buffer charges its capacity times the charge of each element.
 ///
 /// It also keeps the total of every charge since it was made, refunds left out, which the loop
 /// collector's schedule reads to tell how much a state has allocated since its last collection.
@@ -19,6 +30,16 @@ use crate::Error;
 /// pass it, and each allocation asks before it allocates, so the count never passes the limit
 /// (ADR-0014: the VM is the sandbox). A new meter has none.
 ///
+/// Two more numbers take room under the limit, though the count leaves them out (ADR-0109: the
+/// memory limit counts the slots a state keeps):
+///
+/// - [`Meter::kept`]: what the slots of freed objects counted, which an arena keeps for the next
+///   objects, and the same for the entries of the tables that index objects;
+/// - [`Meter::aside`]: the bytes of the buffers that the operations in progress hold.
+///
+/// A meter also makes sure that the system has a little more memory than the state takes, before
+/// the state takes it, as [`Meter::admit`] describes.
+///
 /// [`Arena`]: crate::Arena
 /// [`Object::CHARGE`]: crate::Object::CHARGE
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -26,6 +47,10 @@ pub struct Meter {
     bytes: u64,
     allocated: u64,
     limit: u64,
+    kept: u64,
+    aside: u64,
+    /// The count from which on the meter asks the system for [`SPARE`] bytes again.
+    asked: Cell<u64>,
 }
 
 impl Default for Meter {
@@ -43,6 +68,9 @@ impl Meter {
             bytes: 0,
             allocated: 0,
             limit: u64::MAX,
+            kept: 0,
+            aside: 0,
+            asked: Cell::new(0),
         }
     }
 
@@ -59,31 +87,113 @@ impl Meter {
         self.limit = limit;
     }
 
-    /// Returns the bytes the meter can still charge before its count passes its limit, or `u64::MAX`
-    /// less the count when it has none.
+    /// Returns the bytes the meter can still charge before its count passes its limit, with
+    /// [`Meter::kept`] and [`Meter::aside`] counted in, or `u64::MAX` less all three when it has
+    /// none.
     #[must_use]
     pub const fn left(&self) -> u64 {
-        self.limit.saturating_sub(self.bytes)
+        self.limit
+            .saturating_sub(self.bytes)
+            .saturating_sub(self.kept)
+            .saturating_sub(self.aside)
     }
 
-    /// Checks that `bytes` more can be charged without the count passing the limit, which an
-    /// allocation asks before it allocates.
+    /// Checks that `bytes` more fit under the limit.
     ///
     /// # Errors
     ///
-    /// Returns [`Error::MemoryLimit`] when the charge would pass the limit.
-    pub const fn admit(&self, bytes: u64) -> Result<(), Error> {
-        if bytes > self.left() {
+    /// Returns [`Error::MemoryLimit`] when they don't.
+    const fn fit(&self, bytes: u64) -> Result<(), Error> {
+        self.within(bytes, self.left())
+    }
+
+    /// Checks that `bytes` are at most `left`, what the limit leaves for them. Without a limit,
+    /// any number fits, even one that stands for a size past `u64::MAX`, and the system decides.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when they are more.
+    const fn within(&self, bytes: u64, left: u64) -> Result<(), Error> {
+        if bytes > left && self.limit < u64::MAX {
             Err(Error::MemoryLimit { limit: self.limit })
         } else {
             Ok(())
         }
     }
 
+    /// Checks that `bytes` more can be charged without the count passing the limit, which an
+    /// allocation asks before it allocates.
+    ///
+    /// Each time the count has moved by 64 KB since the last time, it also asks the system for
+    /// 96 KB, and gives them back. An allocation whose size a script decides reports it when the
+    /// system refuses its memory, but a small one of a fixed size, such as the text of a number,
+    /// can't, and ends the process. A script that fills the memory with small objects would sooner
+    /// or later make one of those the first to be refused. Asked ahead, the system refuses here,
+    /// where it is an error, while there is still memory for the small ones (ADR-0109).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when the charge would pass the limit, and
+    /// [`Error::OutOfMemory`] when the system has no 96 KB left.
+    pub fn admit(&self, bytes: u64) -> Result<(), Error> {
+        // The count is at most `STEP` above or below where it was the last time.
+        if self.asked.get().wrapping_sub(self.bytes) <= 2 * STEP {
+            return self.fit(bytes);
+        }
+        self.fit(bytes)
+            .and_then(|()| ask_system(SPARE))
+            .map(|()| self.ask_later())
+    }
+
+    /// Notes that the system has [`SPARE`] bytes at the present count.
+    fn ask_later(&self) {
+        self.asked.set(self.bytes.saturating_add(STEP));
+    }
+
+    /// Lets the next charges have the memory that [`Meter::admit`] keeps for small blocks, until
+    /// [`Meter::close_spare`] gets the note that this returns. It is for the message that memory
+    /// has run out, which has to find some.
+    pub(crate) fn open_spare(&self) -> u64 {
+        let asked = self.asked.get();
+        self.ask_later();
+        asked
+    }
+
+    /// Ends what [`Meter::open_spare`] began, which returned `asked`.
+    pub(crate) fn close_spare(&self, asked: u64) {
+        self.asked.set(asked);
+    }
+
+    /// Checks, as [`Meter::admit`] does, that `bytes` more can be charged when `kept` of them are
+    /// for room that is kept already, which the limit counts, so only the rest needs new room. The
+    /// count itself stays within the limit too, even when a host has set one below what is kept.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Meter::admit`].
+    pub(crate) fn admit_in(&self, bytes: u64, kept: u64) -> Result<(), Error> {
+        self.within(bytes, self.limit.saturating_sub(self.bytes))?;
+        self.admit(bytes.saturating_sub(kept))
+    }
+
     /// Returns the bytes the meter counts.
     #[must_use]
     pub const fn bytes(&self) -> u64 {
         self.bytes
+    }
+
+    /// Returns the bytes that objects counted before they were freed, whose slots and entries the
+    /// state keeps for the next ones: they take room under the limit, and count nothing else.
+    #[must_use]
+    pub const fn kept(&self) -> u64 {
+        self.kept
+    }
+
+    /// Returns the bytes of the buffers that the operations in progress hold: they take room under
+    /// the limit, and count nothing else.
+    #[must_use]
+    pub const fn aside(&self) -> u64 {
+        self.aside
     }
 
     /// Returns the total of every charge since the meter was made, without its refunds: the bytes
@@ -105,6 +215,81 @@ impl Meter {
     pub const fn refund(&mut self, bytes: u64) {
         self.bytes = self.bytes.saturating_sub(bytes);
     }
+
+    /// Adds `bytes` to the count, as [`Meter::charge`] does, for an object that takes `kept` bytes
+    /// of the room that was kept.
+    pub(crate) const fn charge_in(&mut self, bytes: u64, kept: u64) {
+        self.charge(bytes);
+        self.kept = self.kept.saturating_sub(kept);
+    }
+
+    /// Takes `bytes` off the count, as [`Meter::refund`] does, for a slot or an entry whose room
+    /// the state keeps for the next one, so the limit still counts them.
+    pub(crate) const fn keep(&mut self, bytes: u64) {
+        self.refund(bytes);
+        self.kept = self.kept.saturating_add(bytes);
+    }
+
+    /// Sets `bytes` aside for a buffer that an operation holds, until [`Meter::give_back`] gives
+    /// them back.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`], and sets nothing aside, when they would pass the limit.
+    pub(crate) fn set_aside(&mut self, bytes: u64) -> Result<(), Error> {
+        self.fit(bytes)
+            .map(|()| self.aside = self.aside.saturating_add(bytes))
+    }
+
+    /// Gives back what was set aside since [`Meter::aside`] returned `before`.
+    pub(crate) const fn give_back(&mut self, before: u64) {
+        self.aside = before;
+    }
+}
+
+/// The entries of a table that indexes objects, which keeps the room of an entry that goes for a
+/// later one, as an arena keeps an object's slot. It counts those it has room for and doesn't hold.
+#[derive(Debug, Default)]
+pub(crate) struct Entries {
+    spare: u64,
+}
+
+impl Entries {
+    /// Returns the entries of an empty table.
+    pub(crate) const fn new() -> Self {
+        Self { spare: 0 }
+    }
+
+    /// Returns the bytes of kept room that the next entry takes: `each`, an entry's charge, or 0
+    /// when it needs new room.
+    pub(crate) const fn kept(&self, each: u64) -> u64 {
+        if self.spare > 0 { each } else { 0 }
+    }
+
+    /// Counts one more entry, of `each` bytes.
+    pub(crate) const fn add(&mut self, each: u64, meter: &mut Meter) {
+        meter.charge_in(each, self.kept(each));
+        self.spare = self.spare.saturating_sub(1);
+    }
+
+    /// Counts one entry less, of `each` bytes, whose room the table keeps.
+    pub(crate) const fn remove(&mut self, each: u64, meter: &mut Meter) {
+        meter.keep(each);
+        self.spare = self.spare.saturating_add(1);
+    }
+}
+
+/// Asks the system for `bytes` at once, and gives them back.
+///
+/// # Errors
+///
+/// Returns [`Error::OutOfMemory`] when it refuses them.
+pub(crate) fn ask_system(bytes: u64) -> Result<(), Error> {
+    let mut whole: Vec<u8> = Vec::new();
+    let asked = whole.try_reserve_exact(usize::try_from(bytes).unwrap_or(usize::MAX));
+    // The compiler may leave out an allocation that nothing looks at.
+    hint::black_box(&whole);
+    asked.map_err(Error::from)
 }
 
 /// The capacity a buffer takes when it first grows.
@@ -215,6 +400,130 @@ mod tests {
         assert_eq!(meter.left(), 0);
         assert_eq!(meter.admit(0), Ok(()));
         assert_eq!(meter.admit(1), Err(Error::MemoryLimit { limit: 50 }));
+    }
+
+    #[test]
+    fn a_meter_without_a_limit_admits_every_size() {
+        // Only the system refuses one, so a script never gets the error of a limit nobody set.
+        let mut meter = Meter::new();
+        meter.charge(100);
+        assert_eq!(meter.left(), u64::MAX - 100);
+        assert_eq!(meter.admit(u64::MAX), Ok(()));
+        assert_eq!(meter.admit_in(u64::MAX, 10), Ok(()));
+    }
+
+    #[test]
+    fn room_that_is_kept_counts_against_the_limit_alone() {
+        let mut meter = Meter::new();
+        meter.set_limit(100);
+        meter.charge(60);
+        meter.keep(40);
+        assert_eq!((meter.bytes(), meter.kept(), meter.left()), (20, 40, 40));
+        // A charge in kept room needs new room for the rest alone, and counts like any other.
+        assert_eq!(meter.admit_in(80, 40), Ok(()));
+        assert_eq!(
+            meter.admit_in(81, 40),
+            Err(Error::MemoryLimit { limit: 100 })
+        );
+        assert_eq!(
+            meter.admit_in(41, 0),
+            Err(Error::MemoryLimit { limit: 100 })
+        );
+        meter.charge_in(70, 40);
+        assert_eq!((meter.bytes(), meter.kept(), meter.left()), (90, 0, 10));
+        assert_eq!(meter.allocated(), 130);
+    }
+
+    #[test]
+    fn a_limit_below_what_is_kept_still_bounds_the_count() {
+        let mut meter = Meter::new();
+        meter.charge(100);
+        meter.keep(80);
+        meter.set_limit(50);
+        assert_eq!((meter.bytes(), meter.left()), (20, 0));
+        assert_eq!(meter.admit_in(30, 80), Ok(()));
+        assert_eq!(
+            meter.admit_in(31, 80),
+            Err(Error::MemoryLimit { limit: 50 })
+        );
+    }
+
+    #[test]
+    fn bytes_set_aside_count_against_the_limit_until_they_are_given_back() {
+        let mut meter = Meter::new();
+        meter.set_limit(100);
+        meter.charge(20);
+        assert_eq!(meter.set_aside(50), Ok(()));
+        let before = meter.aside();
+        assert_eq!(meter.set_aside(30), Ok(()));
+        assert_eq!((meter.bytes(), meter.aside(), meter.left()), (20, 80, 0));
+        assert_eq!(meter.set_aside(1), Err(Error::MemoryLimit { limit: 100 }));
+        assert_eq!(meter.aside(), 80);
+        meter.give_back(before);
+        assert_eq!((meter.aside(), meter.left()), (50, 30));
+        assert_eq!(meter.allocated(), 20);
+    }
+
+    #[test]
+    fn the_system_is_asked_ahead_each_time_the_count_has_moved_by_64_kb() {
+        let mut meter = Meter::new();
+        // Nothing is asked before anything counts.
+        assert_eq!(meter.admit(1), Ok(()));
+        assert_eq!(meter.asked.get(), 0);
+        meter.charge(1);
+        assert_eq!(meter.admit(1), Ok(()));
+        assert_eq!(meter.asked.get(), 1 + STEP);
+        // Not again until the count passes that, or is as far below where it was.
+        meter.charge(STEP);
+        assert_eq!(meter.admit(1), Ok(()));
+        assert_eq!(meter.asked.get(), 1 + STEP);
+        meter.charge(1);
+        assert_eq!(meter.admit(1), Ok(()));
+        assert_eq!(meter.asked.get(), 2 + 2 * STEP);
+        meter.refund(STEP);
+        assert_eq!(meter.admit(1), Ok(()));
+        assert_eq!(meter.asked.get(), 2 + 2 * STEP);
+        meter.refund(1);
+        assert_eq!(meter.admit(1), Ok(()));
+        assert_eq!(meter.asked.get(), 1 + STEP);
+        // A charge that the limit refuses asks for nothing.
+        meter.charge(4 * STEP);
+        meter.set_limit(1);
+        assert_eq!(meter.admit(1), Err(Error::MemoryLimit { limit: 1 }));
+        assert_eq!(meter.asked.get(), 1 + STEP);
+    }
+
+    #[test]
+    fn what_may_have_the_spare_memory_asks_for_none() {
+        let mut meter = Meter::new();
+        meter.charge(4 * STEP);
+        let asked = meter.open_spare();
+        assert_eq!((asked, meter.asked.get()), (0, 5 * STEP));
+        // The first charge after it asks the system again.
+        meter.close_spare(asked);
+        assert_eq!(meter.asked.get(), 0);
+    }
+
+    #[test]
+    fn the_system_has_some_bytes_and_not_all_that_a_number_can_name() {
+        assert_eq!(ask_system(SPARE), Ok(()));
+        assert_eq!(ask_system(u64::MAX), Err(Error::OutOfMemory));
+    }
+
+    #[test]
+    fn a_table_s_entries_keep_the_room_of_those_that_went() {
+        let (mut entries, mut meter) = (Entries::new(), Meter::new());
+        entries.add(32, &mut meter);
+        entries.add(32, &mut meter);
+        assert_eq!((meter.bytes(), meter.kept(), entries.kept(32)), (64, 0, 0));
+        entries.remove(32, &mut meter);
+        assert_eq!(
+            (meter.bytes(), meter.kept(), entries.kept(32)),
+            (32, 32, 32)
+        );
+        entries.add(32, &mut meter);
+        assert_eq!((meter.bytes(), meter.kept(), entries.kept(32)), (64, 0, 0));
+        assert_eq!(meter.allocated(), 96);
     }
 
     #[test]

@@ -23,7 +23,8 @@
 //! own.
 //!
 //! It is a module of its own because it is the one library that loads code from outside the
-//! program, through the host's loader and the host's own modules.
+//! program, through the host's loader and the host's own modules. That code runs inside `require`,
+//! so each text that `require` still needs is held under the memory limit meanwhile (ADR-0109).
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
@@ -39,7 +40,8 @@ use lunite_vm::{
 };
 
 use crate::arguments::{
-    LOADED, check_string, copied, copied_name, get, opt_string, raise, table_handle, userdata_at,
+    Fragment, LOADED, add, append, check_string, copied_name, get, joined, opt_string, raise,
+    raise_of, room_for_copies, spend_bytes, table_handle, userdata_at,
 };
 use crate::base::{first, load_chunk, open_library, set, subtable};
 use crate::collection::release_all;
@@ -47,7 +49,7 @@ use crate::files::{Access, FileAccess};
 use crate::io::{cannot, skip_comment};
 use crate::resolver::{Unresolved, require_crate};
 use crate::stream::BUFFER;
-use crate::string::{push_bytes, text};
+use crate::string::{push_buffer, push_bytes, string_in, text};
 
 /// The registry's table of the loaders that `package.preload` holds, PUC-Rio's
 /// `LUA_PRELOAD_TABLE`.
@@ -63,7 +65,7 @@ const HOST_MODULES: &[u8] = b"_HOST_MODULES";
 const HOST_DATA: &[u8] = b":host:";
 
 /// Where a host's source module comes from, as an error that loads one names it.
-const FROM_HOST: &[u8] = b"the host";
+const FROM_HOST: &str = "the host";
 
 /// The default `package.path`: the current folder's modules, as files and as folders with an
 /// `init.lit` (ADR-0070).
@@ -216,7 +218,7 @@ pub fn add_module(vm: &mut Vm, name: &[u8], value: Value) -> Result<(), Error> {
     } else {
         value
     };
-    add(vm, name, value)
+    add_entry(vm, name, value)
 }
 
 /// Adds `source`, Lunite source text, as the host's module `name`, which `require(name)`
@@ -265,14 +267,14 @@ pub fn add_source_module(vm: &mut Vm, name: &[u8], source: &[u8]) -> Result<(), 
     vm.heap_mut()
         .create_userdata(Rc::new(Source(Box::from(source))), 0)
         .and_then(|marker| {
-            let added = add(vm, name, marker);
+            let added = add_entry(vm, name, marker);
             vm.heap_mut().release(marker).and(added)
         })
 }
 
 /// Sets `entry` as the host's module `name` in the registry's `_HOST_MODULES`, which it makes when
 /// the host adds its first module.
-fn add(vm: &mut Vm, name: &[u8], entry: Value) -> Result<(), Error> {
+fn add_entry(vm: &mut Vm, name: &[u8], entry: Value) -> Result<(), Error> {
     vm.registry().and_then(|registry| {
         let heap = vm.heap_mut();
         subtable(heap, registry, HOST_MODULES).and_then(|host| {
@@ -497,17 +499,27 @@ fn loader_at(call: &mut NativeCall<'_>, n: usize) -> Option<Rc<Modules>> {
 /// x86-64 Linux checks them, since C leaves the order of a call's arguments to the compiler and
 /// GCC evaluates them from the right, so a call with two bad arguments names the same one.
 fn searchpath(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    // Each copy is held while the next one is made.
     let rep = optional_argument(call, 4, b"/")?;
-    let sep = optional_argument(call, 3, b".")?;
-    let path = name_argument(call, 2)?;
-    let name = name_argument(call, 1)?;
-    let loader = loader_at(call, 0);
-    match search(call, loader.as_deref(), &name, &path, &sep, &rep)? {
-        Ok((file, _)) => push_bytes(call, &file),
+    call.holding(rep.len(), 1, |call| {
+        let sep = optional_argument(call, 3, b".")?;
+        call.holding(sep.len(), 1, |call| {
+            let path = name_argument(call, 2)?;
+            call.holding(path.len(), 1, |call| {
+                let name = name_argument(call, 1)?;
+                let loader = loader_at(call, 0);
+                call.holding(name.len(), 1, |call| {
+                    search(call, loader.as_deref(), &name, &path, &sep, &rep)
+                })
+            })
+        })
+    })
+    .and_then(|found| match found {
+        Ok((file, _)) => push_buffer(call, file),
         Err(message) => call
             .push(Value::Nil)
-            .and_then(|()| push_bytes(call, &message)),
-    }
+            .and_then(|()| push_buffer(call, message)),
+    })
 }
 
 /// A file that a search found: its name, and the reader it opened with.
@@ -527,39 +539,48 @@ fn search(
     sep: &[u8],
     rep: &[u8],
 ) -> Result<Result<Opened, Vec<u8>>, Error> {
-    let name = if sep.is_empty() {
-        name.to_vec()
+    let mut files = Vec::new();
+    if sep.is_empty() {
+        substitute(call, &mut files, path, b"?", name)
     } else {
-        substitute(call, name, sep, rep)?
-    };
-    let files = substitute(call, path, b"?", &name)?;
+        let mut named = Vec::new();
+        substitute(call, &mut named, name, sep, rep)
+            .and_then(|()| substitute(call, &mut files, path, b"?", &named))
+    }?;
     // An empty path names no file, as PUC-Rio's `getnextfilename` finds none in it.
-    let opened = files
-        .split(|&byte| byte == b';')
-        .filter(|_| !files.is_empty())
-        .find_map(|file| {
-            loader
-                .and_then(|loader| loader.0.open(file).ok())
-                .map(|reader| (file.to_vec(), reader))
-        });
-    match opened {
-        Some(opened) => Ok(Ok(opened)),
-        None => substitute(call, &files, b";", b"'\n\tno file '")
-            .map(|tried| Err([&b"no file '"[..], &tried, b"'"].concat())),
+    let names = || {
+        files
+            .split(|&byte| byte == b';')
+            .filter(|_| !files.is_empty())
+    };
+    let longest = names().map(<[u8]>::len).max().unwrap_or(0);
+    room_for_copies(call.heap(), longest)?;
+    let opened = names().find_map(|file| {
+        loader
+            .and_then(|loader| loader.0.open(file).ok())
+            .map(|reader| (file, reader))
+    });
+    if let Some((file, reader)) = opened {
+        return joined(call.heap(), &[file.into()]).map(|file| Ok((file, reader)));
     }
+    let mut tried = Vec::new();
+    append(call.heap(), &mut tried, &["no file '".into()])
+        .and_then(|()| substitute(call, &mut tried, &files, b";", b"'\n\tno file '"))
+        .and_then(|()| append(call.heap(), &mut tried, &["'".into()]))
+        .map(|()| Err(tried))
 }
 
-/// Returns `text` with each `pattern` in it, which mustn't be empty, replaced by `with`, left to
-/// right and without overlap, as PUC-Rio's `luaL_gsub` and `luaL_addgsub` replace them with C's
-/// `strstr`. Each byte it compares counts a work unit, as a plain `string.find` counts them, and
-/// so does each byte it makes, for which the memory limit must have room first (ADR-0060).
+/// Adds `text` to `result` with each `pattern` in it, which mustn't be empty, replaced by `with`,
+/// left to right and without overlap, as PUC-Rio's `luaL_gsub` and `luaL_addgsub` replace them with
+/// C's `strstr`. Each byte it compares counts a work unit, as a plain `string.find` counts them,
+/// and so does each byte it adds, for which the memory limit must have room first (ADR-0060).
 fn substitute(
     call: &mut NativeCall<'_>,
+    result: &mut Vec<u8>,
     text: &[u8],
     pattern: &[u8],
     with: &[u8],
-) -> Result<Vec<u8>, Error> {
-    let mut result = Vec::new();
+) -> Result<(), Error> {
     let (mut copied, mut start) = (0, 0);
     while let Some(window) = text.get(start..start + pattern.len()) {
         let compared = window
@@ -570,29 +591,29 @@ fn substitute(
         let found = compared == pattern.len();
         call.heap().spend(compared + usize::from(!found))?;
         if found {
-            append(call, &mut result, &[&text[copied..start], with])?;
+            add(call, result, &[(&text[copied..start]).into(), with.into()])?;
             start += pattern.len();
             copied = start;
         } else {
             start += 1;
         }
     }
-    append(call, &mut result, &[&text[copied..]]).map(|()| result)
+    add(call, result, &[(&text[copied..]).into()])
 }
 
-/// Appends `pieces` to `result`, after counting a work unit for each of their bytes and making
-/// room for the result under the memory limit, as the string functions do (ADR-0060).
-fn append(call: &mut NativeCall<'_>, result: &mut Vec<u8>, pieces: &[&[u8]]) -> Result<(), Error> {
-    let more: usize = pieces.iter().map(|piece| piece.len()).sum();
-    let total = u64::try_from(result.len().saturating_add(more)).unwrap_or(u64::MAX);
-    call.heap()
-        .spend(more)
-        .and_then(|()| call.heap().make_room(total))
-        .and_then(|()| result.try_reserve(more).map_err(Error::from))
-        .map(|()| {
-            for piece in pieces {
-                result.extend_from_slice(piece);
-            }
+/// Runs `run` with a new string of the name in the string `handle`, up to its first zero byte, as
+/// C reads it, after counting a work unit for each byte of the string. The state holds the name
+/// while `run` loads other code, and nothing else needs a copy of it.
+fn with_name(
+    call: &mut NativeCall<'_>,
+    handle: Handle,
+    run: impl FnOnce(&mut NativeCall<'_>, Handle) -> Result<(), Error>,
+) -> Result<(), Error> {
+    copied_name(call, handle)
+        .and_then(|name| call.heap().create_string_from(name))
+        .and_then(|name| {
+            let done = string_in(&name).map_or(Ok(()), |name| run(call, name));
+            call.heap().release(name).and(done)
         })
 }
 
@@ -600,22 +621,28 @@ fn append(call: &mut NativeCall<'_>, result: &mut Vec<u8>, pieces: &[&[u8]]) -> 
 /// registry's `_PRELOAD` holds for the name, and `:preload:`, or the message
 /// `no field package.preload['name']`.
 fn search_preload(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let name = name_argument(call, 1)?;
-    call.registry()
-        .and_then(|registry| get(call.heap(), registry, PRELOAD))
-        .and_then(|preload| {
-            let found = index_by(call, preload, &name);
-            call.heap().release(preload).and(found)
-        })
-        .and_then(|loader| match loader {
-            Value::Nil => push_bytes(
-                call,
-                &[&b"no field package.preload['"[..], &name, b"']"].concat(),
-            ),
-            loader => call
-                .push(loader)
-                .and_then(|()| push_bytes(call, b":preload:")),
-        })
+    let name = check_string(call, 1)?;
+    with_name(call, name, |call, name| {
+        call.registry()
+            .and_then(|registry| get(call.heap(), registry, PRELOAD))
+            .and_then(|preload| {
+                let found = call.index(preload, Value::String(name));
+                call.heap().release(preload).and(found)
+            })
+            .and_then(|loader| match loader {
+                Value::Nil => {
+                    let message = [
+                        "no field package.preload['".into(),
+                        name.into(),
+                        "']".into(),
+                    ];
+                    joined(call.heap(), &message).and_then(|message| push_buffer(call, message))
+                }
+                loader => call
+                    .push(loader)
+                    .and_then(|()| push_bytes(call, b":preload:")),
+            })
+    })
 }
 
 /// Returns `object[name]`, through its metamethods, as a counted reference that the caller owns.
@@ -631,12 +658,20 @@ fn index_by(call: &mut NativeCall<'_>, object: Value, name: &[u8]) -> Result<Val
 /// file's name, or the message that lists the files it tried.
 fn search_lua(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let name = name_argument(call, 1)?;
-    let path = field_of_package(call, b"path")?;
-    let loader = loader_at(call, 1);
-    match search(call, loader.as_deref(), &name, &path, b".", b"/")? {
-        Ok((file, reader)) => load_module(call, &name, &file, reader),
-        Err(message) => push_bytes(call, &message),
-    }
+    // Reading `package.path` can run a script's code.
+    call.holding(name.len(), 1, |call| {
+        let path = field_of_package(call, b"path")?;
+        let loader = loader_at(call, 1);
+        let found = call.holding(path.len(), 1, |call| {
+            search(call, loader.as_deref(), &name, &path, b".", b"/")
+        });
+        // The module's source needs the room more than the path does.
+        drop(path);
+        match found? {
+            Ok((file, reader)) => load_module(call, &name, file, reader),
+            Err(message) => push_buffer(call, message),
+        }
+    })
 }
 
 /// Returns the bytes of the string that the field `name` of the `package` table holds, read
@@ -661,25 +696,22 @@ fn field_of_package(call: &mut NativeCall<'_>, name: &[u8]) -> Result<Vec<u8>, E
 fn load_module(
     call: &mut NativeCall<'_>,
     name: &[u8],
-    file: &[u8],
+    file: Vec<u8>,
     mut reader: Box<dyn Read>,
 ) -> Result<(), Error> {
-    let longest = longest_source(call);
-    let read = read_source(call, &mut reader, longest)?;
-    drop(reader);
-    let from = [&b"file '"[..], file, b"'"].concat();
-    let function = match read {
-        Some(bytes) => compile(call, name, &[&b"@"[..], file].concat(), &from, &bytes)?,
-        None => {
-            return Err(loading_error(
-                call,
-                name,
-                &from,
-                &cannot(file, "read", None),
-            ));
+    let function = call.holding(file.len(), 1, |call| {
+        let from = ["file '".into(), file.as_slice().into(), "'".into()];
+        let longest = longest_source(call);
+        let read = read_source(call, &mut reader, longest);
+        drop(reader);
+        match read? {
+            Some(bytes) => joined(call.heap(), &["@".into(), file.as_slice().into()])
+                .and_then(|chunk| compile(call, name.into(), &chunk, &from, bytes)),
+            None => cannot(call.heap(), &file, "read", None)
+                .and_then(|message| Err(loading_error(call, name.into(), &from, &message))),
         }
-    };
-    call.push(function).and_then(|()| push_bytes(call, file))
+    })?;
+    call.push(function).and_then(|()| push_buffer(call, file))
 }
 
 /// Returns the most bytes of a module that its searcher reads: one past the state's source length,
@@ -696,13 +728,13 @@ fn longest_source(call: &mut NativeCall<'_>) -> u64 {
 /// `checkload` raises it.
 fn compile(
     call: &mut NativeCall<'_>,
-    name: &[u8],
+    name: Fragment<'_>,
     chunk: &[u8],
-    from: &[u8],
-    bytes: &[u8],
+    from: &[Fragment<'_>],
+    bytes: Vec<u8>,
 ) -> Result<Value, Error> {
     let source = skip_comment(bytes);
-    match load_chunk(call, &source, chunk, Some(b"bt"), None) {
+    match load_chunk(call, &source, chunk, None, None) {
         Err(Error::Syntax(message)) => Err(loading_error(call, name, from, &message)),
         loaded => loaded,
     }
@@ -710,17 +742,15 @@ fn compile(
 
 /// Returns the error `error loading module 'name' from <from>:`, a line feed, a tab, and `message`,
 /// with the caller's position before it, as PUC-Rio's `checkload` raises it.
-fn loading_error(call: &mut NativeCall<'_>, name: &[u8], from: &[u8], message: &[u8]) -> Error {
-    let text = [
-        &b"error loading module '"[..],
-        name,
-        b"' from ",
-        from,
-        b":\n\t",
-        message,
-    ]
-    .concat();
-    raise(call, &text)
+fn loading_error(
+    call: &mut NativeCall<'_>,
+    name: Fragment<'_>,
+    from: &[Fragment<'_>],
+    message: &[u8],
+) -> Error {
+    let start = ["error loading module '".into(), name, "' from ".into()];
+    let end = [":\n\t".into(), message.into()];
+    raise_of(call, &[&start, from, &end].concat())
 }
 
 /// Reads what `reader` holds, at most `longest` bytes, a buffer at a time, counting a work unit for
@@ -739,7 +769,7 @@ fn read_source(
         let room = usize::try_from(left).unwrap_or(BUFFER).min(BUFFER);
         match reader.read(&mut buffer[..room]) {
             Ok(0) => return Ok(Some(bytes)),
-            Ok(got) => append(call, &mut bytes, &[&buffer[..got]])?,
+            Ok(got) => add(call, &mut bytes, &[(&buffer[..got]).into()])?,
             Err(_) => return Ok(None),
         }
     }
@@ -764,89 +794,87 @@ fn read_source(
 /// each other runs until the plain calls nested at once reach their limit.
 fn require(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let handle = check_string(call, 1)?;
-    let name = copied_name(call, handle)?;
-    call.heap().create_string(&name).and_then(|key| {
-        let required = call
-            .registry()
+    with_name(call, handle, |call, name| {
+        call.registry()
             .and_then(|registry| get(call.heap(), registry, HOST_MODULES))
             .and_then(|host| {
-                let required = require_from(call, host, key, Value::String(handle), &name);
+                let required = require_from(call, host, name, Value::String(handle));
                 call.heap().release(host).and(required)
-            });
-        call.heap().release(key).and(required)
+            })
     })
 }
 
-/// Pushes the module that `key`, the string of `name`, names: the host's, from `host`, the
-/// registry's `_HOST_MODULES`, or `nil` before the host adds a module; then a script crate's; then,
-/// for code outside every crate in a state with `package`, one that `package.loaded` holds or a
-/// searcher finds. `original` is the name as `require` got it, which a loader gets.
+/// Pushes the module `name`: the host's, from `host`, the registry's `_HOST_MODULES`, or `nil`
+/// before the host adds a module; then a script crate's; then, for code outside every crate in a
+/// state with `package`, one that `package.loaded` holds or a searcher finds. `original` is the
+/// name as `require` got it, which a loader gets.
 fn require_from(
     call: &mut NativeCall<'_>,
     host: Value,
-    key: Value,
+    name: Handle,
     original: Value,
-    name: &[u8],
 ) -> Result<(), Error> {
     table_handle(host)
-        .map_or(Ok(Value::Nil), |table| call.heap().table_get(table, key))
+        .map_or(Ok(Value::Nil), |table| {
+            call.heap().table_get(table, Value::String(name))
+        })
         .and_then(|entry| match entry {
-            Value::Nil => require_added(call, host, key, original, name),
-            entry => require_host(call, host, key, original, name, entry),
+            Value::Nil => require_added(call, host, name, original),
+            entry => require_host(call, host, name, original, entry),
         })
 }
 
-/// Pushes the module that `key`, the string of `name`, names to the code that called `require`,
-/// when it isn't one of the host's: a script crate's, or else one of `package`'s, as
-/// [`require_from`] describes.
+/// Pushes the module that `name` means to the code that called `require`, when it isn't one of the
+/// host's: a script crate's, or else one of `package`'s, as [`require_from`] describes.
 fn require_added(
     call: &mut NativeCall<'_>,
     host: Value,
-    key: Value,
+    name: Handle,
     original: Value,
-    name: &[u8],
 ) -> Result<(), Error> {
     let from = call.caller_owner();
     let hint = match require_crate(call, from, name)? {
         Ok(()) => return Ok(()),
         Err(Unresolved::Refused { message }) => return Err(raise(call, message.as_bytes())),
         Err(Unresolved::NoCrate { hint }) if from.is_none() && call.upvalue(0).is_some() => {
+            // The hint waits while the searchers and the module run.
+            let held = hint.as_ref().map_or(0, String::capacity);
             let hints = Hints { host, hint };
-            return call
-                .registry()
-                .and_then(|registry| subtable(call.heap(), registry, LOADED))
-                .and_then(|loaded| {
-                    let required = require_in(call, &hints, loaded, key, original, name);
-                    call.heap().release(loaded).and(required)
-                });
+            return call.holding(held, 1, |call| {
+                call.registry()
+                    .and_then(|registry| subtable(call.heap(), registry, LOADED))
+                    .and_then(|loaded| {
+                        let required = require_in(call, hints, loaded, name, original);
+                        call.heap().release(loaded).and(required)
+                    })
+            });
         }
         Err(Unresolved::NoCrate { hint } | Unresolved::NoModule { hint }) => hint,
     };
-    Err(not_found(call, &Hints { host, hint }, name, None))
+    Err(not_found(call, Hints { host, hint }, name, None))
 }
 
 /// Pushes the host's module `entry`, a counted reference that the call takes over, which
-/// `_HOST_MODULES`, `host`, holds for `key`, the string of `name`: the module itself once it has
-/// loaded, or else the module that running its [`Source`] gives, which it stores in `host` in
-/// place of the source, and `:host:` after it.
+/// `_HOST_MODULES`, `host`, holds for `name`: the module itself once it has loaded, or else the
+/// module that running its [`Source`] gives, which it stores in `host` in place of the source, and
+/// `:host:` after it.
 fn require_host(
     call: &mut NativeCall<'_>,
     host: Value,
-    key: Value,
+    name: Handle,
     original: Value,
-    name: &[u8],
     entry: Value,
 ) -> Result<(), Error> {
     match userdata_at::<Source>(call.heap(), entry) {
         Some(source) => call.heap().release(entry).and_then(|()| {
             let loading = Loading {
-                name,
-                from: FROM_HOST.to_vec(),
+                name: name.into(),
+                from: &[FROM_HOST.into()],
                 data: HOST_DATA,
                 source: &source.0,
                 owner: None,
             };
-            run_source(call, host, key, original, &loading)
+            run_source(call, host, Value::String(name), original, &loading)
         }),
         None => call.push(entry),
     }
@@ -855,9 +883,9 @@ fn require_host(
 /// A source module that hasn't loaded, a host's or a script crate's, as [`run_source`] loads it.
 pub(crate) struct Loading<'a> {
     /// The module's name, which its chunk has and an error that loads it gives.
-    pub(crate) name: &'a [u8],
+    pub(crate) name: Fragment<'a>,
     /// Where the module comes from, as an error that loads it names it.
-    pub(crate) from: Vec<u8>,
+    pub(crate) from: &'a [Fragment<'a>],
     /// What the module gets after its name, and what `require` returns after the module.
     pub(crate) data: &'a [u8],
     /// The module's source.
@@ -877,13 +905,13 @@ pub(crate) fn run_source(
     given: Value,
     loading: &Loading<'_>,
 ) -> Result<(), Error> {
-    let chunk = [&b"="[..], loading.name].concat();
     let longest = longest_source(call);
     // A reader over bytes in memory never fails, so the read gives the bytes.
     let function =
         read_source(call, &mut Cursor::new(loading.source), longest).and_then(|read| {
             let bytes = read.unwrap_or_default();
-            compile(call, loading.name, &chunk, &loading.from, &bytes)
+            joined(call.heap(), &["=".into(), loading.name])
+                .and_then(|chunk| compile(call, loading.name, &chunk, loading.from, bytes))
         })?;
     let owned = call.heap().set_owner(function, loading.owner);
     let results = owned
@@ -931,45 +959,51 @@ struct Hints {
 /// way.
 fn not_found(
     call: &mut NativeCall<'_>,
-    hints: &Hints,
-    name: &[u8],
+    hints: Hints,
+    name: Handle,
     tried: Option<Vec<u8>>,
 ) -> Error {
     if call.error_leaves_script() {
-        let kind = Error::ModuleNotFound {
-            name: Box::from(name),
-            tried: tried.map(Vec::into_boxed_slice),
-        };
-        let mut error = RuntimeError::new(kind, call.position(1), None);
-        error.hint = call
-            .did_you_mean(name, &[hints.host])
-            .or_else(|| hints.hint.as_deref().map(|hint| Hint::Text(hint.into())));
-        return Error::Runtime(Box::new(error));
+        return joined(call.heap(), &[name.into()]).map_or_else(convert::identity, |name| {
+            let hint = call
+                .did_you_mean(&name, &[hints.host])
+                .or_else(|| hints.hint.map(|hint| Hint::Text(hint.into())));
+            let kind = Error::ModuleNotFound {
+                name: name.into_boxed_slice(),
+                tried: tried.map(Vec::into_boxed_slice),
+            };
+            let mut error = RuntimeError::new(kind, call.position(1), None);
+            error.hint = hint;
+            Error::Runtime(Box::new(error))
+        });
     }
-    let mut text = [&b"module '"[..], name, b"' not found"].concat();
-    if let Some(tried) = tried {
-        text.push(b':');
-        text.extend_from_slice(&tried);
-    }
-    raise(call, &text)
+    let tried = tried.as_deref();
+    let message = [
+        "module '".into(),
+        name.into(),
+        "' not found".into(),
+        tried.map_or("", |_| ":").into(),
+        tried.unwrap_or_default().into(),
+    ];
+    raise_of(call, &message)
 }
 
-/// Pushes the module that `key`, the string of `name`, names in `loaded`, the registry's
-/// `_LOADED`, loading it first unless it is there; `original` is the name as `require` got it,
-/// which the loader gets, and `hints` gives the hint of a module not found.
+/// Pushes the module that `loaded`, the registry's `_LOADED`, holds for `name`, loading it first
+/// unless it is there; `original` is the name as `require` got it, which the loader gets, and
+/// `hints` gives the hint of a module not found.
 fn require_in(
     call: &mut NativeCall<'_>,
-    hints: &Hints,
+    hints: Hints,
     loaded: Value,
-    key: Value,
+    name: Handle,
     original: Value,
-    name: &[u8],
 ) -> Result<(), Error> {
+    let key = Value::String(name);
     let present = call.index(loaded, key)?;
     if !matches!(present, Value::Nil | Value::Boolean(false)) {
         return call.push(present);
     }
-    let (loader, data) = find_loader(call, hints, key, name)?;
+    let (loader, data) = find_loader(call, hints, name)?;
     let module = call
         .call(loader, &[original, data])
         .and_then(|results| first(call, results))
@@ -1017,17 +1051,15 @@ enum Step {
 }
 
 /// Returns the loader and its data that the first of `package.searchers` to find one gives for
-/// `key`, the string of `name`, as PUC-Rio's `findloader` does, or raises
-/// `module 'name' not found:` and each searcher's message, a line each, with the hint that `hints`
-/// gives when the error leaves the script.
+/// `name`, as PUC-Rio's `findloader` does, or raises `module 'name' not found:` and each searcher's
+/// message, a line each, with the hint that `hints` gives when the error leaves the script.
 ///
 /// Each searcher tried counts a work unit, so a long list of searchers stops at the instruction
 /// limit.
 fn find_loader(
     call: &mut NativeCall<'_>,
-    hints: &Hints,
-    key: Value,
-    name: &[u8],
+    hints: Hints,
+    name: Handle,
 ) -> Result<(Value, Value), Error> {
     let package = call.upvalue(0).unwrap_or(Value::Nil);
     let searchers = index_by(call, package, b"searchers")?;
@@ -1038,7 +1070,7 @@ fn find_loader(
     let mut message = b"\n\t".to_vec();
     let mut n = 0;
     let found = loop {
-        match try_searcher(call, table, n, key, &mut message) {
+        match try_searcher(call, table, n, Value::String(name), &mut message) {
             Ok(Step::Found(loader, data)) => break Ok((loader, data)),
             Ok(Step::Next) => n += 1,
             Ok(Step::End) => {
@@ -1067,7 +1099,7 @@ fn try_searcher(
             if matches!(searcher, Value::Nil) {
                 return Ok(Step::End);
             }
-            let results = call.call(searcher, &[key]);
+            let results = call.holding(message.capacity(), 1, |call| call.call(searcher, &[key]));
             call.heap()
                 .release(searcher)
                 .and(results)
@@ -1079,24 +1111,24 @@ fn try_searcher(
 /// first is a function, or `Next`, after adding the first to `message` when it is a string.
 fn judge(
     call: &mut NativeCall<'_>,
-    results: Vec<Value>,
+    mut results: Vec<Value>,
     message: &mut Vec<u8>,
 ) -> Result<Step, Error> {
-    let mut results = results.into_iter();
-    let first = results.next().unwrap_or(Value::Nil);
-    let second = results.next().unwrap_or(Value::Nil);
-    let mut rest: Vec<Value> = results.collect();
+    let result = |n: usize| results.get(n).copied().unwrap_or(Value::Nil);
+    let (first, second) = (result(0), result(1));
+    // The first two go after the others, whose list then serves for what is released.
+    let taken = results.len().min(2);
+    results.rotate_left(taken);
     let added = match first {
         Value::Function(_) | Value::Native(_) => {
-            return release_all(call.heap(), rest).map(|()| Step::Found(first, second));
+            results.truncate(results.len() - taken);
+            return release_all(call.heap(), results).map(|()| Step::Found(first, second));
         }
-        Value::String(handle) => {
-            copied(call, handle).and_then(|piece| append(call, message, &[&piece, b"\n\t"]))
-        }
+        Value::String(handle) => spend_bytes(call, handle)
+            .and_then(|()| add(call, message, &[handle.into(), "\n\t".into()])),
         _ => Ok(()),
     };
-    rest.extend([first, second]);
-    release_all(call.heap(), rest)
+    release_all(call.heap(), results)
         .and(added)
         .map(|()| Step::Next)
 }

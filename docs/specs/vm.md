@@ -196,7 +196,9 @@ between its calls, when no budget is left to take from. So its work must grow on
 that exists. Two tuple keys that hold one part many times, such as a tuple of 60 levels that each
 hold the level below twice, have far more pairs of values than memory. So a comparison of tuple keys
 remembers which parts it took to be equal, once it has looked at 64 pairs, and compares each part
-with one other at most.
+with one other at most. What it remembers takes at most about as much as the parts themselves, for
+the moment that the comparison lasts, and comes on top of the memory limit
+([`memory.md`](memory.md#what-the-memory-limit-counts)).
 
 ## Lists, tuples, and sets
 
@@ -395,7 +397,11 @@ settled what the design left open:
   the bytes the memory limit leaves as the budget for the memory of reading it
   ([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)). A refusal of that
   budget runs a loop collection, and reads the source once more under the bytes then left; a
-  second refusal is `Error::MemoryLimit`. Since M3.19, `Vm::load_text_with` loads text as
+  second refusal is `Error::MemoryLimit`. Since M18.7, compiling the source takes its memory from
+  the same budget ([`compiler.md`](compiler.md#the-memory-of-compiling)), the message of the
+  source's error needs room for the text that it quotes, and a load that a limit or the system stops
+  leaves none of the chunk's functions and constants in the heap. Since M3.19, `Vm::load_text_with`
+  loads text as
   `load_text` does, and compiles it with `lunite-compiler`'s `compile_with` and a `TopLevel`,
   so that with `TopLevel::Globals` the names the chunk's main function assigns are globals, as the
   interactive prompt compiles each chunk ([`cli.md`](cli.md#the-interactive-prompt-adr-0033));
@@ -599,7 +605,9 @@ nested call, so more than 200 at once raise `C stack overflow`, and each byte of
 work unit, with room made for it under the memory limit first. `JOIN` writes a string's own bytes
 without asking its metatable, since the text between an f-string's fields is a string too. `REPR`
 writes a `!r` field when the field is evaluated, and `JOIN` writes the other fields when it joins
-them. Since M18.6, each string that they copy counts a work unit for each 64 bytes (ADR-0107).
+them. Since M18.6, each string that they copy counts a work unit for each 64 bytes (ADR-0107). Since
+M18.7, they write into one buffer, which grows only as far as the memory limit leaves room and then
+becomes the string.
 
 Built in M3.4 (ADR-0061: format widths count UTF-8 characters, spec errors use Python's words, and
 each f-string field is written when it is evaluated):
@@ -681,7 +689,20 @@ since M3.20 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
   cells, makes room for its bytes first, with `Heap::make_room`, so that it can't fail after it
   takes them. A second refusal is `Error::MemoryLimit`. Since M3.3, `Heap::make_room` is public,
   so a native function that builds a result in a buffer of its own, as the string library does,
-  makes room for the buffer first.
+  makes room for the buffer first. Since M18.7,
+  [`memory.md`](memory.md#what-the-memory-limit-counts) has one rule for every such buffer, and a
+  native function follows it with these:
+  - `Heap::reserve` and `Heap::reserve_exact` check a buffer against the limit and grow it.
+  - `NativeCall::holding` sets a buffer aside while the function calls back into the VM.
+  - `Heap::create_string_from` makes a string of a buffer without a second copy, and
+    `NativeCall::write_output_string` writes a string to the output without one.
+  - `Heap::make_room_in_parts` makes room for memory that the function takes in several parts, which
+    can't report a refusal.
+- **When the system refuses memory.** Since M18.7, every allocation whose size a script decides
+  gives `Error::OutOfMemory`, after one loop collection and a second try, and the meter asks the
+  system for the memory of small blocks ahead. A collection that the schedule starts and the
+  finalizers that wait are put off instead, since no script asked for their memory
+  ([`memory.md`](memory.md#when-the-system-refuses-memory)).
 - **A limit's error.** `Error::MemoryLimit` and `Error::InstructionLimit` pass every protected call,
   `resume`, and finalizer to the host, as `StaleHandle` does; `Error::is_limit` names them, and
   `NativeCall::error_value` returns them as errors instead of values. They get no position and no
@@ -985,9 +1006,11 @@ left open:
   whose `RETURN` after the `TAILCALL` returns its outcome.
 - **What a protected call catches.** Every runtime error, every error value, and `OutOfMemory`,
   whose value is `not enough memory`. `StaleHandle` and `InvalidCode` pass through every protected
-  call to the host, and so do the limit errors ([Limits](#limits)). An error whose message string
-  the system refuses to allocate has the value `nil`, where PUC-Rio keeps a `not enough memory`
-  string made in advance, which would add its bytes to every state.
+  call to the host, and so do the limit errors ([Limits](#limits)). An error whose message has no
+  room becomes the error of that refusal: the limit's, or `not enough memory` in place of any other
+  message. That string always has a slot and a place in the intern table, and only its 17 bytes come
+  from the system (M18.7), so the value is `nil` only when the system refuses even those. PUC-Rio
+  keeps the string made in advance, which would add its bytes to every state.
 - **Message handlers.** `xpcall`'s handler runs as a frame above the frames the error stopped,
   before any of them is left, as PUC-Rio's `luaG_errormsg` calls it, and its first result is the
   error's new value. An error in the handler calls it again with that error's value, and once 220
@@ -1054,6 +1077,12 @@ thread's object, and `wrap`'s resumes). The code settled what the design left op
   yielding native's call would have: a Lua caller's register, a protected call, a metamethod's
   instruction, or the coroutine's end. A yield, a return, or an error that ends the coroutine moves
   the values back, after `true` or `false`, as the resumer's native function's results.
+- **Room for a switch.** Since M18.7, a resume, a yield, and the end of a coroutine make all the
+  room that they need on the other thread's stack before they change anything. A refusal is then an
+  ordinary error of the thread that asked for the switch, and no coroutine is left half switched. A
+  coroutine that an error ends always ends, so that its error is handled once. When memory has run
+  out, it goes without the frame that the error stopped, which only `debug` would show, and its
+  resumer's call raises the refusal.
 - **What a resume refuses.** A running or a normal coroutine gives `false` and
   `cannot resume non-suspended coroutine`, a dead one `cannot resume dead coroutine`, a resumer
   with 200 calls nested `C stack overflow`, and values the coroutine's stack or the resumer's can't
@@ -1104,7 +1133,9 @@ thread's object, and `wrap`'s resumes). The code settled what the design left op
   protected call inside it catches leaves its frames on the stack for the protected call that
   catches the error once the native returns it, which closes their `<close>` variables with the
   error; a native function that drops the error has those frames left without their `__close`
-  calls before it pushes, calls, or asks again, or when it returns.
+  calls before it pushes, calls, or asks again, or when it returns. A message handler that runs then
+  doesn't see the Lua function in which the error was raised among its levels, though it sees those
+  that called it. PUC-Rio Lua 5.5.1 shows both.
 - **The host's resumes.** Built in M3.22, with the choices of ADR-0066 (tasks run only from the
   host, and a pause holds a task's whole chain of coroutines), in `crates/vm/src/vm/task.rs`.
   `Vm::resume_coroutine(thread, arguments, on_limit)` resumes a coroutine as a call from the host,
@@ -1250,6 +1281,8 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
     under a memory limit of `m` and stops under `m - 1`.
 21. A limit's error passes every protected call, `resume`, and finalizer to the host, and no Lua
     code runs on its way.
+22. A load, a resume, or a yield that the memory limit stops leaves the state as it was: no function
+    of the chunk stays, and each coroutine is as it was before, or dead.
 
 ## Tests
 
@@ -1411,11 +1444,12 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   field and a `format` with no spec; each error with its position and variable; the order in
   which an f-string writes its fields, their side effects, and their IDs; the IDs of strings,
   lists, tuples, and sets, freed on both paths; and the work units and the memory a field counts
-  before it writes. `crates/vm/tests/hostile_code.rs` checks that a `FORMAT` whose spec register
-  holds no string is invalid code. Unit tests in `crates/vm/src/format.rs` check each rule of the
-  mini-language and each of its errors with the results CPython 3.12 gives, and those in
-  `crates/vm/src/float.rs` check each notation of `format_float`, the choice between fixed and
-  scientific notation, every digit of the subnormal numbers, and precisions past the exact digits.
+  before it writes, so that even a text longer than any memory stops at a limit (M18.7).
+  `crates/vm/tests/hostile_code.rs` checks that a `FORMAT` whose spec register holds no string is
+  invalid code. Unit tests in `crates/vm/src/format.rs` check each rule of the mini-language and
+  each of its errors with the results CPython 3.12 gives, and those in `crates/vm/src/float.rs`
+  check each notation of `format_float`, the choice between fixed and scientific notation, every
+  digit of the subnormal numbers, and precisions past the exact digits.
 - Precompiled chunks, since M3.12: `crates/vm/tests/chunks.rs` dumps functions and loads them
   back with `Vm::load_binary`, and checks that they run as before, with fresh upvalues and the
   `_ENV` given; that a full chunk keeps the chunk's name and lines in errors, and a stripped one
@@ -1448,13 +1482,22 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `crates/vm/tests/coroutines.rs` does the same inside a coroutine that the host resumes, and
   checks that a coroutine a limit stops is dead. Unit tests in `crates/vm/src/table.rs` check that
   a resize past the memory limit leaves the table as it was.
+- Invariant 22, since M18.7: `crates/vm/tests/chunks.rs` loads a chunk of five functions with a long
+  constant each under every memory limit in steps of 8 bytes, and compares the bytes of the heap
+  before and after each load that fails. `crates/vm/tests/coroutines.rs` runs resumes, yields,
+  returns, errors, and closes under every such limit, checks the status of each coroutine
+  afterward, and resumes one again whose first resume the limit stopped. It also checks that a
+  coroutine whose error finds no room on the resumer's stack is dead.
+  `crates/lunite/tests/memory_limits.rs` checks the bytes of the state after every operator and
+  library function under many limits ([`sandbox.md`](sandbox.md#tests)).
 - [Debug hooks](#debug-hooks), since M3.11: `tests/conformance/debug.lit` prints the levels,
   names, locals, upvalues, and hook events of the running thread and of coroutines against
   PUC-Rio's output, and `tests/extensions/debug.lit` where they differ on purpose, as
   [`stdlib.md`](stdlib.md#tests) lists. `crates/vm/tests/debug.rs` checks what no script reaches:
   the host's level below a native function the host calls, a freed thread's levels and hook, a
   freed value set as a hook or a local, a native function's arguments as its locals, an upvalue
-  with no name in the debug information, and the heap's functions given values that aren't live
-  functions. `crates/stdlib/tests/debug.rs` checks a hook 201 plain calls deep, errors in count
-  and line hooks, and that reading levels and running hooks stop at every limit below the ones
-  they need.
+  with no name in the debug information, the largest level that a `usize` can name, and the heap's
+  functions given values that aren't live functions. `crates/stdlib/tests/debug.rs` checks a hook
+  201 plain calls deep, errors in count and line hooks, that reading levels and running hooks stop
+  at every limit below the ones they need, and the levels that a message handler sees when plain
+  calls nest.

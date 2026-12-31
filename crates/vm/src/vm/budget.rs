@@ -1,8 +1,9 @@
-//! What an operation of a script does when its work would pass the instruction limit. It is a
-//! module of its own because the answer depends on where the operation runs, and so belongs to
-//! neither the heap, which counts the work, nor the operators: the limit's error stops a script,
-//! but a task made to pause goes on in a later call from the host (ADR-0037: a budget can pause a
-//! script), so an operator that runs near the end of a call must not end the task (ADR-0107).
+//! What an operation of a script does when its work would pass the instruction limit, and how it
+//! counts a buffer that it holds while script code runs. It is a module of its own because the
+//! answer depends on where the operation runs, and so belongs to neither the heap, which counts the
+//! work, nor the operators: the limit's error stops a script, but a task made to pause goes on in a
+//! later call from the host (ADR-0037: a budget can pause a script), so an operator that runs near
+//! the end of a call must not end the task (ADR-0107).
 
 use super::Vm;
 use crate::{Error, Heap};
@@ -50,5 +51,27 @@ impl Vm {
             }
             error => Err(error),
         })
+    }
+
+    /// Runs `operation`, which calls script code, while the `len` elements of `each` bytes of a
+    /// buffer that its caller holds are set aside, as [`Heap::holding`] sets them, so that what
+    /// the script code allocates fits beside the buffer (ADR-0109).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Heap::set_aside`] and of `operation`.
+    pub(super) fn holding<T>(
+        &mut self,
+        len: usize,
+        each: u64,
+        operation: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let before = self.heap.meter.aside();
+        let done = self
+            .heap
+            .hold_buffer(len, each)
+            .and_then(|()| operation(self));
+        self.heap.meter.give_back(before);
+        done
     }
 }

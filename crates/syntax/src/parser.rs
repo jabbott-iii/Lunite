@@ -419,7 +419,7 @@ impl<'s> Parser<'s> {
         );
         let mut nodes = Vec::new();
         make_room(&mut nodes, tokens.len(), Growth::Exact, &mut meter);
-        let pos = if meter.is_over() { eof } else { 0 };
+        let pos = if meter.has_refused() { eof } else { 0 };
         Self {
             source,
             lexed,
@@ -691,7 +691,8 @@ impl<'s> Parser<'s> {
     /// Reports `kind` near the current token, on the line where it ends, as PUC-Rio's
     /// `luaX_syntaxerror` does, and recovers.
     fn error(&mut self, kind: ParseErrorKind) {
-        let near = self.near(self.token());
+        let token = self.token();
+        let near = self.near(token);
         self.error_with(kind, near, Skip::ToStop);
     }
 
@@ -704,7 +705,8 @@ impl<'s> Parser<'s> {
     /// Reports `kind` near the current token, as [`Parser::error`] does, at a token that nothing
     /// open can go on from, so the recovery skips at least that token.
     fn error_skipping(&mut self, kind: ParseErrorKind) {
-        let near = self.near(self.token());
+        let token = self.token();
+        let near = self.near(token);
         self.error_with(kind, near, Skip::AtLeastOne);
     }
 
@@ -796,9 +798,15 @@ impl<'s> Parser<'s> {
         self.lexical.binary_search(&pos).is_ok()
     }
 
-    /// Returns what a message says an error at `token` is near, as [`Near::of`] writes it.
-    fn near(&self, token: Token) -> Option<Near> {
-        Near::of(&token, self.source)
+    /// Returns what a message says an error at `token` is near, as [`Near::of`] writes it, or
+    /// `None` when the system has no room for the copy, after which the parser stops at the next
+    /// charge.
+    fn near(&mut self, token: Token) -> Option<Near> {
+        let len = self.text(token).len();
+        self.meter
+            .has_room_for_error(len)
+            .then(|| Near::of(&token, self.source))
+            .flatten()
     }
 
     // Nesting.

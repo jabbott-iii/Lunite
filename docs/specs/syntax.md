@@ -427,7 +427,8 @@ at the end of a parse, when the tokens, the parser's own lists, and the events i
 held, or at the end of building the tree, when the tokens, the events, and the tree are. Since
 M3.24, reading counts this memory against `limits.memory`, as
 [the budget](#the-budget-for-the-memory-of-reading-a-source) describes, and since M3.2 a state's
-memory limit passes what the state has left as that budget.
+memory limit passes what the state has left as that budget. Since M18.7, the compiler goes on under
+the same budget ([`compiler.md`](compiler.md#the-memory-of-compiling)).
 
 Built in M1.11. Each entry of the lists takes, on a 64-bit target:
 
@@ -536,6 +537,13 @@ leave a node without a part it needs. Each of the three steps returns `Error::Ov
 ends. The one charge that comes after its allocation is that of a syntax error's `near` text and
 habit, which the parser counts once the error holds them. The text is at most one token.
 
+Since M18.7, reading also goes on when the system refuses memory (ADR-0109: an allocation whose size
+a script decides returns an error). Each list reserves its capacity with `Vec::try_reserve_exact`,
+and a refusal sticks as the budget's does, so each step then ends with `Error::OutOfMemory`, whose
+text is `not enough memory`. A syntax error's own parts, such as its copy of a token, can't report a
+refusal. So before the parser makes one, it asks the system for the token's length and 1,024 bytes
+at once, and gives them back.
+
 Each step starts from what the steps before it hold. `lex` starts from nothing, and `Lexed` keeps
 its charge and the budget it was lexed under. `parse` starts from that charge, and
 `CompactTree::build` from it and the charge of the events it is given, by their length and the
@@ -543,6 +551,16 @@ errors they hold. So the parser and the builder read under the budget that the s
 under, and the peak that a budget must hold is the highest count of any step. The source's own
 bytes and the lossless tree aren't counted: the host holds the source, and only the tools build
 the lossless tree.
+
+Since M18.7, the crate gives what the steps after it need to stay within the same budget:
+
+- `Lexed::budget` returns the budget, and `CompactTree::charge` what the tokens and the tree count.
+- `CompactTree::statements`, `expressions`, `functions`, `parts`, and `text` return the whole lists
+  of the tree, from which the compiler works out how much memory it may need.
+- `first_error` returns the one error that `load` reports, without a list of the others, which
+  would take memory for each error.
+- The text of an error is at most 100 bytes longer than its span, which it quotes at most once. A
+  caller can therefore make room for the text before it writes it.
 
 `x = 1` shows the count: lexing peaks at 180 bytes, the line start, 4 tokens in a list of 4, and 2
 spaces of trivia in a list of 4, and keeps 148 once it gives back the trivia's spare room. Parsing
@@ -759,6 +777,13 @@ impl CompactTree {
     pub fn block(&self) -> List<StatId>;   // the chunk's statements
     pub fn eof(&self) -> Span;             // the end of the source
     pub fn lines(&self) -> &LineMap;
+    // Since M18.7, every part of the source, whatever holds it, for a count of them all:
+    pub fn statements(&self) -> &[Stat];
+    pub fn expressions(&self) -> &[Expr];
+    pub fn functions(&self) -> &[Function];
+    pub fn parts(&self) -> &[FStringPart];
+    pub fn text(&self) -> &[u8];           // the bytes of every name and string
+    pub fn charge(&self) -> u64;           // the bytes that the tokens and the tree count
 }
 // `tree[id]` gives a part, and `tree[list]` a slice, for each of these:
 impl Index<StatId> for CompactTree { type Output = Stat; }
@@ -1092,7 +1117,9 @@ name, and that a name close to one, such as `Len` or `none`, is none of them.
   `Error::OverBudget` and that the peak reads the source as no budget does. It finds the peak of
   256 generated programs by bisection, and checks the same at the peak, one byte below it, and
   eight budgets spread below it. `hostile_syntax.rs` reads each 16 MB input of the timing test
-  under a budget of 176 bytes for each of its bytes.
+  under a budget of 176 bytes for each of its bytes. Since M18.7, `budget.rs` also checks what
+  `CompactTree::charge` gives for `x = 1`, and unit tests in `crates/syntax/src/budget.rs` that a
+  refusal of the system sticks, with a list that asks for more bytes than any system has.
 - Invariant 8: unit tests in `crates/syntax/src/lexer/numeral.rs` compare 19 hexadecimal floats
   near the limits and ties of rounding with the bits PUC-Rio Lua 5.5.1 gave them, read back 2,000
   floats written exactly in hexadecimal, and compare 2,000 more of 65 to 128 bits, half of them
@@ -1119,7 +1146,9 @@ name, and that a name close to one, such as `Len` or `none`, is none of them.
   with the line PUC-Rio Lua 5.5.1 printed for its twin, recorded in
   `tests/conformance/reference/syntax_errors.out`. `crates/syntax/tests/diagnostic.rs` checks that a
   lexical error comes before a syntax error at the same token, and the code, message, span, and
-  fix of the diagnostic of each kind of error.
+  fix of the diagnostic of each kind of error. Since M18.7, it also checks, on generated programs
+  damaged in up to four places, that `first_error` gives the first of `source_errors`, and that each
+  message quotes no more of the source than its span and 100 bytes.
 - Invariant 14: `crates/syntax/tests/habit.rs` checks the message, note, and fix of each habit on
   sources with it, among them `elif` before each form of condition and after a `return`, and a `:`
   whose error is on a later line, before a comment, before a line break of two bytes, and at the end

@@ -544,9 +544,17 @@ impl Heap {
 
     /// Takes the object whose finalizer runs next from the queue of pending finalizers, with the
     /// counted reference the queue held, or `None` when no finalizer waits but those held for the
-    /// next collection.
-    pub(crate) fn next_finalizer(&mut self) -> Option<Value> {
-        self.finalizers.remove(self.held)
+    /// next collection. The object leaves the tables of weak values first, as
+    /// [`Heap::leave_weak_values`] describes.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Heap::leave_weak_values`]. The queue keeps the object then.
+    pub(crate) fn next_finalizer(&mut self) -> Result<Option<Value>, Error> {
+        self.leave_weak_values().map(|()| {
+            self.collector.cleared = self.collector.cleared.saturating_sub(1);
+            self.finalizers.remove(self.held)
+        })
     }
 
     /// Returns whether a finalizer waits to run, apart from those held for the next collection.

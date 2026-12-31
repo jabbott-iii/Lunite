@@ -33,10 +33,10 @@
 //!   such as [`compact::ExprId`], gives each [`compact::Stat`] and [`compact::Expr`], with names
 //!   and literals as values and the span of each part.
 //! - A source's errors: [`source_errors`] gives every lexical and syntax error as a
-//!   [`SourceError`], in the order PUC-Rio Lua's parser meets them, and [`diagnostics`] gives each
-//!   as a [`Diagnostic`], the shape every tool reports a problem in, with its [`Code`],
-//!   [`Severity`], [`Label`]s, and [`Fix`]es, each made of [`Edit`]s. A code's [`Tool`] gives its
-//!   letter.
+//!   [`SourceError`], in the order PUC-Rio Lua's parser meets them, [`first_error`] gives the first
+//!   of them without a list, and [`diagnostics`] gives each as a [`Diagnostic`], the shape every
+//!   tool reports a problem in, with its [`Code`], [`Severity`], [`Label`]s, and [`Fix`]es, each
+//!   made of [`Edit`]s. A code's [`Tool`] gives its letter.
 //! - [`PythonName`] is a name that Python defines and Lunite doesn't, such as `len`, with a hint
 //!   that says what to write instead, for a tool that finds the name undefined.
 //! - [`Error`] is the error the crate's functions return, and [`MAX_SOURCE_LEN`] is the length of
@@ -144,6 +144,6 @@ pub use limits::{Limits, MAX_DEPTH};
 pub use parser::{Habit, HabitKind, ParseError, ParseErrorKind, parse};
 pub use python_name::PythonName;
 pub use source::{LineMap, MAX_SOURCE_LEN, SourceId, Span};
-pub use source_error::{SourceError, diagnostics, source_errors};
+pub use source_error::{SourceError, diagnostics, first_error, source_errors};
 pub use token::{Token, TokenKind, Trivia, TriviaKind};
 pub use tree::{Children, SyntaxElement, SyntaxNode, SyntaxToken, SyntaxTree};

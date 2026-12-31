@@ -999,8 +999,10 @@ impl Function {
         self.code[pc] = recode(self.code[pc], |word| (word & !C_BITS & !0xff) | opcode);
     }
 
-    /// Ends the function and returns its prototype. Each jump to a jump goes straight to the
-    /// final target, as PUC-Rio's `luaK_finish` does, when that is within its reach.
+    /// Ends the function and returns its prototype, whose lists hold no spare room, so that the
+    /// heap's charges for it, which go by the lists' lengths, are what it takes. Each jump to a
+    /// jump goes straight to the final target, as PUC-Rio's `luaK_finish` does, when that is within
+    /// its reach.
     pub(super) fn finish(mut self) -> Prototype {
         for pc in 0..self.code.len() {
             if let Instruction::Jmp { .. } = self.code[pc] {
@@ -1017,15 +1019,15 @@ impl Function {
             .iter()
             .map(|instruction| instruction.encode())
             .collect();
-        prototype.constants = self.constants;
-        prototype.children = self.children;
+        prototype.constants = fitted(self.constants);
+        prototype.children = fitted(self.children);
         prototype.upvalues = self.upvalues;
         prototype.params = self.params;
         prototype.is_vararg = self.varargs != Varargs::None;
         prototype.max_registers = self.max;
-        prototype.debug.lines = self.lines;
-        prototype.debug.spans = self.spans;
-        prototype.debug.locals = self.locals;
+        prototype.debug.lines = fitted(self.lines);
+        prototype.debug.spans = fitted(self.spans);
+        prototype.debug.locals = fitted(self.locals);
         prototype.debug.upvalue_names = self.upvalue_names;
         let loads_self = self
             .code
@@ -1049,6 +1051,12 @@ impl Function {
         }
         at
     }
+}
+
+/// Returns `list` without the spare room that its growth left.
+fn fitted<T>(mut list: Vec<T>) -> Vec<T> {
+    list.shrink_to_fit();
+    list
 }
 
 /// Returns the position a jump at `pc` with `offset` goes to.

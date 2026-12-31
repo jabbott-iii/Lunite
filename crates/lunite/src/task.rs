@@ -9,11 +9,9 @@ use std::rc::Rc;
 use lunite_vm::{OnLimit, Resumed, Vm};
 
 use crate::error::{Fault, convert};
-use crate::multi::{counted_all, owned_all, release_all};
+use crate::multi::{counted_all, release_all, results};
 use crate::state::{Shared, State};
-use crate::{
-    Error, FromLuaMulti, IntoLuaMulti, Lua, Thread, Type, TypeInfoMulti, Types, Value, Values,
-};
+use crate::{Error, FromLuaMulti, IntoLuaMulti, Lua, Thread, Type, TypeInfoMulti, Types, Value};
 
 /// Values that a Rust function returns to suspend the coroutine that called it, as
 /// `coroutine.yield` suspends one: the resume that ran the coroutine gets them, and the function's
@@ -79,14 +77,13 @@ pub enum Poll<R> {
     OutOfBudget,
 }
 
-impl Poll<Vec<Value>> {
-    /// Returns the poll with its values converted into `R`, in `lua`.
+impl Poll<Vec<lunite_vm::Value>> {
+    /// Returns the poll with its values, counted references that it owned, converted into `R`, in
+    /// `lua`.
     fn convert<R: FromLuaMulti>(self, lua: &mut Lua) -> Result<Poll<R>, Error> {
         match self {
-            Self::Yielded(values) => {
-                R::from_lua_multi(&mut Values::new(values), lua).map(Poll::Yielded)
-            }
-            Self::Done(values) => R::from_lua_multi(&mut Values::new(values), lua).map(Poll::Done),
+            Self::Yielded(values) => results(lua, values).map(Poll::Yielded),
+            Self::Done(values) => results(lua, values).map(Poll::Done),
             Self::Failed(error) => Ok(Poll::Failed(error)),
             Self::OutOfBudget => Ok(Poll::OutOfBudget),
         }
@@ -191,7 +188,8 @@ impl Task {
     /// coroutine` while another task that resumed its coroutine is paused. Returns
     /// [`Error::StateDropped`] or [`Error::WrongState`] when the task or an argument isn't of
     /// `lua`'s state, [`Error::Limit`] when a limit stops a finalizer after the task yields or
-    /// returns, which drops its values, [`Error::FromLua`] when `R` can't hold them, and
+    /// returns, or leaves no room for the copies of its values, which drops them, [`Error::Memory`]
+    /// when the system refuses them, [`Error::FromLua`] when `R` can't hold them, and
     /// [`Error::Internal`] for code that breaks the bytecode's rules, which leaves the task done.
     pub fn resume<A: IntoLuaMulti, R: FromLuaMulti>(
         &mut self,
@@ -204,19 +202,20 @@ impl Task {
     }
 
     /// Resumes the task's coroutine in `vm`, the VM of the state that `shared` links to, with the
-    /// values that wait for the first resume and `args`, and returns what the resume ended with.
+    /// values that wait for the first resume and `args`, and returns what the resume ended with,
+    /// its values as counted references that the caller owns.
     fn run(
         &mut self,
         shared: &Rc<Shared>,
         vm: &mut Vm,
         args: &[Value],
-    ) -> Result<Poll<Vec<Value>>, Fault> {
-        let given: Vec<Value> = self.args.iter().chain(args).cloned().collect();
+    ) -> Result<Poll<Vec<lunite_vm::Value>>, Fault> {
         self.thread
             .0
             .handle_in(shared)
             .and_then(|thread| {
-                counted_all(shared, vm.heap_mut(), &given).and_then(|counted| {
+                let given = self.args.iter().chain(args);
+                counted_all(shared, vm.heap_mut(), given).and_then(|counted| {
                     // The values the task was spawned with go to the first resume, whatever it
                     // ends with.
                     self.args.clear();
@@ -226,16 +225,15 @@ impl Task {
                         .map_err(Fault::Vm)
                 })
             })
-            .and_then(|resumed| {
+            .map(|resumed| {
                 let traceback = vm.take_traceback();
                 match resumed {
-                    Resumed::Yielded(values) => owned_all(shared, vm, values).map(Poll::Yielded),
-                    Resumed::Returned(values) => owned_all(shared, vm, values).map(Poll::Done),
+                    Resumed::Yielded(values) => Poll::Yielded(values),
+                    Resumed::Returned(values) => Poll::Done(values),
                     Resumed::Failed(error) => {
-                        let error = convert(shared, vm.heap_mut(), error, traceback);
-                        Ok(Poll::Failed(error))
+                        Poll::Failed(convert(shared, vm.heap_mut(), error, traceback))
                     }
-                    Resumed::Paused => Ok(Poll::OutOfBudget),
+                    Resumed::Paused => Poll::OutOfBudget,
                 }
             })
     }

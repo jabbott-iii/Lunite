@@ -11,17 +11,17 @@
 //! takes a string for a number (ADR-0023), and the integer conversions take no float (ADR-0024).
 //!
 //! Each byte of the result counts as a work unit, and the result's buffer makes room for each piece
-//! under the memory limit, before the piece is written (ADR-0060).
+//! under the memory limit, before the piece is written (ADR-0060). The buffer is held while a
+//! `__tostring` runs (ADR-0109).
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#number-formatting
 
-use lunite_vm::{
-    Arenas, Error, Handle, Heap, NativeCall, Notation, Value, format_float, quote, quoted_len,
-};
+use lunite_vm::{Arenas, Error, NativeCall, Notation, Value, format_float, quote, quoted_len};
 
 use crate::arguments::{
-    argument, argument_error, check_integer, check_number, check_string, raise,
+    Text, add, argument, argument_error, check_integer, check_number, check_string, raise,
 };
+use crate::string::push_buffer;
 
 /// The bytes PUC-Rio's `getformat` takes into a conversion spec before its specifier: the flags,
 /// the digits, and the point.
@@ -75,24 +75,6 @@ struct Conversion {
     precision: Option<usize>,
 }
 
-/// The text `%s` writes: a string's bytes, or a number's text, which a `__tostring` may return.
-enum Text {
-    /// A string in the heap.
-    String(Handle),
-    /// A number's text.
-    Number(Vec<u8>),
-}
-
-impl Text {
-    /// Returns the bytes of the text.
-    fn bytes<'a>(&'a self, heap: &'a Heap) -> &'a [u8] {
-        match self {
-            Self::String(handle) => heap.string_bytes(*handle).unwrap_or_default(),
-            Self::Number(bytes) => bytes,
-        }
-    }
-}
-
 /// `string.format(formatstring, ...)`: returns `formatstring` with each conversion spec, a `%`
 /// and what follows it, replaced by the text of the next argument, as C's `printf` writes it, and
 /// `%%` by `%`.
@@ -119,7 +101,7 @@ pub(crate) fn format(call: &mut NativeCall<'_>) -> Result<(), Error> {
             );
             at = text_end;
         } else if bytes.get(at + 1) == Some(&b'%') {
-            add(call, &mut out, b"%")?;
+            add(call, &mut out, &["%".into()])?;
             at += 2;
         } else {
             // Reading the spec raises nothing, so the missing argument is still the first error.
@@ -135,9 +117,7 @@ pub(crate) fn format(call: &mut NativeCall<'_>) -> Result<(), Error> {
             convert(call, arg, &form, &mut out)?;
         }
     }
-    call.heap()
-        .create_string(&out)
-        .and_then(|string| call.push(string))
+    push_buffer(call, out)
 }
 
 /// Returns the conversion spec at the start of `rest`, the bytes after a `%`, as PUC-Rio's
@@ -216,7 +196,7 @@ fn convert(
             return Err(raise(call, &message));
         }
     };
-    add(call, out, &piece)
+    add(call, out, &[piece.as_slice().into()])
 }
 
 /// Returns the flags, the width, and the precision of the conversion spec `form`, or raises
@@ -470,7 +450,7 @@ fn literal(call: &mut NativeCall<'_>, arg: usize, out: &mut Vec<u8>) -> Result<(
         Value::Boolean(truth) => truth.to_string().into_bytes(),
         _ => return Err(argument_error(call, arg, b"value has no literal form")),
     };
-    add(call, out, &text)
+    add(call, out, &[text.as_slice().into()])
 }
 
 /// Appends `string.format("%s")`'s text of argument `arg` by the conversion spec `form` to `out`:
@@ -483,13 +463,10 @@ fn string(
     form: &[u8],
     out: &mut Vec<u8>,
 ) -> Result<(), Error> {
-    let value = call.tostring(argument(call, arg).unwrap_or(Value::Nil))?;
-    let text = match value {
-        Value::String(handle) => Text::String(handle),
-        number => Text::Number(number.to_number_text().unwrap_or_default().into_bytes()),
-    };
-    let written = padded_string(call, arg, form, &text, out);
-    call.heap().release(value).and(written)
+    let value = argument(call, arg).unwrap_or(Value::Nil);
+    let shown = call.holding(out.capacity(), 1, |call| call.tostring(value))?;
+    let written = padded_string(call, arg, form, &Text::of(shown), out);
+    call.heap().release(shown).and(written)
 }
 
 /// Appends `text` by the conversion spec `form` of `%s` to `out`, as [`string`] describes it. A spec
@@ -513,32 +490,22 @@ fn padded_string(
             let cut = conversion
                 .precision
                 .map_or(len, |precision| precision.min(len));
-            let body = text
-                .bytes(call.heap())
-                .get(..cut)
-                .unwrap_or_default()
-                .to_vec();
-            return add(call, out, &lay_out(&conversion, b"", b"", &body, false));
+            // At most 99 bytes: the largest precision, or a string shorter than `LONG_STRING`.
+            let body = text.bytes(call.heap()).get(..cut).unwrap_or_default();
+            let padded = lay_out(&conversion, b"", b"", body, false);
+            return add(call, out, &[padded.as_slice().into()]);
         }
     }
-    room(call, out, len)?;
-    out.extend_from_slice(text.bytes(call.heap()));
-    Ok(())
-}
-
-/// Appends `bytes` to `out`, after making room for them as [`room`] does.
-fn add(call: &mut NativeCall<'_>, out: &mut Vec<u8>, bytes: &[u8]) -> Result<(), Error> {
-    room(call, out, bytes.len()).map(|()| out.extend_from_slice(bytes))
+    add(call, out, &[text.fragment()])
 }
 
 /// Counts a work unit for each of `more` bytes about to be added to `out`, makes room under the
 /// memory limit for `out` with them, and reserves them, so that the work stops at either limit
 /// before it is done (ADR-0060).
 pub(crate) fn room(call: &mut NativeCall<'_>, out: &mut Vec<u8>, more: usize) -> Result<(), Error> {
-    let total = u64::try_from(out.len().saturating_add(more)).unwrap_or(u64::MAX);
-    call.heap().spend(more)?;
-    call.heap().make_room(total)?;
-    out.try_reserve(more).map_err(Error::from)
+    call.heap()
+        .spend(more)
+        .and_then(|()| call.heap().reserve(out, more, 1))
 }
 
 #[cfg(test)]

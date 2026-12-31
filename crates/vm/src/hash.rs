@@ -140,22 +140,83 @@ const fn split_mix(state: &mut u64) -> u64 {
 /// modulo 256. `D` more rounds finish the hash. Every step is wrapping 64-bit arithmetic, which
 /// Rust defines the same way on every target.
 pub(crate) fn sip<const C: usize, const D: usize>(key: Key, bytes: &[u8]) -> u64 {
-    let mut state = [
-        key.k0 ^ INITIAL[0],
-        key.k1 ^ INITIAL[1],
-        key.k0 ^ INITIAL[2],
-        key.k1 ^ INITIAL[3],
-    ];
+    let mut state = initial(key);
     let (blocks, rest) = bytes.as_chunks::<8>();
     for block in blocks {
         compress::<C>(&mut state, u64::from_le_bytes(*block));
     }
-    // The length's low byte, whatever the width of `usize`.
-    let length = u64::from(bytes.len().to_le_bytes()[0]) << 56;
-    compress::<C>(&mut state, word(rest) | length);
+    // Only the length's low byte counts, whatever the width of `usize`.
+    finish::<C, D>(
+        &mut state,
+        word(rest),
+        u64::from(bytes.len().to_le_bytes()[0]),
+    )
+}
+
+/// A SipHash-1-3 in progress, which takes its input nine bytes at a time, so that the hash of a
+/// tuple's values needs no buffer for the bytes that stand for them (ADR-0109: a buffer whose size
+/// a script decides has to fit under the memory limit).
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Stream {
+    state: [u64; 4],
+    /// The bytes after the last full block, as [`word`] reads them.
+    rest: u64,
+    /// The bytes taken in so far.
+    len: u64,
+}
+
+impl Stream {
+    /// Returns a hash of no bytes yet under `key`.
+    pub(crate) const fn new(key: Key) -> Self {
+        Self {
+            state: initial(key),
+            rest: 0,
+            len: 0,
+        }
+    }
+
+    /// Takes in `tag`, and then the eight bytes of `word` in little-endian order.
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "the blocks are the low and the high 64 bits of the bytes put together"
+    )]
+    pub(crate) fn write(&mut self, tag: u8, word: u64) {
+        // At most 7 bytes wait for a full block, so these and nine more fit in the 16 of a `u128`.
+        let waiting = self.len % 8;
+        let bytes = u128::from(tag) | u128::from(word) << 8;
+        let bytes = u128::from(self.rest) | bytes << (8 * waiting);
+        compress::<1>(&mut self.state, bytes as u64);
+        self.rest = (bytes >> 64) as u64;
+        if waiting == 7 {
+            compress::<1>(&mut self.state, self.rest);
+            self.rest = 0;
+        }
+        self.len = self.len.wrapping_add(9);
+    }
+
+    /// Returns the hash of the bytes taken in, the one that [`Key::hash`] gives for them.
+    pub(crate) fn finish(mut self) -> u64 {
+        finish::<1, 3>(&mut self.state, self.rest, self.len)
+    }
+}
+
+/// Returns the state in which a hash under `key` starts.
+const fn initial(key: Key) -> [u64; 4] {
+    [
+        key.k0 ^ INITIAL[0],
+        key.k1 ^ INITIAL[1],
+        key.k0 ^ INITIAL[2],
+        key.k1 ^ INITIAL[3],
+    ]
+}
+
+/// Mixes the last block, `rest` with the low byte of `len`, the input's length, in its top byte,
+/// into `state` with `C` rounds, and returns the hash after `D` more.
+fn finish<const C: usize, const D: usize>(state: &mut [u64; 4], rest: u64, len: u64) -> u64 {
+    compress::<C>(state, rest | len << 56);
     state[2] ^= 0xff;
     for _ in 0..D {
-        round(&mut state);
+        round(state);
     }
     state[0] ^ state[1] ^ state[2] ^ state[3]
 }
@@ -247,6 +308,35 @@ mod tests {
         };
         Config::default().assert(generate, |(key, bytes)| {
             sip::<2, 4>(*key, bytes) == standard_sip_2_4(*key, bytes)
+        });
+    }
+
+    #[test]
+    fn a_hash_taken_in_piece_by_piece_is_the_hash_of_all_its_bytes() {
+        let generate = |source: &mut Source| {
+            let key = Key {
+                k0: source.below(u64::MAX),
+                k1: source.below(u64::MAX),
+            };
+            let pieces: Vec<(u8, u64)> = (0..source.below(80))
+                .map(|_| {
+                    (
+                        u8::try_from(source.below(256)).unwrap(),
+                        source.below(u64::MAX),
+                    )
+                })
+                .collect();
+            (key, pieces)
+        };
+        Config::default().assert(generate, |(key, pieces)| {
+            let mut stream = Stream::new(*key);
+            let mut bytes = Vec::new();
+            for &(tag, word) in pieces {
+                stream.write(tag, word);
+                bytes.push(tag);
+                bytes.extend_from_slice(&word.to_le_bytes());
+            }
+            stream.finish() == key.hash(&bytes)
         });
     }
 

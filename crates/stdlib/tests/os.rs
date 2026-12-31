@@ -371,3 +371,39 @@ fn remove_removes_an_empty_folder_but_not_a_full_one() {
     assert!(!state.folder.join("empty").exists());
     assert!(state.folder.join("full").join("file").exists());
 }
+
+#[test]
+fn tmpname_leaves_no_file_whose_name_has_no_room() {
+    // Returns what the first `os.tmpname()` of a state gives with room for `room` bytes more than
+    // the state holds. Each state has the same seed, so each draws the same names.
+    let made = |room: u64| -> Result<PathBuf, Error> {
+        let mut vm = Vm::with_seed(0x7e57_0001).expect("a state");
+        open_os(&mut vm, Os::All, FileAccess::Unrestricted).expect("the os library opens");
+        let chunk = vm
+            .load_text(b"return os.tmpname()", b"=test", None)
+            .expect("the source compiles");
+        vm.collect().expect("a collection");
+        let heap = vm.heap_mut();
+        heap.set_limits(Limits::none().memory(heap.bytes() + room));
+        let results = vm.call(chunk, &[])?;
+        let Value::String(name) = results[0] else {
+            panic!("the chunk returns a string, not {:?}", results[0]);
+        };
+        let name = vm.heap().string_bytes(name).expect("a string");
+        Ok(PathBuf::from(String::from_utf8_lossy(name).into_owned()))
+    };
+    let name = made(1 << 20).expect("room for a name");
+    fs::remove_file(&name).expect("the file is there");
+    let refused = (0..)
+        .step_by(8)
+        .map(made)
+        .take_while(|made| {
+            // A file that stayed would give the next state another name.
+            assert!(!name.exists() || *made == Ok(name.clone()));
+            matches!(made, Err(Error::MemoryLimit { .. }))
+        })
+        .count();
+    fs::remove_file(&name).expect("the run with enough room made the same file");
+    // A string this short counts 32 bytes for its place among the others and 48 for itself.
+    assert!(refused > (32 + 48) / 8, "{refused}");
+}

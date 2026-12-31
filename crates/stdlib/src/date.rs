@@ -13,6 +13,8 @@ use std::borrow::Cow;
 
 use lunite_vm::{Error, Zone};
 
+use crate::files::c_string;
+
 /// The seconds in a day.
 const DAY: i64 = 86_400;
 
@@ -298,46 +300,42 @@ fn conversion(rest: &[u8]) -> Option<usize> {
 
 /// Writes `tm` by `format`, as PUC-Rio Lua 5.5.1's `os_date` writes it through `strftime` in the C
 /// locale: each byte that isn't part of a conversion as it is, and each conversion as glibc writes
-/// it. Before the result grows, `room` gets the bytes it grows by, so that the caller counts them
-/// against its limits first, and its error stops the writing.
+/// it. `add` gets the result piece by piece, so that the caller counts each against its limits
+/// before the result grows, and its error stops the writing.
 ///
-/// Returns the result, or else the conversion that names none, from its `%` to the end of the
-/// format or to its first zero byte, as the error names it.
+/// Returns `Err` with the conversion that names none, from its `%` to the end of the format or to
+/// its first zero byte, as the error names it, when it finds one.
 ///
 /// # Errors
 ///
-/// Returns the error of `room`.
-pub(crate) fn format(
-    format: &[u8],
+/// Returns the error of `add`.
+pub(crate) fn format<'f>(
+    format: &'f [u8],
     tm: &Tm,
-    mut room: impl FnMut(usize) -> Result<(), Error>,
-) -> Result<Result<Vec<u8>, Vec<u8>>, Error> {
-    let mut written = Vec::new();
+    mut add: impl FnMut(&[u8]) -> Result<(), Error>,
+) -> Result<Result<(), &'f [u8]>, Error> {
     let mut rest = format;
     while !rest.is_empty() {
         let plain = rest
             .iter()
             .position(|&byte| byte == b'%')
             .unwrap_or(rest.len());
-        let (bytes, after) = rest.split_at(plain);
-        room(bytes.len())?;
-        written.extend_from_slice(bytes);
-        let Some(after) = after.get(1..) else {
+        let (bytes, conversions) = rest.split_at(plain);
+        add(bytes)?;
+        let Some(after) = conversions.get(1..) else {
             break;
         };
         let Some(length) = conversion(after) else {
-            let end = after.iter().position(|&b| b == 0).unwrap_or(after.len());
-            return Ok(Err([b"%", &after[..end]].concat()));
+            return Ok(Err(c_string(conversions)));
         };
         // A two-character conversion's modifier changes nothing in the C locale.
         let piece = convert(after[length - 1], tm);
         if piece.len() <= MOST_PER_CONVERSION {
-            room(piece.len())?;
-            written.extend_from_slice(piece.as_bytes());
+            add(piece.as_bytes())?;
         }
         rest = &after[length..];
     }
-    Ok(Ok(written))
+    Ok(Ok(()))
 }
 
 /// Returns `tm` written by the conversion `letter`, as glibc's `strftime` writes it in the C
@@ -421,9 +419,14 @@ fn convert(letter: u8, tm: &Tm) -> String {
 mod tests {
     use super::*;
 
-    /// Returns `tm` written by `spec`, with room for every byte, or the conversion that names none.
+    /// Returns `tm` written by `spec`, or the conversion that names none.
     fn written(spec: &[u8], tm: &Tm) -> Result<Vec<u8>, Vec<u8>> {
-        format(spec, tm, |_| Ok(())).unwrap()
+        let mut written = Vec::new();
+        let done = format(spec, tm, |piece| {
+            written.extend_from_slice(piece);
+            Ok(())
+        });
+        done.unwrap().map(|()| written).map_err(<[u8]>::to_vec)
     }
 
     /// Returns `time` in UTC written by `spec`.
@@ -618,17 +621,17 @@ mod tests {
     }
 
     #[test]
-    fn the_result_grows_only_after_room_is_made_for_it() {
+    fn the_result_comes_piece_by_piece_until_an_error_stops_it() {
         let tm = utc(0).unwrap();
-        let mut asked = Vec::new();
-        let result = format(b"ab%Y%%c%", &tm, |bytes| {
-            asked.push(bytes);
+        let mut pieces = Vec::new();
+        let result = format(b"ab%Y%%c%", &tm, |piece| {
+            pieces.push(piece.to_vec());
             Ok(())
         });
-        assert_eq!(result, Ok(Err(b"%".to_vec())));
-        assert_eq!(asked, [2, 4, 0, 1, 1]);
-        let stopped = format(b"abc%Y", &tm, |bytes| {
-            if bytes == 4 {
+        assert_eq!(result, Ok(Err(&b"%"[..])));
+        assert_eq!(pieces, [&b"ab"[..], b"1970", b"", b"%", b"c"]);
+        let stopped = format(b"abc%Y", &tm, |piece| {
+            if piece == b"1970" {
                 Err(Error::InstructionLimit { limit: 3 })
             } else {
                 Ok(())

@@ -15,7 +15,8 @@
 //! each byte of a string that a function reads, copies, or makes, such as the options of `getinfo`,
 //! the name of a local or an upvalue, and an error that `debug.debug` writes, and each line that
 //! `getinfo` puts in `activelines` (ADR-0107). To name a function, `traceback` counts what an
-//! argument's error does.
+//! argument's error does. A text that a function builds, and each copy of a name that the VM gives
+//! one, needs room under the memory limit first (ADR-0109).
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
@@ -25,11 +26,12 @@ use lunite_vm::{
 };
 
 use crate::arguments::{
-    argument, argument_error, check_any, check_integer, check_string, copied_name, loaded_name,
-    opt_integer, opt_string, table_handle, type_error, value,
+    Fragment, Text, add, argument, argument_error, check_any, check_integer, check_string, joined,
+    loaded_name, opt_integer, opt_string, spend_bytes, table_handle, type_error, value,
 };
-use crate::base::{open_library, push_copy, set, text_bytes};
-use crate::string::{buffer, push_bytes};
+use crate::base::{open_library, push_copy, set};
+use crate::files::c_string;
+use crate::string::{buffer, push_buffer, push_bytes, text};
 
 /// The `debug` functions, by name, in the order of PUC-Rio Lua 5.5.1's `dblib`.
 const FUNCTIONS: [(&[u8], NativeFunction); 16] = [
@@ -152,13 +154,13 @@ fn check_level(
 
 /// Pushes the string of `name`, the name of a variable, after counting a work unit for each of its
 /// bytes.
-fn push_name(call: &mut NativeCall<'_>, name: &str) -> Result<(), Error> {
+fn push_name(call: &mut NativeCall<'_>, name: Box<str>) -> Result<(), Error> {
     call.spend(name.len())
-        .and_then(|()| push_bytes(call, name.as_bytes()))
+        .and_then(|()| push_buffer(call, name.into_string().into_bytes()))
 }
 
 /// Pushes the string of `name` as [`push_name`] does, or `nil` for none.
-fn push_name_or_nil(call: &mut NativeCall<'_>, name: Option<&str>) -> Result<(), Error> {
+fn push_name_or_nil(call: &mut NativeCall<'_>, name: Option<Box<str>>) -> Result<(), Error> {
     match name {
         Some(name) => push_name(call, name),
         None => call.push(Value::Nil),
@@ -200,18 +202,20 @@ fn debug(call: &mut NativeCall<'_>) -> Result<(), Error> {
         // A limit's error leaves `debug.debug`, as no protected call catches it, and so does one
         // that `tostring` raises for the error's value, as `luaL_tolstring` raises it.
         if let Err(error) = ran {
-            let mut text = call
-                .error_value(error)
+            call.error_value(error)
                 .and_then(|error| {
-                    let text = call.tostring(error);
-                    call.heap().release(error).and(text)
+                    let shown = call.tostring(error);
+                    call.heap().release(error).and(shown)
                 })
-                .and_then(|text| {
-                    let bytes = text_bytes(call, text);
-                    call.heap().release(text).and(bytes)
-                })?;
-            text.push(b'\n');
-            call.write_error(&text);
+                .and_then(|shown| {
+                    let text = Text::of(shown);
+                    let len = text.bytes(call.heap()).len();
+                    let line = call
+                        .spend(len)
+                        .and_then(|()| joined(call.heap(), &[text.fragment(), "\n".into()]));
+                    call.heap().release(shown).and(line)
+                })
+                .map(|line| call.write_error(&line))?;
         }
     }
 }
@@ -308,7 +312,8 @@ fn sethook(call: &mut NativeCall<'_>) -> Result<(), Error> {
         let mask = check_string(call, arg + 2)?;
         let function = check_function(call, arg + 1)?;
         let count = opt_integer(call, arg + 3, 0)?;
-        let mask = copied_name(call, mask)?;
+        spend_bytes(call, mask)?;
+        let mask = c_string(text(call.heap(), mask));
         HookSpec {
             function,
             on_call: mask.contains(&b'c'),
@@ -327,11 +332,16 @@ fn sethook(call: &mut NativeCall<'_>) -> Result<(), Error> {
 /// but `L` by default. Returns `fail` for a level the stack doesn't have.
 fn getinfo(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let (thread, arg) = get_thread(call);
-    let options = match opt_string(call, arg + 2)? {
-        Some(handle) => copied_name(call, handle)?,
-        None => DEFAULT_OPTIONS.to_vec(),
-    };
-    if options.first() == Some(&b'>') {
+    let given = match opt_string(call, arg + 2)? {
+        Some(handle) => spend_bytes(call, handle).map(|()| Fragment::from(handle)),
+        None => Ok(Fragment::from(DEFAULT_OPTIONS)),
+    }?;
+    let given = c_string(given.bytes(call.heap()));
+    let pushed = given.first() == Some(&b'>');
+    let known = given.iter().all(|option| OPTIONS.contains(option));
+    let mut options = OPTIONS.to_vec();
+    options.retain(|option| given.contains(option));
+    if pushed {
         return Err(argument_error(call, arg + 2, b"invalid option '>'"));
     }
     let target = value(call, arg + 1);
@@ -341,14 +351,12 @@ fn getinfo(call: &mut NativeCall<'_>) -> Result<(), Error> {
     } else {
         let level = check_integer(call, arg + 1)?;
         let levels = call.stack_levels(thread)?;
-        usize::try_from(level)
-            .ok()
-            .and_then(|level| call.level_info(&levels, level))
+        usize::try_from(level).map_or(Ok(None), |level| call.level_info(&levels, level))?
     };
     let Some(info) = info else {
         return call.push(Value::Nil);
     };
-    if !options.iter().all(|option| OPTIONS.contains(option)) {
+    if !known {
         return Err(argument_error(call, arg + 2, b"invalid option"));
     }
     let table = call.heap().create_table(0, 0)?;
@@ -376,7 +384,8 @@ fn fill_info(
         let mut source = buffer(call, len)?;
         source.extend_from_slice(call.heap().function_source(info.function));
         let heap = call.heap();
-        set_bytes(heap, table, b"source", &source)
+        heap.create_string_from(source)
+            .and_then(|source| set_string(heap, table, b"source", source))
             .and_then(|()| set_bytes(heap, table, b"short_src", &info.short_source))
             .and_then(|()| set(heap, table, b"linedefined", integer(info.line_defined)))
             .and_then(|()| {
@@ -419,7 +428,7 @@ fn fill_info(
         )?;
     }
     if has(b'L')
-        && let Some(lines) = heap.active_lines(info.function)
+        && let Some(lines) = heap.active_lines(info.function)?
     {
         call.spend(lines.len())?;
         let heap = call.heap();
@@ -445,10 +454,14 @@ fn fill_info(
 
 /// Sets the field `name` of `table` to a new string of `bytes`.
 fn set_bytes(heap: &mut Heap, table: Value, name: &[u8], bytes: &[u8]) -> Result<(), Error> {
-    heap.create_string(bytes).and_then(|string| {
-        let stored = set(heap, table, name, string);
-        heap.release(string).and(stored)
-    })
+    heap.create_string(bytes)
+        .and_then(|string| set_string(heap, table, name, string))
+}
+
+/// Sets the field `name` of `table` to `string`, a counted reference that this releases.
+fn set_string(heap: &mut Heap, table: Value, name: &[u8], string: Value) -> Result<(), Error> {
+    let stored = set(heap, table, name, string);
+    heap.release(string).and(stored)
 }
 
 /// `debug.getlocal([thread,] f, local)`: returns the name and the value of local `local`, from 0,
@@ -460,18 +473,27 @@ fn getlocal(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let n = check_integer(call, arg + 2)?;
     let target = value(call, arg + 1);
     if is_function(target) {
-        let name = usize::try_from(n)
-            .ok()
-            .and_then(|n| call.heap().parameter_name(target, n))
-            .map(str::to_owned);
-        return push_name_or_nil(call, name.as_deref());
+        return push_parameter(call, target, usize::try_from(n).unwrap_or(usize::MAX));
     }
     let level = check_integer(call, arg + 1)?;
     let (levels, level) = check_level(call, thread, arg + 1, level)?;
-    match call.local(&levels, level, n) {
-        Some((name, local)) => push_name(call, &name).and_then(|()| push_copy(call, local)),
+    match call.local(&levels, level, n)? {
+        Some((name, local)) => push_name(call, name).and_then(|()| push_copy(call, local)),
         None => call.push(Value::Nil),
     }
+}
+
+/// Pushes the name of parameter `n`, from 0, of `function`, after counting a work unit for each of
+/// its bytes, or `nil` when it has none.
+fn push_parameter(call: &mut NativeCall<'_>, function: Value, n: usize) -> Result<(), Error> {
+    let Some(len) = call.heap().parameter_name(function, n).map(str::len) else {
+        return call.push(Value::Nil);
+    };
+    buffer(call, len).and_then(|mut name| {
+        let parameter = call.heap().parameter_name(function, n);
+        name.extend_from_slice(parameter.unwrap_or_default().as_bytes());
+        push_buffer(call, name)
+    })
 }
 
 /// `debug.setlocal([thread,] level, local, value)`: sets local `local`, from 0, of level `level` of
@@ -484,7 +506,7 @@ fn setlocal(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let (levels, level) = check_level(call, thread, arg + 1, level)?;
     let stored = check_any(call, arg + 3)?;
     call.set_local(&levels, level, n, stored)
-        .and_then(|name| push_name_or_nil(call, name.as_deref()))
+        .and_then(|name| push_name_or_nil(call, name))
 }
 
 /// `debug.getregistry()`: returns the registry.
@@ -522,11 +544,9 @@ fn setmetatable(call: &mut NativeCall<'_>) -> Result<(), Error> {
 fn getupvalue(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let n = check_integer(call, 2)?;
     let function = check_function(call, 1)?;
-    let upvalue = usize::try_from(n)
-        .ok()
-        .and_then(|n| call.function_upvalue(function, n));
+    let upvalue = usize::try_from(n).map_or(Ok(None), |n| call.function_upvalue(function, n))?;
     match upvalue {
-        Some((name, held)) => push_name(call, &name).and_then(|()| push_copy(call, held)),
+        Some((name, held)) => push_name(call, name).and_then(|()| push_copy(call, held)),
         None => Ok(()),
     }
 }
@@ -541,7 +561,7 @@ fn setupvalue(call: &mut NativeCall<'_>) -> Result<(), Error> {
         Ok(n) => call.set_function_upvalue(function, n, stored),
         Err(_) => Ok(None),
     };
-    name.and_then(|name| name.map_or(Ok(()), |name| push_name(call, &name)))
+    name.and_then(|name| name.map_or(Ok(()), |name| push_name(call, name)))
 }
 
 /// Returns upvalue `n` of the function that is argument `f`, from argument `up`, after checking
@@ -555,8 +575,10 @@ fn check_upvalue(
     let n = check_integer(call, up)?;
     let function = check_function(call, f)?;
     let n = usize::try_from(n).unwrap_or(usize::MAX);
-    let name = call.function_upvalue(function, n).map(|(name, _)| name);
-    call.spend(name.as_deref().map_or(0, str::len))
+    let name = call
+        .function_upvalue(function, n)?
+        .map(|(name, _)| name.len());
+    call.spend(name.unwrap_or_default())
         .map(|()| (function, n, name.is_some()))
 }
 
@@ -616,14 +638,9 @@ fn traceback(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let levels = call.stack_levels(thread)?;
     let mut text = Vec::new();
     if let Some(message) = message {
-        // The message is a copy, so room is made for it under the memory limit first. It is an
-        // argument, so it is live.
-        let len = call.heap().string_bytes(message).map_or(0, <[u8]>::len);
-        text = buffer(call, len)?;
-        text.extend_from_slice(call.heap().string_bytes(message).unwrap_or_default());
-        append(call, &mut text, b"\n")?;
+        add(call, &mut text, &[message.into(), "\n".into()])?;
     }
-    append(call, &mut text, b"stack traceback:")?;
+    add(call, &mut text, &["stack traceback:".into()])?;
     let len = i64::try_from(levels.len()).unwrap_or(i64::MAX);
     let last = (len - 1).max(0);
     let mut limit = if last.saturating_sub(level) > LEVELS1 + LEVELS2 {
@@ -638,59 +655,58 @@ fn traceback(call: &mut NativeCall<'_>) -> Result<(), Error> {
         if limit == 0 {
             let skip = last - level - LEVELS2 + 1;
             let line = format!("\n\t...\t(skipping {skip} levels)");
-            append(call, &mut text, line.as_bytes())?;
+            add(call, &mut text, &[line.as_str().into()])?;
             level += skip;
         } else {
             // `current` is a level of `levels`, so it has its information.
-            let info = call.level_info(&levels, usize::try_from(current).unwrap_or(usize::MAX));
-            info.map_or(Ok(Vec::new()), |info| level_line(call, &info))
-                .and_then(|line| append(call, &mut text, &line))?;
+            let current = usize::try_from(current).unwrap_or(usize::MAX);
+            call.level_info(&levels, current)
+                .and_then(|info| info.map_or(Ok(()), |info| add_level(call, &mut text, &info)))?;
         }
         limit -= 1;
     }
-    push_bytes(call, &text)
+    push_buffer(call, text)
 }
 
-/// Appends `piece` to `text`, counting a work unit for each byte, after making room under the
-/// memory limit for the whole text, so that a traceback's text never holds more memory than the
-/// limit leaves.
-fn append(call: &mut NativeCall<'_>, text: &mut Vec<u8>, piece: &[u8]) -> Result<(), Error> {
-    let len = u64::try_from(text.len().saturating_add(piece.len())).unwrap_or(u64::MAX);
-    call.heap()
-        .spend(piece.len())
-        .and_then(|()| call.heap().make_room(len))
-        .and_then(|()| text.try_reserve(piece.len()).map_err(Error::from))
-        .map(|()| text.extend_from_slice(piece))
-}
-
-/// Returns the line of a traceback for the level `info` describes, as `luaL_traceback` writes it:
-/// where it runs, the name of its function, and a line for a tail call.
-fn level_line(call: &mut NativeCall<'_>, info: &Info) -> Result<Vec<u8>, Error> {
-    let function = match &info.name {
-        Some(Variable { kind, name, .. }) => Ok(format!("{} '{name}'", kind.name()).into_bytes()),
-        None if info.what == "main" => Ok(b"main chunk".to_vec()),
-        None => loaded_name(call, info.function).map(|found| match found {
-            Some(name) => [&b"function '"[..], &name, b"'"].concat(),
-            None if info.what != "C" => [
-                &b"function <"[..],
-                &info.short_source,
-                format!(":{}>", info.line_defined).as_bytes(),
-            ]
-            .concat(),
-            None => b"?".to_vec(),
-        }),
+/// Adds to `text` the line of a traceback for the level `info` describes, as `luaL_traceback`
+/// writes it: where it runs, the name of its function, and a line for a tail call.
+fn add_level(call: &mut NativeCall<'_>, text: &mut Vec<u8>, info: &Info) -> Result<(), Error> {
+    let short: Fragment<'_> = info.short_source.as_slice().into();
+    let line = if info.current_line > 0 {
+        format!(":{}: in ", info.current_line)
+    } else {
+        ": in ".to_owned()
     };
-    function.map(|function| {
-        let mut text = b"\n\t".to_vec();
-        text.extend_from_slice(&info.short_source);
-        if info.current_line > 0 {
-            text.extend_from_slice(format!(":{}", info.current_line).as_bytes());
-        }
-        text.extend_from_slice(b": in ");
-        text.extend_from_slice(&function);
-        if info.tail_call {
-            text.extend_from_slice(b"\n\t(...tail calls...)");
-        }
-        text
-    })
+    let end: Fragment<'_> = if info.tail_call {
+        "\n\t(...tail calls...)".into()
+    } else {
+        "".into()
+    };
+    let start = ["\n\t".into(), short, line.as_str().into()];
+    let mut named = |call: &mut NativeCall<'_>, name: &[Fragment<'_>]| {
+        add(call, text, &[&start, name, &[end]].concat())
+    };
+    match &info.name {
+        Some(Variable { kind, name, .. }) => named(
+            call,
+            &[
+                kind.name().into(),
+                " '".into(),
+                (&**name).into(),
+                "'".into(),
+            ],
+        ),
+        None if info.what == "main" => named(call, &["main chunk".into()]),
+        None => loaded_name(call, info.function).and_then(|found| match found {
+            Some(name) => named(
+                call,
+                &["function '".into(), name.as_slice().into(), "'".into()],
+            ),
+            None if info.what != "C" => {
+                let defined = format!(":{}>", info.line_defined);
+                named(call, &["function <".into(), short, defined.as_str().into()])
+            }
+            None => named(call, &["?".into()]),
+        }),
+    }
 }

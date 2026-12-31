@@ -18,6 +18,7 @@ use super::names::Code;
 use super::{Frame, Vm};
 use crate::error::{Hint, Variable, VariableKind};
 use crate::function::Proto;
+use crate::heap::Live;
 use crate::table::Table;
 use crate::{Error, Handle, Value};
 
@@ -117,7 +118,10 @@ impl Vm {
             chain.push(table);
             next = self.index_of(table);
         }
-        let keys = chain.into_iter().flat_map(|table| self.string_keys(table));
+        let live = self.heap.live();
+        let keys = chain
+            .into_iter()
+            .flat_map(|table| self.string_keys(table, &live));
         let visible = (variable.kind == VariableKind::Global).then(|| {
             let at = u32::try_from(pc).unwrap_or(u32::MAX);
             let debug = &code.proto.debug;
@@ -141,13 +145,14 @@ impl Vm {
     /// candidate be a name a script can write, since a module's name may hold dots (ADR-0071). A
     /// value that isn't a table adds no key.
     pub(super) fn closest_key(&self, name: &[u8], tables: &[Value]) -> Option<Hint> {
+        let live = self.heap.live();
         let keys = tables
             .iter()
             .filter_map(|&table| match table {
                 Value::Table(handle) => Some(handle),
                 _ => None,
             })
-            .flat_map(|table| self.string_keys(table));
+            .flat_map(|table| self.string_keys(table, &live));
         closest(name, keys, |_| true)
     }
 
@@ -188,7 +193,7 @@ impl Vm {
             .and_then(|metatable| {
                 metatable
                     .present(&live)
-                    .find(|&(key, _)| self.string(key) == Some(b"__index"))
+                    .find(|&(key, _)| self.heap.bytes_of(key) == Some(b"__index"))
             });
         match index {
             Some((_, Value::Table(handle))) => Some(handle),
@@ -196,36 +201,29 @@ impl Vm {
         }
     }
 
-    /// Returns the bytes of each key of `table` that is a string and holds a value.
-    fn string_keys(&self, table: Handle) -> Vec<&[u8]> {
-        let live = self.heap.live();
+    /// Returns the bytes of each key of `table` that is a string and holds a value. `live` tells
+    /// the entries of a weak table that are dead.
+    fn string_keys<'a>(
+        &'a self,
+        table: Handle,
+        live: &'a Live<'a>,
+    ) -> impl Iterator<Item = &'a [u8]> {
         self.heap
             .tables
             .get(table)
-            .map(|table| {
-                table
-                    .present(&live)
-                    .filter_map(|(key, _)| self.string(key))
-                    .collect()
-            })
-            .unwrap_or_default()
-    }
-
-    /// Returns the bytes of `value`, if it is a string.
-    pub(super) fn string(&self, value: Value) -> Option<&[u8]> {
-        match value {
-            Value::String(handle) => self.heap.string_bytes(handle).ok(),
-            _ => None,
-        }
+            .into_iter()
+            .flat_map(|table| table.present(live))
+            .filter_map(|(key, _)| self.heap.bytes_of(key))
     }
 
     /// Returns "add `nonlocal name`" when the nearest enclosing function of the prototype `proto`
     /// that has a local `name` where it makes `proto`'s closure is found among the state's
-    /// prototypes, since a prototype doesn't know its parent.
+    /// prototypes, since a prototype doesn't know its parent. A name longer than [`MAX_NAME`] bytes
+    /// gives none, which bounds the hint.
     fn nonlocal(&self, proto: Handle, name: &str) -> Option<Hint> {
         iter::successors(self.parent(proto), |&(parent, ..)| self.parent(parent))
             .take(MAX_LEVELS)
-            .any(|(_, parent, made_at)| has_local(parent, name, made_at))
+            .any(|(_, parent, made_at)| name.len() <= MAX_NAME && has_local(parent, name, made_at))
             .then(|| Hint::Nonlocal(Box::from(name)))
     }
 

@@ -121,13 +121,13 @@ enum Align {
 }
 
 impl Align {
-    /// Returns the alignment `code` names, if it names one.
-    const fn of(code: u32) -> Option<Self> {
-        match code {
-            0x3c => Some(Self::Left),
-            0x3e => Some(Self::Right),
-            0x5e => Some(Self::Center),
-            0x3d => Some(Self::AfterSign),
+    /// Returns the alignment that the first byte of `rest` names, if it names one.
+    const fn first_of(rest: &[u8]) -> Option<Self> {
+        match rest.first() {
+            Some(b'<') => Some(Self::Left),
+            Some(b'>') => Some(Self::Right),
+            Some(b'^') => Some(Self::Center),
+            Some(b'=') => Some(Self::AfterSign),
             _ => None,
         }
     }
@@ -168,38 +168,37 @@ fn code_text(code: u32) -> String {
     }
 }
 
-/// The characters of a spec still to read, each a code point, or a byte that starts no UTF-8
-/// sequence, with its bytes in the spec.
-type Characters<'r, 's> = &'r [(u32, &'s [u8])];
+/// Returns the first character of `bytes`, as [`characters`] reads it. It looks at no more than
+/// the 4 bytes that a character takes at most.
+fn first_character(bytes: &[u8]) -> Option<(u32, &[u8])> {
+    characters(&bytes[..bytes.len().min(4)]).next()
+}
 
 /// Reads the digits at the start of `rest` as a count, and returns it with the rest, `None` for
 /// no digits, or `too many decimal digits in format string` past [`MAX_COUNT`].
-fn read_count<'r, 's>(
-    rest: Characters<'r, 's>,
-) -> Result<(Option<u64>, Characters<'r, 's>), Vec<u8>> {
-    let digits = rest
-        .iter()
-        .take_while(|(code, _)| (0x30..=0x39).contains(code))
-        .count();
+fn read_count(rest: &[u8]) -> Result<(Option<u64>, &[u8]), Vec<u8>> {
+    let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
     if digits == 0 {
         return Ok((None, rest));
     }
-    rest[..digits]
+    let (digits, rest) = rest.split_at(digits);
+    digits
         .iter()
-        .try_fold(0_u64, |n, &(code, _)| {
+        .try_fold(0_u64, |n, &digit| {
             n.checked_mul(10)
-                .and_then(|n| n.checked_add(u64::from(code - 0x30)))
+                .and_then(|n| n.checked_add(u64::from(digit - b'0')))
                 .filter(|&n| n <= MAX_COUNT)
         })
-        .map(|n| (Some(n), &rest[digits..]))
+        .map(|n| (Some(n), rest))
         .ok_or_else(|| b"too many decimal digits in format string".to_vec())
 }
 
 /// Reads `spec` for `subject`, as CPython's `parse_internal_render_format_spec` reads it, or
-/// returns the message of its first error.
+/// returns the message of its first error. It reads the spec where it is, without a list of its
+/// characters: every part of a spec but the fill and the type is an ASCII character, which no
+/// other character's bytes hold.
 fn parse<'s>(spec: &'s [u8], subject: Subject<'_>) -> Result<Spec<'s>, Vec<u8>> {
-    let all: Vec<(u32, &'s [u8])> = characters(spec).collect();
-    let mut rest = all.as_slice();
+    let mut rest = spec;
     let mut parsed = Spec {
         fill: None,
         align: None,
@@ -216,22 +215,19 @@ fn parse<'s>(spec: &'s [u8], subject: Subject<'_>) -> Result<Spec<'s>, Vec<u8>> 
             Subject::String(_) => Some(u32::from(b's')),
         },
     };
-    let is =
-        |rest: &[(u32, &[u8])], byte: u8| rest.first().is_some_and(|&(c, _)| c == u32::from(byte));
-    if let [(_, fill), (code, _), ..] = rest
-        && let Some(align) = Align::of(*code)
+    let is = |rest: &[u8], byte: u8| rest.first() == Some(&byte);
+    if let Some((_, fill)) = first_character(rest)
+        && let Some(align) = Align::first_of(&rest[fill.len()..])
     {
-        parsed.fill = Some(*fill);
+        parsed.fill = Some(fill);
         parsed.align = Some(align);
-        rest = &rest[2..];
-    } else if let Some(align) = rest.first().and_then(|&(code, _)| Align::of(code)) {
+        rest = &rest[fill.len() + 1..];
+    } else if let Some(align) = Align::first_of(rest) {
         parsed.align = Some(align);
         rest = &rest[1..];
     }
-    if let Some(&(code, _)) = rest.first()
-        && matches!(code, 0x2b | 0x2d | 0x20)
-    {
-        parsed.sign = u8::try_from(code).ok();
+    if let Some(&sign @ (b'+' | b'-' | b' ')) = rest.first() {
+        parsed.sign = Some(sign);
         rest = &rest[1..];
     }
     if is(rest, b'z') {
@@ -271,10 +267,10 @@ fn parse<'s>(spec: &'s [u8], subject: Subject<'_>) -> Result<Spec<'s>, Vec<u8>> 
         parsed.precision = precision;
         rest = after;
     }
-    match rest {
-        [] => {}
-        [(code, _)] => parsed.kind = Some(*code),
-        _ => {
+    match first_character(rest) {
+        None => {}
+        Some((code, character)) if character.len() == rest.len() => parsed.kind = Some(code),
+        Some(_) => {
             let message = [
                 &b"invalid format specifier '"[..],
                 spec,

@@ -15,7 +15,8 @@
 //! A function that reads a string, such as a file's name or a command, counts a work unit for each
 //! of its bytes, and `os.getenv` one more for each byte it returns. `os.date` counts one for each
 //! byte it writes, or one for each two bytes of its format when those are more, since a conversion,
-//! which can write nothing, takes two bytes at least (ADR-0107).
+//! which can write nothing, takes two bytes at least (ADR-0107). A name or a command needs room
+//! under the memory limit for the copies that the system's calls make of it (ADR-0109).
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
@@ -29,14 +30,15 @@ use std::rc::Rc;
 use lunite_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm, Zone};
 
 use crate::arguments::{
-    argument, argument_error, check_integer, check_option, check_string, check_table, copied_name,
-    opt_integer, opt_string, raise, value,
+    append, argument, argument_error, argument_error_of, check_integer, check_option, check_string,
+    check_table, copied_name, joined, opt_integer, opt_string, raise, room_for_copies, spend_bytes,
+    system_name, value,
 };
 use crate::base::{open_library, set};
 use crate::date::{self, Fields, Tm};
 use crate::files::{Access, FileAccess, Refusal, bytes_of, c_string, path_of, system_error};
 use crate::io::open_files;
-use crate::string::{push_bytes, text};
+use crate::string::{push_buffer, push_bytes, text};
 
 /// Which part of the `os` library a state gets, as the sandbox spec's table of libraries splits
 /// it: the time functions, on by default, the rest, which a host grants (ADR-0068), or both
@@ -208,9 +210,9 @@ fn date(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let mut counted = len.div_ceil(2);
     call.spend(counted)?;
     let format = given.map_or_else(
-        || b"%c".to_vec(),
-        |format| text(call.heap(), format).to_vec(),
-    );
+        || Ok(b"%c".to_vec()),
+        |format| joined(call.heap(), &[format.into()]),
+    )?;
     let time = if matches!(argument(call, 2), None | Some(Value::Nil))
         && let Some(clock) = call.clock()
     {
@@ -237,22 +239,24 @@ fn date(call: &mut NativeCall<'_>) -> Result<(), Error> {
             .and_then(|table| call.push(table).map(|()| table))
             .and_then(|table| fill(call, table, &tm, Store::Raw));
     }
-    let mut made = 0_usize;
-    let written = date::format(spec, &tm, |bytes| {
-        made = made.saturating_add(bytes);
+    let mut written = Vec::new();
+    let done = date::format(spec, &tm, |piece| {
         // What the format counted stands for the first bytes written.
+        let made = written.len().saturating_add(piece.len());
         let more = made.saturating_sub(counted);
         counted += more;
-        call.spend(more).and_then(|()| {
-            call.heap()
-                .make_room(u64::try_from(made).unwrap_or(u64::MAX))
-        })
+        call.spend(more)
+            .and_then(|()| append(call.heap(), &mut written, &[piece.into()]))
     })?;
-    match written {
-        Ok(text) => push_bytes(call, &text),
+    match done {
+        Ok(()) => push_buffer(call, written),
         Err(conversion) => {
-            let message = [&b"invalid conversion specifier '"[..], &conversion, b"'"].concat();
-            Err(argument_error(call, 1, &message))
+            let problem = [
+                "invalid conversion specifier '".into(),
+                conversion.into(),
+                "'".into(),
+            ];
+            Err(argument_error_of(call, 1, &problem))
         }
     }
 }
@@ -418,12 +422,12 @@ const fn c_int(n: i64) -> i32 {
 /// first zero byte, or `nil` when it has none.
 fn getenv(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let name = check_string(call, 1)?;
-    let name = path_of(&copied_name(call, name)?);
+    let name = path_of(&system_name(call, name)?);
     match name.ok().and_then(|name| env::var_os(name.as_os_str())) {
         Some(found) => {
-            let found = bytes_of(&found);
+            let found = bytes_of(found);
             call.spend(found.len())
-                .and_then(|()| push_bytes(call, &found))
+                .and_then(|()| push_buffer(call, found))
         }
         None => call.push(Value::Nil),
     }
@@ -437,7 +441,10 @@ fn setlocale(call: &mut NativeCall<'_>) -> Result<(), Error> {
     check_option(call, 2, Some(b"all"), &CATEGORIES)?;
     let known = match locale {
         None => true,
-        Some(locale) => matches!(&copied_name(call, locale)?[..], b"" | b"C" | b"POSIX"),
+        Some(locale) => {
+            spend_bytes(call, locale)?;
+            matches!(c_string(text(call.heap(), locale)), b"" | b"C" | b"POSIX")
+        }
     };
     if known {
         push_bytes(call, b"C")
@@ -472,11 +479,15 @@ pub(crate) fn file_result(
         Err(error) => {
             let (message, number) = system_error(&error);
             let message = match name {
-                Some(name) => [name, b": ", &message].concat(),
-                None => message,
+                Some(name) => joined(
+                    call.heap(),
+                    &[name.into(), ": ".into(), message.as_slice().into()],
+                ),
+                None => Ok(message),
             };
             call.push(Value::Nil)
-                .and_then(|()| push_bytes(call, &message))
+                .and(message)
+                .and_then(|message| push_buffer(call, message))
                 .and_then(|()| call.push(Value::Integer(number)))
         }
     }
@@ -567,7 +578,7 @@ fn run(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
     if let Err(refusal) = files.unrestricted() {
         return refused(call, 1, refusal, None);
     }
-    let command = copied_name(call, command)?;
+    let command = system_name(call, command)?;
     let status = shell(&command).and_then(|mut shell| shell.status());
     exec_result(call, status)
 }
@@ -576,7 +587,7 @@ fn run(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
 /// and returns what `luaL_fileresult` returns for it.
 fn delete(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
     let name = check_string(call, 1)?;
-    let name = copied_name(call, name)?;
+    let name = system_name(call, name)?;
     let path = match files.resolve(&name, Access::Write) {
         Ok(path) => path,
         Err(refusal) => return refused(call, 1, refusal, Some(&name)),
@@ -598,6 +609,7 @@ fn move_file(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error>
     let to = check_string(call, 2)?;
     let from = copied_name(call, from)?;
     let to = copied_name(call, to)?;
+    room_for_copies(call.heap(), from.len().saturating_add(to.len()))?;
     let from = match files.resolve(&from, Access::Write) {
         Ok(path) => path,
         Err(refusal) => return refused(call, 1, refusal, None),
@@ -610,7 +622,8 @@ fn move_file(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error>
 }
 
 /// `os.tmpname()`: makes an empty file with a name no file had, in the system's temporary
-/// directory, and returns its name, as PUC-Rio's `lua_tmpnam` does with `mkstemp`. Only an
+/// directory, and returns its name, as PUC-Rio's `lua_tmpnam` does with `mkstemp`. When the name
+/// has no room under the memory limit, no script ever learns it, so the file goes too. Only an
 /// unrestricted policy reaches the directory (ADR-0068).
 fn tmpname(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
     if let Err(refusal) = files.unrestricted() {
@@ -619,7 +632,12 @@ fn tmpname(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
     }
     let made = temporary(&env::temp_dir(), || call.heap().make_seed());
     match made {
-        Ok((path, _)) => push_bytes(call, &bytes_of(path.as_os_str())),
+        Ok((path, _)) => {
+            push_buffer(call, bytes_of(path.clone().into_os_string())).inspect_err(|_| {
+                // A file that can't be removed stays: the error says what matters more.
+                let _ = fs::remove_file(&path);
+            })
+        }
         Err(_) => Err(raise(call, b"unable to generate a unique filename")),
     }
 }

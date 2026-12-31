@@ -6,7 +6,7 @@
 use std::mem;
 
 use crate::hash::Key;
-use crate::meter::{self, Meter};
+use crate::meter::{self, Entries, Meter};
 use crate::work::{Work, byte_units};
 use crate::{Arena, Error, Handle, Object};
 
@@ -15,7 +15,7 @@ pub(crate) const SHORT_MAX: usize = 40;
 
 /// The bytes the intern table counts for each string it holds: four thirds of a bucket of 24
 /// bytes, the buckets each entry takes when the table is fullest, at 3/4.
-const ENTRY_CHARGE: u64 = 32;
+pub(crate) const ENTRY_CHARGE: u64 = 32;
 
 /// The most buckets the intern table holds: the largest power of two a `usize` holds, so the
 /// growth rule keeps every capacity a power of two.
@@ -48,10 +48,16 @@ impl Str {
 /// Every live short string has one entry in the intern table, and every entry names a live short
 /// string. A short string leaves the table when its last reference is dropped, before its arena
 /// frees it, so making a string with its bytes then makes a new one.
+///
+/// A slot of the arena is always left for one more string, the message that the system has no
+/// memory left, which [`Strings::create_refusal`] makes: a script may fill the memory with
+/// strings, and the arena then can't grow for the message either.
 #[derive(Debug)]
 pub(crate) struct Strings {
     arena: Arena<Str>,
     interned: Interned,
+    /// The entries of the intern table, as the meter counts them.
+    entries: Entries,
 }
 
 impl Strings {
@@ -63,6 +69,7 @@ impl Strings {
                 buckets: Vec::new(),
                 len: 0,
             },
+            entries: Entries::new(),
         }
     }
 
@@ -80,22 +87,88 @@ impl Strings {
         work: &mut Work,
     ) -> Result<Handle, Error> {
         if bytes.len() > SHORT_MAX {
-            return insert(&mut self.arena, bytes, None, meter);
+            return self
+                .make_long_room(bytes.len(), meter)
+                .and_then(|()| insert(&mut self.arena, bytes, None, meter));
         }
+        self.intern(bytes, key, Reserve::Keep, meter, work)
+    }
+
+    /// Returns a counted reference to the short string with `bytes`, as [`Strings::create`] does,
+    /// for the message that the system has no memory left. The string takes the slot that the arena
+    /// keeps for it, and a bucket of the quarter that the intern table leaves empty when the table
+    /// can't grow either, so it needs memory for its own bytes alone.
+    pub(crate) fn create_refusal(
+        &mut self,
+        bytes: &[u8],
+        key: Key,
+        meter: &mut Meter,
+        work: &mut Work,
+    ) -> Result<Handle, Error> {
+        self.intern(bytes, key, Reserve::Use, meter, work)
+    }
+
+    /// Returns a counted reference to the short string with `bytes`, a new one when no live one has
+    /// them, which does with the room for the message of a refusal what `reserve` says.
+    fn intern(
+        &mut self,
+        bytes: &[u8],
+        key: Key,
+        reserve: Reserve,
+        meter: &mut Meter,
+        work: &mut Work,
+    ) -> Result<Handle, Error> {
         let hash = key.hash(bytes);
         match self.interned.find(&self.arena, hash, bytes, work) {
             Some(handle) => self.arena.increment(handle).map(|()| handle),
             // The table makes room before the string exists, so that a refused allocation leaves
             // no string without its entry.
             None => meter
-                .admit(string_charge(bytes.len()).saturating_add(ENTRY_CHARGE))
-                .and_then(|()| self.interned.reserve(work))
+                .admit_in(
+                    string_charge(bytes.len()).saturating_add(ENTRY_CHARGE),
+                    self.arena.kept() + self.entries.kept(ENTRY_CHARGE),
+                )
+                .and_then(|()| self.make_room(reserve, work))
                 .and_then(|()| insert(&mut self.arena, bytes, Some(hash), meter))
                 .inspect(|&handle| {
                     self.interned.insert(Entry { hash, handle }, work);
-                    meter.charge(ENTRY_CHARGE);
+                    self.entries.add(ENTRY_CHARGE, meter);
                 }),
         }
+    }
+
+    /// Makes room for one more short string, in the intern table and in the arena.
+    fn make_room(&mut self, reserve: Reserve, work: &mut Work) -> Result<(), Error> {
+        let table = self.interned.reserve(work);
+        match reserve {
+            Reserve::Keep => table.and_then(|()| self.arena.reserve_two()),
+            Reserve::Use => self.interned.squeeze(table),
+        }
+    }
+
+    /// Makes room for one more long string, of `length` bytes, under the limit and in the arena.
+    fn make_long_room(&mut self, length: usize, meter: &Meter) -> Result<(), Error> {
+        self.arena
+            .admit(byte_charge(length), meter)
+            .and_then(|()| self.arena.reserve_two())
+    }
+
+    /// Returns a counted reference to a string whose bytes are `buffer`'s, longer than
+    /// [`SHORT_MAX`], which it takes over, so that a result that was built in a buffer isn't
+    /// copied. The string charges what [`Strings::create`] charges. `buffer` stays as it was when
+    /// `meter` or the system refuses the string, so that the caller can try again.
+    pub(crate) fn adopt(
+        &mut self,
+        buffer: &mut Vec<u8>,
+        meter: &mut Meter,
+    ) -> Result<Handle, Error> {
+        let charge = byte_charge(buffer.len());
+        self.make_long_room(buffer.len(), meter).and_then(|()| {
+            let bytes = mem::take(buffer).into_boxed_slice();
+            self.arena
+                .insert(Str { bytes, hash: None }, meter)
+                .inspect(|_| meter.charge(charge))
+        })
     }
 
     /// Returns the bytes of the string `handle` names.
@@ -150,8 +223,8 @@ impl Strings {
     }
 
     /// Drops a reference to the string `handle` names. A short string whose last reference goes
-    /// leaves the intern table, and refunds its entry's charge to `meter`; each probe step past the
-    /// first in the intern table counts one unit of `work`.
+    /// leaves the intern table, which takes its entry's charge off `meter`'s count and keeps its
+    /// room; each probe step past the first in the intern table counts one unit of `work`.
     pub(crate) fn decrement(
         &mut self,
         handle: Handle,
@@ -163,7 +236,7 @@ impl Strings {
             && self.arena.count(handle) == Ok(1)
         {
             self.interned.remove(hash, handle, work);
-            meter.refund(ENTRY_CHARGE);
+            self.entries.remove(ENTRY_CHARGE, meter);
         }
         self.arena.decrement(handle)
     }
@@ -194,6 +267,16 @@ impl Strings {
     }
 }
 
+/// What a new short string does with the room that the heap's strings keep for the message of a
+/// refusal by the system.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Reserve {
+    /// It leaves that room as it is.
+    Keep,
+    /// It is the message, and takes the room.
+    Use,
+}
+
 /// Copies `bytes` into a new string in `arena`, with `hash` if it is known, and charges the
 /// string's bytes to `meter`; the arena charges its object. `meter` admits both before the copy.
 fn insert(
@@ -203,8 +286,8 @@ fn insert(
     meter: &mut Meter,
 ) -> Result<Handle, Error> {
     let charge = byte_charge(bytes.len());
-    meter
-        .admit(string_charge(bytes.len()))
+    arena
+        .admit(charge, meter)
         .and_then(|()| copy(bytes))
         .and_then(|bytes| arena.insert(Str { bytes, hash }, meter))
         .inspect(|_| meter.charge(charge))
@@ -212,7 +295,7 @@ fn insert(
 
 /// Returns the bytes a string of `length` bytes counts, apart from an entry in the intern table:
 /// its object's and 1 for each byte.
-fn string_charge(length: usize) -> u64 {
+pub(crate) fn string_charge(length: usize) -> u64 {
     Str::CHARGE.saturating_add(byte_charge(length))
 }
 
@@ -302,6 +385,17 @@ impl Interned {
                     self.place(entry, work);
                 }
             })
+    }
+
+    /// Returns `room`, what [`Interned::reserve`] gave, except that one more entry may fill more
+    /// than 3/4 of the buckets when the table couldn't grow, as long as a bucket stays empty, where
+    /// every walk ends.
+    fn squeeze(&self, room: Result<(), Error>) -> Result<(), Error> {
+        if self.len + 1 < self.buckets.len() {
+            Ok(())
+        } else {
+            room
+        }
     }
 
     /// Adds `entry`, for which [`Interned::reserve`] has made room.
@@ -469,6 +563,115 @@ mod tests {
         assert_eq!(strings.take_dying(&mut meter), Some(None));
         assert_eq!(strings.take_dying(&mut meter), None);
         assert_eq!(meter.bytes(), 0);
+    }
+
+    #[test]
+    fn the_message_of_a_refusal_takes_a_bucket_of_a_table_that_cannot_grow() {
+        let refused = || Err(Error::OutOfMemory);
+        let mut work = Work::new();
+        // Six entries fill 3/4 of eight buckets, so a seventh wants a larger table.
+        let mut table = table(&[1, 2, 3, 4, 5, 6].map(|hash| entry(hash, 0)));
+        assert_eq!((table.buckets.len(), table.len), (8, 6));
+        assert_eq!(table.squeeze(refused()), Ok(()));
+        table.insert(entry(7, 1), &mut work);
+        // One bucket is empty, where every walk ends, and an eighth entry would take it.
+        assert_eq!(layout(&table).iter().flatten().count(), 7);
+        assert_eq!(table.probe(7).last().map(|(_, last)| last.hash), Some(7));
+        assert_eq!(table.squeeze(refused()), refused());
+        assert_eq!(table.squeeze(Ok(())), Ok(()));
+        assert_eq!(Interned::default().squeeze(refused()), refused());
+    }
+
+    #[test]
+    fn the_message_of_a_refusal_is_a_string_like_any_other() {
+        let (mut strings, mut meter, mut work) = (Strings::new(), Meter::new(), Work::new());
+        let key = Key::from_seed(1);
+        let mut create = |strings: &mut Strings, meter: &mut Meter, reserve| {
+            strings.intern(b"no memory", key, reserve, meter, &mut work)
+        };
+        // Whoever makes it first, there is one string with these bytes, which counts once.
+        for (first, second) in [
+            (Reserve::Use, Reserve::Keep),
+            (Reserve::Keep, Reserve::Use),
+            (Reserve::Use, Reserve::Use),
+        ] {
+            let one = create(&mut strings, &mut meter, first).unwrap();
+            assert_eq!(create(&mut strings, &mut meter, second), Ok(one));
+            assert_eq!(meter.bytes(), string_charge(9) + ENTRY_CHARGE);
+            assert_eq!(interned(&strings), [one]);
+            for _ in 0..2 {
+                strings
+                    .decrement(one, &mut meter, &mut Work::new())
+                    .unwrap();
+            }
+            assert_eq!(strings.take_dying(&mut meter), Some(None));
+            assert_eq!(meter.bytes(), 0);
+        }
+        // It counts against the limit too.
+        meter.set_limit(0);
+        assert_eq!(
+            create(&mut strings, &mut meter, Reserve::Use),
+            Err(Error::MemoryLimit { limit: 0 })
+        );
+    }
+
+    #[test]
+    fn a_long_string_takes_over_the_buffer_it_was_built_in() {
+        let (mut strings, mut meter) = (Strings::new(), Meter::new());
+        meter.set_limit(string_charge(41));
+        let mut buffer = vec![b'x'; 41];
+        let start = buffer.as_ptr();
+        let string = strings.adopt(&mut buffer, &mut meter).unwrap();
+        assert_eq!(strings.bytes(string), Ok(&[b'x'; 41][..]));
+        assert_eq!(strings.bytes(string).map(<[u8]>::as_ptr), Ok(start));
+        assert_eq!((meter.bytes(), meter.left()), (string_charge(41), 0));
+        // A buffer that the limit refuses stays with its owner, who can try again.
+        let mut refused = vec![b'y'; 41];
+        assert_eq!(
+            strings.adopt(&mut refused, &mut meter),
+            Err(Error::MemoryLimit {
+                limit: string_charge(41)
+            })
+        );
+        assert_eq!(refused, [b'y'; 41]);
+        meter.set_limit(2 * string_charge(41));
+        assert!(strings.adopt(&mut refused, &mut meter).is_ok());
+        assert_eq!(refused, []);
+    }
+
+    #[test]
+    fn a_new_string_takes_the_slot_and_the_entry_of_one_that_went() {
+        let (mut strings, mut meter, mut work) = (Strings::new(), Meter::new(), Work::new());
+        let key = Key::from_seed(1);
+        let limit = string_charge(5) + ENTRY_CHARGE;
+        meter.set_limit(limit);
+        let first = strings
+            .create(b"first", key, &mut meter, &mut work)
+            .unwrap();
+        strings.decrement(first, &mut meter, &mut work).unwrap();
+        assert_eq!(strings.take_dying(&mut meter), Some(None));
+        // The slot and the entry stay, and the string's bytes go.
+        assert_eq!((meter.bytes(), meter.kept(), meter.left()), (0, 80, 5));
+        // So a short string of as many bytes fits, and one byte more doesn't.
+        assert_eq!(
+            strings.create(b"longer", key, &mut meter, &mut work),
+            Err(Error::MemoryLimit { limit })
+        );
+        let other = strings
+            .create(b"other", key, &mut meter, &mut work)
+            .unwrap();
+        assert_eq!((meter.bytes(), meter.kept(), meter.left()), (limit, 0, 0));
+        // A long string has no entry, so it leaves the room of one behind.
+        strings.decrement(other, &mut meter, &mut work).unwrap();
+        assert_eq!(strings.take_dying(&mut meter), Some(None));
+        meter.set_limit(string_charge(41) + ENTRY_CHARGE);
+        strings
+            .create(&[b'l'; 41], key, &mut meter, &mut work)
+            .unwrap();
+        assert_eq!(
+            (meter.bytes(), meter.kept(), meter.left()),
+            (string_charge(41), ENTRY_CHARGE, 0)
+        );
     }
 
     #[test]

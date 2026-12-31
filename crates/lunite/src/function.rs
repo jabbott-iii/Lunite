@@ -8,9 +8,10 @@ use std::rc::Rc;
 use lunite_stdlib::argument_error;
 use lunite_vm::NativeCall;
 
+use crate::copies;
 use crate::error::{Fault, raise};
-use crate::multi::{borrowed_all, counted_all};
-use crate::state::{Shared, State, within};
+use crate::multi::counted_all;
+use crate::state::{Shared, State, enter, within};
 use crate::{Context, Error, ErrorKind, FromLuaMulti, Function, IntoLuaMulti, Value, Values};
 
 /// A Rust function as the VM runs it, before a state holds it: what it does with a call in the
@@ -91,6 +92,9 @@ impl Failure {
 /// `shared` links to: converts the call's arguments into `A`, runs the function, and pushes its
 /// results, which the call yields when `R` is a [`Yield`](crate::Yield), or returns its error for
 /// the VM to raise.
+///
+/// The room that the arguments' copies take under the memory limit stays set aside until the
+/// function returns, since it may hold them while it runs scripts of its own (ADR-0109).
 fn run<A, R, F>(
     shared: &Rc<Shared>,
     call: &mut NativeCall<'_>,
@@ -101,33 +105,12 @@ where
     R: IntoLuaMulti,
     F: Fn(&mut Context<'_>, A) -> Result<R, Error>,
 {
-    let arguments = call.arguments().to_vec();
-    let count = arguments.len();
-    let outcome = {
-        let mut cx = Context::new(call, Rc::clone(shared));
-        within(&mut cx, |shared, access| {
-            borrowed_all(shared, access, &arguments)
-        })
-        .map_err(Failure::Raise)
-        .and_then(|arguments| {
-            let mut values = Values::new(arguments);
-            A::from_lua_multi(&mut values, &mut cx)
-                .map_err(|error| Failure::argument(error, values.taken(), count))
-        })
-        .and_then(|arguments| {
-            function(&mut cx, arguments)
-                .and_then(|results| results.into_lua_multi(&mut cx))
-                .and_then(|results| {
-                    within(&mut cx, |shared, access| {
-                        counted_all(shared, access.heap(), &results)
-                    })
-                })
-                .map_err(Failure::Raise)
-        })
-    };
+    let outcome = call.holding(0, 1, |call| {
+        Ok(shared.copies.calling(|| outcome(shared, call, function)))
+    });
     // The handles the function dropped release their objects now, not at the state's next call.
     let settled = shared.settle(call.heap());
-    match outcome {
+    outcome.and_then(|outcome| match outcome {
         Ok(results) => results
             .into_iter()
             .map(|value| call.push(value))
@@ -141,5 +124,46 @@ where
             }),
         Err(Failure::Argument { n, extra }) => settled.and(Err(argument_error(call, n, &extra))),
         Err(Failure::Raise(error)) => settled.and(Err(raise(shared, call, error))),
-    }
+    })
+}
+
+/// Returns the results of `function` for `call`, as [`run`] describes it, each a counted reference
+/// that the caller owns, or why it failed.
+fn outcome<A, R, F>(
+    shared: &Rc<Shared>,
+    call: &mut NativeCall<'_>,
+    function: &F,
+) -> Result<Vec<lunite_vm::Value>, Failure>
+where
+    A: FromLuaMulti,
+    R: IntoLuaMulti,
+    F: Fn(&mut Context<'_>, A) -> Result<R, Error>,
+{
+    let count = call.arguments().len();
+    let arguments = shared.copies.converting(|| {
+        enter(shared, call, |shared, call| {
+            copies::values(shared, call, count, |call, at| {
+                let value = call.arguments().get(at).copied();
+                let value = value.unwrap_or(lunite_vm::Value::Nil);
+                call.heap().increment(value).map(|()| value)
+            })
+        })
+        .map_err(Failure::Raise)
+        .and_then(|arguments| {
+            let mut values = Values::new(arguments);
+            A::from_lua_multi(&mut values, &mut Context::new(call, Rc::clone(shared)))
+                .map_err(|error| Failure::argument(error, values.taken(), count))
+        })
+    });
+    let mut cx = Context::new(call, Rc::clone(shared));
+    arguments.and_then(|arguments| {
+        function(&mut cx, arguments)
+            .and_then(|results| results.into_lua_multi(&mut cx))
+            .and_then(|results| {
+                within(&mut cx, |shared, access| {
+                    counted_all(shared, access.heap(), &results)
+                })
+            })
+            .map_err(Failure::Raise)
+    })
 }

@@ -23,8 +23,127 @@ use crate::string::text;
 /// The registry's table of loaded modules, whose `_G` is the table of globals.
 pub(crate) const LOADED: &[u8] = b"_LOADED";
 
+/// What the name of a global starts with when it is found through [`LOADED`].
+const GLOBALS: &[u8] = b"_G.";
+
+/// The most copies of a name, such as a file's or a command's, that a call of the system or of the
+/// host makes at once, with those in the message of its error, in the longest encoding of any
+/// target, UTF-16 for Windows.
+const NAME_COPIES: u64 = 8;
+
 /// The bound of the floats with an integer value that fits in 64 bits: 2^63.
 const TWO_TO_63: f64 = 9_223_372_036_854_775_808.0;
+
+/// A fragment of a text that a library function builds, such as an error's message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Fragment<'t> {
+    /// Bytes at hand.
+    Bytes(&'t [u8]),
+    /// The bytes of a string, read where the heap holds them, so that a long one is copied only
+    /// once.
+    String(Handle),
+}
+
+impl<'t> Fragment<'t> {
+    /// Returns the bytes of the fragment.
+    pub(crate) fn bytes(self, heap: &'t Heap) -> &'t [u8] {
+        match self {
+            Self::Bytes(bytes) => bytes,
+            Self::String(handle) => text(heap, handle),
+        }
+    }
+}
+
+impl<'t> From<&'t [u8]> for Fragment<'t> {
+    fn from(bytes: &'t [u8]) -> Self {
+        Self::Bytes(bytes)
+    }
+}
+
+impl<'t> From<&'t str> for Fragment<'t> {
+    fn from(words: &'t str) -> Self {
+        Self::Bytes(words.as_bytes())
+    }
+}
+
+impl From<Handle> for Fragment<'_> {
+    fn from(string: Handle) -> Self {
+        Self::String(string)
+    }
+}
+
+/// The text that `tostring` gave for a value.
+#[derive(Debug)]
+pub(crate) enum Text {
+    /// A string in the heap.
+    String(Handle),
+    /// The text of a number, which a `__tostring` may return.
+    Number(String),
+}
+
+impl Text {
+    /// Returns the text of `value`, what `tostring` gave.
+    pub(crate) fn of(value: Value) -> Self {
+        match value {
+            Value::String(handle) => Self::String(handle),
+            number => Self::Number(number.to_number_text().unwrap_or_default()),
+        }
+    }
+
+    /// Returns the text as a fragment of another.
+    pub(crate) fn fragment(&self) -> Fragment<'_> {
+        match self {
+            Self::String(handle) => Fragment::from(*handle),
+            Self::Number(digits) => Fragment::from(digits.as_str()),
+        }
+    }
+
+    /// Returns the bytes of the text.
+    pub(crate) fn bytes<'a>(&'a self, heap: &'a Heap) -> &'a [u8] {
+        self.fragment().bytes(heap)
+    }
+}
+
+/// Adds `fragments` to `text`, one after another, after making room for all of them under the
+/// memory limit (ADR-0109).
+pub(crate) fn append(
+    heap: &mut Heap,
+    text: &mut Vec<u8>,
+    fragments: &[Fragment<'_>],
+) -> Result<(), Error> {
+    let more = length(heap, fragments);
+    heap.reserve(text, more, 1).map(|()| {
+        for fragment in fragments {
+            text.extend_from_slice(fragment.bytes(heap));
+        }
+    })
+}
+
+/// Returns the text of `fragments`, one after another, as [`append`] adds them.
+pub(crate) fn joined(heap: &mut Heap, fragments: &[Fragment<'_>]) -> Result<Vec<u8>, Error> {
+    let mut text = Vec::new();
+    append(heap, &mut text, fragments).map(|()| text)
+}
+
+/// Adds `fragments` to `text` as [`append`] does, after counting a work unit for each of their
+/// bytes, as the functions that build a string count them (ADR-0060).
+pub(crate) fn add(
+    call: &mut NativeCall<'_>,
+    text: &mut Vec<u8>,
+    fragments: &[Fragment<'_>],
+) -> Result<(), Error> {
+    let more = length(call.heap(), fragments);
+    call.heap()
+        .spend(more)
+        .and_then(|()| append(call.heap(), text, fragments))
+}
+
+/// Returns the number of bytes in `fragments`.
+fn length(heap: &Heap, fragments: &[Fragment<'_>]) -> usize {
+    fragments.iter().fold(0, |len: usize, fragment| {
+        len.saturating_add(fragment.bytes(heap).len())
+    })
+}
 
 /// Returns argument `n`, counting from 1 as messages do, or `None` past the last.
 pub(crate) fn argument(call: &NativeCall<'_>, n: usize) -> Option<Value> {
@@ -91,19 +210,45 @@ pub(crate) fn opt_string(call: &mut NativeCall<'_>, n: usize) -> Result<Option<H
     }
 }
 
-/// Returns a copy of the bytes of the string `handle`, after counting a work unit for each
-/// (ADR-0107).
-pub(crate) fn copied(call: &mut NativeCall<'_>, handle: Handle) -> Result<Vec<u8>, Error> {
+/// Counts a work unit for each byte of the string `handle`, which the caller reads (ADR-0107).
+pub(crate) fn spend_bytes(call: &mut NativeCall<'_>, handle: Handle) -> Result<(), Error> {
     let len = text(call.heap(), handle).len();
-    call.spend(len).map(|()| text(call.heap(), handle).to_vec())
+    call.spend(len)
+}
+
+/// Returns a copy of the bytes of the string `handle`, after counting a work unit for each
+/// (ADR-0107) and making room for the copy under the memory limit (ADR-0109).
+pub(crate) fn copied(call: &mut NativeCall<'_>, handle: Handle) -> Result<Vec<u8>, Error> {
+    spend_bytes(call, handle).and_then(|()| joined(call.heap(), &[handle.into()]))
 }
 
 /// Returns a copy of the bytes of the string `handle` before its first zero byte, which is all
-/// that C reads of a name, after counting a work unit for each byte of the string (ADR-0107).
+/// that C reads of a name, after counting a work unit for each byte of the string (ADR-0107) and
+/// making room for the copy under the memory limit (ADR-0109).
 pub(crate) fn copied_name(call: &mut NativeCall<'_>, handle: Handle) -> Result<Vec<u8>, Error> {
-    let len = text(call.heap(), handle).len();
-    call.spend(len)
-        .map(|()| c_string(text(call.heap(), handle)).to_vec())
+    let len = c_string(text(call.heap(), handle)).len();
+    let mut name = Vec::new();
+    spend_bytes(call, handle)
+        .and_then(|()| call.heap().reserve_exact(&mut name, len, 1))
+        .map(|()| {
+            name.extend_from_slice(c_string(text(call.heap(), handle)));
+            name
+        })
+}
+
+/// Returns a copy of the name in the string `handle`, as [`copied_name`] copies it, for a call of
+/// the system, such as one that opens a file, after making room for the copies that the call makes
+/// too, as [`room_for_copies`] does.
+pub(crate) fn system_name(call: &mut NativeCall<'_>, handle: Handle) -> Result<Vec<u8>, Error> {
+    copied_name(call, handle)
+        .and_then(|name| room_for_copies(call.heap(), name.len()).map(|()| name))
+}
+
+/// Makes room under the memory limit for the copies that a call of the system, or of the host,
+/// makes of a name of `len` bytes, which can't say that the system refused them (ADR-0109).
+pub(crate) fn room_for_copies(heap: &mut Heap, len: usize) -> Result<(), Error> {
+    let len = u64::try_from(len).unwrap_or(u64::MAX);
+    heap.make_room_in_parts(len.saturating_mul(NAME_COPIES))
 }
 
 /// Returns the integer that is argument `n`, as `luaL_checkinteger` does, except that a float
@@ -179,36 +324,39 @@ pub(crate) fn check_option(
     options: &[&[u8]],
 ) -> Result<usize, Error> {
     let name = match (argument(call, n), default) {
-        (None | Some(Value::Nil), Some(default)) => Ok(default.to_vec()),
-        _ => check_string(call, n).and_then(|handle| copied(call, handle)),
+        (None | Some(Value::Nil), Some(default)) => Ok(Fragment::from(default)),
+        _ => check_string(call, n)
+            .and_then(|handle| spend_bytes(call, handle).map(|()| Fragment::from(handle))),
     }?;
+    let given = name.bytes(call.heap());
     options
         .iter()
-        .position(|&option| option == name.as_slice())
-        .ok_or_else(|| {
-            let message = [&b"invalid option '"[..], &name, b"'"].concat();
-            argument_error(call, n, &message)
-        })
+        .position(|&option| option == given)
+        .ok_or_else(|| argument_error_of(call, n, &["invalid option '".into(), name, "'".into()]))
 }
 
 /// Returns the error for argument `n` of the wrong type, as `luaL_typeerror` writes it: what was
 /// expected, then what came, as its metatable's `__name` names it when that is a string, or by its
 /// type, or `no value` past the last argument.
 pub(crate) fn type_error(call: &mut NativeCall<'_>, n: usize, expected: &str) -> Error {
-    let got =
-        argument(call, n).map_or_else(|| Ok(b"no value".to_vec()), |value| type_name(call, value));
+    let got = argument(call, n).map_or(Ok(Fragment::from("no value")), |value| {
+        type_name(call, value)
+    });
     got.map_or_else(identity, |got| {
-        let message = [expected.as_bytes(), b" expected, got ", &got].concat();
-        argument_error(call, n, &message)
+        argument_error_of(call, n, &[expected.into(), " expected, got ".into(), got])
     })
 }
 
 /// Returns the name of `value`'s type as an argument error writes it: its metatable's `__name`
 /// when that is a string, whose bytes count their work, and its type otherwise.
-pub(crate) fn type_name(call: &mut NativeCall<'_>, value: Value) -> Result<Vec<u8>, Error> {
+pub(crate) fn type_name(
+    call: &mut NativeCall<'_>,
+    value: Value,
+) -> Result<Fragment<'static>, Error> {
     match call.heap().metamethod(value, Event::Name) {
-        Ok(Value::String(name)) => copied(call, name),
-        _ => Ok(value.type_name().as_bytes().to_vec()),
+        // The metatable keeps the string alive while a message is made of it.
+        Ok(Value::String(name)) => spend_bytes(call, name).map(|()| Fragment::from(name)),
+        _ => Ok(Fragment::from(value.type_name())),
     }
 }
 
@@ -224,7 +372,9 @@ pub(crate) fn type_name(call: &mut NativeCall<'_>, value: Value) -> Result<Vec<u
 ///
 /// A name that the call doesn't give is searched for among the libraries and the globals, of which
 /// a script can make any number, so each one looked at counts a work unit, and the error is the
-/// limit's when the search passes the instruction limit (ADR-0107).
+/// limit's when the search passes the instruction limit (ADR-0107). A message of more than 1,024
+/// bytes needs room under the memory limit, so the error is that limit's when it has none
+/// (ADR-0109).
 ///
 /// # Example
 ///
@@ -260,37 +410,64 @@ pub(crate) fn type_name(call: &mut NativeCall<'_>, value: Value) -> Result<Vec<u
 /// # }
 /// ```
 pub fn argument_error(call: &mut NativeCall<'_>, n: usize, extra: &[u8]) -> Error {
-    let called = call.called_as();
-    let named = match called {
-        Some(variable) => Ok((variable.name.as_bytes().to_vec(), variable.kind)),
-        None => global_name(call).map(|name| (name, VariableKind::Global)),
-    };
-    named
-        .map(|(name, kind)| {
-            let n = if kind == VariableKind::Method {
-                n - 1
-            } else {
-                n
-            };
-            let mut message = if n == 0 {
-                [&b"calling '"[..], &name, b"' on bad self ("].concat()
-            } else {
-                [format!("bad argument #{n} to '").as_bytes(), &name, b"' ("].concat()
-            };
-            message.extend_from_slice(extra);
-            message.push(b')');
-            raise(call, &message)
+    argument_error_of(call, n, &[extra.into()])
+}
+
+/// Returns the error for argument `n` whose problem the fragments `extra` say, as
+/// [`argument_error`] writes it.
+pub(crate) fn argument_error_of(
+    call: &mut NativeCall<'_>,
+    n: usize,
+    extra: &[Fragment<'_>],
+) -> Error {
+    called_name(call)
+        .and_then(|(name, kind)| {
+            // The name is held while the message, which copies it, is made.
+            call.holding(name.len(), 1, |call| {
+                let n = if kind == VariableKind::Method {
+                    n - 1
+                } else {
+                    n
+                };
+                let (before, after) = if n == 0 {
+                    ("calling '".to_owned(), "' on bad self (")
+                } else {
+                    (format!("bad argument #{n} to '"), "' (")
+                };
+                let named = [before.as_str().into(), name.as_slice().into(), after.into()];
+                Ok(raise_of(call, &[&named, extra, &[")".into()]].concat()))
+            })
         })
         .unwrap_or_else(identity)
+}
+
+/// Returns the name that a call gave the library function it runs, and what kind of name it is, or
+/// the name that [`global_name`] finds.
+fn called_name(call: &mut NativeCall<'_>) -> Result<(Vec<u8>, VariableKind), Error> {
+    call.called_as().and_then(|called| match called {
+        Some(variable) => Ok((variable.name.into_string().into_bytes(), variable.kind)),
+        None => global_name(call).map(|name| (name, VariableKind::Global)),
+    })
 }
 
 /// Returns the error value of `message`, a string with the chunk and line of the Lua function that
 /// called the library function before it, as `luaL_error` raises it, or the error of making the
 /// string.
 pub(crate) fn raise(call: &mut NativeCall<'_>, message: &[u8]) -> Error {
-    let text = [location(call, 1).as_slice(), message].concat();
-    call.heap()
-        .create_string(&text)
+    raise_of(call, &[message.into()])
+}
+
+/// Returns the error value of the message that the fragments `message` make, as [`raise`] makes it.
+pub(crate) fn raise_of(call: &mut NativeCall<'_>, message: &[Fragment<'_>]) -> Error {
+    raise_at(call, 1, message)
+}
+
+/// Returns the error value of the message that the fragments `message` make, with the chunk and
+/// line of the Lua function `level` levels up before it.
+pub(crate) fn raise_at(call: &mut NativeCall<'_>, level: usize, message: &[Fragment<'_>]) -> Error {
+    let mut text = location(call, level);
+    append(call.heap(), &mut text, message)
+        .and_then(|()| call.heap().create_string_from(text))
         .map_or_else(identity, Error::Value)
 }
 
@@ -326,11 +503,23 @@ pub(crate) fn loaded_name(
             let found = find_field(call, loaded, function, 2);
             call.heap().release(loaded).and(found)
         })
-        .map(|found| {
-            found.map(|name| {
-                name.strip_prefix(b"_G.")
-                    .map_or(name.clone(), <[u8]>::to_vec)
-            })
+        .and_then(|found| {
+            found
+                .map(|keys| {
+                    let own = Fragment::from(keys.own);
+                    // The tables still hold the keys, so their bytes are there.
+                    match keys.table {
+                        Some(table) => joined(call.heap(), &[table.into(), ".".into(), own]),
+                        None => joined(call.heap(), &[own]),
+                    }
+                    .map(|mut name| {
+                        if name.starts_with(GLOBALS) {
+                            name.drain(..GLOBALS.len());
+                        }
+                        name
+                    })
+                })
+                .transpose()
         })
 }
 
@@ -344,16 +533,26 @@ pub(crate) fn get(heap: &mut Heap, table: Value, name: &[u8]) -> Result<Value, E
     })
 }
 
+/// The keys that lead from the registry's `_LOADED` to a function, strings that the tables hold.
+#[derive(Clone, Copy, Debug)]
+struct Keys {
+    /// The key in `_LOADED` of the table that holds the function, unless `_LOADED` holds it
+    /// itself.
+    table: Option<Handle>,
+    /// The function's own key.
+    own: Handle,
+}
+
 /// Returns the key of `table` whose value is `target`, among its string keys, or for a table that
-/// a string key names, that key, a `.`, and the key in the inner table, searching `level` tables
-/// deep, as PUC-Rio's `findfield` does. Each entry it looks at counts a work unit, since a script
-/// can put any number in the tables it searches.
+/// a string key names, that key and the key in the inner table, searching `level` tables deep, as
+/// PUC-Rio's `findfield` does. Each entry it looks at counts a work unit, since a script can put
+/// any number in the tables it searches.
 fn find_field(
     call: &mut NativeCall<'_>,
     table: Value,
     target: Value,
     level: u8,
-) -> Result<Option<Vec<u8>>, Error> {
+) -> Result<Option<Keys>, Error> {
     let Some(handle) = table_handle(table).filter(|_| level > 0) else {
         return Ok(None);
     };
@@ -377,27 +576,39 @@ fn find_field(
     }
 }
 
-/// Returns the name that the entry of `key` and `value` gives `target`, as [`find_field`] finds
-/// it: `key` when it is a string and `value` is `target`, and the name inside `value` otherwise.
+/// Returns the keys that the entry of `key` and `value` gives `target`, as [`find_field`] finds
+/// them: `key` when it is a string and `value` is `target`, and the key inside `value` otherwise,
+/// after `key`. Each byte of the keys found counts a work unit, since a message copies them.
 fn visit(
     call: &mut NativeCall<'_>,
     key: Value,
     value: Value,
     target: Value,
     level: u8,
-) -> Result<Option<Vec<u8>>, Error> {
+) -> Result<Option<Keys>, Error> {
     let Value::String(name) = key else {
         return Ok(None);
     };
-    call.heap().raw_equal(value, target).and_then(|equal| {
-        if equal {
-            copied(call, name).map(Some)
-        } else {
-            find_field(call, value, target, level - 1).and_then(|inner| {
-                inner.map_or(Ok(None), |inner| {
-                    copied(call, name).map(|outer| Some([outer.as_slice(), b".", &inner].concat()))
+    call.heap()
+        .raw_equal(value, target)
+        .and_then(|equal| {
+            if equal {
+                Ok(Some(Keys {
+                    table: None,
+                    own: name,
+                }))
+            } else {
+                find_field(call, value, target, level - 1).map(|found| {
+                    found.map(|keys| Keys {
+                        table: Some(name),
+                        ..keys
+                    })
                 })
+            }
+        })
+        .and_then(|found| {
+            found.map_or(Ok(None), |keys| {
+                spend_bytes(call, name).map(|()| Some(keys))
             })
-        }
-    })
+        })
 }

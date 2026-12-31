@@ -16,19 +16,20 @@
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
+use std::iter;
 use std::ops::Range;
 
 use lunite_vm::{Arenas, Detail, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{
-    argument_error, check_integer, check_string, opt_integer, opt_string, raise, table_handle,
-    type_error, value,
+    argument_error, check_integer, check_string, opt_integer, opt_string, raise, spend_bytes,
+    table_handle, type_error, value,
 };
 use crate::base::{first, loaded, push_copy, set};
 use crate::collection::{release_all, source_values};
 use crate::format;
 use crate::pack;
-use crate::pattern::{Captures, Match, Matcher, Piece, Stop};
+use crate::pattern::{Match, Matcher, Piece, Stop};
 
 /// The string functions, by name, in the order of PUC-Rio Lua 5.5.1's `strlib`, without `dump`,
 /// which [`DUMP`] holds, then the one Lunite adds.
@@ -136,8 +137,7 @@ fn dump(call: &mut NativeCall<'_>) -> Result<(), Error> {
         Some(chunk) => call
             .heap()
             .spend(chunk.len())
-            .and_then(|()| call.heap().create_string(&chunk))
-            .and_then(|chunk| call.push(chunk)),
+            .and_then(|()| push_buffer(call, chunk)),
         None => Err(raise(call, b"unable to dump given function")),
     }
 }
@@ -199,61 +199,67 @@ fn join(call: &mut NativeCall<'_>) -> Result<(), Error> {
 /// two, after counting a work unit for each of its bytes and making room for it, or raises the
 /// error of [`join`] for a value that isn't a string, before any is joined.
 fn joined(call: &mut NativeCall<'_>, separator: Handle, values: &[Value]) -> Result<Value, Error> {
-    let strings = values
-        .iter()
-        .enumerate()
-        .map(|(i, &value)| match value {
-            Value::String(string) => Ok(string),
-            other => {
-                let message = format!(
-                    "sequence item {i}: expected string instance, {} found",
-                    other.type_name()
-                );
-                Err(raise(call, message.as_bytes()))
-            }
-        })
-        .collect::<Result<Vec<_>, _>>()?;
+    let strings = values.iter().filter_map(string_in);
+    let other = (0..)
+        .zip(values)
+        .find(|(_, value)| string_in(value).is_none());
+    if let Some((i, other)) = other {
+        let message = format!(
+            "sequence item {i}: expected string instance, {} found",
+            other.type_name()
+        );
+        return Err(raise(call, message.as_bytes()));
+    }
     let gaps = text(call.heap(), separator)
         .len()
-        .saturating_mul(strings.len().saturating_sub(1));
+        .saturating_mul(values.len().saturating_sub(1));
     let heap = call.heap();
     let total = strings
-        .iter()
-        .map(|&string| text(heap, string).len())
+        .clone()
+        .map(|string| text(heap, string).len())
         .fold(gaps, usize::saturating_add);
-    let mut out = Vec::new();
-    format::room(call, &mut out, total)?;
-    for (i, &string) in strings.iter().enumerate() {
+    let mut out = buffer(call, total)?;
+    let heap = call.heap();
+    for (i, string) in strings.enumerate() {
         if i > 0 {
-            out.extend_from_slice(text(call.heap(), separator));
+            out.extend_from_slice(text(heap, separator));
         }
-        out.extend_from_slice(text(call.heap(), string));
+        out.extend_from_slice(text(heap, string));
     }
-    call.heap().create_string(&out)
+    heap.create_string_from(out)
+}
+
+/// Returns the handle of `value` when it is a string.
+pub(crate) const fn string_in(value: &Value) -> Option<Handle> {
+    match value {
+        Value::String(handle) => Some(*handle),
+        _ => None,
+    }
 }
 
 /// Returns an empty buffer for `len` bytes about to be made, after counting a work unit for each
 /// and making room for them under the memory limit, so that the work stops at either limit before
 /// it starts (ADR-0060).
 pub(crate) fn buffer(call: &mut NativeCall<'_>, len: usize) -> Result<Vec<u8>, Error> {
-    let room = u64::try_from(len).unwrap_or(u64::MAX);
+    let mut buffer = Vec::new();
     call.heap()
         .spend(len)
-        .and_then(|()| call.heap().make_room(room))
-        .and_then(|()| {
-            let mut buffer = Vec::new();
-            buffer
-                .try_reserve_exact(len)
-                .ok()
-                .map(|()| buffer)
-                .ok_or(Error::OutOfMemory)
-        })
+        .and_then(|()| call.heap().reserve_exact(&mut buffer, len, 1))
+        .map(|()| buffer)
 }
 
 /// Pushes a new string of `bytes` as a result.
 pub(crate) fn push_bytes(call: &mut NativeCall<'_>, bytes: &[u8]) -> Result<(), Error> {
     call.heap()
         .create_string(bytes)
+        .and_then(|string| call.push(string))
+}
+
+/// Pushes a new string of the bytes in `buffer` as a result. A long string takes the buffer over,
+/// so that no second copy of the bytes is made (ADR-0109).
+pub(crate) fn push_buffer(call: &mut NativeCall<'_>, buffer: Vec<u8>) -> Result<(), Error> {
+    call.heap()
+        .create_string_from(buffer)
         .and_then(|string| call.push(string))
 }
 
@@ -270,7 +276,7 @@ fn push_changed(
         text(call.heap(), handle).get(range).unwrap_or_default(),
         &mut buffer,
     );
-    push_bytes(call, &buffer)
+    push_buffer(call, buffer)
 }
 
 /// `string.byte(s [, i [, j]])`: returns the bytes of `s` at positions i to j − 1, as integers. i
@@ -302,15 +308,15 @@ fn byte(call: &mut NativeCall<'_>) -> Result<(), Error> {
 fn char_of(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let count = call.arguments().len();
     let mut bytes = Vec::new();
+    call.heap().reserve_exact(&mut bytes, count, 1)?;
     for n in 1..=count {
         let code = check_integer(call, n)?;
         let byte =
             u8::try_from(code).map_err(|_| argument_error(call, n, b"value out of range"))?;
         bytes.push(byte);
     }
-    let mut buffer = buffer(call, count)?;
-    buffer.extend_from_slice(&bytes);
-    push_bytes(call, &buffer)
+    call.heap().spend(count)?;
+    push_buffer(call, bytes)
 }
 
 /// `string.len(s)`: returns the number of bytes in `s`.
@@ -392,7 +398,7 @@ fn rep(call: &mut NativeCall<'_>) -> Result<(), Error> {
         buffer.extend_from_slice(separator);
         buffer.extend_from_slice(string);
     }
-    push_bytes(call, &buffer)
+    push_buffer(call, buffer)
 }
 
 /// Returns the length of `n` copies, `n` above 0, of a string of `len` bytes with a separator of
@@ -435,12 +441,17 @@ fn stopped(call: &mut NativeCall<'_>, stop: Stop) -> Error {
 fn piece_value(call: &mut NativeCall<'_>, subject: Handle, piece: Piece) -> Result<Value, Error> {
     match piece {
         Piece::Position(at) => Ok(integer(at)),
+        // The matcher's steps count the work of reading these bytes, so no more is counted here.
         Piece::Text(range) => {
-            let bytes = text(call.heap(), subject)
-                .get(range)
-                .unwrap_or_default()
-                .to_vec();
-            call.heap().create_string(&bytes)
+            let mut bytes = Vec::new();
+            call.heap()
+                .reserve_exact(&mut bytes, range.len(), 1)
+                .and_then(|()| {
+                    bytes.extend_from_slice(
+                        text(call.heap(), subject).get(range).unwrap_or_default(),
+                    );
+                    call.heap().create_string_from(bytes)
+                })
         }
     }
 }
@@ -565,10 +576,10 @@ fn gmatch_step(call: &mut NativeCall<'_>) -> Result<(), Error> {
 }
 
 /// What `gsub` replaces each match with.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 enum Replacement {
-    /// The bytes of a replacement string, with `%0` to `%9` for the match and its captures.
-    Text(Vec<u8>),
+    /// A replacement string, with `%0` to `%9` for the match and its captures.
+    Text(Handle),
     /// A function, called with the captures.
     Call(Value),
     /// A table, indexed by the first capture.
@@ -610,11 +621,9 @@ fn add(
     let len = parts.iter().fold(0, |len: usize, part| {
         len.saturating_add(part_bytes(heap, subject, part).len())
     });
-    let room = u64::try_from(buffer.len().saturating_add(len)).unwrap_or(u64::MAX);
     call.heap()
         .spend(len)
-        .and_then(|()| call.heap().make_room(room))
-        .and_then(|()| buffer.try_reserve(len).ok().ok_or(Error::OutOfMemory))
+        .and_then(|()| call.heap().reserve(buffer, len, 1))
         .map(|()| {
             let heap: &Heap = call.heap();
             for part in parts {
@@ -623,35 +632,85 @@ fn add(
         })
 }
 
-/// Returns the parts that the replacement string `template` makes for the match `whole` with
-/// `captures`, as PUC-Rio's `add_s` reads it: `%0` is the match, `%1` to `%9` its captures, a
-/// position capture written as its decimal text, and `%%` a `%`; or PUC-Rio's message for any
+/// Returns the parts that the replacement string `template` makes for `found`, one at a time, as
+/// PUC-Rio's `add_s` reads it: `%0` is the match, `%1` to `%9` its captures, a position capture
+/// written as its decimal text, and `%%` a `%`; or, in place of a part, PUC-Rio's message for any
 /// other byte after a `%`, a capture that doesn't exist, or one that was never closed.
+///
+/// Each `%` makes two parts, what is before it and what it stands for, and what is after the last
+/// makes one more. They come one at a time because a list of them would take many times the
+/// template's bytes (ADR-0109).
 fn expand<'t>(
     template: &'t [u8],
-    whole: Range<usize>,
-    captures: &Captures,
-) -> Result<Vec<Part<'t>>, Vec<u8>> {
-    let mut parts = Vec::new();
-    let mut rest = template;
-    while let Some(at) = rest.iter().position(|&byte| byte == b'%') {
-        parts.push(Part::Bytes(rest.get(..at).unwrap_or_default()));
-        // As in C, a `%` at the end reads the string's terminator.
-        let part = match rest.get(at + 1).copied().unwrap_or(0) {
-            b'%' => Part::Bytes(b"%"),
-            b'0' => Part::Subject(whole.clone()),
-            digit @ b'1'..=b'9' => match captures.get(usize::from(digit - b'1')) {
-                Ok(Piece::Text(range)) => Part::Subject(range),
-                Ok(Piece::Position(at)) => Part::Position(at.to_string()),
-                Err(stop) => return Err(stop.message().unwrap_or_default()),
-            },
-            _ => return Err(b"invalid use of '%' in replacement string".to_vec()),
-        };
-        parts.push(part);
-        rest = rest.get(at + 2..).unwrap_or_default();
+    found: &'t Match,
+) -> impl Iterator<Item = Result<Part<'t>, Vec<u8>>> {
+    let mut rest = Some(template);
+    let mut escape = false;
+    iter::from_fn(move || {
+        let text = rest?;
+        if escape {
+            escape = false;
+            rest = Some(text.get(2..).unwrap_or_default());
+            // As in C, a `%` at the end reads the string's terminator.
+            return Some(escaped(text.get(1).copied().unwrap_or(0), found));
+        }
+        let end = text.iter().position(|&byte| byte == b'%');
+        escape = end.is_some();
+        rest = end.and_then(|end| text.get(end..));
+        Some(Ok(Part::Bytes(
+            text.get(..end.unwrap_or(text.len())).unwrap_or_default(),
+        )))
+    })
+}
+
+/// Returns the part that a `%` and `byte` after it make for `found`, or the message of [`expand`]'s
+/// error.
+fn escaped<'t>(byte: u8, found: &Match) -> Result<Part<'t>, Vec<u8>> {
+    match byte {
+        b'%' => Ok(Part::Bytes(b"%")),
+        b'0' => Ok(Part::Subject(found.start..found.end)),
+        digit @ b'1'..=b'9' => match found.captures.get(usize::from(digit - b'1')) {
+            Ok(Piece::Text(range)) => Ok(Part::Subject(range)),
+            Ok(Piece::Position(at)) => Ok(Part::Position(at.to_string())),
+            Err(stop) => Err(stop.message().unwrap_or_default()),
+        },
+        _ => Err(b"invalid use of '%' in replacement string".to_vec()),
     }
-    parts.push(Part::Bytes(rest));
-    Ok(parts)
+}
+
+/// Adds to `buffer` the bytes of the string `subject` in `before`, and what the replacement string
+/// `template` makes for `found`, after counting a work unit for each byte and each `%` and making
+/// room for the buffer under the memory limit.
+fn add_template(
+    call: &mut NativeCall<'_>,
+    buffer: &mut Vec<u8>,
+    subject: Handle,
+    before: Range<usize>,
+    template: Handle,
+    found: &Match,
+) -> Result<(), Error> {
+    let heap: &Heap = call.heap();
+    let measured =
+        expand(text(heap, template), found).try_fold((before.len(), 0), |(len, parts), part| {
+            part.map(|part| {
+                let more = part_bytes(heap, subject, &part).len();
+                (len.saturating_add(more), parts + 1)
+            })
+        });
+    let (len, parts): (usize, usize) = measured.map_err(|message| raise(call, &message))?;
+    // The two parts of a `%` may both be empty, so their bytes may count nothing for it.
+    call.heap()
+        .spend(parts / 2)
+        .and_then(|()| add(call, buffer, subject, &[Part::Subject(before.clone())]))
+        .and_then(|()| call.heap().spend(len - before.len()))
+        .and_then(|()| call.heap().reserve(buffer, len - before.len(), 1))
+        .map(|()| {
+            let heap: &Heap = call.heap();
+            // The first pass found no error in the template.
+            for part in expand(text(heap, template), found).flatten() {
+                buffer.extend_from_slice(part_bytes(heap, subject, &part));
+            }
+        })
 }
 
 /// `string.gsub(s, pattern, replacement [, n])`: returns a copy of `s` with each match of
@@ -671,10 +730,8 @@ fn gsub(call: &mut NativeCall<'_>) -> Result<(), Error> {
     )?;
     let replacement = match value(call, 3) {
         Value::String(template) => {
-            let len = text(call.heap(), template).len();
-            let mut copy = buffer(call, len)?;
-            copy.extend_from_slice(text(call.heap(), template));
-            Replacement::Text(copy)
+            spend_bytes(call, template)?;
+            Replacement::Text(template)
         }
         function @ (Value::Function(_) | Value::Native(_)) => Replacement::Call(function),
         table @ Value::Table(_) => Replacement::Index(table),
@@ -692,7 +749,7 @@ fn gsub(call: &mut NativeCall<'_>) -> Result<(), Error> {
             break;
         };
         count += 1;
-        changed |= replace(call, &mut buffer, subject, &replacement, src, &found)?;
+        changed |= replace(call, &mut buffer, subject, replacement, src, &found)?;
         (src, last) = (found.end, Some(found.end));
         if anchored {
             break;
@@ -700,7 +757,7 @@ fn gsub(call: &mut NativeCall<'_>) -> Result<(), Error> {
     }
     let replaced = if changed {
         add(call, &mut buffer, subject, &[Part::Subject(src..len)])
-            .and_then(|()| push_bytes(call, &buffer))
+            .and_then(|()| push_buffer(call, buffer))
     } else {
         push_copy(call, Value::String(subject))
     };
@@ -709,29 +766,31 @@ fn gsub(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// Adds to `buffer` the subject's bytes from `src` to the start of `found`, and what `replacement`
 /// makes of `found`, and returns whether that changed the match, as PUC-Rio's `add_value` does. Each
-/// `%` of a replacement string counts a work unit, on top of the bytes it adds.
+/// `%` of a replacement string counts a work unit, on top of the bytes it adds. The buffer is held
+/// while a function, or a table's `__index`, runs (ADR-0109).
 fn replace(
     call: &mut NativeCall<'_>,
     buffer: &mut Vec<u8>,
     subject: Handle,
-    replacement: &Replacement,
+    replacement: Replacement,
     src: usize,
     found: &Match,
 ) -> Result<bool, Error> {
-    let before = Part::Subject(src..found.start);
+    let before = src..found.start;
     let whole = found.start..found.end;
+    let held = buffer.capacity();
     let value = match replacement {
         Replacement::Text(template) => {
-            let mut parts = expand(template, whole, &found.captures)
-                .map_err(|message| raise(call, &message))?;
-            // Each `%` makes two parts, which may both be empty, so `add` may count nothing for it.
-            call.heap().spend(parts.len() / 2)?;
-            parts.insert(0, before);
-            return add(call, buffer, subject, &parts).map(|()| true);
+            return add_template(call, buffer, subject, before, template, found).map(|()| true);
         }
-        Replacement::Call(function) => call_replacement(call, subject, *function, found)?,
-        Replacement::Index(table) => index_replacement(call, subject, *table, found)?,
+        Replacement::Call(function) => call.holding(held, 1, |call| {
+            call_replacement(call, subject, function, found)
+        })?,
+        Replacement::Index(table) => call.holding(held, 1, |call| {
+            index_replacement(call, subject, table, found)
+        })?,
     };
+    let before = Part::Subject(before);
     match value {
         Value::Nil | Value::Boolean(false) => {
             add(call, buffer, subject, &[before, Part::Subject(whole)]).map(|()| false)
@@ -843,8 +902,7 @@ mod tests {
             .flatten()
             .expect("the pattern matches the whole subject");
         assert_eq!((found.start, found.end), (0, 9));
-        let captures = found.captures;
-        let expanded = |template| expand(template, 0..9, &captures);
+        let expanded = |template| expand(template, &found).collect::<Result<Vec<_>, _>>();
         // "value: key at 4 (key=value) 100%", in the pieces `gsub` adds.
         assert_eq!(
             expanded(b"%3: %1 at %2 (%0) 100%%"),

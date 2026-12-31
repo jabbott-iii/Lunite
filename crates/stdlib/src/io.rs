@@ -17,7 +17,8 @@
 //! A file handle is a userdata whose value is a [`FileHandle`], with the registry's metatable
 //! `FILE*`. Each byte read, skipped, or written counts a work unit, and a result needs room under
 //! the memory limit before it grows (ADR-0060). So does each byte of a file's name, a command, or a
-//! mode (ADR-0107).
+//! mode (ADR-0107). A string is written from where the heap holds it, and a name needs room for the
+//! copies that the system's calls make of it (ADR-0109).
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#libraries
 
@@ -33,15 +34,16 @@ use std::rc::{Rc, Weak};
 use lunite_vm::{Arenas, Error, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{
-    argument, argument_error, check_any, check_option, check_string, copied, copied_name, get,
-    has_integer_value, opt_integer, opt_string, raise, table_handle, type_error, type_name,
-    userdata_at, value,
+    Fragment, append, argument, argument_error, argument_error_of, check_any, check_option,
+    check_string, copied_name, get, has_integer_value, joined, opt_integer, opt_string, raise,
+    raise_of, spend_bytes, system_name, table_handle, type_error, type_name, userdata_at, value,
 };
-use crate::base::{self, bytes_of, open_library, push_copy, push_loaded, set};
+use crate::base::{self, CHUNK_START, open_library, push_copy, push_loaded, set};
+use crate::collection::VALUE_BYTES;
 use crate::files::{Access, FileAccess, c_string, system_error};
 use crate::os::{add, exec_result, file_result, refused, shell, temporary};
 use crate::stream::{Buffering, Closed, Device, Failure, FileHandle, Stream};
-use crate::string::push_bytes;
+use crate::string::{push_bytes, string_in, text};
 
 /// The registry's key for the metatable of file handles, PUC-Rio's `LUA_FILEHANDLE`, which is
 /// also its `__name`.
@@ -372,18 +374,32 @@ fn default_file(
         .map(|file| (file, file_at(call.heap(), file)))
 }
 
-/// Returns the bytes of the string argument `n`, up to their first zero byte, as [`copied_name`]
-/// copies them, or raises `string expected`.
-fn check_bytes(call: &mut NativeCall<'_>, n: usize) -> Result<Vec<u8>, Error> {
-    check_string(call, n).and_then(|handle| copied_name(call, handle))
+/// Returns the name in the string argument `n`, up to its first zero byte, as [`system_name`]
+/// copies it, or raises `string expected`.
+fn check_name(call: &mut NativeCall<'_>, n: usize) -> Result<Vec<u8>, Error> {
+    check_string(call, n).and_then(|handle| system_name(call, handle))
 }
 
-/// Returns the bytes of the string argument `n`, up to their first zero byte, as [`copied_name`]
-/// copies them, or `None` when it is `nil` or absent.
-fn opt_bytes(call: &mut NativeCall<'_>, n: usize) -> Result<Option<Vec<u8>>, Error> {
+/// Returns the name in the string argument `n`, as [`check_name`] does, or `None` when it is `nil`
+/// or absent.
+fn opt_name(call: &mut NativeCall<'_>, n: usize) -> Result<Option<Vec<u8>>, Error> {
     opt_string(call, n)?
-        .map(|handle| copied_name(call, handle))
+        .map(|handle| system_name(call, handle))
         .transpose()
+}
+
+/// Returns what `read` makes of the mode in argument 2, up to its first zero byte, or of `r` when
+/// it is `nil` or absent, after counting a work unit for each byte of the string; or raises
+/// `invalid mode` when `read` gives `None`.
+fn check_mode<R>(
+    call: &mut NativeCall<'_>,
+    read: impl FnOnce(&[u8]) -> Option<R>,
+) -> Result<R, Error> {
+    let mode = match opt_string(call, 2)? {
+        Some(mode) => spend_bytes(call, mode).map(|()| Fragment::from(mode)),
+        None => Ok(Fragment::from("r")),
+    }?;
+    read(c_string(mode.bytes(call.heap()))).ok_or_else(|| argument_error(call, 2, b"invalid mode"))
 }
 
 /// Runs `run` with the stream of `file`, or raises `closed` when it is closed or missing.
@@ -548,8 +564,7 @@ fn open_checked(
     name: &[u8],
     mode: Mode,
 ) -> Result<Value, Error> {
-    let name = c_string(name).to_vec();
-    let opened = match files.resolve(&name, mode.access()) {
+    let opened = match files.resolve(name, mode.access()) {
         Ok(path) => mode.open(&path),
         Err(refusal) => {
             let problem = refusal.problem();
@@ -565,8 +580,14 @@ fn open_checked(
             .and_then(|registry| new_file(call.heap(), registry, Rc::new(FileHandle::new(stream)))),
         Err(error) => {
             let (message, _) = system_error(&error);
-            let text = [&b"cannot open file '"[..], &name, b"' (", &message, b")"].concat();
-            Err(raise(call, &text))
+            let text = [
+                "cannot open file '".into(),
+                name.into(),
+                "' (".into(),
+                message.as_slice().into(),
+                ")".into(),
+            ];
+            Err(raise_of(call, &text))
         }
     }
 }
@@ -674,28 +695,28 @@ fn push_outcome(call: &mut NativeCall<'_>, outcome: Outcome) -> Result<(), Error
     }
 }
 
-/// Reads from `stream` by `formats`, of which the first is argument `first`, as PUC-Rio's `g_read`
-/// does: a line without `formats`, and otherwise one value for each format until one fails, whose
-/// value is `nil` then.
+/// Reads from `stream` by `count` formats, which `format` gives by their place from 0, and of which
+/// the first is argument `first`, as PUC-Rio's `g_read` does: a line without formats, and otherwise
+/// one value for each format until one fails, whose value is `nil` then.
 fn read_formats(
     call: &mut NativeCall<'_>,
     stream: &mut Stream,
-    formats: &[Value],
+    count: usize,
     first: usize,
+    format: impl Fn(&NativeCall<'_>, usize) -> Option<Value>,
 ) -> Result<Outcome, Error> {
-    if !call.can_push(formats.len().saturating_add(20)) {
+    if !call.can_push(count.saturating_add(20)) {
         return Err(raise(call, b"stack overflow (too many arguments)"));
     }
     let mut values = Vec::new();
     // No format at all reads a line; a `nil` format is a format that isn't a string.
-    let given: Vec<Option<Value>> = formats.iter().copied().map(Some).collect();
-    let formats = if given.is_empty() {
-        &[None][..]
-    } else {
-        &given
-    };
-    for (n, &format) in (first..).zip(formats) {
-        let got = read_one(call, stream, format, n);
+    for at in 0..count.max(1) {
+        let given = format(call, at);
+        let got = call
+            .heap()
+            .reserve(&mut values, 1, VALUE_BYTES)
+            .map_err(Failure::Vm)
+            .and_then(|()| read_one(call, stream, given, first + at));
         let ok = match got {
             Ok(Some(value)) => {
                 values.push(value);
@@ -763,8 +784,7 @@ fn read_one(
         }
         Some(other) => {
             let refused = type_name(call, other).map_or_else(identity, |got| {
-                let message = [&b"string expected, got "[..], &got].concat();
-                argument_error(call, n, &message)
+                argument_error_of(call, n, &["string expected, got ".into(), got])
             });
             return Err(Failure::Vm(refused));
         }
@@ -774,7 +794,7 @@ fn read_one(
             return Ok(None);
         }
         call.heap()
-            .create_string(&bytes)
+            .create_string_from(bytes)
             .map(Some)
             .map_err(Failure::Vm)
     })
@@ -782,9 +802,9 @@ fn read_one(
 
 /// `io.read(...)`: reads from the default input file by the formats.
 fn read(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let formats = call.arguments().to_vec();
+    let count = call.arguments().len();
     let (file, outcome) = with_default(call, INPUT, |call, stream| {
-        read_formats(call, stream, &formats, 1)
+        read_formats(call, stream, count, 1, |call, at| argument(call, 1 + at))
     })?;
     call.heap()
         .release(file)
@@ -793,49 +813,53 @@ fn read(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// `file:read(...)`: reads from the file by the formats.
 fn file_read(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let formats = call.arguments().get(1..).unwrap_or_default().to_vec();
+    let count = call.arguments().len().saturating_sub(1);
     let outcome = with_open(call, 1, |call, stream| {
-        read_formats(call, stream, &formats, 2)
+        read_formats(call, stream, count, 2, |call, at| argument(call, 2 + at))
     })?;
     push_outcome(call, outcome)
 }
 
-/// Writes `values`, of which the first is argument `first`, to `stream`, as PUC-Rio's `g_write`
-/// does: each string as it is, and each number as `tostring` writes it. Returns `Ok` when every
-/// write worked, or the system's error and the bytes written before it.
+/// Writes the arguments from `first` on to `stream`, as PUC-Rio's `g_write` does. Returns `Ok` when
+/// every write worked, or the system's error and the bytes written before it.
 fn write_values(
     call: &mut NativeCall<'_>,
     stream: &mut Stream,
-    values: &[Value],
     first: usize,
 ) -> Result<Result<(), (io::Error, usize)>, Error> {
     let mut total = 0_usize;
-    for (n, &written) in (first..).zip(values) {
-        let bytes = written_bytes(call, written, n)?;
-        if let Err(error) = stream.write(call, &bytes)? {
-            return Ok(Err((error, total)));
+    for n in first..=call.arguments().len() {
+        match write_value(call, stream, n)? {
+            Ok(written) => total += written,
+            Err(error) => return Ok(Err((error, total))),
         }
-        total += bytes.len();
     }
     Ok(Ok(()))
 }
 
-/// Returns the bytes `write` writes for `written`, argument `n`: a string's, or a number's text,
-/// as `tostring` writes it, after counting a work unit for each, with room for them under the
-/// memory limit; or raises `string expected` for any other value.
-fn written_bytes(call: &mut NativeCall<'_>, written: Value, n: usize) -> Result<Vec<u8>, Error> {
-    let shown = match written {
-        Value::String(_) => call.heap().increment(written).map(|()| written),
-        Value::Integer(_) | Value::Float(_) => call.tostring(written),
+/// Writes argument `n` to `stream`, a string as it is, and a number as `tostring` writes it, after
+/// counting a work unit for each byte, and returns how many bytes that is, or the system's error;
+/// or raises `string expected` for any other value.
+fn write_value(
+    call: &mut NativeCall<'_>,
+    stream: &mut Stream,
+    n: usize,
+) -> Result<io::Result<usize>, Error> {
+    let given = value(call, n);
+    let shown = match given {
+        Value::String(_) => call.heap().increment(given).map(|()| given),
+        Value::Integer(_) | Value::Float(_) => call.tostring(given),
         _ => Err(type_error(call, n, "string")),
     };
     shown.and_then(|shown| {
-        let bytes = bytes_of(call, shown);
-        call.heap().release(shown).and(bytes).and_then(|bytes| {
-            call.heap()
-                .make_room(u64::try_from(bytes.len()).unwrap_or(u64::MAX))
-                .map(|()| bytes)
-        })
+        // `tostring` writes a number as a string.
+        let written = string_in(&shown).map_or(Ok(Ok(0)), |string| {
+            let len = text(call.heap(), string).len();
+            call.spend(len)
+                .and_then(|()| stream.write(call, string))
+                .map(|written| written.map(|()| len))
+        });
+        call.heap().release(shown).and(written)
     })
 }
 
@@ -857,19 +881,13 @@ fn push_written(
 
 /// `io.write(...)`: writes the values to the default output file, and returns it.
 fn write(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let values = call.arguments().to_vec();
-    let (file, written) = with_default(call, OUTPUT, |call, stream| {
-        write_values(call, stream, &values, 1)
-    })?;
+    let (file, written) = with_default(call, OUTPUT, |call, stream| write_values(call, stream, 1))?;
     push_written(call, file, written)
 }
 
 /// `file:write(...)`: writes the values to the file, and returns it.
 fn file_write(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let values = call.arguments().get(1..).unwrap_or_default().to_vec();
-    let written = with_open(call, 1, |call, stream| {
-        write_values(call, stream, &values, 2)
-    })?;
+    let written = with_open(call, 1, |call, stream| write_values(call, stream, 2))?;
     let file = value(call, 1);
     call.heap()
         .increment(file)
@@ -915,7 +933,7 @@ fn setvbuf(call: &mut NativeCall<'_>) -> Result<(), Error> {
 /// Pushes the iteration function of `lines` over `file`, with the formats from argument 2 on, which
 /// closes `file` at the end when `close`, as PUC-Rio's `aux_lines` does.
 fn push_lines(call: &mut NativeCall<'_>, file: Value, close: bool) -> Result<(), Error> {
-    let formats = call.arguments().get(1..).unwrap_or_default().to_vec();
+    let formats = call.arguments().get(1..).unwrap_or_default();
     if formats.len() > MOST_FORMATS {
         return Err(argument_error(
             call,
@@ -926,7 +944,7 @@ fn push_lines(call: &mut NativeCall<'_>, file: Value, close: bool) -> Result<(),
     let count = i64::try_from(formats.len()).unwrap_or(i64::MAX);
     let upvalues = [
         &[file, Value::Integer(count), Value::Boolean(close)][..],
-        &formats,
+        formats,
     ]
     .concat();
     call.heap()
@@ -955,7 +973,7 @@ fn lines(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
             call.heap().release(file).and(pushed)
         });
     }
-    let name = check_bytes(call, 1)?;
+    let name = check_name(call, 1)?;
     let file = open_checked(call, files, &name, Mode::READ)?;
     let pushed = push_lines(call, file, true)
         .and_then(|()| call.push(Value::Nil))
@@ -972,12 +990,12 @@ fn next_line(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let file = call.upvalue(0).unwrap_or(Value::Nil);
     let file = file_at(call.heap(), file);
     let close = call.upvalue(2) == Some(Value::Boolean(true));
-    let formats: Vec<Value> = (3..).map_while(|n| call.upvalue(n)).collect();
+    let count = (3..).take_while(|&n| call.upvalue(n).is_some()).count();
     let outcome = with_stream(
         call,
         file.as_deref(),
         b"file is already closed",
-        |call, stream| read_formats(call, stream, &formats, 2),
+        |call, stream| read_formats(call, stream, count, 2, |call, at| call.upvalue(3 + at)),
     )?;
     match outcome {
         Outcome::Values(values) if values.first().is_some_and(|&first| first != Value::Nil) => {
@@ -1001,11 +1019,8 @@ fn next_line(call: &mut NativeCall<'_>) -> Result<(), Error> {
 /// `io.open(name [, mode])`: opens the file `name` under `files`, in `mode`, by default `r`, and
 /// returns a file handle of it, or what `luaL_fileresult` returns for the error.
 fn open(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
-    let name = check_bytes(call, 1)?;
-    let mode = opt_bytes(call, 2)?.unwrap_or_else(|| b"r".to_vec());
-    let Some(mode) = Mode::parse(&mode) else {
-        return Err(argument_error(call, 2, b"invalid mode"));
-    };
+    let name = check_name(call, 1)?;
+    let mode = check_mode(call, Mode::parse)?;
     let path = match files.resolve(&name, mode.access()) {
         Ok(path) => path,
         Err(refusal) => return refused(call, 1, refusal, Some(&name)),
@@ -1027,7 +1042,7 @@ fn choose(
 ) -> Result<(), Error> {
     let chosen = match argument(call, 1) {
         None | Some(Value::Nil) => Ok(None),
-        Some(Value::String(name)) => copied(call, name)
+        Some(Value::String(name)) => system_name(call, name)
             .and_then(|name| open_checked(call, files, &name, mode))
             .map(Some),
         Some(file) => with_open(call, 1, |_, _| Ok(()))
@@ -1050,13 +1065,12 @@ fn choose(
 /// of the pipe from its standard output, for mode `r`, or to its standard input, for mode `w`, as
 /// C's `popen` does. Only an unrestricted policy runs one (ADR-0068).
 fn popen(call: &mut NativeCall<'_>, files: &FileAccess) -> Result<(), Error> {
-    let command = check_bytes(call, 1)?;
-    let mode = opt_bytes(call, 2)?.unwrap_or_else(|| b"r".to_vec());
-    let reading = match mode.as_slice() {
-        b"r" => true,
-        b"w" => false,
-        _ => return Err(argument_error(call, 2, b"invalid mode")),
-    };
+    let command = check_name(call, 1)?;
+    let reading = check_mode(call, |mode| match mode {
+        b"r" => Some(true),
+        b"w" => Some(false),
+        _ => None,
+    })?;
     if let Err(refusal) = files.unrestricted() {
         return refused(call, 1, refusal, None);
     }
@@ -1121,7 +1135,7 @@ fn read_chunk(
     let longest = call.heap().limits().source_len.saturating_add(1);
     let (shown, read) = match name {
         None => (
-            b"stdin".to_vec(),
+            &b"stdin"[..],
             stdin
                 .stream
                 .borrow_mut()
@@ -1131,16 +1145,19 @@ fn read_chunk(
                 }),
         ),
         Some(name) => {
-            let name = c_string(name).to_vec();
             let opened = files
-                .resolve(&name, Access::Read)
+                .resolve(name, Access::Read)
                 .map(|path| Mode::READ.open(&path));
             let read = match opened {
                 Ok(Ok(mut stream)) => stream.read_bytes(call, u64::from(longest)),
-                Ok(Err(error)) => return Ok(Err(cannot(&name, "open", Some(&error)))),
+                Ok(Err(error)) => {
+                    return cannot(call.heap(), name, "open", Some(&error)).map(Err);
+                }
                 Err(refusal) => match refusal.problem() {
                     Ok(problem) => return Err(argument_error(call, 1, problem)),
-                    Err(error) => return Ok(Err(cannot(&name, "open", Some(&error)))),
+                    Err(error) => {
+                        return cannot(call.heap(), name, "open", Some(&error)).map(Err);
+                    }
                 },
             };
             (name, read)
@@ -1148,57 +1165,65 @@ fn read_chunk(
     };
     let bytes = match read {
         Ok((bytes, _)) => bytes,
-        Err(Failure::Io(_)) => return Ok(Err(cannot(&shown, "read", None))),
+        Err(Failure::Io(_)) => return cannot(call.heap(), shown, "read", None).map(Err),
         Err(Failure::Vm(error)) => return Err(error),
     };
-    let name = match name {
-        Some(_) => [&b"@"[..], &shown].concat(),
-        None => b"=stdin".to_vec(),
-    };
-    Ok(Ok(Chunk {
-        source: skip_comment(&bytes),
-        name,
-    }))
+    let kind = if name.is_some() { "@" } else { "=" };
+    joined(call.heap(), &[kind.into(), shown.into()]).map(|name| {
+        Ok(Chunk {
+            source: skip_comment(bytes),
+            name,
+        })
+    })
 }
 
 /// Returns the message of `luaL_loadfilex`'s error in `what` the file `name`: `cannot open name`,
 /// and the system's message after `: ` when there is an error, as PUC-Rio's `errfile` writes it.
-pub(crate) fn cannot(name: &[u8], what: &str, error: Option<&io::Error>) -> Vec<u8> {
-    let mut message = [b"cannot ", what.as_bytes(), b" ", name].concat();
-    if let Some(error) = error {
-        message.extend_from_slice(b": ");
-        message.extend_from_slice(&system_error(error).0);
-    }
-    message
+pub(crate) fn cannot(
+    heap: &mut Heap,
+    name: &[u8],
+    what: &str,
+    error: Option<&io::Error>,
+) -> Result<Vec<u8>, Error> {
+    let reason = error.map(|error| system_error(error).0);
+    let mut message = Vec::new();
+    append(
+        heap,
+        &mut message,
+        &["cannot ".into(), what.into(), " ".into(), name.into()],
+    )
+    .and_then(|()| {
+        reason.map_or(Ok(()), |reason| {
+            append(heap, &mut message, &[": ".into(), reason.as_slice().into()])
+        })
+    })
+    .map(|()| message)
 }
 
 /// Returns `bytes`, a file's, as `luaL_loadfilex` gives them to the loader: a byte-order mark
 /// skipped, as PUC-Rio's `skipBOM` skips it, losing the bytes it read when they aren't one, and a
-/// first line that starts with `#` skipped, with a newline in its place before a text chunk.
-pub(crate) fn skip_comment(bytes: &[u8]) -> Vec<u8> {
-    let (first, mut rest): (Option<u8>, &[u8]) = match bytes {
-        [0xEF, 0xBB, 0xBF, rest @ ..] => (rest.first().copied(), rest.get(1..).unwrap_or_default()),
-        [0xEF, 0xBB, _, rest @ ..] | [0xEF, _, rest @ ..] => (Some(0xEF), rest),
-        [first, rest @ ..] => (Some(*first), rest),
-        [] => (None, &[]),
+/// first line that starts with `#` skipped, with a newline in its place before a text chunk. It
+/// moves the bytes in their own buffer, so that a long file isn't in memory twice.
+pub(crate) fn skip_comment(mut bytes: Vec<u8>) -> Vec<u8> {
+    let mark = match bytes.as_slice() {
+        [0xEF, 0xBB, 0xBF, ..] => 0..3,
+        [0xEF, 0xBB, _, ..] => 1..3,
+        [0xEF, _, ..] => 1..2,
+        _ => 0..0,
     };
-    let mut first = first;
-    let mut chunk = Vec::new();
-    if first == Some(b'#') {
-        let end = rest
-            .iter()
-            .position(|&byte| byte == b'\n')
-            .map_or(rest.len(), |at| at + 1);
-        rest = &rest[end..];
-        first = rest.first().copied();
-        rest = rest.get(1..).unwrap_or_default();
-        if first != Some(27) {
-            chunk.push(b'\n');
-        }
+    bytes.drain(mark);
+    if bytes.first() == Some(&b'#') {
+        let end = bytes.iter().position(|&byte| byte == b'\n');
+        let end = end.unwrap_or_else(|| {
+            // The file ends in the line, whose last byte makes way for the newline.
+            bytes.pop();
+            bytes.push(b'\n');
+            bytes.len() - 1
+        });
+        let binary = bytes.get(end + 1) == Some(&CHUNK_START);
+        bytes.drain(..end + usize::from(binary));
     }
-    chunk.extend(first);
-    chunk.extend_from_slice(rest);
-    chunk
+    bytes
 }
 
 /// Loads the chunk `name` names, or the host's input for no name, with `mode` and `env`, as
@@ -1208,11 +1233,13 @@ fn load_chunk(
     files: &FileAccess,
     stdin: &FileHandle,
     name: Option<&[u8]>,
-    mode: Option<&[u8]>,
+    mode: Option<Fragment<'_>>,
     env: Option<Value>,
 ) -> Result<Result<Value, Error>, Error> {
     read_chunk(call, files, stdin, name).map(|read| match read {
-        Ok(chunk) => base::load_chunk(call, &chunk.source, &chunk.name, mode, env),
+        Ok(chunk) => call.holding(chunk.name.len(), 1, |call| {
+            base::load_chunk(call, &chunk.source, &chunk.name, mode, env)
+        }),
         Err(message) => Err(Error::Syntax(message.into_boxed_slice())),
     })
 }
@@ -1225,13 +1252,16 @@ fn loadfile(
     files: &FileAccess,
     stdin: &FileHandle,
 ) -> Result<(), Error> {
-    let name = opt_bytes(call, 1)?;
-    let mode = opt_bytes(call, 2)?;
+    let name = opt_name(call, 1)?;
+    let mode = opt_string(call, 2)?
+        .map(|mode| copied_name(call, mode))
+        .transpose()?;
     if mode.as_ref().is_some_and(|mode| mode.contains(&b'B')) {
         return Err(argument_error(call, 2, b"invalid mode"));
     }
     let env = argument(call, 3);
-    let loaded = load_chunk(call, files, stdin, name.as_deref(), mode.as_deref(), env)?;
+    let mode = mode.as_deref().map(Fragment::from);
+    let loaded = load_chunk(call, files, stdin, name.as_deref(), mode, env)?;
     push_loaded(call, loaded)
 }
 
@@ -1239,14 +1269,14 @@ fn loadfile(
 /// input for no name, and returns what it returns, or raises the error that kept it from loading.
 /// The chunk runs with a plain call, so a yield inside it raises an error (ADR-0068).
 fn dofile(call: &mut NativeCall<'_>, files: &FileAccess, stdin: &FileHandle) -> Result<(), Error> {
-    let name = opt_bytes(call, 1)?;
-    let loaded = load_chunk(call, files, stdin, name.as_deref(), Some(b"bt"), None)?;
+    let name = opt_name(call, 1)?;
+    let loaded = load_chunk(call, files, stdin, name.as_deref(), None, None)?;
     let function = match loaded {
         Ok(function) => function,
         Err(Error::Syntax(message)) => {
             return call
                 .heap()
-                .create_string(&message)
+                .create_string_from(message.into_vec())
                 .and_then(|message| Err(Error::Value(message)));
         }
         Err(other) => return Err(other),
@@ -1298,18 +1328,22 @@ mod tests {
             (b"\xEF\xBB\xBF#x\ny", b"\ny"),
         ];
         for (bytes, chunk) in cases {
-            assert_eq!(skip_comment(bytes), chunk, "{bytes:?}");
+            assert_eq!(skip_comment(bytes.to_vec()), chunk, "{bytes:?}");
         }
-        assert_eq!(skip_comment(b"\xEF"), b"\xEF");
+        assert_eq!(skip_comment(b"\xEF".to_vec()), b"\xEF");
     }
 
     #[test]
     fn cannot_names_the_file_and_the_reason() {
+        let mut heap = Heap::with_seed(1);
         let error = io::Error::from(io::ErrorKind::NotFound);
         assert_eq!(
-            cannot(b"x.lit", "open", Some(&error)),
+            cannot(&mut heap, b"x.lit", "open", Some(&error)).unwrap(),
             b"cannot open x.lit: No such file or directory"
         );
-        assert_eq!(cannot(b"stdin", "read", None), b"cannot read stdin");
+        assert_eq!(
+            cannot(&mut heap, b"stdin", "read", None).unwrap(),
+            b"cannot read stdin"
+        );
     }
 }

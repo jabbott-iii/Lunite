@@ -1,6 +1,7 @@
 //! A source's errors, lexical and syntactic, in the order PUC-Rio Lua's parser meets them:
-//! [`source_errors`] gives each as a [`SourceError`], whose first is the one `load` reports, and
-//! [`diagnostics`] gives each as a [`Diagnostic`], with its `P` code, for the tools.
+//! [`source_errors`] gives each as a [`SourceError`], whose first is the one `load` reports,
+//! [`first_error`] gives that one alone, and [`diagnostics`] gives each as a [`Diagnostic`], with
+//! its `P` code, for the tools.
 //!
 //! The lexer reads a whole source before the parser starts, but PUC-Rio's lexer reads one token
 //! at a time, as its parser asks for it. So a lexical error comes before a syntax error when the
@@ -27,6 +28,10 @@ pub enum SourceError<'a> {
 impl SourceError<'_> {
     /// Returns the message, as PUC-Rio Lua 5.5.1 writes it after the chunk name and the line, as
     /// [`LexError::message`] and [`ParseError::message`] do.
+    ///
+    /// The message quotes no more of the source than [`SourceError::span`] holds, and the rest of
+    /// it is at most 100 bytes, so a caller that bounds its memory can make room for the message
+    /// before this builds it.
     #[must_use]
     pub fn message(&self) -> Vec<u8> {
         match self {
@@ -140,6 +145,47 @@ pub fn source_errors<'a>(lexed: &'a Lexed, events: &'a [Event]) -> Vec<SourceErr
         } else {
             errors.extend(syntax.next().map(|(_, error)| SourceError::Parse(error)));
         }
+    }
+}
+
+/// Returns the first error of a source, the first of [`source_errors`], which is the one PUC-Rio
+/// Lua 5.5.1's `load` reports, or `None` for a source with no error. It makes no list, so it takes
+/// no memory, whatever the number of errors.
+///
+/// `lexed` is what [`lex`](crate::lex) gave for the source, and `events` what
+/// [`parse`](crate::parse) gave for it.
+///
+/// # Examples
+///
+/// ```
+/// use lunite_syntax::{Limits, Origin, SourceId, first_error, lex, parse};
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// let source = b"x = = 1\ny = 0x\n";
+/// let lexed = lex(source, SourceId::new(0), Origin::String, &Limits::default())?;
+/// let events = parse(source, &lexed)?;
+/// let first = first_error(&lexed, &events).map(|error| error.to_string());
+/// assert_eq!(first.as_deref(), Some("unexpected symbol near '='"));
+/// # Ok(())
+/// # }
+/// ```
+#[must_use]
+pub fn first_error<'a>(lexed: &'a Lexed, events: &'a [Event]) -> Option<SourceError<'a>> {
+    let mut read = 0_usize;
+    let syntax = events.iter().find_map(|event| {
+        read = read.saturating_add(usize::from(matches!(event, Event::Token(..))));
+        match event {
+            Event::Error(error) => Some(error),
+            Event::Start(_) | Event::Token(..) | Event::Finish => None,
+        }
+    });
+    let lexical = lexed.errors().first();
+    match (lexical, syntax) {
+        (Some(error), Some(_)) if token_of(lexed.tokens(), error) <= read => {
+            Some(SourceError::Lex(error))
+        }
+        (_, Some(error)) => Some(SourceError::Parse(error)),
+        (error, None) => error.map(SourceError::Lex),
     }
 }
 

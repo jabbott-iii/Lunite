@@ -60,7 +60,7 @@ struct Slot<T> {
     generation: u32,
     count: u32,                 // the references to a live object; 0 when dying or free
     link: Option<NonZeroU32>,   // the next dying or free slot's index plus one, so it takes 4 bytes
-    collector: u32,             // the loop collector's: 0, 1 for a candidate, or an entry plus 2;
+    collector: Cell<u32>,       // the loop collector's: 0, 1 for a candidate, or an entry plus 2;
                                 // its top bit says the object has an ID
     object: Option<T>,          // None when free
 }
@@ -231,7 +231,9 @@ Two more rules hold for every finalizer:
   `error in __gc (attempt to call a number value)`. The warning goes to the warning sink the host
   set on the state, a closure that gets each whole warning, and a state without one drops it, as
   `lua` drops warnings until a script calls `warn("@on")` (ADR-0048: warnings go to a sink the host
-  sets). PUC-Rio's `luaE_warnerror` sends the same text in pieces.
+  sets). PUC-Rio's `luaE_warnerror` sends the same text in pieces. Since M18.7, the copy of the
+  message needs room under the memory limit, and counts one work unit for each 64 bytes, with or
+  without a sink.
 
 Built in M2.10 as described here, for objects freed by counting, and in M2.17 for the objects a
 loop collection queues, which wait for the next safe point of the call that ran the collection: the
@@ -257,6 +259,9 @@ leaves. The code settled what the design left open:
   Held entries stay at the front, and the safe points take only the entries behind them, so the
   objects a later call queues still run at its safe points. `Heap::collect` and `Vm::collect` let
   the held entries run again, first, and a limit that stops a finalizer holds the rest once more.
+  Since M18.7, the queue is held too when the system refuses the memory that running it needs before
+  a finalizer starts: for the list of suspended frames, or for the look at weak tables below. The
+  call goes on then, since no script asked for that memory.
   `Vm::collect` runs the queue before its collection and again after it, so the held finalizers run
   before those the collection queues.
 - **A finalizer's call.** The finalizer is the object's `__gc` at that moment, as PUC-Rio's `GCTM`
@@ -280,7 +285,8 @@ leaves. The code settled what the design left open:
   have left, so a batch of finalizers takes one look. Holding the queue forgets which have left, so
   the held finalizers take a look of their own when they run. A state with no table of weak values
   skips the look. The finalizers that run when the state is dropped take nothing out, as `lua_close`
-  takes nothing out.
+  takes nothing out. Since M18.7, an object leaves the queue only after its look, so one whose look
+  the system refuses is still there for the next collection.
 
 ### Recursion without a loop
 
@@ -368,12 +374,22 @@ settled what the design left open:
   allocation, records nothing, and the decrement still goes through: a decrement runs while counts
   and references are apart, so it can't fail or run a collection. The next collection then takes
   every live object that can be in a loop as a candidate, in the order of the table of arenas and
-  then by slot, so it misses no loop (M3.2).
+  then by slot, so it misses no loop (M3.2). Until then, no decrement records anything, since the
+  list isn't read (M18.7).
 - **The table of trial counts.** Each visited object gets an entry: its count, less one for each
   reference from a visited object, and its state. Its `collector` field names the entry while the
-  collection runs, so finding an object's entry takes no search, and a collection's working lists
-  live only while it runs, so they aren't counted. The collector follows references with lists of
-  its own, never recursion, so a loop of any length takes the same stack.
+  collection runs, so finding an object's entry takes no search. Since M18.7 this table is also the
+  queue of the objects whose references wait to be followed: an entry names the one that waits
+  after it. The collector reads the references where the objects hold them and never recurses, so a
+  loop of any length takes the same stack.
+- **What a collection takes.** Its working memory isn't counted, because it comes on top of the
+  memory limit: one runs when the limit is reached. So it takes little (M18.7, ADR-0109): 24 bytes
+  for each object that it visits, 32 for each ephemeron entry whose key and value are objects, and
+  16 for each dead entry of a weak table that held a counted reference. When the system refuses this
+  memory, the collection frees nothing and gives back every `collector` field, and the next one
+  starts from every live object. A loop then stays until a collection finds memory. A collection
+  that the schedule started, and not a script or an allocation, is put off then, and the script goes
+  on.
 - **Ephemerons.** An ephemeron entry's reference to its value counts once, when the first of its
   table and its key is visited, and the value survives through the entry only once its table and
   its key both do.
@@ -410,12 +426,14 @@ turns them back on. A collection with no candidates frees nothing.
 Built in M2.17 for the first two cases, and in M3.2 for the run before a memory error: each
 allocation that can be tried again whole, such as a string, a table, or a store in a table, runs
 inside `Heap::with_room`, and an allocation that hands over counted references, such as a closure
-taking its cells, makes room for its bytes with `Heap::make_room` before it takes them. The meter
-keeps the total of every charge since the heap was made, refunds left out, and the schedule compares
-it with the total and the bytes in use when the last collection ended. A new `Vm` starts the
-schedule from the bytes it counts once it has made its table of globals, and the interpreter checks
-it after each instruction, before it runs the finalizers that wait, so a scheduled collection's
-finalizers run at the same safe point. No scheduled collection runs while a finalizer does.
+taking its cells, makes room for its bytes with `Heap::make_room` before it takes them. An
+allocation that no system can give fails without a collection (M18.7): one of more than 2^47 bytes,
+or, on a 32-bit target such as the web, of 2^31 bytes or more. The meter keeps the total of every
+charge since the heap was made, refunds left out, and the schedule compares it with the total and
+the bytes in use when the last collection ended. A new `Vm` starts the schedule from the bytes it
+counts once it has made its table of globals, and the interpreter checks it after each instruction,
+before it runs the finalizers that wait, so a scheduled collection's finalizers run at the same safe
+point. No scheduled collection runs while a finalizer does.
 `Heap::set_automatic`, `Heap::set_collector_param` with `CollectorParam::Pause`, and `Vm::collect`
 are the operations behind the first two cases, which M2.13's `collectgarbage` and M3.1's
 `lunite::Options` and `Lua::collect` give scripts and hosts.
@@ -450,9 +468,11 @@ Given the same script, the same inputs, the same calls from the host, the same o
 hash seed, on any target, every collection runs after the same instruction, and every value is
 freed and finalized in the same order.
 
-- The threshold counts only the bytes the state allocates for Lua values. Machine code from the JIT
-  and the compiler's working memory don't count, so a script collects at the same points interpreted
-  and compiled.
+- The threshold counts only the bytes the state allocates for Lua values. Machine code from the JIT,
+  the compiler's working memory, and the buffers that operations hold while they run don't count, so
+  a script collects at the same points interpreted and compiled. The memory limit counts more
+  ([What the memory limit counts](#what-the-memory-limit-counts)), and the threshold reads none of
+  it.
 - Bytes are counted by fixed charges, never by the target or the allocator (see "Memory accounting"
   below), so the schedule, the host's memory limit, and `collectgarbage("count")` agree on every
   target. Only an allocation that the system itself refuses, below the host's limit, can fail at a
@@ -528,9 +548,9 @@ left open:
 ## Memory accounting
 
 Every allocation that the state keeps, from an arena slot to a table's array part, is counted in
-bytes. Some memory that an operation holds only while it runs isn't counted yet (M18.7). The count
-is a charge this section sets, never `size_of`, `Vec::capacity`, or what the allocator returns
-(ADR-0021), so the same allocations count the same bytes on every target and with every allocator:
+bytes. The count is a charge this section sets, never `size_of`, `Vec::capacity`, or what the
+allocator returns (ADR-0021), so the same allocations count the same bytes on every target and with
+every allocator:
 
 - An object counts its kind's charge, which covers its slot, from its allocation until it is freed.
 - A buffer counts its capacity times a charge for each element: 16 bytes, the size of a `Value`, for
@@ -543,11 +563,13 @@ is a charge this section sets, never `size_of`, `Vec::capacity`, or what the all
 The task that builds each kind of object or buffer, such as hash nodes, call frames, and
 instructions, records its charges here. Each charge is no smaller than `size_of` of the type it
 stands for, which `Arena::new` checks at compile time for an object's slot, and a test checks for
-each buffer's element. The count leaves out the allocator's own overhead and the free slots an
-arena keeps for reuse. After the collection that runs before a memory error:
+each buffer's element. The count leaves out the allocator's own overhead, the free slots an arena
+keeps for reuse, and the memory that an operation holds only while it runs. The memory limit counts
+the last two as well ([What the memory limit counts](#what-the-memory-limit-counts)). After the
+collection that runs before a memory error:
 
-- without a host limit, a failed allocation raises `not enough memory`, which `pcall` can catch, as
-  in PUC-Rio Lua;
+- an allocation that the system refuses raises `not enough memory`, which `pcall` can catch, as in
+  PUC-Rio Lua ([When the system refuses memory](#when-the-system-refuses-memory));
 - with a host limit, an allocation that would still pass it stops the script with a limit error
   that `pcall` can't catch ([`sandbox.md`](sandbox.md)).
 
@@ -571,7 +593,8 @@ and every buffer.
 - An arena's slots grow by the same rule, up to `u32::MAX` slots, and count nothing beyond the
   charges of the objects in them. An arena that can't grow, because it holds `u32::MAX` slots or
   the system refuses the allocation, returns `Error::OutOfMemory`, whose message is
-  `not enough memory`.
+  `not enough memory`. Since M18.7, the strings' arena grows when fewer than two slots are free, so
+  that it always has one for that message.
 
 Each task that builds a kind of object or a buffer records its charges here:
 
@@ -606,7 +629,7 @@ Each task that builds a kind of object or a buffer records its charges here:
 
 The intern table's buckets grow by the rule above, before an entry would fill more than 3/4 of
 them, and never shrink. Like an arena's free slots, its empty buckets count nothing beyond the
-entries' charges.
+entries' charges, except against the memory limit.
 
 A prototype's parts count by their lengths, as the compiler made them: a prototype never grows, so
 the same chunk counts the same bytes on every target. The register stack and the lists of frames,
@@ -617,6 +640,85 @@ A table's parts don't follow the rule above: they take the sizes PUC-Rio Lua 5.5
 that `#` gives PUC-Rio's border ([`vm.md`](vm.md#sizes)). A constructor asks for the slots and the
 nodes it needs, and a rehash sizes both parts again, each reserved exactly. A hash part has a power
 of two of nodes, and every node counts, free or not.
+
+### What the memory limit counts
+
+A host sets a memory limit to protect its process, so the limit counts more than
+`collectgarbage("count")` shows (ADR-0109: the memory limit counts the slots a state keeps, and
+bounds its process at 3 times the limit). Built in M18.7, it counts three numbers of
+`lunite_vm::Meter` together, and `Meter::left` is what the limit leaves beyond them:
+
+| Number | What it holds |
+| :- | :- |
+| `Meter::bytes` | The counted bytes, by the charges above. Only these start a collection, appear in the collection log, and reach a script |
+| `Meter::kept` | The room of objects that are gone: each free slot of an arena at the charge of its kind, and each entry that the intern table and the table of object IDs held and hold no more, at an entry's 32 bytes |
+| `Meter::aside` | The buffers that the operations in progress hold |
+
+**Kept slots.** An arena never gives a slot back to the system, so the slots of freed objects still
+take memory. The charge of a freed object therefore moves from the count to the kept room, and the
+next object of the same kind takes it from there and needs new room for its parts alone. So a script
+that once held many objects of one kind has less room for the other kinds: one that fills a limit of
+16 MB with tables in a list, and drops them all, then has room for a string of about 3 MB. In
+return, a script can't take the whole limit for one kind of object after the other, which took 6.6
+times the limit before.
+
+**Buffers.** An operation often builds its result in a buffer before the heap counts it, or holds a
+list of values while it works. One rule covers them all:
+
+- A buffer of at most 1,024 bytes needs no room. It belongs to the fixed part of a state's memory,
+  so that a short text, such as an error's message, reaches a script whose memory is full.
+- A longer one is checked against the limit as a whole before it grows. `Heap::reserve` gives it
+  twice its capacity, at least 64 bytes and at most the room that is left, and `Heap::reserve_exact`
+  exactly what it needs.
+- A buffer that the caller holds while other code allocates, above all while a script's function
+  runs, is set aside for that time with `NativeCall::holding`: `Meter::aside` counts it, so that
+  what the other code allocates has to fit beside it.
+- A string of more than 40 bytes takes over the buffer it was built in, with
+  `Heap::create_string_from`, so that no operation holds its result twice.
+
+An operation holds at most two buffers that aren't set aside for each other at any time, which keeps
+it within twice the limit. Elements count what they take at most on any target, 1 for a byte and 16
+for a value, so a script gets the same error on all of them.
+
+**On top of the limit** come the memory of a collection, which "What a collection takes" above
+gives; the capacity that an arena has grown to and never used, less than it uses; the old parts of a
+table for the moment in which a rehash copies them; and what a comparison of two tuple keys
+remembers, at most about as much as the parts of the keys take ([`vm.md`](vm.md#work-units)).
+[`sandbox.md`](sandbox.md#what-the-memory-limit-bounds) gives the bound on all of it.
+
+### When the system refuses memory
+
+Every allocation whose size a script decides reports it when the system refuses its memory. One
+collection runs, the allocation is tried once more, and then the operation raises
+`not enough memory`, which `pcall` catches. However large the size is, a state without a memory
+limit never gives the error of one. Built in M2.2 for the heap's own buffers, and in M18.7 for the
+rest:
+
+- **Memory taken in parts.** Some memory is taken in several allocations that can't report a
+  refusal, such as the copies of a name in an error's message, or of a path on its way to the
+  system. `Heap::make_room_in_parts` checks their sum against the limit, asks the system for that
+  many bytes at once, and gives them back, so that the parts then find them.
+- **Small blocks.** A state also makes many small blocks of a fixed size, such as the text of a
+  number, and Rust ends the process when the system refuses one. A script that fills the memory with
+  small objects would sooner or later make such a block the first to be refused. So each time the
+  count has moved by 64 KB, `Meter::admit` asks the system for 96 KB and gives them back. A refusal
+  there is an error, while there is still memory for the small blocks. A script therefore gets
+  `not enough memory` when less than 96 KB is left in one piece.
+- **Collections and finalizers.** A script asks for memory for neither when the schedule starts a
+  collection or a safe point runs the queue of finalizers. So a refusal there raises no error:
+  [the collection](#the-loop-collector) is put off, and [the finalizers](#finalizers) wait for the
+  next one.
+- **The message.** The string `not enough memory` needs little: the strings' arena keeps a slot free
+  for it, the intern table's last quarter has a bucket for it, and its 17 bytes may come from those
+  96 KB. Its value is `nil` only when the system refuses even them.
+- **What can still end the process.** Another thread, or a large block of the state's own, can take
+  the last memory between two of these questions, and the next small block then finds none.
+  [`sandbox.md`](sandbox.md#limits) says how a host prepares for that.
+
+The other crates that run on a script's data follow the same rules with budgets of their own:
+reading a source ([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)), compiling
+it ([`compiler.md`](compiler.md#the-memory-of-compiling)), and reading a precompiled chunk
+([`bytecode.md`](bytecode.md#chunk-format)).
 
 ## `collectgarbage`
 
@@ -673,7 +775,8 @@ and the rest don't run; the arenas still free every object.
    reach.
 5. No operation reads an object through a stale handle; a stale handle returns an internal error.
 6. Freeing and collecting use a bounded amount of stack, whatever the structure's depth.
-7. A state's counted bytes never pass its host's memory limit.
+7. A state's counted bytes, the room it keeps for freed objects, and the buffers of the operations
+   in progress never pass its host's memory limit together.
 8. Two runs with the same script, inputs, host calls, options, and hash seed give the same
    collection log, interpreted and with the JIT forced on.
 9. A finalizer runs at most once each time its object is marked, and the finalizers of one
@@ -687,6 +790,8 @@ and the rest don't run; the arenas still free every object.
 14. Each charge is no smaller than `size_of` of the type it stands for.
 15. The finalizers one collection queues run only in the call that ran it, or at the start of a
     later collection.
+16. An operation that the memory limit or the system stops leaves nothing in the heap: the state
+    then holds no more than after a run of the same operation that finished.
 
 ## Tests
 
@@ -732,7 +837,12 @@ and the rest don't run; the arenas still free every object.
   limit a script runs within and checks that one byte less stops it, and runs 10,000 garbage loops
   within a limit of 64 KiB more than the state holds, which keeping them passes.
   `crates/vm/tests/coroutines.rs` does the same for threads, and `crates/vm/tests/collector.rs`
-  checks that a candidate the full list has no room for is still freed.
+  checks that a candidate the full list has no room for is still freed. Since M18.7, unit tests
+  check each part of [what the limit counts](#what-the-memory-limit-counts): in
+  `crates/vm/src/arena.rs` and `crates/vm/src/string.rs`, a kept slot and a kept entry that the next
+  object takes under a full limit, and that no other object can; in `crates/vm/src/heap.rs`, a
+  buffer of 1,024 bytes and one of a byte more, its growth, and the bytes set aside for it; and in
+  `crates/vm/src/meter.rs`, the three numbers together.
 - Invariant 8: the conformance runner records the collection log of each script twice with a fixed
   seed, and once with the JIT forced on, and compares them; the `differential` fuzz target does the
   same on generated programs (M5.8). Built in M2.14 without the JIT's run, which M5 adds:
@@ -763,6 +873,20 @@ and the rest don't run; the arenas still free every object.
   `compile_fail` example in its docs shows a charge that is too small failing to build. A unit test
   in `lunite-vm` compares each buffer element's charge with `size_of` of its type, and one in
   `crates/vm/src/userdata.rs` a user value's.
+- What a collection takes, since M18.7: unit tests in `crates/vm/src/collector.rs` check the bytes
+  that a collection asks for, for each object and each ephemeron entry, and that a list of
+  candidates without room takes no more of them until a collection has looked at every object.
+- [When the system refuses memory](#when-the-system-refuses-memory), since M18.7: unit tests in
+  `crates/vm/src/heap.rs`, `meter.rs`, and `string.rs` give the code a refusal, and check the
+  collection and the second try, when the meter asks the system ahead, that a meter without a limit
+  refuses no size, and that the string `not enough memory` still finds a slot and a bucket when
+  neither table can grow.
+  `crates/lunite/tests/process_memory.rs` gets real refusals on Linux
+  ([`sandbox.md`](sandbox.md#tests)).
+- Invariant 16, since M18.7: `crates/lunite/tests/memory_limits.rs` runs each of 364 operators and
+  library functions under many limits in one state, and compares what the state holds after each run
+  with what it held after a run without a limit. `crates/vm/tests/chunks.rs` does the same for the
+  load of a chunk, with every limit in steps of 8 bytes.
 - Invariant 15: `crates/lunite/tests/hostile_sandbox.rs` stops a collection at its instruction
   limit partway through its finalizers, and checks where the rest run
   ([`sandbox.md`](sandbox.md#tests)). Built in M3.2, with a dropped state whose finalizers a limit
@@ -772,4 +896,6 @@ and the rest don't run; the arenas still free every object.
   search through the list of weak tables, and of the walk over every object when the list of
   candidates is full; what the bytes allocated since the last collection pay for; that a script pays
   for the collections it asks for and `Vm::collect` leaves its finalizers the whole budget; and that
-  a finalizer with no unit left waits for the next collection.
+  a finalizer with no unit left waits for the next collection. Since M18.7,
+  `crates/vm/tests/errors.rs` checks the units of the warning of a finalizer's error, and that the
+  warning gives the limit's error when the message has no room.

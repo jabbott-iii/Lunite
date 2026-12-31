@@ -10,6 +10,7 @@ use std::mem;
 use lunite_bytecode::LocalVar;
 
 use super::metamethods::MAX_NESTED;
+use super::names::Name;
 use super::{FRAME_CHARGE, Frame, Kind, NATIVE_CHARGE, Vm};
 use crate::error::{Variable, VariableKind, chunk_id};
 use crate::function::Proto;
@@ -30,6 +31,9 @@ const COUNT: u8 = 8;
 /// The bytes each level of a [`StackLevels`] needs while a native function holds it, which the
 /// heap makes room for before it reads them.
 const LEVEL_BYTES: u64 = 96;
+
+/// The bytes each line of a list of lines needs.
+const LINE_BYTES: u64 = 4;
 
 /// A native function whose call is in progress: where it lies, which it is, and how it was called
 /// (ADR-0072).
@@ -395,10 +399,8 @@ impl Vm {
             .parts(target)
             .map_or(0, |(_, frames, natives, _)| frames.len() + natives.len())
             .saturating_add(2);
-        let bytes = u64::try_from(count)
-            .unwrap_or(u64::MAX)
-            .saturating_mul(LEVEL_BYTES);
-        self.heap.make_room(bytes)?;
+        let mut levels: Vec<Level> = Vec::new();
+        self.heap.reserve_exact(&mut levels, count, LEVEL_BYTES)?;
         self.heap.spend(count)?;
         let (stack, frames, natives, hook) = self.parts(target)?;
         let (frames, natives, caller) = if target == Target::Running {
@@ -411,39 +413,37 @@ impl Vm {
             Target::Main => true,
             Target::Coroutine(_) => false,
         };
-        let mut places = Vec::new();
-        places.try_reserve(count).map_err(Error::from).map(|()| {
-            places.extend(frames.iter().copied().map(Place::Lua));
-            places.extend(caller.map(Place::Lua));
-            places.extend(natives.iter().copied().map(Place::Native));
-            places.sort_by_key(|place| Reverse(place.slot()));
-            places.dedup_by_key(|place| place.slot());
-            if host {
-                places.push(Place::Host);
-            }
-            let mut limit = stack.len();
-            let levels = places
-                .into_iter()
-                .map(|place| {
-                    let level = Level { place, limit };
-                    limit = self.lowest_slot(place);
-                    level
-                })
-                .collect::<Vec<_>>();
-            let hooked = levels
-                .iter()
-                .position(|level| {
-                    level
-                        .place
-                        .call()
-                        .is_some_and(|(kind, _)| kind == Kind::Hook)
-                })
-                .map(|at| (at + 1, hook.transfer));
-            StackLevels {
-                target,
-                levels,
-                hooked,
-            }
+        let lua = frames.iter().copied().chain(caller).map(Place::Lua);
+        let native = natives.iter().copied().map(Place::Native);
+        // Until each level has its limit, that is where the two lists hold it, so that of a frame
+        // that waits twice, the one that waited first is the level. Its second place is after the
+        // frames that the failed plain call left, so the lists aren't in the order of the stack.
+        // Sorting them in place takes no memory.
+        let places = lua.chain(native).enumerate();
+        levels.extend(places.map(|(at, place)| Level { place, limit: at }));
+        levels.sort_unstable_by_key(|level| (Reverse(level.place.slot()), level.limit));
+        levels.dedup_by_key(|level| level.place.slot());
+        levels.extend(host.then_some(Level {
+            place: Place::Host,
+            limit: 0,
+        }));
+        let mut limit = stack.len();
+        for level in &mut levels {
+            level.limit = mem::replace(&mut limit, self.lowest_slot(level.place));
+        }
+        let hooked = levels
+            .iter()
+            .position(|level| {
+                level
+                    .place
+                    .call()
+                    .is_some_and(|(kind, _)| kind == Kind::Hook)
+            })
+            .map(|at| (at + 1, hook.transfer));
+        Ok(StackLevels {
+            target,
+            levels,
+            hooked,
         })
     }
 
@@ -480,20 +480,46 @@ impl Vm {
     }
 
     /// Returns what `debug.getinfo` gives of level `level` of `levels`, or `None` past the last.
-    pub(super) fn level_info(&self, levels: &StackLevels, level: usize) -> Option<Info> {
-        let at = levels.levels.get(level)?;
-        let below = levels.levels.get(level + 1).map(|below| below.place);
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Vm::variable`].
+    pub(super) fn level_info(
+        &mut self,
+        levels: &StackLevels,
+        level: usize,
+    ) -> Result<Option<Info>, Error> {
         let transfer = levels
             .hooked
             .filter(|&(hooked, _)| hooked == level)
             .map_or((0, 0), |(_, transfer)| transfer);
-        self.place_info(at.place, below)
-            .map(|info| Info { transfer, ..info })
+        levels
+            .levels
+            .get(level)
+            .and_then(|at| {
+                let below = levels.levels.get(level + 1).map(|below| below.place);
+                self.place_info(at.place, below)
+            })
+            .map(|(info, name)| {
+                name.map(|name| self.variable(name))
+                    .transpose()
+                    .map(|name| Info {
+                        name,
+                        transfer,
+                        ..info
+                    })
+            })
+            .transpose()
     }
 
     /// Returns what `debug.getinfo` gives of the level `place`, above the level `below`, but for
-    /// the values that a hook's call or return passes.
-    pub(super) fn place_info(&self, place: Place, below: Option<Place>) -> Option<Info> {
+    /// the values that a hook's call or return passes, with its name apart, since a copy of a name
+    /// needs room.
+    pub(super) fn place_info(
+        &self,
+        place: Place,
+        below: Option<Place>,
+    ) -> Option<(Info, Option<Name>)> {
         let info = match place {
             Place::Lua(frame) => {
                 self.heap
@@ -515,10 +541,7 @@ impl Vm {
             }
             Place::Host => Some(Info::native(Value::Nil, 0)),
         };
-        info.map(|info| Info {
-            name: self.level_name(place, below),
-            ..info
-        })
+        info.map(|info| (info, self.level_name(place, below)))
     }
 
     /// Returns the name the caller of the level `place`, the level `below`, gave its function, as
@@ -526,12 +549,12 @@ impl Vm {
     /// metamethod for a finalizer, and `?` as a hook for a hook's function; and for a function a
     /// Lua function called, the variable its call read it from, or the event of the metamethod it
     /// is.
-    fn level_name(&self, place: Place, below: Option<Place>) -> Option<Variable> {
+    fn level_name(&self, place: Place, below: Option<Place>) -> Option<Name> {
         let (kind, tail) = place.call()?;
         match kind {
             _ if tail => None,
-            Kind::Finalizer => Some(Variable::new(VariableKind::Metamethod, "__gc")),
-            Kind::Hook => Some(Variable::new(VariableKind::Hook, "?")),
+            Kind::Finalizer => Some(Name::own(VariableKind::Metamethod, b"__gc")),
+            Kind::Hook => Some(Name::own(VariableKind::Hook, b"?")),
             _ => match below? {
                 Place::Lua(caller) => self.called_as(&caller),
                 Place::Native(_) | Place::Host => None,
@@ -550,7 +573,8 @@ impl Vm {
     ///   the level above's function.
     ///
     /// Returns `None` for a local the level doesn't have, and for the host's level.
-    fn find_local(&self, levels: &StackLevels, level: usize, n: i64) -> Option<(Box<str>, usize)> {
+    fn find_local(&self, levels: &StackLevels, level: usize, n: i64) -> Option<(Name, usize)> {
+        let own = |name| Name::own(VariableKind::Local, name);
         let at = levels.levels.get(level)?;
         match at.place {
             Place::Lua(frame) => self
@@ -566,30 +590,28 @@ impl Vm {
                         // frame's base.
                         return (proto.is_vararg && index <= frame.varargs).then(|| {
                             let below = frame.varargs - index + 1;
-                            (Box::from("(vararg)"), frame.base.saturating_sub(below))
+                            (own(b"(vararg)"), frame.base.saturating_sub(below))
                         });
                     }
                     let pc = frame.pc.saturating_sub(1);
                     let (mut count, mut top) = (0, 0);
-                    for local in self.heap.active_locals(proto, pc) {
+                    for (at, local) in self.heap.active_locals(proto, pc) {
                         if count == index {
-                            return Some((
-                                local.name.clone(),
-                                frame.base + usize::from(local.register),
-                            ));
+                            let slot = frame.base + usize::from(local.register);
+                            return Some((Name::local(frame.proto, at), slot));
                         }
                         count += 1;
                         top = top.max(usize::from(local.register) + 1);
                     }
                     // `index` is at least `count` here, since the loop ended without reaching it.
                     let slot = frame.base.saturating_add(top).saturating_add(index - count);
-                    (slot < at.limit).then(|| (Box::from("(temporary)"), slot))
+                    (slot < at.limit).then(|| (own(b"(temporary)"), slot))
                 }),
             Place::Native(native) => usize::try_from(n)
                 .ok()
                 .map(|n| native.slot.saturating_add(n).saturating_add(1))
                 .filter(|&slot| slot < at.limit)
-                .map(|slot| (Box::from("(C temporary)"), slot)),
+                .map(|slot| (own(b"(C temporary)"), slot)),
             Place::Host => None,
         }
     }
@@ -604,7 +626,7 @@ impl Vm {
             .get(frame.proto)
             .map_or(register, |proto| {
                 let (mut count, mut top) = (0, 0);
-                for local in self.heap.active_locals(proto, pc) {
+                for (_, local) in self.heap.active_locals(proto, pc) {
                     if usize::from(local.register) == register {
                         return count;
                     }
@@ -620,21 +642,43 @@ impl Vm {
     /// Returns the name and the value, without a counted reference of its own, of local `n` of
     /// level `level` of `levels`, as `debug.getlocal` gives them, with `nil` for a function-wide
     /// local that no assignment has reached. Returns `None` when the level has no local `n`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Vm::name_text`].
     pub(super) fn level_local(
-        &self,
+        &mut self,
         levels: &StackLevels,
         level: usize,
         n: i64,
-    ) -> Option<(Box<str>, Value)> {
-        self.find_local(levels, level, n).and_then(|(name, slot)| {
-            self.parts(levels.target).ok().map(|(stack, ..)| {
-                let value = match stack.get(slot) {
+    ) -> Result<Option<(Box<str>, Value)>, Error> {
+        let found = self.find_local(levels, level, n).and_then(|(name, slot)| {
+            self.parts(levels.target)
+                .ok()
+                .map(|(stack, ..)| (name, stack.get(slot)))
+        });
+        self.named_value(found)
+    }
+
+    /// Returns `found`, the name and the value of a variable, with a copy of the name, and `nil`
+    /// for a function-wide local that no assignment has reached.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Vm::name_text`].
+    fn named_value(
+        &mut self,
+        found: Option<(Name, Value)>,
+    ) -> Result<Option<(Box<str>, Value)>, Error> {
+        found
+            .map(|(name, value)| {
+                let value = match value {
                     Value::Unassigned => Value::Nil,
                     value => value,
                 };
-                (name, value)
+                self.name_text(name).map(|name| (name, value))
             })
-        })
+            .transpose()
     }
 
     /// Sets local `n` of level `level` of `levels` to `value`, which its slot then holds a counted
@@ -655,10 +699,12 @@ impl Vm {
             Target::Main => None,
             Target::Coroutine(thread) => Some(thread),
         };
-        self.heap
-            .increment(value)
-            .and_then(|()| self.store_in(thread, slot, value))
-            .map(|()| Some(name))
+        self.name_text(name).and_then(|name| {
+            self.heap
+                .increment(value)
+                .and_then(|()| self.store_in(thread, slot, value))
+                .map(|()| Some(name))
+        })
     }
 
     /// Returns the name and the value, without a counted reference of its own, of upvalue `n`,
@@ -666,35 +712,47 @@ impl Vm {
     /// upvalue's name, or `(no name)` when the debug information has none, and for a native
     /// function, an empty name. Returns `None` for an upvalue the function doesn't have, and for a
     /// value that isn't a function.
-    pub(super) fn function_upvalue(&self, function: Value, n: usize) -> Option<(Box<str>, Value)> {
-        match function {
-            Value::Function(closure) => self.closure_cell(closure, n).map(|cell| {
-                let value = match self.cell_value(Some(cell)) {
-                    Value::Unassigned => Value::Nil,
-                    value => value,
-                };
-                (self.upvalue_name(closure, n), value)
-            }),
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Vm::name_text`].
+    pub(super) fn function_upvalue(
+        &mut self,
+        function: Value,
+        n: usize,
+    ) -> Result<Option<(Box<str>, Value)>, Error> {
+        let found = match function {
+            Value::Function(closure) => self
+                .closure_cell(closure, n)
+                .map(|cell| (self.upvalue_name(closure, n), self.cell_value(Some(cell)))),
             Value::Native(native) => self
                 .heap
                 .native_upvalue(native, n)
                 .ok()
                 .flatten()
-                .map(|value| (Box::from(""), value)),
+                .map(|value| (Name::own(VariableKind::Upvalue, b""), value)),
             _ => None,
-        }
+        };
+        self.named_value(found)
     }
 
     /// Returns the name of upvalue `n` of the Lua function `closure`, or `(no name)` when its
     /// debug information has none.
-    fn upvalue_name(&self, closure: Handle, n: usize) -> Box<str> {
+    fn upvalue_name(&self, closure: Handle, n: usize) -> Name {
         self.heap
             .closures
             .get(closure)
-            .and_then(|closure| self.heap.prototypes.get(closure.proto))
+            .and_then(|closure| {
+                self.heap
+                    .prototypes
+                    .get(closure.proto)
+                    .map(|proto| (closure.proto, proto))
+            })
             .ok()
-            .and_then(|proto| proto.debug.upvalue_names.get(n).cloned())
-            .unwrap_or_else(|| Box::from("(no name)"))
+            .filter(|(_, proto)| n < proto.debug.upvalue_names.len())
+            .map_or(Name::own(VariableKind::Upvalue, b"(no name)"), |(at, _)| {
+                Name::upvalue(at, n)
+            })
     }
 
     /// Sets upvalue `n`, counted from 0, of `function` to `value`, which the upvalue then holds a
@@ -709,10 +767,9 @@ impl Vm {
     ) -> Result<Option<Box<str>>, Error> {
         match function {
             Value::Function(closure) => match self.closure_cell(closure, n) {
-                Some(cell) => {
-                    let name = self.upvalue_name(closure, n);
-                    self.store_cell(Some(cell), value).map(|()| Some(name))
-                }
+                Some(cell) => self
+                    .name_text(self.upvalue_name(closure, n))
+                    .and_then(|name| self.store_cell(Some(cell), value).map(|()| Some(name))),
                 None => Ok(None),
             },
             Value::Native(native) => self
@@ -959,12 +1016,17 @@ impl Vm {
 }
 
 impl Heap {
-    /// Returns the locals of `proto` that are active at instruction `pc`, in their order, after
-    /// counting the work of looking at every local it has (ADR-0107).
-    fn active_locals<'a>(&self, proto: &'a Proto, pc: usize) -> impl Iterator<Item = &'a LocalVar> {
+    /// Returns the locals of `proto` that are active at instruction `pc`, in their order, each with
+    /// its index in the debug information, after counting the work of looking at every local it has
+    /// (ADR-0107).
+    fn active_locals<'a>(
+        &self,
+        proto: &'a Proto,
+        pc: usize,
+    ) -> impl Iterator<Item = (usize, &'a LocalVar)> {
         let locals = &proto.debug.locals;
         self.work.add(code_units(locals.len()));
-        locals.iter().filter(move |local| {
+        locals.iter().enumerate().filter(move |(_, local)| {
             usize::try_from(local.start).is_ok_and(|start| start <= pc)
                 && usize::try_from(local.end).is_ok_and(|end| pc < end)
         })
@@ -1058,22 +1120,37 @@ impl Heap {
     /// Returns the lines that the code of the Lua function `function` is on, each once, from the
     /// lowest, which `debug.getinfo`'s `activelines` holds, or `None` for a native function or a
     /// value that isn't a function.
-    #[must_use]
-    pub fn active_lines(&self, function: Value) -> Option<Vec<u32>> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] or [`Error::OutOfMemory`] when there is no room for the list,
+    /// which takes 4 bytes for each instruction of the function (ADR-0109).
+    pub fn active_lines(&mut self, function: Value) -> Result<Option<Vec<u32>>, Error> {
         let Value::Function(handle) = function else {
-            return None;
+            return Ok(None);
         };
+        let code_len = self.lines_of(handle).map_or(0, <[u32]>::len);
+        let mut lines = Vec::new();
+        self.reserve_exact(&mut lines, code_len, LINE_BYTES)
+            .map(|()| {
+                self.lines_of(handle).map(|all| {
+                    self.work.add(code_units(all.len()));
+                    lines.extend_from_slice(all);
+                    lines.sort_unstable();
+                    lines.dedup();
+                    lines
+                })
+            })
+    }
+
+    /// Returns the line of each instruction of the closure `closure`, or `None` when it names no
+    /// live closure.
+    fn lines_of(&self, closure: Handle) -> Option<&[u32]> {
         self.closures
-            .get(handle)
+            .get(closure)
             .and_then(|closure| self.prototypes.get(closure.proto))
             .ok()
-            .map(|proto| {
-                self.work.add(code_units(proto.debug.lines.len()));
-                let mut lines = proto.debug.lines.clone();
-                lines.sort_unstable();
-                lines.dedup();
-                lines
-            })
+            .map(|proto| &proto.debug.lines[..])
     }
 
     /// Returns the name of parameter `n`, counted from 0, of the Lua function `function`: its local
@@ -1094,7 +1171,7 @@ impl Heap {
                 self.active_locals(proto, 0)
                     .take(usize::from(proto.params))
                     .nth(n)
-                    .map(|local| &*local.name)
+                    .map(|(_, local)| &*local.name)
             })
     }
 

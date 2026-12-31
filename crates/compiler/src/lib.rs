@@ -69,6 +69,17 @@
 //!   the blocks it leaves, as PUC-Rio's does.
 //! - Like resolution, code generation keeps a stack of tasks of its own instead of recursing.
 //!
+//! # The memory of compiling
+//!
+//! The compiler goes on under the budget that the source was lexed under, the
+//! [`memory`](lunite_syntax::Limits::memory) of its [`Limits`](lunite_syntax::Limits). Before it
+//! fills a list, it works out from the compact tree how much memory resolving the names and
+//! generating the code hold at most, from about 40 bytes for each byte of a typical script to 230
+//! for each byte of the densest source found. When the budget leaves less than that beside the
+//! source's tokens and its tree, the error is [`ErrorKind::OverBudget`], and when the system can't
+//! give it, [`ErrorKind::OutOfMemory`]. The [compiler spec] gives the weight of each part of a
+//! source.
+//!
 //! # What resolution guarantees
 //!
 //! - Resolving the same source twice gives equal resolutions.
@@ -86,6 +97,7 @@
 //! [language spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/language.md#scoping-adr-0025
 //! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
+mod budget;
 mod error;
 mod fold;
 mod generate;
@@ -98,6 +110,7 @@ pub use resolution::{
     VarId, Variable, VariableKind,
 };
 
+use budget::Budget;
 use lunite_bytecode::Prototype;
 use lunite_syntax::{CompactTree, Lexed};
 
@@ -122,8 +135,12 @@ use lunite_syntax::{CompactTree, Lexed};
 /// - [`ErrorKind::EnvIsGlobal`] for a global accessed where a `global _ENV` declaration makes
 ///   `_ENV` a global.
 /// - [`ErrorKind::TooManyUpvalues`] for a function that would need more than 255 upvalues.
+///
+/// Before any of them comes [`ErrorKind::OverBudget`] when the budget that the source was lexed
+/// under leaves less memory than compiling the source may take, and [`ErrorKind::OutOfMemory`] when
+/// the system can't give that memory.
 pub fn resolve(source: &[u8], lexed: &Lexed, tree: &CompactTree) -> Result<Resolution, Error> {
-    resolve::resolve(source, lexed, tree, TopLevel::Locals)
+    resolve_with(source, lexed, tree, TopLevel::Locals)
 }
 
 /// Resolves every name of a chunk as [`resolve`] does, with `top_level` saying what the names the
@@ -163,7 +180,8 @@ pub fn resolve_with(
     tree: &CompactTree,
     top_level: TopLevel,
 ) -> Result<Resolution, Error> {
-    resolve::resolve(source, lexed, tree, top_level)
+    Budget::new(lexed, tree)
+        .and_then(|mut budget| resolve::resolve(source, lexed, tree, top_level, &mut budget))
 }
 
 /// Compiles a chunk into its main prototype: resolves its names, then generates the code of each
@@ -202,8 +220,9 @@ pub fn resolve_with(
 ///
 /// # Errors
 ///
-/// Returns the first error that [`resolve`] finds, and otherwise the first that the code
-/// generator meets, in the order of the source:
+/// Returns the first error that [`resolve`] finds, [`ErrorKind::OverBudget`] and
+/// [`ErrorKind::OutOfMemory`] among them, and otherwise the first that the code generator meets, in
+/// the order of the source:
 ///
 /// - [`ErrorKind::TooMany`] for a function that needs more registers, local variables, returned
 ///   values, results of a call, constants, nested functions, or fields of a table constructor
@@ -234,8 +253,11 @@ pub fn compile_with(
     tree: &CompactTree,
     top_level: TopLevel,
 ) -> Result<Prototype, Error> {
-    let resolution = resolve::resolve(source, lexed, tree, top_level)?;
-    generate::generate(source, lexed, tree, &resolution)
+    let mut budget = Budget::new(lexed, tree)?;
+    let resolution = resolve::resolve(source, lexed, tree, top_level, &mut budget)?;
+    budget
+        .ask_for_all()
+        .and_then(|()| generate::generate(source, lexed, tree, &resolution))
 }
 
 /// What a chunk's main function makes of the names it assigns where no local of its own is in

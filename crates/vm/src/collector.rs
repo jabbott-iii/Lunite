@@ -9,19 +9,28 @@
 //! the real counts never change while it looks. Each object it visits names its entry in that
 //! table through its slot's collector field, which outside a collection says only whether the
 //! object is in the list of candidates.
+//!
+//! What a collection allocates comes on top of the memory limit, because one runs when the limit is
+//! reached, so it needs little: the table takes 24 bytes for each object, never more than for every
+//! live one, and it is also the queue of the objects whose references wait to be followed. The
+//! collector reads the references where the objects hold them, and never copies them
+//! (ADR-0109: a process stays within a multiple of its state's memory limit).
 
+use std::cmp::Reverse;
 use std::fmt;
 use std::mem;
+use std::num::NonZeroU32;
 
 use crate::arena::{IDENTIFIED, Left};
 use crate::collection::Sequence;
+use crate::error::unless_refused;
 use crate::function::{Cell, Closure, Native};
 use crate::meta::Marked;
 use crate::meter;
-use crate::table::{Mode, Table};
+use crate::table::{Table, gather};
 use crate::userdata::Userdata;
 use crate::vm::Thread;
-use crate::{Error, Handle, Heap, Value};
+use crate::{Arenas, Error, Handle, Heap, Value};
 
 /// The bytes each entry of the list of candidates counts: a [`Collectable`] takes 12, and the
 /// charge is a value's 16 (ADR-0049: the collector's lists are counted).
@@ -49,6 +58,14 @@ const CANDIDATE: u32 = 1;
 /// The collector field of the object at entry 0 of a collection's table: each entry's position
 /// plus this.
 const FIRST_ENTRY: u32 = 2;
+
+/// The collector field of an object that the running collection frees. It is past the field of
+/// every entry, and below the bit that says an object has an ID.
+const GARBAGE: u32 = IDENTIFIED - 1;
+
+/// The most entries that a collection's table grows past at once from nothing, so that a collection
+/// of a few objects doesn't grow it at each.
+const FIRST_ENTRIES: usize = 32;
 
 /// The value of each parameter of [`CollectorParam`] in a new heap, in its order: those PUC-Rio Lua
 /// 5.5.1 starts with, apart from `pause`, which is Lunite's, and `stepsize`, which is 200
@@ -237,8 +254,9 @@ pub(crate) struct Collector {
     /// How many objects at the front of the part of the queue of pending finalizers that isn't held
     /// have left the tables of weak values already.
     pub(crate) cleared: usize,
-    /// Whether the list of candidates couldn't grow for a decrement that left a count above 0, so
-    /// that it lacks a candidate, and the next collection looks at every object instead.
+    /// Whether the list of candidates lacks one, so that the next collection looks at every object
+    /// instead: the list couldn't grow for a decrement that left a count above 0, or the system
+    /// refused the last collection the memory it needed after it had taken the list.
     overflowed: bool,
 }
 
@@ -272,33 +290,67 @@ enum State {
     Kept,
 }
 
+/// Names an entry of a collection's table, as the collector field of the entry's object does: by
+/// its position plus [`FIRST_ENTRY`]. The entries are ordered as the collection visited their
+/// objects.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+struct Marker(NonZeroU32);
+
+impl Marker {
+    /// Returns the marker of the entry at `position`, or `None` for one that no collector field can
+    /// name.
+    fn at(position: usize) -> Option<Self> {
+        u32::try_from(position)
+            .ok()
+            .and_then(|position| position.checked_add(FIRST_ENTRY))
+            .and_then(Self::of_field)
+    }
+
+    /// Returns the marker in the collector field `field`, if it names an entry.
+    fn of_field(field: u32) -> Option<Self> {
+        NonZeroU32::new(field)
+            .filter(|field| (FIRST_ENTRY..GARBAGE).contains(&field.get()))
+            .map(Self)
+    }
+
+    /// Returns the position of the entry.
+    fn position(self) -> usize {
+        usize::try_from(self.0.get() - FIRST_ENTRY).unwrap_or(usize::MAX)
+    }
+}
+
 /// A visited object and its trial count.
 #[derive(Clone, Copy, Debug)]
 struct Entry {
     object: Collectable,
     /// The object's count, less one for each reference to it from a visited object.
     trial: u32,
-    /// The object's collector field before the visit, which a look outside a collection puts back.
-    field: u32,
+    /// The entry that waits after this one in a [`Walk`].
+    next: Option<Marker>,
     state: State,
+    /// Whether the object was a candidate before the visit, which a look outside a collection puts
+    /// back.
+    candidate: bool,
 }
 
-/// The table a collection keeps of the objects it visits, and its working lists.
+/// What only loops keep alive, as [`Heap::find_garbage`] finds it.
+struct Garbage {
+    /// The objects marked for finalization, each with its mark, in the reverse of the order they
+    /// were marked.
+    marked: Vec<(u32, Marked)>,
+    /// The entries of the objects to free, in the order to free them, whose collector fields say
+    /// [`GARBAGE`]. What a marked object reaches isn't among them, because the finalizer may use
+    /// it.
+    entries: Vec<Entry>,
+}
+
+/// What a collection finds out: the table of the objects it visits, in the order it visited them,
+/// and the ephemerons.
 #[derive(Debug, Default)]
 struct Analysis {
     entries: Vec<Entry>,
     /// The entries of every ephemeron table whose key and value are objects, sorted by key.
     ephemerons: Vec<Ephemeron>,
-    /// The positions in `ephemerons`, sorted by table.
-    by_table: Vec<usize>,
-    /// Whether each entry of `ephemerons` has had its value's reference subtracted.
-    followed: Vec<bool>,
-    /// The entries whose references wait to be followed.
-    stack: Vec<usize>,
-    /// The references of the entry being followed.
-    children: Vec<Collectable>,
-    /// The positions in `ephemerons` of the entries of the object being followed.
-    pairs: Vec<usize>,
 }
 
 /// An entry of an ephemeron table whose key and value are objects. The table holds a counted
@@ -306,43 +358,86 @@ struct Analysis {
 /// alive (§2.5.4 of the Lua 5.5 manual).
 #[derive(Clone, Copy, Debug)]
 struct Ephemeron {
-    table: Collectable,
     key: Collectable,
+    table: Handle,
     value: Collectable,
 }
 
-/// A reference that an object the collector freed held.
-#[derive(Clone, Copy, Debug)]
-enum Reference {
-    Value(Value),
-    Cell(Handle),
-    Proto(Handle),
+/// A walk along references that takes each visited object it reaches from one state to another. The
+/// entries whose references it has yet to follow are a list that runs through the entries
+/// themselves, so it needs no memory of its own.
+#[derive(Debug)]
+struct Walk<'a> {
+    entries: &'a mut [Entry],
+    waiting: Option<Marker>,
+    from: State,
+    to: State,
 }
 
-/// Returns the items of `items` in a vector, growing it with `try_reserve`, so that a refused
-/// allocation is an error instead of an abort. The collector's working lists live only while it
-/// runs, so they aren't counted.
-fn gather<T>(items: impl Iterator<Item = T>) -> Result<Vec<T>, Error> {
-    let mut list = Vec::new();
-    push_all(&mut list, items).map(|()| list)
-}
-
-/// Adds the items of `items` to `list`, making room for each with `try_reserve`.
-fn push_all<T>(list: &mut Vec<T>, mut items: impl Iterator<Item = T>) -> Result<(), Error> {
-    items.try_for_each(|item| {
-        list.try_reserve(1)
-            .map_err(Error::from)
-            .map(|()| list.push(item))
-    })
-}
-
-/// Takes `by` from the trial count of the entry at `found`, if the object had one: a root that
-/// names no live object, as a candidate freed since it was recorded does, has none.
-fn lower(analysis: &mut Analysis, found: Option<usize>, by: u32) {
-    if let Some(found) = found {
-        let entry = &mut analysis.entries[found];
-        entry.trial = entry.trial.saturating_sub(by);
+impl Walk<'_> {
+    /// Takes the entry that `marker` names, if any, to the new state, and has its references
+    /// followed, unless it isn't in the old one.
+    fn reach(&mut self, marker: Option<Marker>) {
+        let found = marker.filter(|marker| self.entries[marker.position()].state == self.from);
+        if let Some(marker) = found {
+            let entry = &mut self.entries[marker.position()];
+            entry.state = self.to;
+            entry.next = self.waiting.replace(marker);
+        }
     }
+
+    /// Returns the next object whose references to follow, or `None` at the end of the walk.
+    fn next(&mut self) -> Option<Collectable> {
+        self.waiting.map(|marker| {
+            let entry = &mut self.entries[marker.position()];
+            self.waiting = entry.next.take();
+            entry.object
+        })
+    }
+
+    /// Returns whether the entry that `marker` names is still in the old state.
+    fn is_behind(&self, marker: Marker) -> bool {
+        self.entries[marker.position()].state == self.from
+    }
+}
+
+/// Adds `item` to `list`, a list of a collection that never needs room for more than `most` items.
+/// A full list grows to [`list_size`] first, with `try_reserve_exact`, so that a refused allocation
+/// is an error instead of an abort. A collection's lists live only while it runs, so they aren't
+/// counted.
+fn push<T>(list: &mut Vec<T>, item: T, most: impl FnOnce() -> usize) -> Result<(), Error> {
+    let len = list.len();
+    let room = if len < list.capacity() {
+        Ok(())
+    } else {
+        list.try_reserve_exact(list_size(len, most()) - len)
+            .map_err(Error::from)
+    };
+    room.map(|()| list.push(item))
+}
+
+/// Returns the size to which a full list of `len` items grows that never needs room for more than
+/// `most`: the smallest of `most`, half of it, a quarter of it, and so on, that is more than `len`
+/// and than [`FIRST_ENTRIES`]. So a list at most doubles each time, and it never takes more than
+/// `most` items do, not even while the system moves it to its new place, but half as much again.
+fn list_size(len: usize, most: usize) -> usize {
+    let mut size = most.max(len + 1);
+    while size / 2 > len.max(FIRST_ENTRIES) {
+        size /= 2;
+    }
+    size
+}
+
+/// Returns the part of `ephemerons`, which are sorted by key, whose key is `object`.
+fn with_key(
+    ephemerons: &[Ephemeron],
+    object: Collectable,
+) -> impl Iterator<Item = &Ephemeron> + use<'_> {
+    let order = object.order();
+    let first = ephemerons.partition_point(|entry| entry.key.order() < order);
+    ephemerons[first..]
+        .iter()
+        .take_while(move |entry| entry.key == object)
 }
 
 /// Returns the length `list` must have room for to take one more entry. A full list first drops
@@ -382,6 +477,11 @@ impl Heap {
     /// the bytes in use after the collection. The finalizers that a limit held for the next
     /// collection may run again, first, at the next safe point (ADR-0059).
     ///
+    /// On top of the heap's memory, a collection takes at most 24 bytes for each live object of the
+    /// kinds it visits, 32 for each entry of an ephemeron table whose key and value are such
+    /// objects, and 16 for each dead entry of a weak table that held a reference, all of which it
+    /// gives back when it ends.
+    ///
     /// Each object that the collection visits counts a work unit, and one for each 64 bytes of the
     /// references it holds, and so does each weak table each time the collection looks through it
     /// (ADR-0107). The bytes allocated since the last collection have paid for one unit each 16 of
@@ -390,9 +490,10 @@ impl Heap {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::OutOfMemory`] when the collection's own table of the objects it visits
-    /// can't grow, and [`Error::StaleHandle`] when a reference names no live object, which only a
-    /// bug in Lunite makes.
+    /// Returns [`Error::OutOfMemory`] when the system refuses the memory that the collection itself
+    /// needs. The loops it didn't free by then stay for the next one, which misses none of them.
+    /// Returns [`Error::StaleHandle`] when a reference names no live object, which only a bug in
+    /// Lunite makes.
     ///
     /// # Example
     ///
@@ -425,30 +526,42 @@ impl Heap {
         self.on_credit(paid, Self::collect_loops).map(|()| true)
     }
 
-    /// Runs one loop collection, as [`Heap::collect`] describes it.
+    /// Runs one loop collection, as [`Heap::collect`] describes it. The schedule starts again even
+    /// when the system refused the collection its memory, so that the program goes on for a while
+    /// before the next one tries.
     fn collect_loops(&mut self) -> Result<(), Error> {
         self.release_finalizers();
         let before = self.bytes();
-        let swept = self.sweep_weak();
-        let roots = self.take_candidates();
-        let (mut analysis, traced) = self.analyze(roots.as_deref().unwrap_or_default(), 0);
-        let traced = roots.and(traced);
-        let found = traced.and_then(|()| self.find_garbage(&mut analysis));
-        let unvisited = self.unvisit(&analysis, true);
-        swept
-            .and(unvisited)
-            .and(found)
-            .and_then(|(marked, garbage)| {
+        let freed = self
+            .sweep_weak()
+            .and_then(|()| self.find_garbage())
+            .and_then(|Garbage { marked, entries }| {
                 let mut queued = Ok(());
-                for object in marked {
+                for (_, object) in marked {
                     queued = queued.and(self.queue_for_finalizer(object));
                 }
                 queued
-                    .and_then(|()| self.free_objects(&garbage))
+                    .and_then(|()| self.free_objects(&entries))
                     .and_then(|()| self.sweep_weak())
-                    .map(|()| garbage)
-            })
-            .map(|garbage| self.finish(before, garbage))
+                    .map(|()| entries)
+            });
+        self.restart_schedule();
+        freed.map(|freed| self.log(before, &freed))
+    }
+
+    /// Runs one loop collection for the schedule by allocation count, when it calls for one. A
+    /// collection that the system refuses its memory is put off, since the program that it runs in
+    /// didn't ask for it: [`Heap::collect`] starts the schedule again either way.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::StaleHandle`] as [`Heap::collect`] does.
+    pub(crate) fn collect_if_due(&mut self) -> Result<(), Error> {
+        if self.collection_due() {
+            unless_refused(self.collect().map(drop), ())
+        } else {
+            Ok(())
+        }
     }
 
     /// Returns the bytes allocated since the last collection ended.
@@ -461,7 +574,7 @@ impl Heap {
     /// Returns whether the schedule by allocation count calls for a collection: automatic
     /// collections are on, no finalizer runs, and the bytes allocated since the last collection
     /// pass `pause` percent of the bytes in use after it.
-    pub(crate) fn collection_due(&self) -> bool {
+    fn collection_due(&self) -> bool {
         let collector = &self.collector;
         let pause = u64::from(collector.params[CollectorParam::Pause as usize]);
         collector.automatic
@@ -542,8 +655,12 @@ impl Heap {
     /// already, as [`Left::Candidate`] says it isn't. When the list can't grow, at the memory limit
     /// or when the system refuses the allocation, the decrement still goes through: a decrement
     /// runs while counts and references are apart, so it can't fail or run a collection, and the
-    /// next collection looks at every object instead of the candidates.
+    /// next collection looks at every object instead of the candidates. Until then no more are
+    /// recorded, since each would go through the whole list for room that it doesn't have.
     fn record(&mut self, object: Collectable) -> Result<(), Error> {
+        if self.collector.overflowed {
+            return Ok(());
+        }
         let mut list = mem::take(&mut self.collector.candidates);
         let len = room_for_one(&mut list, |&candidate| {
             self.slot_field(candidate) == Some(CANDIDATE)
@@ -663,7 +780,7 @@ impl Heap {
     }
 
     /// Sets the collector field of the live object `object`.
-    fn set_field(&mut self, object: Collectable, value: u32) -> Result<(), Error> {
+    fn set_field(&self, object: Collectable, value: u32) -> Result<(), Error> {
         match object {
             Collectable::Table(handle) => self.tables.set_collector(handle, value),
             Collectable::List(handle) | Collectable::Tuple(handle) => {
@@ -697,17 +814,18 @@ impl Heap {
         Collectable::of(value).is_none_or(|object| self.slot_field(object).is_some())
     }
 
-    /// Takes the list of candidates, and refunds the capacity it counted. When the list lacks a
-    /// candidate because it couldn't grow, the roots are every live object that can be in a loop
-    /// instead, in the order of the memory spec's table of arenas and then by slot.
-    fn take_candidates(&mut self) -> Result<Vec<Collectable>, Error> {
+    /// Takes the list of candidates, and refunds the capacity it counted.
+    fn take_candidates(&mut self) -> Vec<Collectable> {
         let list = mem::take(&mut self.collector.candidates);
         self.meter
             .refund(meter::charge(list.capacity(), CANDIDATE_CHARGE));
-        if !self.collector.overflowed {
-            return Ok(list);
-        }
-        // The walk looks at the free slots too, of which a script may have left many.
+        list
+    }
+
+    /// Returns every live object that can be in a loop, in the order of the memory spec's table of
+    /// arenas and then by slot. The walk looks at the free slots too, of which a script may have
+    /// left many, so it counts a work unit for each slot.
+    fn collectables(&self) -> impl Iterator<Item = Collectable> + '_ {
         [
             self.tables.slots(),
             self.sequences.slots(),
@@ -720,8 +838,7 @@ impl Heap {
         ]
         .into_iter()
         .for_each(|slots| self.work.add(slots));
-        let objects = self
-            .tables
+        self.tables
             .live_objects()
             .map(|(handle, _)| Collectable::Table(handle))
             .chain(self.sequences.live_objects().map(|(handle, sequence)| {
@@ -760,8 +877,21 @@ impl Heap {
                 self.threads
                     .live_objects()
                     .map(|(handle, _)| Collectable::Thread(handle)),
-            );
-        gather(objects).inspect(|_| self.collector.overflowed = false)
+            )
+    }
+
+    /// Returns the number of live objects that can be in a loop, the most entries that a
+    /// collection's table ever needs.
+    const fn collectables_len(&self) -> usize {
+        // Each arena holds at least 16 bytes for each of its objects, so the sum fits a `usize`.
+        self.tables.len()
+            + self.sequences.len()
+            + self.sets.len()
+            + self.closures.len()
+            + self.natives.len()
+            + self.cells.len()
+            + self.userdata.len()
+            + self.threads.len()
     }
 
     /// Makes room in the list of weak tables for one more, for a table whose mode is to become
@@ -817,98 +947,95 @@ impl Heap {
     fn sweep_weak(&mut self) -> Result<(), Error> {
         let mut list = mem::take(&mut self.collector.weak);
         list.retain(|&table| self.tables.is_live(table));
-        let mut dropped = Vec::new();
-        let mut removed = Ok(());
-        for &table in &list {
-            removed = removed.and(self.remove_dead(table, &mut dropped));
-        }
+        let dropped = self.delete_entries(&list, |heap, table, key, value| {
+            table.is_dead(key, value, Some(&heap.live()))
+        });
         self.collector.weak = list;
-        let mut released = Ok(());
-        for part in dropped {
-            if self.names_live(part) {
-                released = released.and(self.decrement_value(part, true));
+        dropped.and_then(|dropped| {
+            let mut released = Ok(());
+            for part in dropped {
+                if self.names_live(part) {
+                    released = released.and(self.decrement_value(part, true));
+                }
             }
-        }
-        removed.and(released).and(self.free_pending())
+            released.and(self.free_pending())
+        })
     }
 
-    /// Removes the dead entries of the weak table `table`, adding the parts it counted to
-    /// `dropped`. The table leaves its slot meanwhile, as [`Heap::with_table`] takes it, and counts
-    /// a work unit on top of those of its parts, since a script may make many empty ones.
-    fn remove_dead(&mut self, table: Handle, dropped: &mut Vec<Value>) -> Result<(), Error> {
-        self.work.step();
-        let mut taken = self
-            .tables
-            .get_mut(table)
-            .map_or(Table::default(), mem::take);
-        let (_, mut cx, _) = self.reading();
-        let removed = taken.remove_dead(&mut cx);
-        let parts = cx.dropped;
-        let restored = self.tables.get_mut(table).map(|place| *place = taken);
-        restored
-            .and(removed)
-            .and(push_all(dropped, parts.into_iter()))
-    }
-
-    /// Puts in `analysis` the entries of every ephemeron table whose key and value are objects,
-    /// sorted by key, and their positions sorted by table, so that the collector finds the entries
-    /// of an object whether it is their table or their key.
-    fn ephemerons(&self, analysis: &mut Analysis) -> Result<(), Error> {
-        let entries = self
-            .collector
-            .weak
-            .iter()
-            .inspect(|&&handle| self.count_look(Collectable::Table(handle)))
-            .filter_map(|&handle| self.tables.get(handle).ok().map(|table| (handle, table)))
-            .flat_map(|(handle, table)| {
-                table
-                    .ephemerons()
-                    .map(move |(key, value)| (handle, key, value))
-            })
-            .filter_map(|(table, key, value)| {
-                Collectable::of(key)
-                    .zip(Collectable::of(value))
-                    .map(|(key, value)| Ephemeron {
-                        table: Collectable::Table(table),
-                        key,
-                        value,
-                    })
+    /// Deletes each entry of `tables`, the list of weak tables, that `picked` picks from a table,
+    /// a key, and a value, and returns the counted references that the tables held in them, for the
+    /// caller to release. A freed table, which the list keeps until a collection runs or the list
+    /// is full, has none. Looking through a table counts as [`Heap::count_look`] does, a unit on
+    /// top of those of its parts, since a script may make many empty ones.
+    fn delete_entries(
+        &mut self,
+        tables: &[Handle],
+        picked: impl Fn(&Self, &Table, Value, Value) -> bool,
+    ) -> Result<Vec<Value>, Error> {
+        let mut held = 0;
+        for &handle in tables {
+            self.count_look(Collectable::Table(handle));
+            held += self.tables.get(handle).map_or(0, |table| {
+                table.held_in(|table, key, value| picked(self, table, key, value))
             });
-        gather(entries)
-            .and_then(|mut entries| {
-                entries.sort_unstable_by_key(|entry| (entry.key.order(), entry.table.order()));
-                gather(0..entries.len()).map(|mut by_table| {
-                    by_table.sort_unstable_by_key(|&position| {
-                        (entries[position].table.order(), position)
+        }
+        let mut dropped = Vec::new();
+        dropped
+            .try_reserve_exact(held)
+            .map_err(Error::from)
+            .and_then(|()| {
+                let mut restored = Ok(());
+                for &handle in tables {
+                    // The table leaves its slot meanwhile, as `Heap::with_table` takes it, so that
+                    // `picked` can look at every other object.
+                    let taken = self.tables.get_mut(handle).map(mem::take);
+                    let back = taken.map_or(Ok(()), |mut table| {
+                        table.delete(
+                            |table, key, value| picked(self, table, key, value),
+                            &mut dropped,
+                        );
+                        self.tables.get_mut(handle).map(|place| *place = table)
                     });
-                    (entries, by_table)
-                })
-            })
-            .and_then(|(entries, by_table)| {
-                gather(entries.iter().map(|_| false)).map(|followed| {
-                    analysis.ephemerons = entries;
-                    analysis.by_table = by_table;
-                    analysis.followed = followed;
-                })
+                    restored = restored.and(back);
+                }
+                restored.map(|()| dropped)
             })
     }
 
-    /// Puts in `analysis.pairs` the positions of the ephemeron entries whose key or table is
-    /// `object`.
-    fn pairs_of(object: Collectable, analysis: &mut Analysis) -> Result<(), Error> {
-        let (ephemerons, by_table) = (&analysis.ephemerons, &analysis.by_table);
-        let order = object.order();
-        let keys = ephemerons.partition_point(|entry| entry.key.order() < order);
-        let by_key =
-            (keys..ephemerons.len()).take_while(|&position| ephemerons[position].key == object);
-        let tables =
-            by_table.partition_point(|&position| ephemerons[position].table.order() < order);
-        let as_table = by_table[tables..]
-            .iter()
-            .copied()
-            .take_while(|&position| ephemerons[position].table == object);
-        analysis.pairs.clear();
-        push_all(&mut analysis.pairs, by_key.chain(as_table))
+    /// Returns the entries of every ephemeron table whose key and value are objects, sorted by key,
+    /// so that the collector finds those of an object that is their key. The entries of a table are
+    /// in the table itself.
+    fn ephemerons(&self) -> Result<Vec<Ephemeron>, Error> {
+        for &table in &self.collector.weak {
+            self.count_look(Collectable::Table(table));
+        }
+        let entries = || {
+            self.collector.weak.iter().flat_map(|&table| {
+                self.ephemeral(Collectable::Table(table))
+                    .map(move |(key, value)| Ephemeron { key, table, value })
+            })
+        };
+        gather(entries(), entries().count()).map(|mut entries| {
+            entries.sort_unstable_by_key(|entry| (entry.key.order(), entry.table.index));
+            entries
+        })
+    }
+
+    /// Returns the key and the value of each entry of `object` that is an ephemeron: those of an
+    /// ephemeron table whose key and value are objects. Any other object has none.
+    fn ephemeral(
+        &self,
+        object: Collectable,
+    ) -> impl Iterator<Item = (Collectable, Collectable)> + '_ {
+        let table = if let Collectable::Table(handle) = object {
+            self.tables.get(handle).ok()
+        } else {
+            None
+        };
+        table
+            .into_iter()
+            .flat_map(Table::ephemerons)
+            .filter_map(|(key, value)| Collectable::of(key).zip(Collectable::of(value)))
     }
 
     /// Visits `roots` and every object they reach, with each root's count less `discount`, and
@@ -918,119 +1045,105 @@ impl Heap {
     ///
     /// It returns the analysis even when it fails partway, so that the caller gives the fields
     /// back either way.
-    fn analyze(&mut self, roots: &[Collectable], discount: u32) -> (Analysis, Result<(), Error>) {
+    fn analyze(
+        &self,
+        mut roots: impl Iterator<Item = Collectable>,
+        discount: u32,
+    ) -> (Analysis, Result<(), Error>) {
         let mut analysis = Analysis::default();
         let traced = self
-            .ephemerons(&mut analysis)
-            .and_then(|()| {
-                roots.iter().try_for_each(|&root| {
-                    self.visit(root, &mut analysis)
-                        .map(|found| lower(&mut analysis, found, discount))
-                })
+            .ephemerons()
+            .and_then(|ephemerons| {
+                analysis.ephemerons = ephemerons;
+                roots.try_for_each(|root| self.visit(root, discount, &mut analysis.entries))
             })
             .and_then(|()| self.subtract(&mut analysis))
             .and_then(|()| self.restore(&mut analysis));
         (analysis, traced)
     }
 
-    /// Returns the position of `object`'s entry in the running collection's table, if it was
-    /// visited.
-    fn entry_of(&self, object: Collectable) -> Option<usize> {
-        self.slot_field(object)
-            .and_then(|field| field.checked_sub(FIRST_ENTRY))
-            .and_then(|position| usize::try_from(position).ok())
+    /// Returns the marker of `object`'s entry in the running collection's table, if it was visited.
+    fn entry_of(&self, object: Collectable) -> Option<Marker> {
+        self.slot_field(object).and_then(Marker::of_field)
     }
 
-    /// Gives `object` an entry in `analysis`, with its count as its trial count, and queues it to
-    /// have its references followed, unless it has one already. Returns the position of its entry,
-    /// or `None` when `object` names no live object, as a candidate freed since it was recorded
-    /// does.
-    fn visit(
-        &mut self,
-        object: Collectable,
-        analysis: &mut Analysis,
-    ) -> Result<Option<usize>, Error> {
+    /// Gives `object` an entry in `entries`, with its count as its trial count, unless it has one
+    /// already, and takes `by` from the entry's trial count. An object that is no longer live, as a
+    /// candidate freed since it was recorded isn't, gets none.
+    fn visit(&self, object: Collectable, by: u32, entries: &mut Vec<Entry>) -> Result<(), Error> {
         let Some(field) = self.slot_field(object) else {
-            return Ok(None);
+            return Ok(());
         };
-        if let Some(position) = self.entry_of(object) {
-            return Ok(Some(position));
-        }
-        let position = analysis.entries.len();
-        // The marker stays below the bit that says an object has an ID.
-        let marker = u32::try_from(position)
-            .ok()
-            .and_then(|position| position.checked_add(FIRST_ENTRY))
-            .filter(|&marker| marker < IDENTIFIED)
-            .ok_or(Error::OutOfMemory);
-        marker
-            .and_then(|marker| {
-                self.count(object).and_then(|count| {
-                    analysis
-                        .entries
-                        .try_reserve(1)
-                        .and_then(|()| analysis.stack.try_reserve(1))
-                        .map_err(Error::from)
-                        .and_then(|()| self.set_field(object, marker))
-                        .map(|()| {
-                            analysis.entries.push(Entry {
-                                object,
-                                trial: count,
-                                field,
-                                state: State::Visited,
-                            });
-                            analysis.stack.push(position);
-                        })
-                })
-            })
-            .map(|()| Some(position))
+        let marker = match Marker::of_field(field) {
+            Some(marker) => Ok(marker),
+            None => self.enter(object, field == CANDIDATE, entries),
+        };
+        marker.map(|marker| {
+            let entry = &mut entries[marker.position()];
+            entry.trial = entry.trial.saturating_sub(by);
+        })
     }
 
-    /// Follows the references of each visited object, visiting what they reach, and takes one from
-    /// the trial count of each object for each reference to it: the trial deletion's first phase.
-    /// An ephemeron entry's reference to its value is taken once, when the first of its table and
-    /// its key is followed: from then on either may be all that holds it.
-    fn subtract(&mut self, analysis: &mut Analysis) -> Result<(), Error> {
+    /// Adds an entry for the live object `object`, which was a candidate if `candidate` says so, to
+    /// `entries`, and names it in the object's collector field.
+    fn enter(
+        &self,
+        object: Collectable,
+        candidate: bool,
+        entries: &mut Vec<Entry>,
+    ) -> Result<Marker, Error> {
+        Marker::at(entries.len())
+            .ok_or(Error::OutOfMemory)
+            .and_then(|marker| {
+                self.count(object)
+                    .and_then(|count| {
+                        let entry = Entry {
+                            object,
+                            trial: count,
+                            next: None,
+                            state: State::Visited,
+                            candidate,
+                        };
+                        push(entries, entry, || self.collectables_len())
+                    })
+                    .and_then(|()| self.set_field(object, marker.0.get()))
+                    .map(|()| marker)
+            })
+    }
+
+    /// Follows the references of each visited object, in the order of their entries, visiting what
+    /// they reach, and takes one from the trial count of each object for each reference to it: the
+    /// trial deletion's first phase. An ephemeron's reference to its value is taken once, when the
+    /// first of its table and its key is followed: from then on either may be all that holds it.
+    fn subtract(&self, analysis: &mut Analysis) -> Result<(), Error> {
+        let Analysis {
+            entries,
+            ephemerons,
+        } = analysis;
         let mut done = Ok(());
-        while let Some(position) = analysis.stack.pop() {
-            let object = analysis.entries[position].object;
+        let mut position = 0;
+        while let (Ok(()), Some(&Entry { object, .. })) = (&done, entries.get(position)) {
             self.count_look(object);
-            done = done
-                .and_then(|()| self.children(object, analysis))
+            let followed = |object, before| {
+                self.entry_of(object)
+                    .is_some_and(|marker| marker.position() < before)
+            };
+            done = self
+                .follow(object, |child| self.visit(child, 1, entries))
                 .and_then(|()| {
-                    let children = mem::take(&mut analysis.children);
-                    let visited = children
-                        .iter()
-                        .try_for_each(|&child| self.take_reference(child, analysis));
-                    analysis.children = children;
-                    visited
+                    self.ephemeral(object)
+                        .filter(|&(key, _)| !followed(key, position))
+                        .try_for_each(|(_, value)| self.visit(value, 1, entries))
                 })
-                .and_then(|()| Self::pairs_of(object, analysis))
                 .and_then(|()| {
-                    let pairs = mem::take(&mut analysis.pairs);
-                    let followed = pairs.iter().try_for_each(|&pair| {
-                        if analysis.followed[pair] {
-                            return Ok(());
-                        }
-                        analysis.followed[pair] = true;
-                        self.take_reference(analysis.ephemerons[pair].value, analysis)
-                    });
-                    analysis.pairs = pairs;
-                    followed
+                    // A table that is a key of its own was just followed as the table.
+                    with_key(ephemerons, object)
+                        .filter(|entry| !followed(Collectable::Table(entry.table), position + 1))
+                        .try_for_each(|entry| self.visit(entry.value, 1, entries))
                 });
+            position += 1;
         }
         done
-    }
-
-    /// Visits `object`, which a visited object refers to, and takes that reference from its trial
-    /// count.
-    fn take_reference(
-        &mut self,
-        object: Collectable,
-        analysis: &mut Analysis,
-    ) -> Result<(), Error> {
-        self.visit(object, analysis)
-            .map(|found| lower(analysis, found, 1))
     }
 
     /// Marks as survivors the visited objects whose trial count is still above 0, which something
@@ -1039,197 +1152,202 @@ impl Heap {
     fn restore(&self, analysis: &mut Analysis) -> Result<(), Error> {
         let mut done = Ok(());
         for position in 0..analysis.entries.len() {
-            let entry = &mut analysis.entries[position];
-            if entry.trial > 0 && entry.state == State::Visited {
-                entry.state = State::Survivor;
-                done = done.and(self.spread(position, State::Visited, State::Survivor, analysis));
+            if analysis.entries[position].trial > 0 {
+                let start = Marker::at(position);
+                done = done.and(self.spread(start, State::Visited, State::Survivor, analysis));
             }
         }
         done
     }
 
-    /// Gives the state `to` to the entry at `position`'s references that are in the state `from`,
-    /// and to theirs in turn: the survivors of a collection, or what its finalized objects keep. An
-    /// ephemeron entry passes the state to its value once its table and its key are both alive:
-    /// outside the visited objects, or no longer in the state `from`.
-    ///
-    /// Each entry goes on the stack at most once, when its state changes, so the stack never needs
-    /// more room than the table has entries.
+    /// Takes the entry that `start` names from the state `from` to the state `to`, with every
+    /// visited object in the state `from` that its references reach: the survivors of a collection,
+    /// or what its finalized objects keep. An entry in another state changes nothing. An ephemeron
+    /// passes the state to its value once its table and its key are both alive: outside the visited
+    /// objects, or no longer in the state `from`.
     fn spread(
         &self,
-        position: usize,
+        start: Option<Marker>,
         from: State,
         to: State,
         analysis: &mut Analysis,
     ) -> Result<(), Error> {
-        let mut done = analysis
-            .stack
-            .try_reserve(analysis.entries.len())
-            .map_err(Error::from)
-            .map(|()| analysis.stack.push(position));
-        while let Some(position) = analysis.stack.pop() {
-            let object = analysis.entries[position].object;
-            done = done
-                .and_then(|()| self.children(object, analysis))
-                .and_then(|()| Self::pairs_of(object, analysis))
-                .map(|()| {
-                    let Analysis {
-                        entries,
-                        ephemerons,
-                        stack,
-                        children,
-                        pairs,
-                        ..
-                    } = analysis;
-                    let alive = |object: Collectable, entries: &[Entry]| {
-                        self.entry_of(object).map_or_else(
-                            || self.slot_field(object).is_some(),
-                            |found| entries[found].state != from,
-                        )
-                    };
-                    let reach =
-                        |object: Collectable, entries: &mut [Entry], stack: &mut Vec<usize>| {
-                            if let Some(found) = self.entry_of(object)
-                                && entries[found].state == from
-                            {
-                                entries[found].state = to;
-                                stack.push(found);
-                            }
-                        };
-                    for &child in children.iter() {
-                        reach(child, entries, stack);
-                    }
-                    for &pair in pairs.iter() {
-                        let entry = ephemerons[pair];
-                        if alive(entry.table, entries) && alive(entry.key, entries) {
-                            reach(entry.value, entries, stack);
-                        }
-                    }
-                });
+        let mut walk = Walk {
+            entries: &mut analysis.entries,
+            waiting: None,
+            from,
+            to,
+        };
+        let is_alive = |object, walk: &Walk<'_>| {
+            self.slot_field(object).is_some_and(|field| {
+                Marker::of_field(field).is_none_or(|marker| !walk.is_behind(marker))
+            })
+        };
+        let mut done = Ok(());
+        walk.reach(start);
+        while let Some(object) = walk.next() {
+            done = done.and(self.follow(object, |child| {
+                walk.reach(self.entry_of(child));
+                Ok(())
+            }));
+            for (key, value) in self.ephemeral(object) {
+                if is_alive(key, &walk) {
+                    walk.reach(self.entry_of(value));
+                }
+            }
+            for entry in with_key(&analysis.ephemerons, object) {
+                if is_alive(Collectable::Table(entry.table), &walk) {
+                    walk.reach(self.entry_of(entry.value));
+                }
+            }
         }
         done
     }
 
-    /// Puts the objects `object` refers to with a counted reference, and that can be in a loop, in
-    /// `analysis.children`: a table's metatable, keys, and values, as [`Table::edges`] gives them,
+    /// Calls `visit` with each object that `object` refers to with a counted reference, and that
+    /// can be in a loop: a table's metatable, keys, and values, as [`Table::edges`] gives them,
     /// which leaves out an ephemeron table's values of object keys; a list's or a tuple's values; a
     /// set's members; a Lua function's cells; a native function's upvalues; a closed cell's value,
-    /// or an open cell's coroutine; a userdata's metatable and user values; and a thread's stack values, the values of its
-    /// comparisons in progress, and its error. A running thread's parts are the state's own, so its
-    /// object refers to nothing.
-    fn children(&self, object: Collectable, analysis: &mut Analysis) -> Result<(), Error> {
-        let children = &mut analysis.children;
-        children.clear();
+    /// or an open cell's coroutine; a userdata's metatable and user values; and a thread's stack
+    /// values, the values of its comparisons in progress, and its error. A running thread's parts
+    /// are the state's own, so its object refers to nothing. An error of `visit` ends the calls.
+    fn follow(
+        &self,
+        object: Collectable,
+        visit: impl FnMut(Collectable) -> Result<(), Error>,
+    ) -> Result<(), Error> {
         match object {
-            Collectable::Table(handle) => self
-                .tables
-                .get(handle)
-                .and_then(|table| push_all(children, table.edges().filter_map(Collectable::of))),
+            Collectable::Table(handle) => self.tables.get(handle).and_then(|table| {
+                table
+                    .edges()
+                    .filter_map(Collectable::of)
+                    .try_for_each(visit)
+            }),
             Collectable::List(handle) | Collectable::Tuple(handle) => {
                 self.sequences.get(handle).and_then(|sequence| {
-                    push_all(
-                        children,
-                        sequence.values.iter().copied().filter_map(Collectable::of),
-                    )
+                    sequence
+                        .values
+                        .iter()
+                        .copied()
+                        .filter_map(Collectable::of)
+                        .try_for_each(visit)
                 })
             }
             Collectable::Set(handle) => self
                 .sets
                 .get(handle)
-                .and_then(|set| push_all(children, set.edges().filter_map(Collectable::of))),
+                .and_then(|set| set.edges().filter_map(Collectable::of).try_for_each(visit)),
             Collectable::Function(handle) => self.closures.get(handle).and_then(|closure| {
-                push_all(
-                    children,
-                    closure.cells.iter().map(|&cell| Collectable::Cell(cell)),
-                )
+                closure
+                    .cells
+                    .iter()
+                    .copied()
+                    .map(Collectable::Cell)
+                    .try_for_each(visit)
             }),
             Collectable::Native(handle) => self.natives.get(handle).and_then(|native| {
-                push_all(children, native.references().filter_map(Collectable::of))
+                native
+                    .references()
+                    .filter_map(Collectable::of)
+                    .try_for_each(visit)
             }),
             Collectable::Cell(handle) => self.cells.get(handle).and_then(|&cell| {
                 let child = match cell {
                     Cell::Closed(value) => Collectable::of(value),
                     Cell::Open { thread, .. } => thread.map(Collectable::Thread),
                 };
-                push_all(children, child.into_iter())
+                child.into_iter().try_for_each(visit)
             }),
             Collectable::Userdata(handle) => self.userdata.get(handle).and_then(|userdata| {
-                push_all(children, userdata.references().filter_map(Collectable::of))
+                userdata
+                    .references()
+                    .filter_map(Collectable::of)
+                    .try_for_each(visit)
             }),
             Collectable::Thread(handle) => self.threads.get(handle).and_then(|thread| {
-                push_all(children, thread.references().filter_map(Collectable::of))
+                thread
+                    .references()
+                    .filter_map(Collectable::of)
+                    .try_for_each(visit)
             }),
         }
     }
 
-    /// Gives every visited object back its collector field: [`UNLISTED`] after a collection, which
-    /// took every candidate, or the field it had before for a look outside one.
-    fn unvisit(&mut self, analysis: &Analysis, collected: bool) -> Result<(), Error> {
+    /// Gives the collector field of every object in `entries` the value that `field` gives for its
+    /// entry, so that it no longer names the entry.
+    fn unvisit(&self, entries: &[Entry], field: impl Fn(&Entry) -> u32) -> Result<(), Error> {
         let mut done = Ok(());
-        for entry in &analysis.entries {
-            let field = if collected { UNLISTED } else { entry.field };
-            done = done.and(self.set_field(entry.object, field));
+        for entry in entries {
+            done = done.and(self.set_field(entry.object, field(entry)));
         }
         done
     }
 
-    /// Returns the garbage `analysis` found, sorted in the order to free it, and the tables and
-    /// userdata marked for finalization among it, in the reverse of the order they were marked.
-    /// Those objects, and every garbage object they reach, are kept for the finalizers instead of
-    /// freed.
-    fn find_garbage(
-        &self,
-        analysis: &mut Analysis,
-    ) -> Result<(Vec<Marked>, Vec<Collectable>), Error> {
-        let marked = gather(
-            analysis
-                .entries
-                .iter()
-                .enumerate()
-                .filter(|(_, entry)| entry.state == State::Visited)
-                .filter_map(|(position, entry)| {
-                    let object = match entry.object {
-                        Collectable::Table(table) => Some(Marked::Table(table)),
-                        Collectable::Userdata(userdata) => Some(Marked::Userdata(userdata)),
-                        Collectable::List(_)
-                        | Collectable::Tuple(_)
-                        | Collectable::Set(_)
-                        | Collectable::Function(_)
-                        | Collectable::Native(_)
-                        | Collectable::Cell(_)
-                        | Collectable::Thread(_) => None,
-                    };
-                    object.and_then(|object| {
-                        self.mark_of(object).map(|mark| (mark, position, object))
-                    })
-                }),
-        );
-        marked
-            .and_then(|mut marked| {
-                let mut done = Ok(());
-                for &(_, position, _) in &marked {
-                    if analysis.entries[position].state == State::Visited {
-                        analysis.entries[position].state = State::Kept;
-                        done =
-                            done.and(self.spread(position, State::Visited, State::Kept, analysis));
-                    }
-                }
-                marked.sort_unstable_by_key(|&(mark, _, _)| std::cmp::Reverse(mark));
-                done.map(|()| marked.into_iter().map(|(_, _, object)| object).collect())
-            })
-            .and_then(|marked| {
-                gather(
-                    analysis
-                        .entries
-                        .iter()
-                        .filter(|entry| entry.state == State::Visited)
-                        .map(|entry| entry.object),
-                )
-                .map(|mut garbage| {
-                    garbage.sort_unstable_by_key(|object| object.order());
-                    (marked, garbage)
-                })
-            })
+    /// Takes the candidates, and finds which of the objects they reach only loops keep alive.
+    ///
+    /// When the list of candidates lacks one, the collector starts from every live object that can
+    /// be in a loop instead. So it does after a collection that the system refused its memory,
+    /// which took the candidates and freed nothing.
+    fn find_garbage(&mut self) -> Result<Garbage, Error> {
+        let candidates = self.take_candidates();
+        let (mut analysis, traced) = if self.collector.overflowed {
+            self.analyze(self.collectables(), 0)
+        } else {
+            self.analyze(candidates.iter().copied(), 0)
+        };
+        let marked = traced.and_then(|()| self.keep_marked(&mut analysis));
+        let found = marked.is_ok();
+        self.collector.overflowed = !found;
+        let mut entries = analysis.entries;
+        let unvisited = self.unvisit(&entries, |entry| {
+            if found && entry.state == State::Visited {
+                GARBAGE
+            } else {
+                UNLISTED
+            }
+        });
+        unvisited.and(marked).map(|marked| {
+            entries.retain(|entry| entry.state == State::Visited);
+            entries.sort_unstable_by_key(|entry| entry.object.order());
+            Garbage { marked, entries }
+        })
+    }
+
+    /// Takes the garbage objects of `analysis` that are marked for finalization, and every garbage
+    /// object they reach, to the state [`State::Kept`]. Returns the marked ones, each with its
+    /// mark, in the reverse of the order they were marked.
+    fn keep_marked(&self, analysis: &mut Analysis) -> Result<Vec<(u32, Marked)>, Error> {
+        let mut marked = Vec::new();
+        let mut found = Ok(());
+        for entry in &analysis.entries {
+            let object = match entry.object {
+                Collectable::Table(table) => Some(Marked::Table(table)),
+                Collectable::Userdata(userdata) => Some(Marked::Userdata(userdata)),
+                Collectable::List(_)
+                | Collectable::Tuple(_)
+                | Collectable::Set(_)
+                | Collectable::Function(_)
+                | Collectable::Native(_)
+                | Collectable::Cell(_)
+                | Collectable::Thread(_) => None,
+            };
+            let mark = object
+                .filter(|_| entry.state == State::Visited)
+                .and_then(|object| self.mark_of(object).map(|mark| (mark, object)));
+            if let Some(mark) = mark {
+                found = found.and_then(|()| push(&mut marked, mark, || self.marked));
+            }
+        }
+        found.and_then(|()| {
+            marked.sort_unstable_by_key(|&(mark, _)| Reverse(mark));
+            let mut kept = Ok(());
+            for &(_, object) in &marked {
+                let start =
+                    Collectable::of(object.value()).and_then(|object| self.entry_of(object));
+                kept = kept.and(self.spread(start, State::Visited, State::Kept, analysis));
+            }
+            kept.map(|()| marked)
+        })
     }
 
     /// Moves the marked `object`, which a collection keeps for its finalizer, to the queue of
@@ -1242,38 +1360,20 @@ impl Heap {
         })
     }
 
-    /// Frees each of `garbage` at once, in order, then releases the references they held to
-    /// objects that live on, without recording those as candidates: something outside reaches
+    /// Frees the object of each of `garbage` at once, in order, and releases the references it held
+    /// to objects that live on, without recording those as candidates: something outside reaches
     /// each of them.
-    fn free_objects(&mut self, garbage: &[Collectable]) -> Result<(), Error> {
-        let mut dropped = Vec::new();
+    fn free_objects(&mut self, garbage: &[Entry]) -> Result<(), Error> {
         let mut done = Ok(());
-        for &object in garbage {
-            done = done.and_then(|()| self.free_object(object, &mut dropped));
+        for entry in garbage {
+            done = done.and(self.free_object(entry.object));
         }
-        let mut released = Ok(());
-        for reference in dropped {
-            released = released.and(match reference {
-                Reference::Value(value) if self.names_live(value) => {
-                    self.decrement_value(value, false)
-                }
-                Reference::Cell(cell) if self.cells.is_live(cell) => {
-                    self.decrement_cell(cell, false)
-                }
-                Reference::Proto(proto) => self.prototypes.decrement(proto),
-                Reference::Value(_) | Reference::Cell(_) => Ok(()),
-            });
-        }
-        done.and(released).and(self.free_pending())
+        done.and(self.free_pending())
     }
 
-    /// Frees `object` at once, refunding its charges, and adds the references it held to
-    /// `dropped`.
-    fn free_object(
-        &mut self,
-        object: Collectable,
-        dropped: &mut Vec<Reference>,
-    ) -> Result<(), Error> {
+    /// Frees `object` at once, refunding its charges, and releases the references it held, as
+    /// [`Heap::free_objects`] describes.
+    fn free_object(&mut self, object: Collectable) -> Result<(), Error> {
         match object {
             Collectable::Table(handle) => {
                 self.tables
@@ -1281,7 +1381,7 @@ impl Heap {
                     .and_then(|(table, identified)| {
                         self.forget(identified.then_some(object));
                         self.meter.refund(table.parts_charge());
-                        push_all(dropped, table.into_references().map(Reference::Value))
+                        self.let_go_of_values(table.into_references())
                     })
             }
             Collectable::List(handle) | Collectable::Tuple(handle) => self
@@ -1290,7 +1390,7 @@ impl Heap {
                 .and_then(|(sequence, identified)| {
                     self.forget(identified.then_some(object));
                     self.meter.refund(sequence.parts_charge());
-                    push_all(dropped, sequence.values.into_iter().map(Reference::Value))
+                    self.let_go_of_values(sequence.values.into_iter())
                 }),
             Collectable::Set(handle) => {
                 self.sets
@@ -1298,7 +1398,7 @@ impl Heap {
                     .and_then(|(set, identified)| {
                         self.forget(identified.then_some(object));
                         self.meter.refund(set.parts_charge());
-                        push_all(dropped, set.into_references().map(Reference::Value))
+                        self.let_go_of_values(set.into_references())
                     })
             }
             Collectable::Function(handle) => self
@@ -1307,11 +1407,13 @@ impl Heap {
                 .and_then(|(closure, identified)| {
                     self.forget(identified.then_some(object));
                     self.meter.refund(closure.parts_charge());
-                    let cells = closure.cells.into_iter().map(Reference::Cell);
-                    push_all(
-                        dropped,
-                        std::iter::once(Reference::Proto(closure.proto)).chain(cells),
-                    )
+                    let mut released = self.prototypes.decrement(closure.proto);
+                    for cell in closure.cells {
+                        if !self.is_garbage(Collectable::Cell(cell)) {
+                            released = released.and(self.decrement_cell(cell, false));
+                        }
+                    }
+                    released
                 }),
             Collectable::Native(handle) => self
                 .natives
@@ -1320,10 +1422,7 @@ impl Heap {
                     self.forget(identified.then_some(object));
                     self.forget_upvalues(identified.then_some(handle), native.upvalues().len());
                     self.meter.refund(native.parts_charge());
-                    push_all(
-                        dropped,
-                        native.take_references().into_iter().map(Reference::Value),
-                    )
+                    self.let_go_of_values(native.take_references())
                 }),
             Collectable::Cell(handle) => {
                 self.cells
@@ -1334,7 +1433,7 @@ impl Heap {
                             Cell::Closed(value) => Some(value),
                             Cell::Open { thread, .. } => thread.map(Value::Thread),
                         };
-                        push_all(dropped, reference.into_iter().map(Reference::Value))
+                        self.let_go_of_values(reference.into_iter())
                     })
             }
             Collectable::Userdata(handle) => self
@@ -1343,7 +1442,7 @@ impl Heap {
                 .and_then(|(userdata, identified)| {
                     self.forget(identified.then_some(object));
                     self.meter.refund(userdata.parts_charge());
-                    push_all(dropped, userdata.references().map(Reference::Value))
+                    self.let_go_of_values(userdata.references())
                 }),
             Collectable::Thread(handle) => self
                 .threads
@@ -1351,99 +1450,206 @@ impl Heap {
                 .and_then(|(thread, identified)| {
                     self.forget(identified.then_some(object));
                     self.meter.refund(thread.parts_charge());
-                    push_all(dropped, thread.references().map(Reference::Value))
+                    self.let_go_of_values(thread.references())
                 }),
         }
     }
 
-    /// Ends a collection that started with `before` bytes and freed `freed`: restarts the schedule
-    /// and adds the collection to the log, if it is on.
-    fn finish(&mut self, before: u64, freed: Vec<Collectable>) {
-        self.restart_schedule();
+    /// Returns whether `object` is one that the running collection frees: one that it marked as
+    /// garbage, or one that it has freed already.
+    fn is_garbage(&self, object: Collectable) -> bool {
+        self.slot_field(object).is_none_or(|field| field == GARBAGE)
+    }
+
+    /// Releases the counted references `values`, which an object that the running collection freed
+    /// held, but for those to objects that it frees too.
+    fn let_go_of_values(&mut self, values: impl Iterator<Item = Value>) -> Result<(), Error> {
+        let mut released = Ok(());
+        for value in values {
+            if !Collectable::of(value).is_some_and(|object| self.is_garbage(object)) {
+                released = released.and(self.decrement_value(value, false));
+            }
+        }
+        released
+    }
+
+    /// Adds a collection that started with `before` bytes and freed `garbage` to the log, if it is
+    /// on.
+    fn log(&mut self, before: u64, garbage: &[Entry]) {
         let (instruction, after) = (self.collector.instructions, self.bytes());
         if let Some(log) = &mut self.collector.log {
             log.push(Collection {
                 instruction,
                 before,
                 after,
-                freed,
+                freed: garbage.iter().map(|entry| entry.object).collect(),
             });
         }
     }
 
-    /// Takes `object`, which the queue of pending finalizers held and whose finalizer runs next,
-    /// out of every table of weak values, along with every object only it and the other objects
-    /// waiting for their finalizers reach, as §2.5.4 of the Lua 5.5 manual says (ADR-0049). The
-    /// objects behind it in the queue leave with it, once, so a batch of finalizers takes one look.
-    /// The finalizers that run when the state is dropped take nothing out, as `lua_close` does.
-    pub(crate) fn leave_weak_values(&mut self, object: Value) -> Result<(), Error> {
+    /// Takes the objects whose finalizers wait to run out of every table of weak values, along with
+    /// every object that only they reach, as §2.5.4 of the Lua 5.5 manual says (ADR-0049), unless
+    /// the first of them has left already. They leave together, once, so a batch of finalizers
+    /// takes one look. The finalizers that run when the state is dropped take nothing out, as
+    /// `lua_close` does.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::OutOfMemory`] when the system refuses the memory of the look. Nothing
+    /// leaves then.
+    pub(crate) fn leave_weak_values(&mut self) -> Result<(), Error> {
         if self.collector.cleared > 0 {
-            self.collector.cleared -= 1;
             return Ok(());
         }
         // The objects held for the next collection stay in the tables of weak values until then.
-        self.collector.cleared = self.finalizers.len() - self.held;
+        let waiting = self.finalizers.len() - self.held;
+        self.take_out_waiting()
+            .map(|()| self.collector.cleared = waiting)
+    }
+
+    /// Takes a look for [`Heap::leave_weak_values`], if a table of weak values exists, and takes
+    /// out what it finds.
+    fn take_out_waiting(&mut self) -> Result<(), Error> {
         self.count_weak_list();
-        let weak_values = self.collector.weak.iter().any(|&table| {
-            self.tables
-                .get(table)
-                .is_ok_and(|table| matches!(table.mode(), Mode::Values | Mode::Both))
-        });
+        let weak_values = self
+            .collector
+            .weak
+            .iter()
+            .any(|&table| self.tables.get(table).is_ok_and(Table::has_weak_values));
         if self.closing || !weak_values {
             return Ok(());
         }
-        let batch = gather(
-            std::iter::once(object)
-                .chain(self.finalizers.iter().skip(self.held).copied())
-                .filter_map(Collectable::of),
-        );
-        batch
-            .and_then(|batch| {
-                let (analysis, traced) = self.analyze(&batch, 1);
-                let entries = traced.and_then(|()| self.resurrected_entries(&analysis));
-                self.unvisit(&analysis, false).and(entries)
-            })
-            .and_then(|entries| {
-                let mut done = Ok(());
-                for (table, key) in entries {
-                    done = done.and(self.table_set(table, key, Value::Nil));
-                }
-                done
-            })
+        let batch = self.finalizers.iter().skip(self.held).copied();
+        let (analysis, traced) = self.analyze(batch.filter_map(Collectable::of), 1);
+        let dropped = traced.and_then(|()| self.delete_resurrected(&analysis.entries));
+        let unvisited = self.unvisit(&analysis.entries, |entry| {
+            if entry.candidate { CANDIDATE } else { UNLISTED }
+        });
+        unvisited.and(dropped).and_then(|dropped| {
+            let mut released = Ok(());
+            for key in dropped {
+                released = released.and(self.release(key));
+            }
+            released
+        })
     }
 
-    /// Returns the table and the key of every entry of a table of weak values whose value is an
-    /// object `analysis` found that nothing outside reaches.
-    fn resurrected_entries(&self, analysis: &Analysis) -> Result<Vec<(Handle, Value)>, Error> {
-        let resurrected = |value: Value| {
-            Collectable::of(value)
-                .and_then(|object| self.entry_of(object))
-                .is_some_and(|position| analysis.entries[position].state != State::Survivor)
-        };
-        let live = self.live();
-        let mut entries = Vec::new();
-        let mut found = Ok(());
-        for &handle in &self.collector.weak {
-            self.count_look(Collectable::Table(handle));
-            let table = self
-                .tables
-                .get(handle)
-                .ok()
-                .filter(|table| matches!(table.mode(), Mode::Values | Mode::Both));
-            let keys = table
-                .into_iter()
-                .flat_map(|table| table.present(&live))
-                .filter(|&(_, value)| resurrected(value))
-                .map(|(key, _)| (handle, key));
-            found = found.and(push_all(&mut entries, keys));
-        }
-        found.map(|()| entries)
+    /// Deletes every entry of a table of weak values whose value is an object that has one of
+    /// `entries`, and that nothing outside them reaches. Returns the keys that the tables counted,
+    /// for the caller to release once the collector fields no longer name the entries.
+    fn delete_resurrected(&mut self, entries: &[Entry]) -> Result<Vec<Value>, Error> {
+        let list = mem::take(&mut self.collector.weak);
+        let dropped = self.delete_entries(&list, |heap, table, _, value| {
+            table.has_weak_values()
+                && Collectable::of(value)
+                    .and_then(|object| heap.entry_of(object))
+                    .is_some_and(|marker| entries[marker.position()].state != State::Survivor)
+        });
+        self.collector.weak = list;
+        dropped
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Returns a new table of `heap` that holds itself, so that only a collection frees it once its
+    /// other references are gone.
+    fn looped(heap: &mut Heap) -> Handle {
+        let table = heap.new_table(0, 0).unwrap();
+        heap.table_set(table, Value::Integer(0), Value::Table(table))
+            .unwrap();
+        table
+    }
+
+    #[test]
+    fn a_collection_takes_the_bytes_for_each_object_and_ephemeron_that_its_docs_say() {
+        assert_eq!(size_of::<Entry>(), 24);
+        assert_eq!(size_of::<Ephemeron>(), 32);
+    }
+
+    #[test]
+    fn a_marker_names_each_position_that_a_collector_field_can_hold() {
+        let last = usize::try_from(GARBAGE - 1 - FIRST_ENTRY).unwrap();
+        for (position, field) in [(0, FIRST_ENTRY), (1, FIRST_ENTRY + 1), (last, GARBAGE - 1)] {
+            let marker = Marker::at(position).unwrap();
+            assert_eq!((marker.0.get(), marker.position()), (field, position));
+            assert_eq!(Marker::of_field(field), Some(marker));
+        }
+        // None names the entry past the last, nor one past what 32 bits hold.
+        for position in [last + 1, u32::MAX as usize, usize::MAX] {
+            assert_eq!(Marker::at(position), None);
+        }
+        for field in [UNLISTED, CANDIDATE, GARBAGE, IDENTIFIED] {
+            assert_eq!(Marker::of_field(field), None);
+        }
+    }
+
+    #[test]
+    fn a_collection_s_list_at_most_doubles_and_ends_at_the_most_it_needs() {
+        // From 1,000 down by halves: the least of those past the 32 that a first list has at least.
+        let mut sizes = Vec::new();
+        let mut len = 0;
+        while len < 1_000 {
+            let size = list_size(len, 1_000);
+            assert!(size > len && size <= 1_000);
+            assert!(len < FIRST_ENTRIES || size <= 2 * len + 1);
+            sizes.push(size);
+            len = size;
+        }
+        assert_eq!(sizes, [62, 125, 250, 500, 1_000]);
+        // A few entries get their list at once.
+        assert_eq!(
+            [list_size(0, 1), list_size(0, 64), list_size(0, 66)],
+            [1, 64, 33]
+        );
+        // A list that needs more than its most, which only a bug makes, still grows.
+        assert_eq!(list_size(5, 5), 6);
+
+        let mut list = Vec::new();
+        for item in 0..200_usize {
+            push(&mut list, item, || 200).unwrap();
+        }
+        assert_eq!((list.len(), list.capacity()), (200, 200));
+        assert!(list.iter().copied().eq(0..200));
+    }
+
+    #[test]
+    fn a_list_of_candidates_without_room_takes_no_more_until_a_collection_has_looked() {
+        let mut heap = Heap::with_seed(0);
+        let tables = [(); 9].map(|()| looped(&mut heap));
+        // The limit leaves room for the list's first four entries, and none for the next four.
+        let limit = heap.bytes() + 4 * CANDIDATE_CHARGE;
+        heap.set_limits(crate::Limits::none().memory(limit));
+        for table in tables {
+            heap.release(Value::Table(table)).unwrap();
+        }
+        let listed = |heap: &Heap| tables.map(|table| heap.tables.collector(table).unwrap());
+        assert!(heap.collector.overflowed);
+        assert_eq!(heap.collector.candidates.len(), 4);
+        assert_eq!(listed(&heap), [1, 1, 1, 1, 0, 0, 0, 0, 0]);
+        // Room for it changes nothing now: the next collection looks at every object anyway.
+        heap.set_limits(crate::Limits::none());
+        let other = looped(&mut heap);
+        heap.release(Value::Table(other)).unwrap();
+        assert_eq!(heap.collector.candidates.len(), 4);
+        heap.record_collections();
+        assert_eq!(heap.collect(), Ok(true));
+        assert_eq!(
+            heap.collections()[0].freed,
+            tables
+                .into_iter()
+                .chain([other])
+                .map(Collectable::Table)
+                .collect::<Vec<_>>()
+        );
+        // From then on, decrements record candidates again.
+        assert!(!heap.collector.overflowed);
+        let last = looped(&mut heap);
+        heap.release(Value::Table(last)).unwrap();
+        assert_eq!(heap.collector.candidates, [Collectable::Table(last)]);
+    }
 
     #[test]
     fn a_candidate_entry_takes_no_more_than_its_charge() {

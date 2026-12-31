@@ -38,11 +38,14 @@ compact tree's builder fill, which refuses a source with `Error::OverBudget` bef
 pass it (M3.24), and the notes and fixes for Python's `elif`, `def`, and `:` at the end of a header,
 which the parser looks for only once it finds an error, and which leave the error's message as it
 is (M15.1), and `PythonName`, the table of the names that Python defines and Lunite doesn't, such as
-`len`, with a hint for each (M15.2);
+`len`, with a hint for each (M15.2), and `Error::OutOfMemory`, for a source whose memory the system
+refuses, and the counts of a compact tree's parts, from which the compiler bounds its own memory
+(M18.7);
 `lunite-bytecode`, which holds the instruction set, each instruction packed in a 32-bit word,
 and the function prototypes that hold the code (M2.1), and precompiled chunks in Lunite's own
 format, whose reader counts what it allocates against 64 bytes for each byte of the chunk, and the
-verifier, which the reader runs on every chunk (M3.12);
+verifier, which the reader runs on every chunk (M3.12) and which takes no memory for a second copy
+of the code (M18.7);
 `lunite-math`, which holds sine, cosine, tangent, their inverses, the exponential, the
 logarithms in every base, and float powers, each within one unit in the last place of the exact
 value and with the same bits on every target, from IEEE 754's exact operations only (M2.19);
@@ -130,7 +133,12 @@ operation whose work grows with its data: one for each 64 bytes that an operator
 or reads, and others for calls, compiling, loop collections, finalizers, and the naming of errors,
 with comparisons of lists and tuples that a task pauses in the middle of, and `NativeCall::spend`
 and `NativeCall::raw_equal`, with which a native function counts its work as an operator does
-(M18.6); `lunite-stdlib`, which holds the base library: every base function of Lua 5.5 but `dofile`
+(M18.6), and a memory limit that also counts the slots an arena keeps, and each buffer of more than
+1,024 bytes before an operation fills it, so that a state asks the system for at most 3 times its
+limit, with `Heap::reserve`, `NativeCall::holding`, and their like, with which a native function
+does the same, and an error wherever the system refuses memory whose size a script decides, after a
+loop collection and a second try (M18.7); `lunite-stdlib`, which holds the base library: every base
+function of Lua 5.5 but `dofile`
 and `loadfile`, which M3.9 built with `io`, with PUC-Rio's results and argument errors, `select` and
 `ipairs` counting from 0, and no argument converted between strings and numbers (M2.13), and `set`,
 built ahead of M3.15 (M2.14), which M3.15 moved to the `set` library, and `argument_error`, public
@@ -174,7 +182,8 @@ PUC-Rio's tracebacks, which count a work unit for each level they read and each 
 asks for the modules of script crates, after the host's modules and before `package`'s, by the owner
 of the code that calls it, `set_resolver`, a cache of those modules that no script reaches, and
 `host_modules`, the names of the modules a host added (M14.5), and a work unit for each byte in the
-functions that counted none, such as `print` and `error` (M18.6); `lunite`, which holds the
+functions that counted none, such as `print` and `error` (M18.6), and room under the memory limit
+for each of their buffers (M18.7); `lunite`, which holds the
 embedding API: the minimal API, `Lua`, whose states have the base, string, table, `list`, `tuple`,
 `set`, `math`, `utf8`, and `coroutine` libraries and the time functions of `os`, its options, output
 and warning sinks, and collection log, chunks of source text that `exec` runs and `eval` converts
@@ -219,7 +228,9 @@ chunk belong to a crate, and `Error::Packages`, `Error::PackagesInstalled`, and
 `Error::UnknownPackage`, with the hostile tests of a crate that tries to reach another's modules
 (M14.5), and `Lua::add_packages_for_tests`, which installs the graph for a state that runs a test of
 one crate, whose scripts see the crate as a dependent does, with its dev-dependencies (M15.8), and
-work units for the strings and collections that a Rust function gets from the state (M18.6);
+work units for the strings and collections that a Rust function gets from the state (M18.6), and
+room under the memory limit for what the API copies out of a state: the values of a conversion until
+it ends, the arguments of a Rust function until it returns, and the parts of an error (M18.7);
 `lunite-compiler`, which holds name resolution: each name as a local, an upvalue, a global, a
 constant, or the running function, function-wide locals with the reads that must check them,
 `global` and `nonlocal` declarations, upvalues in PUC-Rio's order, and self-recursion without an
@@ -233,7 +244,9 @@ instruction (M2.20), and a `JOIN` after each f-string field that another field f
 field is written when it is evaluated (M3.4), and the lines each function starts and ends on and the
 name of a running closure that `SELF` loads, which `debug.getinfo` gives (M3.11), and `resolve_with`
 and `compile_with`, whose `TopLevel::Globals` makes the names that a chunk's main function assigns
-globals, for the interactive prompt (M3.19); `lunite-cli`, which holds the `lunite` binary and its
+globals, for the interactive prompt (M3.19), and a bound of the memory that compiling a source
+takes, checked before it starts against what reading left of the source's budget (M18.7);
+`lunite-cli`, which holds the `lunite` binary and its
 `parse` command, which reports a file's syntax errors with the source line and carets and prints its
 lossless tree with `--tree` (M1.10), and its `run` command, which runs a script as PUC-Rio's `lua`
 runs one, with `arg` and `...` set the same way and warnings on with `-W`, with the conformance
@@ -352,8 +365,8 @@ script, a package outside the workspace whose tests CI doesn't run (M17.2). `exp
 holds the test on AI models: eight tasks with hidden checks, every answer of seven models, and
 tables of how often each was right and what it cost. M17.3 ran it in both syntaxes, in Python, and
 in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs also
-show it in LuaJIT, JavaScript, Ruby, and Perl. The next task is M18.7, which bounds the memory that
-a state's process takes.
+show it in LuaJIT, JavaScript, Ruby, and Perl. The next task is M18.8, which makes 200 nested calls
+fit in the stack that the documents promise.
 
 ## Read before working
 

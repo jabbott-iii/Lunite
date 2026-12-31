@@ -34,6 +34,7 @@
 //! fixed width is little-endian. Names of locals, upvalues, and the running closure are UTF-8.
 
 use std::fmt;
+use std::hint;
 use std::mem::size_of;
 use std::sync::Arc;
 
@@ -103,6 +104,10 @@ const HINT_BYTES: usize = 4;
 /// The bytes the allocator gives an [`Arc`] for its two counts, ahead of the slice it holds.
 const ARC_COUNTS: u64 = 16;
 
+/// How many bytes past the buffer it needs [`read_chunk`] asks the system for each time it asks, so
+/// that it doesn't ask for each small buffer.
+const STEP: u64 = 65_536;
+
 /// The byte a chunk writes for a hint's type: its place among [`HintType`]'s variants.
 const fn hint_byte(ty: HintType) -> u8 {
     match ty {
@@ -143,7 +148,8 @@ const fn hint_type(byte: u8) -> Option<HintType> {
 ///
 /// It writes any prototype, but [`read_chunk`] reads back only one that passes the
 /// [verifier](crate::verify) and whose prototypes nest at most [`MAX_NESTING`] levels, as every
-/// prototype the compiler makes does. It works from a list of its own instead of recursing.
+/// prototype the compiler makes does. It works from a list of its own instead of recursing, and
+/// counts the chunk's bytes before it writes them, so the vector has no spare room.
 ///
 /// # Examples
 ///
@@ -163,11 +169,28 @@ const fn hint_type(byte: u8) -> Option<HintType> {
 /// ```
 #[must_use]
 pub fn write_chunk(main: &Prototype, detail: Detail) -> Vec<u8> {
-    let mut out = Vec::new();
-    out.extend_from_slice(SIGNATURE);
-    out.push(FORMAT_VERSION);
+    let mut length = Length(0);
+    write(&mut length, main, detail);
+    let mut chunk = Vec::with_capacity(length.0);
+    write(&mut chunk, main, detail);
+    chunk
+}
+
+/// A place to write bytes that only counts them.
+struct Length(usize);
+
+impl Extend<u8> for Length {
+    fn extend<T: IntoIterator<Item = u8>>(&mut self, bytes: T) {
+        self.0 = self.0.saturating_add(bytes.into_iter().count());
+    }
+}
+
+/// Writes the chunk of `main` to `out`, as [`write_chunk`] describes it.
+fn write(out: &mut impl Extend<u8>, main: &Prototype, detail: Detail) {
+    out.extend(SIGNATURE.iter().copied());
+    out.extend([FORMAT_VERSION]);
     let name = |prototype| chunk_name(prototype, detail);
-    write_function(&mut out, main, &[], name(main), detail);
+    write_function(out, main, &[], name(main), detail);
     // Each entry is a prototype whose children are being written, its chunk's name as written,
     // and the index of the next child.
     let mut stack = vec![(main, name(main), 0)];
@@ -176,7 +199,7 @@ pub fn write_chunk(main: &Prototype, detail: Detail) -> Vec<u8> {
         match prototype.children.get(next) {
             Some(child) => {
                 top.2 += 1;
-                write_function(&mut out, child, parent, name(child), detail);
+                write_function(out, child, parent, name(child), detail);
                 stack.push((child, name(child), 0));
             }
             None => {
@@ -184,7 +207,6 @@ pub fn write_chunk(main: &Prototype, detail: Detail) -> Vec<u8> {
             }
         }
     }
-    out
 }
 
 /// Returns the chunk name that a chunk with `detail` writes for `prototype`: its own, or `=?` for a
@@ -199,7 +221,7 @@ fn chunk_name(prototype: &Prototype, detail: Detail) -> &[u8] {
 /// Writes every field of `prototype` but its children, down to their count, with `name` as its
 /// chunk's name, which a child whose name is its `parent`'s doesn't repeat.
 fn write_function(
-    out: &mut Vec<u8>,
+    out: &mut impl Extend<u8>,
     prototype: &Prototype,
     parent: &[u8],
     name: &[u8],
@@ -225,21 +247,21 @@ fn write_function(
     count(out, prototype.constants.len());
     for constant in &prototype.constants {
         match constant {
-            Constant::Nil => out.push(0),
-            Constant::Boolean(false) => out.push(1),
-            Constant::Boolean(true) => out.push(2),
+            Constant::Nil => out.extend([0]),
+            Constant::Boolean(false) => out.extend([1]),
+            Constant::Boolean(true) => out.extend([2]),
             Constant::Integer(value) => {
-                out.push(3);
+                out.extend([3]);
                 out.extend(value.to_le_bytes());
             }
             Constant::Float(value) => {
-                out.push(4);
+                out.extend([4]);
                 out.extend(value.to_bits().to_le_bytes());
             }
             Constant::String(bytes) => {
-                out.push(5);
+                out.extend([5]);
                 count(out, bytes.len());
-                out.extend_from_slice(bytes);
+                out.extend(bytes.iter().copied());
             }
         }
     }
@@ -257,16 +279,16 @@ fn write_function(
     }
     count(out, prototype.hints.len());
     for hint in &prototype.hints {
-        out.push(hint.register);
+        out.extend([hint.register]);
         number(out, u64::from(hint.start));
         number(out, u64::from(hint.end));
-        out.push(hint_byte(hint.ty));
+        out.extend([hint_byte(hint.ty)]);
     }
     count(out, prototype.children.len());
 }
 
 /// Writes the lines, the spans, the locals, the upvalue names, and the running name of `debug`.
-fn write_debug(out: &mut Vec<u8>, debug: &DebugInfo) {
+fn write_debug(out: &mut impl Extend<u8>, debug: &DebugInfo) {
     count(out, debug.lines.len());
     let mut previous = 0;
     for &line in &debug.lines {
@@ -283,15 +305,15 @@ fn write_debug(out: &mut Vec<u8>, debug: &DebugInfo) {
     count(out, debug.locals.len());
     for local in &debug.locals {
         count(out, local.name.len());
-        out.extend_from_slice(local.name.as_bytes());
-        out.push(local.register);
+        out.extend(local.name.bytes());
+        out.extend([local.register]);
         number(out, u64::from(local.start));
         number(out, u64::from(local.end));
     }
     count(out, debug.upvalue_names.len());
     for name in &debug.upvalue_names {
         count(out, name.len());
-        out.extend_from_slice(name.as_bytes());
+        out.extend(name.bytes());
     }
     match &debug.running_name {
         None => number(out, 0),
@@ -300,31 +322,31 @@ fn write_debug(out: &mut Vec<u8>, debug: &DebugInfo) {
 }
 
 /// Writes `value` as an unsigned LEB128 number.
-fn number(out: &mut Vec<u8>, mut value: u64) {
+fn number(out: &mut impl Extend<u8>, mut value: u64) {
     while value >= 0x80 {
         // The low seven bits, with the top bit set because more bytes follow.
-        out.push(value.to_le_bytes()[0] | 0x80);
+        out.extend([value.to_le_bytes()[0] | 0x80]);
         value >>= 7;
     }
-    out.push(value.to_le_bytes()[0]);
+    out.extend([value.to_le_bytes()[0]]);
 }
 
 /// Writes a count or a length.
-fn count(out: &mut Vec<u8>, count: usize) {
+fn count(out: &mut impl Extend<u8>, count: usize) {
     number(out, u64::try_from(count).unwrap_or(u64::MAX));
 }
 
 /// Writes `bytes` after its length plus 1, which leaves 0 to mean "none" or "the parent's".
-fn bytes_plus_one(out: &mut Vec<u8>, bytes: &[u8]) {
+fn bytes_plus_one(out: &mut impl Extend<u8>, bytes: &[u8]) {
     number(
         out,
         u64::try_from(bytes.len()).map_or(u64::MAX, |len| len.saturating_add(1)),
     );
-    out.extend_from_slice(bytes);
+    out.extend(bytes.iter().copied());
 }
 
 /// Writes `to - from` as a zigzag number: 0, -1, 1, -2, ... as 0, 1, 2, 3, ...
-fn difference(out: &mut Vec<u8>, from: u32, to: u32) {
+fn difference(out: &mut impl Extend<u8>, from: u32, to: u32) {
     let difference = i64::from(to) - i64::from(from);
     number(
         out,
@@ -349,7 +371,8 @@ fn difference(out: &mut Vec<u8>, from: u32, to: u32) {
 /// than its length can hold; [`ChunkError::Malformed`] when a byte holds a value the format
 /// doesn't allow, or bytes follow the main prototype; [`ChunkError::TooDeep`] when prototypes nest
 /// past [`MAX_NESTING`]; [`ChunkError::OverBudget`] when reading it would allocate more than
-/// `memory` bytes; and [`ChunkError::Invalid`] when the verifier finds a rule broken.
+/// `memory` bytes; [`ChunkError::OutOfMemory`] when the system can't give the memory; and
+/// [`ChunkError::Invalid`] when the verifier finds a rule broken.
 ///
 /// # Examples
 ///
@@ -375,6 +398,7 @@ pub fn read_chunk(chunk: &[u8], memory: u64) -> Result<Prototype, ChunkError> {
             .unwrap_or(u64::MAX)
             .saturating_mul(MEMORY_PER_BYTE),
         memory,
+        asked: 0,
     };
     let version = reader.byte()?;
     if version != FORMAT_VERSION {
@@ -416,6 +440,8 @@ pub enum ChunkError {
         /// The bytes the caller gave.
         budget: u64,
     },
+    /// The system refused the memory that reading the chunk takes.
+    OutOfMemory,
     /// The verifier found a rule broken.
     Invalid(VerifyError),
 }
@@ -437,6 +463,7 @@ impl fmt::Display for ChunkError {
                 f,
                 "reading the chunk would take more than {budget} bytes of memory"
             ),
+            Self::OutOfMemory => f.write_str("not enough memory"),
             Self::Invalid(error) => error.fmt(f),
         }
     }
@@ -506,6 +533,8 @@ struct Reader<'a> {
     cap: u64,
     /// The bytes the caller gave.
     memory: u64,
+    /// How many bytes may be allocated in all before the reader asks the system for more.
+    asked: u64,
 }
 
 impl<'a> Reader<'a> {
@@ -768,21 +797,38 @@ impl<'a> Reader<'a> {
     }
 
     /// Counts `bytes` more allocated, refusing them past [`MEMORY_PER_BYTE`] bytes for each byte of
-    /// the chunk, which only counts that claim more than the chunk holds pass, or past the memory
-    /// the caller gave.
+    /// the chunk, which only counts that claim more than the chunk holds pass, past the memory the
+    /// caller gave, or when the system can't give them.
     fn spend(&mut self, bytes: u64) -> Result<(), ChunkError> {
         let spent = self.spent.saturating_add(bytes);
         if spent > self.cap {
-            Err(ChunkError::Truncated)
-        } else if spent > self.memory {
-            Err(ChunkError::OverBudget {
-                budget: self.memory,
-            })
-        } else {
-            self.spent = spent;
-            Ok(())
+            return Err(ChunkError::Truncated);
         }
+        if spent > self.memory {
+            return Err(ChunkError::OverBudget {
+                budget: self.memory,
+            });
+        }
+        if spent > self.asked {
+            let ahead = bytes.saturating_add(STEP);
+            if !system_has(ahead) {
+                return Err(ChunkError::OutOfMemory);
+            }
+            self.asked = self.spent.saturating_add(ahead);
+        }
+        self.spent = spent;
+        Ok(())
     }
+}
+
+/// Returns whether the system has `bytes` for the buffers that the reader is about to fill, which
+/// can't say themselves that it refused them: it asks for all of them at once, and gives them back.
+fn system_has(bytes: u64) -> bool {
+    let mut whole: Vec<u8> = Vec::new();
+    let asked = whole.try_reserve_exact(usize::try_from(bytes).unwrap_or(usize::MAX));
+    // The compiler may leave out an allocation that nothing looks at.
+    hint::black_box(&whole);
+    asked.is_ok()
 }
 
 /// Returns the error for `problem` at the byte `offset`.
@@ -811,6 +857,7 @@ mod tests {
             spent: 0,
             cap: u64::try_from(chunk.len()).unwrap() * MEMORY_PER_BYTE,
             memory: u64::MAX,
+            asked: 0,
         }
     }
 
@@ -928,5 +975,21 @@ mod tests {
         // It stopped at the fourth level's count of children: each level takes 21 bytes.
         assert_eq!(reader.at, SIGNATURE.len() + 1 + 4 * 21);
         assert_eq!(read_chunk(&chunk, u64::MAX), Err(ChunkError::Truncated));
+    }
+
+    #[test]
+    fn asks_the_system_once_for_many_small_buffers_and_again_for_a_large_one() {
+        let mut reader = reader(&[]);
+        reader.cap = u64::MAX;
+        assert_eq!(reader.spend(100), Ok(()));
+        assert_eq!((reader.spent, reader.asked), (100, 100 + STEP));
+        assert_eq!(reader.spend(STEP), Ok(()));
+        assert_eq!((reader.spent, reader.asked), (100 + STEP, 100 + STEP));
+        assert_eq!(reader.spend(1), Ok(()));
+        let asked = 101 + 2 * STEP;
+        assert_eq!((reader.spent, reader.asked), (101 + STEP, asked));
+        // No system has this many bytes.
+        assert_eq!(reader.spend(u64::MAX / 2), Err(ChunkError::OutOfMemory));
+        assert_eq!((reader.spent, reader.asked), (101 + STEP, asked));
     }
 }

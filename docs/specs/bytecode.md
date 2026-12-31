@@ -471,6 +471,9 @@ A difference is a signed number written zigzag (0, -1, 1, -2, ... as 0, 1, 2, 3,
 lines and spans of nearby code take a byte or two each. Every number of a fixed width is
 little-endian on every platform.
 
+Since M18.7, `write_chunk` counts the bytes of a chunk before it writes them, so the buffer that it
+returns has no spare room.
+
 A stripped chunk, which `string.dump(f, true)` writes, keeps what PUC-Rio Lua 5.5.1's stripped
 chunk keeps: its name is `=?`, and it holds no lines, spans, locals, upvalue names, or running
 name, but it keeps `line_defined` and `last_line_defined`. Each word of a stripped function's code
@@ -485,6 +488,9 @@ The reader treats every byte as hostile:
   each byte of the chunk, `MEMORY_PER_BYTE`, and stops with `Truncated` past it, which bounds what
   any chunk can make it allocate (invariant 4). It counts against the memory its caller gives too,
   and stops with `OverBudget` past that, which the VM turns into its memory limit's error.
+- Since M18.7, it asks the system for each buffer before it makes it, with 64 KB more, so that it
+  asks once for many small ones, and stops with `OutOfMemory` when the system refuses. The verifier
+  decodes each word where the chunk holds it, and takes no memory for a second copy of the code.
 - Prototypes nest at most 200 levels, `MAX_NESTING`, past which a chunk is `TooDeep`, because the
   reader, and cloning, comparing, and dropping a prototype, recurse once for each level.
 - A number that doesn't fit in 64 bits, a value too large for its field, a flag, a kind of
@@ -575,7 +581,8 @@ catches (ADR-0051, ADR-0073). The JIT must check them where the VM does.
   chunk that uses every field, and that counts claiming far more than a chunk holds stop at its
   64 bytes for each byte; `crates/bytecode/tests/chunk.rs` checks that 24 bytes for each byte read
   a chunk of 10,000 `nil` constants, the densest a chunk holds, and the `OverBudget` refusal at
-  every budget under what a chunk that uses every field needs.
+  every budget under what a chunk that uses every field needs. Since M18.7, a unit test checks when
+  the reader asks the system, and that a buffer larger than any system has is `OutOfMemory`.
 - Invariant 5: `crates/bytecode/tests/instruction.rs` pins the word of one instruction of each
   opcode, and a property test decodes 20,000 words generated from seed 0, each to an instruction
   that encodes back to it or to the error its bytes call for. `crates/bytecode/tests/spec.rs` reads

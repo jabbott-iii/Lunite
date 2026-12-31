@@ -6,15 +6,17 @@
 use std::any::{Any, TypeId};
 use std::cell::{Ref as Borrowed, RefCell, RefMut};
 use std::collections::BTreeMap;
+use std::convert::identity;
 use std::fmt;
 use std::rc::Rc;
 
-use lunite_vm::{Arenas, Event};
+use lunite_vm::{Arenas, Event, Lossy};
 
+use crate::copies::charge;
 use crate::error::Fault;
 use crate::function::{Raw, create_raw, raw};
 use crate::handle::Ref;
-use crate::multi::owned;
+use crate::multi::results;
 use crate::state::{State, create_table, within};
 use crate::{
     Context, Error, FromLua, FromLuaMulti, Function, IntoLua, IntoLuaMulti, Table, Type, TypeInfo,
@@ -410,20 +412,35 @@ impl<T: UserData> NewIndex<T> {
         match (setter, &self.fallback) {
             (Some(setter), _) => setter(cx, &data, value),
             (None, Some(fallback)) => fallback.call(cx, (userdata, key, value)),
-            (None, None) => Err(Error::runtime(match &key {
-                Value::String(name) => format!(
-                    "{} has no field '{}' to set",
-                    T::NAME,
-                    String::from_utf8_lossy(name)
-                ),
-                other => format!(
-                    "{} has no field to set at a {} key",
-                    T::NAME,
-                    other.type_name()
-                ),
-            })),
+            (None, None) => Err(no_field_to_set(cx, T::NAME, &key)),
         }
     }
+}
+
+/// Returns the error of an assignment to a userdata of the type `name` at `key`, which names no
+/// field with a setter, or the error of a message that has no room, since a script decides how long
+/// a key is.
+fn no_field_to_set(cx: &mut Context<'_>, name: &str, key: &Value) -> Error {
+    let message = within(cx, |_, access| {
+        let heap = access.heap();
+        match key {
+            Value::String(field) => heap.text(&format_args!(
+                "{name} has no field '{}' to set",
+                Lossy(field)
+            )),
+            other => {
+                let key = other.type_name();
+                heap.text(&format_args!("{name} has no field to set at a {key} key"))
+            }
+        }
+        // The error holds the message twice.
+        .and_then(|message| {
+            heap.make_room_in_parts(charge(message.len(), 1))
+                .map(|()| message)
+        })
+        .map_err(Fault::Vm)
+    });
+    message.map_or_else(identity, Error::runtime)
 }
 
 /// A userdata in a state: a host's Rust value of a [`UserData`] type, which
@@ -509,21 +526,20 @@ impl UserDataRef {
     /// # Errors
     ///
     /// Returns [`Error::StateDropped`] or [`Error::WrongState`] when the userdata isn't of `lua`'s
-    /// state, and [`Error::FromLua`] when `V` can't hold the value.
+    /// state, [`Error::FromLua`] when `V` can't hold the value, [`Error::Limit`] when the copy of
+    /// the value has no room under the memory limit, and [`Error::Memory`] when the system refuses
+    /// it.
     pub fn user_value<S: State, V: FromLua>(&self, lua: &mut S, n: u16) -> Result<V, Error> {
         within(lua, |shared, access| {
             let heap = access.heap();
-            self.reference
-                .handle_in(shared)
-                .and_then(|userdata| {
-                    heap.user_value(userdata, n)
-                        .map(|value| value.unwrap_or(lunite_vm::Value::Nil))
-                        .and_then(|value| heap.increment(value).map(|()| value))
-                        .map_err(Fault::Vm)
-                })
-                .and_then(|value| owned(shared, access, value))
+            self.reference.handle_in(shared).and_then(|userdata| {
+                heap.user_value(userdata, n)
+                    .map(|value| value.unwrap_or(lunite_vm::Value::Nil))
+                    .and_then(|value| heap.increment(value).map(|()| value))
+                    .map_err(Fault::Vm)
+            })
         })
-        .and_then(|value| V::from_lua(value, lua))
+        .and_then(|value| results(lua, vec![value]))
     }
 
     /// Sets the userdata's user value `n`, counted from 0, to `value`, and returns `true`, or

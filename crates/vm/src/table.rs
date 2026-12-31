@@ -151,6 +151,12 @@ pub(crate) const fn collectable(value: Value) -> bool {
     )
 }
 
+/// Returns whether `value` names an object of any kind, a string or a tuple included, so that
+/// whoever lets go of a counted reference to it has something to release.
+const fn names_object(value: Value) -> bool {
+    collectable(value) || matches!(value, Value::String(_) | Value::Tuple(_))
+}
+
 /// What a store changed in the references a table holds, for the heap to settle.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Stored {
@@ -506,6 +512,11 @@ impl Table {
         self.meta.map_or(Mode::Strong, |meta| meta.mode)
     }
 
+    /// Returns whether the table holds the objects among its values weakly.
+    pub(crate) fn has_weak_values(&self) -> bool {
+        matches!(self.mode(), Mode::Values | Mode::Both)
+    }
+
     /// Gives the table `meta` as its metatable and weak mode, and returns the ones it had. The
     /// caller counts the references to the metatables, and calls [`Table::reweigh`] first when
     /// the mode changes.
@@ -515,7 +526,7 @@ impl Table {
 
     /// Returns whether the entry of `key` and `value` is dead: a weak key or a weak value of it
     /// names an object that `live` says has been freed. Without `live`, no entry is dead.
-    fn is_dead(&self, key: Value, value: Value, live: Option<&Live<'_>>) -> bool {
+    pub(crate) fn is_dead(&self, key: Value, value: Value, live: Option<&Live<'_>>) -> bool {
         let mode = self.mode();
         live.is_some_and(|live| {
             (!mode.counts_key(key) && !live.holds(key))
@@ -547,47 +558,64 @@ impl Table {
 
     /// Deletes every dead entry, as PUC-Rio's collector clears an entry of a weak table whose
     /// object it collected, and puts the counted references those entries held in `cx.dropped`.
-    /// A deleted entry's node keeps its key, as any deleted entry's does. Looking through the
-    /// table counts one work unit for each 64 bytes of its parts.
+    /// Looking through the table counts one work unit for each 64 bytes of its parts.
     ///
     /// # Errors
     ///
     /// Returns [`Error::OutOfMemory`] when `cx.dropped` can't grow, and changes nothing then.
-    pub(crate) fn remove_dead(&mut self, cx: &mut Context<'_>) -> Result<(), Error> {
+    fn remove_dead(&mut self, cx: &mut Context<'_>) -> Result<(), Error> {
         cx.work.add_charge(self.parts_charge());
-        let mode = self.mode();
-        let end = self.array.len() + self.hash.nodes.len();
-        let is_dead = |table: &Self, cx: &Context<'_>, position| {
-            let (key, value) = table.entry(position);
-            value != Value::Nil && table.is_dead(key, value, cx.live.as_ref())
-        };
-        let dead = (0..end)
-            .filter(|&position| is_dead(self, cx, position))
-            .count();
+        let live = cx.live;
+        let dead = |table: &Self, key, value| table.is_dead(key, value, live.as_ref());
         cx.dropped
-            .try_reserve(dead * 2)
+            .try_reserve_exact(self.held_in(dead))
             .map_err(Error::from)
-            .map(|()| {
-                for position in 0..end {
-                    if !is_dead(self, cx, position) {
-                        continue;
-                    }
-                    let (key, value) = self.entry(position);
-                    match position.checked_sub(self.array.len()) {
-                        None => self.array[position] = Value::Nil,
-                        Some(index) => self.hash.nodes[index].value = Value::Nil,
-                    }
-                    self.entries -= 1;
-                    // A dead object's handle holds no count, so only the live part of the entry
-                    // is released, and only if the table counted it.
-                    if mode.counts_key(key) {
-                        cx.dropped.push(key);
-                    }
-                    if mode.counts_value(value) {
-                        cx.dropped.push(value);
-                    }
+            .map(|()| self.delete(dead, &mut cx.dropped))
+    }
+
+    /// Returns the objects that the entry of `key` and `value` holds counted references to. The
+    /// handle of a freed object holds no count, so for a dead entry this is its live part, if the
+    /// table counts that one.
+    fn held_by(&self, key: Value, value: Value) -> impl Iterator<Item = Value> + use<> {
+        let mode = self.mode();
+        [
+            (key, mode.counts_key(key)),
+            (value, mode.counts_value(value)),
+        ]
+        .into_iter()
+        .filter_map(|(part, counted)| (counted && names_object(part)).then_some(part))
+    }
+
+    /// Returns the number of references that [`Table::delete`] adds to a list for the entries that
+    /// `picked` picks.
+    pub(crate) fn held_in(&self, picked: impl Fn(&Self, Value, Value) -> bool) -> usize {
+        (0..self.positions())
+            .map(|position| self.entry(position))
+            .filter(|&(key, value)| value != Value::Nil && picked(self, key, value))
+            .map(|(key, value)| self.held_by(key, value).count())
+            .sum()
+    }
+
+    /// Deletes each entry that `picked` picks, and adds the counted references it held to
+    /// `dropped`, for the heap to release. A deleted entry's node keeps its key, as any deleted
+    /// entry's does. The caller has made room in `dropped` for the number of references that
+    /// [`Table::held_in`] gives, so that this doesn't allocate.
+    pub(crate) fn delete(
+        &mut self,
+        picked: impl Fn(&Self, Value, Value) -> bool,
+        dropped: &mut Vec<Value>,
+    ) {
+        for position in 0..self.positions() {
+            let (key, value) = self.entry(position);
+            if value != Value::Nil && picked(self, key, value) {
+                dropped.extend(self.held_by(key, value));
+                match position.checked_sub(self.array.len()) {
+                    None => self.array[position] = Value::Nil,
+                    Some(index) => self.hash.nodes[index].value = Value::Nil,
                 }
-            })
+                self.entries -= 1;
+            }
+        }
     }
 
     /// Returns the references that a change of the table's weak mode from its own to `to` makes
@@ -678,7 +706,7 @@ impl Table {
     /// ones. A table with weak keys and strong values is an ephemeron table, whose value of an
     /// object key the collector takes as referenced by the key instead (see
     /// [`Table::ephemerons`]), so those values are left out here.
-    pub(crate) fn edges(&self) -> impl Iterator<Item = Value> + Clone + '_ {
+    pub(crate) fn edges(&self) -> impl Iterator<Item = Value> + '_ {
         let mode = self.mode();
         let metatable = self.meta.map(|meta| Value::Table(meta.table));
         let array = self
@@ -702,14 +730,18 @@ impl Table {
 
     /// Returns the entries of an ephemeron table whose key is an object, as pairs of the key and
     /// the value, which the loop collector takes as referenced by the key, not by the table
-    /// (§2.5.4 of the Lua 5.5 manual). A table of any other mode has none. An entry whose key was
-    /// freed stays until the table removes it; its key matches no live object.
-    pub(crate) fn ephemerons(&self) -> impl Iterator<Item = (Value, Value)> + Clone + '_ {
-        let ephemeral = self.mode() == Mode::Keys;
-        self.hash
-            .nodes
+    /// (§2.5.4 of the Lua 5.5 manual). A table of any other mode has none, and isn't looked
+    /// through. An entry whose key was freed stays until the table removes it; its key matches no
+    /// live object.
+    pub(crate) fn ephemerons(&self) -> impl Iterator<Item = (Value, Value)> + '_ {
+        let nodes = if self.mode() == Mode::Keys {
+            self.hash.nodes.as_slice()
+        } else {
+            &[]
+        };
+        nodes
             .iter()
-            .filter(move |node| ephemeral && node.value != Value::Nil && collectable(node.key))
+            .filter(|node| node.value != Value::Nil && collectable(node.key))
             .map(|node| (node.key, node.value))
     }
 
@@ -1149,9 +1181,9 @@ impl Table {
     }
 }
 
-/// Returns the `len` values `values` yields in a vector that reserves exactly that many, so that a
+/// Returns the `len` items `values` yields in a vector that reserves exactly that many, so that a
 /// refused allocation is an error instead of an abort.
-fn gather(values: impl Iterator<Item = Value>, len: usize) -> Result<Vec<Value>, Error> {
+pub(crate) fn gather<T>(values: impl Iterator<Item = T>, len: usize) -> Result<Vec<T>, Error> {
     let mut list = Vec::new();
     list.try_reserve_exact(len).map_err(Error::from).map(|()| {
         list.extend(values);

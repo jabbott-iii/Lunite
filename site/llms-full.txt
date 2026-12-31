@@ -45,7 +45,7 @@ Choose it when a Rust program has to run scripts, above all ones that an AI agen
 
 - **It computes slowly.** [15 programs](https://lunite-lang.org/#benchmarks) take about 4 times as long as in Python, and 7 times as long as in Lua.
 - **It isn’t finished.** The syntax will change before the first release, and today’s scripts will then stop running.
-- **It can’t hold hostile scripts yet.** The limits don’t count all memory and stack use.
+- **It can’t hold hostile scripts yet.** The limits don’t cover all use of the stack, the memory of calls in progress.
 - **AI models know other languages better.** In a test, seven models [made fewer mistakes](https://lunite-lang.org/#accuracy) in all of them, and each did its tasks [for less in Python](https://lunite-lang.org/#agents).
 - **It has few libraries and tools.** There is no JSON or network library, and no type checker or debugger yet.
 
@@ -462,7 +462,7 @@ Every number, and how it was measured
 
 - To try it out: **Yes.** Run scripts, type at a prompt, or embed it in an experiment.
 - For code you want to keep: **Not yet.** The syntax will change before the first release, and scripts in today’s syntax will then stop running.
-- For scripts you don’t trust: **Not yet.** The limits don’t count all memory and stack use yet, and the security review is still to come.
+- For scripts you don’t trust: **Not yet.** The limits don’t cover all use of the stack yet, and the security review is still to come.
 - Where speed matters: **Not yet.** The interpreter is several times slower than Python’s.
 
 ### Works today
@@ -580,8 +580,8 @@ crates.io only reserve their names, so take Lunite from its repository.
 ## Can Lunite run code that I don't trust?
 
 Not yet. An embedded script gets no files and no shell until its host grants them, and it has limits
-on its memory, its instructions, and its source. But the limits don't count all memory and stack use
-yet, and the security review is still to come.
+on its memory, its instructions, and its source. But the limits don't cover all use of the stack
+(the memory of calls in progress) yet, and the security review is still to come.
 
 ## How fast is Lunite?
 

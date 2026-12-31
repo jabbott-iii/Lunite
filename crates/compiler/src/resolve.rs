@@ -32,6 +32,7 @@ use lunite_syntax::{CompactTree, Lexed, Near, Span, Token};
 use lunite_bytecode::Constant;
 
 use crate::TopLevel;
+use crate::budget::{self, Budget};
 use crate::error::{Error, ErrorKind};
 use crate::fold;
 use crate::resolution::{
@@ -47,13 +48,15 @@ const MAX_UPVALUES: usize = 255;
 
 /// Resolves every name of the chunk whose source is `source`, whose tokens are `lexed`, and whose
 /// compact tree is `tree`, with `top_level` saying what the names its main function assigns become.
+/// It takes from `budget` what its lists hold that the tree's parts don't bound.
 pub(crate) fn resolve(
     source: &[u8],
     lexed: &Lexed,
     tree: &CompactTree,
     top_level: TopLevel,
+    budget: &mut Budget,
 ) -> Result<Resolution, Error> {
-    let mut resolver = Resolver::new(source, lexed, tree, top_level);
+    let mut resolver = Resolver::new(source, lexed, tree, top_level, budget);
     let walked = resolver.walk();
     resolver.finish(walked)
 }
@@ -309,10 +312,18 @@ struct Resolver<'t> {
     defining: HashMap<FunctionId, VarId>,
     /// The value of each `<const>` local whose value is a constant.
     constants: HashMap<VarId, Constant>,
+    /// What the budget leaves for compiling the source.
+    budget: &'t mut Budget,
 }
 
 impl<'t> Resolver<'t> {
-    fn new(source: &'t [u8], lexed: &'t Lexed, tree: &'t CompactTree, top_level: TopLevel) -> Self {
+    fn new(
+        source: &'t [u8],
+        lexed: &'t Lexed,
+        tree: &'t CompactTree,
+        top_level: TopLevel,
+        budget: &'t mut Budget,
+    ) -> Self {
         let env = Variable {
             name: Box::from(&b"_ENV"[..]),
             kind: VariableKind::Environment,
@@ -361,6 +372,7 @@ impl<'t> Resolver<'t> {
             pending: Vec::new(),
             defining: HashMap::new(),
             constants: HashMap::new(),
+            budget,
         }
     }
 
@@ -404,7 +416,7 @@ impl<'t> Resolver<'t> {
             Task::EndIf => self.end_if(),
             Task::Target { name, span, value } => return self.target(name, span, value),
             Task::FinishAssign { base } => self.finish_assign(base),
-            Task::DeclareLocals { names, values } => self.declare_locals(names, values),
+            Task::DeclareLocals { names, values } => return self.declare_locals(names, values),
             Task::Function { id, line, method } => self.enter_function(id, line, method),
             Task::LeaveFunction { checkpoint } => {
                 self.assigned.restore(checkpoint);
@@ -771,7 +783,7 @@ impl<'t> Resolver<'t> {
 
     /// Declares the names of a `local` declaration, whose values have been walked. They come into
     /// scope after it.
-    fn declare_locals(&mut self, names: &[AttName], values: &[ExprId]) {
+    fn declare_locals(&mut self, names: &[AttName], values: &[ExprId]) -> Result<(), Error> {
         let (last, rest) = names
             .split_last()
             .expect("a `local` declaration has a name, which the compact tree checks");
@@ -784,7 +796,7 @@ impl<'t> Resolver<'t> {
             Some(&value)
                 if rest.len() + 1 == values.len() && last.attrib == Some(Attrib::Const) =>
             {
-                self.constant(value).map(|constant| (value, constant))
+                self.constant(value)?.map(|constant| (value, constant))
             }
             _ => None,
         };
@@ -797,6 +809,7 @@ impl<'t> Resolver<'t> {
                 self.declare(last.name, VariableKind::Local(last.attrib));
             }
         }
+        Ok(())
     }
 
     /// Walks a `global` declaration of names, which assigns them if it has values.
@@ -978,13 +991,22 @@ impl<'t> Resolver<'t> {
 
     /// Returns the constant that `expr` folds to, as PUC-Rio's `luaK_exp2const` accepts one once
     /// its parser has folded the expression, or `None` if it isn't one. A name in it is a
-    /// constant when it names a `<const>` local whose value is one.
-    fn constant(&mut self, expr: ExprId) -> Option<Constant> {
+    /// constant when it names a `<const>` local whose value is one, and the budget must leave room
+    /// for a copy of that value.
+    fn constant(&mut self, expr: ExprId) -> Result<Option<Constant>, Error> {
         let tree = self.tree;
-        fold::evaluate(tree, expr, |name| match self.lookup(name, true) {
-            Found::Var(var) => self.constants.get(&var).cloned(),
-            Found::Global { .. } => None,
-        })
+        let mut room = Ok(());
+        let value = fold::evaluate(tree, expr, |name| {
+            let Found::Var(var) = self.lookup(name, true) else {
+                return None;
+            };
+            let value = self.constants.get(&var)?;
+            if let (Ok(()), Constant::String(text)) = (&room, value) {
+                room = self.budget.take(budget::each(text.len(), 1));
+            }
+            room.is_ok().then(|| value.clone())
+        });
+        room.map(|()| value)
     }
 
     // Names.
@@ -1326,6 +1348,10 @@ impl<'t> Resolver<'t> {
         check: bool,
     ) -> Result<Binding, Error> {
         if let VariableKind::Constant(_) = self.variables[var.index()].kind {
+            if let Some(Constant::String(text)) = self.constants.get(&var) {
+                let copies = budget::each(text.len(), budget::CONSTANT_COPIES);
+                self.budget.take(copies)?;
+            }
             return Ok(Binding::Constant(var));
         }
         let owner = self.var_data[var.index()].owner;
@@ -1392,6 +1418,8 @@ impl<'t> Resolver<'t> {
                     else {
                         return Err(self.too_many_upvalues(function, at));
                     };
+                    let name = budget::each(self.variables[var.index()].name.len(), 1);
+                    self.budget.take(budget::UPVALUE.saturating_add(name))?;
                     data.scope.upvalues.push(Upvalue { var, source });
                     data.keys.insert(key, next);
                     self.variables[var.index()].captured |= source == UpvalueSource::Local;

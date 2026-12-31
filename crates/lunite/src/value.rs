@@ -5,7 +5,7 @@
 
 use std::rc::Rc;
 
-use lunite_vm::{Arenas, Heap};
+use lunite_vm::{Arenas, Handle, Heap};
 
 use crate::error::Fault;
 use crate::handle::Ref;
@@ -78,8 +78,8 @@ impl Value {
     }
 
     /// Returns the VM's `value`, a counted reference that the caller owned, as a [`Value`]: a
-    /// string's bytes copied, and the string released; any other object as a handle that takes the
-    /// reference over.
+    /// string's bytes copied, once the copy has room, and the string released either way; any other
+    /// object as a handle that takes the reference over.
     pub(crate) fn from_owned(
         shared: &Rc<Shared>,
         heap: &mut Heap,
@@ -91,10 +91,10 @@ impl Value {
             Vm::Boolean(boolean) => Ok(Self::Boolean(boolean)),
             Vm::Integer(integer) => Ok(Self::Integer(integer)),
             Vm::Float(float) => Ok(Self::Float(float)),
-            Vm::String(string) => heap
-                .string_bytes(string)
-                .map(<[u8]>::to_vec)
-                .and_then(|bytes| heap.release(value).map(|()| Self::String(bytes))),
+            Vm::String(string) => {
+                let bytes = copy_of(heap, string);
+                heap.release(value).and(bytes).map(Self::String)
+            }
             Vm::Table(table) => Ok(Self::Table(Table(handle(table, Vm::Table)))),
             Vm::Function(function) => Ok(Self::Function(Function(handle(function, Vm::Function)))),
             Vm::Native(native) => Ok(Self::Function(Function(handle(native, Vm::Native)))),
@@ -146,6 +146,17 @@ impl Value {
     }
 }
 
+/// Returns a copy of the bytes of `string`, once the memory limit and the system have room for it.
+fn copy_of(heap: &mut Heap, string: Handle) -> Result<Vec<u8>, ErrorKind> {
+    let mut copy = Vec::new();
+    heap.string_bytes(string)
+        .map(<[u8]>::len)
+        .and_then(|len| heap.reserve_exact(&mut copy, len, 1))
+        .and_then(|()| heap.string_bytes(string))
+        .map(|bytes| copy.extend_from_slice(bytes))
+        .map(|()| copy)
+}
+
 /// A Rust type that a Lua value converts into, as [`Chunk::eval`](crate::Chunk::eval) converts a
 /// chunk's result and a Rust function converts its arguments.
 ///
@@ -177,7 +188,10 @@ pub trait FromLua: TypeInfo + Sized {
     /// # Errors
     ///
     /// Returns [`Error::FromLua`] when the Rust type can't hold a value of `value`'s type, or, for
-    /// a `String`, when the string's bytes aren't valid UTF-8.
+    /// a `String`, when the string's bytes aren't valid UTF-8. A collection also returns
+    /// [`Error::Limit`] when the copies of its items have no room under the memory limit, or their
+    /// work would pass the instruction limit of a Rust function's call, and [`Error::Memory`] when
+    /// the system refuses them.
     fn from_lua<S: State>(value: Value, lua: &mut S) -> Result<Self, Error>;
 }
 

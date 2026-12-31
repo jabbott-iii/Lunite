@@ -39,7 +39,7 @@ use crate::function::Cell;
 use crate::meter;
 use crate::stack::{MAX_SLOTS, Stack};
 use crate::work::{byte_units, value_units};
-use crate::{Arenas, Clock, Error, Handle, Heap, Object, Value};
+use crate::{Arenas, Clock, Error, Handle, Heap, Value};
 
 use debug::{Hook, NativeLevel};
 use metamethods::Finish;
@@ -70,6 +70,9 @@ const PROTECTION_CHARGE: u64 = 48;
 /// The bytes each entry of the list of native functions' calls in progress counts: a slot, the
 /// function, and how it was called (ADR-0072).
 const NATIVE_CHARGE: u64 = 24;
+
+/// The bytes that a value in a list outside the heap takes: the size of a [`Value`].
+const VALUE_BYTES: u64 = 16;
 
 /// A state that runs Lunite's bytecode: a [`Heap`], the register stack, the frames of the Lua
 /// functions that are running, and the table of globals.
@@ -452,9 +455,9 @@ pub(crate) struct Frame {
 
 /// Returns the chunk and line of the instruction that `frame`, a Lua function's, runs: the one
 /// before its next, which for a waiting frame is the call it waits on. A line the debug information
-/// doesn't give is no position, as PUC-Rio's `luaL_where` gives none. The position holds a copy of
-/// the chunk's name, whose bytes count their work, since a chunk that `load` names by its source has
-/// a name as long as that.
+/// doesn't give is no position, as PUC-Rio's `luaL_where` gives none. The bytes of the chunk's name
+/// count their work, as an error's do, since a chunk that `load` names by its source has a name as
+/// long as that (ADR-0107).
 fn frame_position(heap: &Heap, frame: &Frame) -> Option<Position> {
     heap.prototypes.get(frame.proto).ok().and_then(|proto| {
         proto
@@ -463,7 +466,7 @@ fn frame_position(heap: &Heap, frame: &Frame) -> Option<Position> {
             .get(frame.pc.saturating_sub(1))
             .map(|&line| {
                 heap.work.add(byte_units(proto.debug.source.len()));
-                Position::new(&proto.debug.source, Some(line))
+                Position::shared(&proto.debug.source, Some(line))
             })
     })
 }
@@ -740,8 +743,9 @@ impl Vm {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::OutOfMemory`] when the system refuses an allocation. The objects made
-    /// before it stay in the heap until it is dropped.
+    /// Returns [`Error::MemoryLimit`] when what the prototypes and the function count would pass
+    /// the memory limit after a loop collection, and [`Error::OutOfMemory`] when the system refuses
+    /// an allocation. Nothing of the chunk stays in the heap then.
     pub fn load(&mut self, prototype: Prototype) -> Result<Value, Error> {
         self.load_with(prototype, self.globals())
     }
@@ -760,7 +764,7 @@ impl Vm {
     ///
     /// The finalizers that wait run before the call returns, whether it returns its results or an
     /// error, unless a limit or `os.exit` stopped the call: they wait for the next collection then
-    /// (ADR-0059).
+    /// (ADR-0059), as they do when the system refuses the memory to start one (ADR-0109).
     ///
     /// The call runs under the state's [`Limits`](crate::Limits): its instruction limit counts the
     /// instructions and work units from the start of the call, finalizers included (ADR-0021), and
@@ -915,10 +919,15 @@ impl Vm {
         self.base = outer;
         self.nny = nny;
         let kept = ran?;
-        let results = (func..func + kept)
-            .map(|slot| self.stack.take(slot))
-            .collect();
-        self.stack.truncate(func, &mut self.heap).map(|()| results)
+        let mut results = Vec::new();
+        let taken = self.heap.reserve_exact(&mut results, kept, VALUE_BYTES);
+        if taken.is_ok() {
+            results.extend((func..func + kept).map(|slot| self.stack.take(slot)));
+        }
+        self.stack
+            .truncate(func, &mut self.heap)
+            .and(taken)
+            .map(|()| results)
     }
 
     /// Abandons every frame of the call whose function is in slot `func`, all but the first
@@ -1255,7 +1264,7 @@ impl Vm {
                 .with_room(|heap| {
                     meter::reserve(&mut self.open, len, MAX_SLOTS, OPEN_CHARGE, &mut heap.meter)
                 })
-                .and_then(|()| self.heap.make_room(Cell::CHARGE))
+                .and_then(|()| self.heap.make_room_for(|heap| &heap.cells, 0))
                 .and_then(|()| {
                     self.running
                         .map_or(Ok(()), |thread| self.heap.threads.increment(thread))

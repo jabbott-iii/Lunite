@@ -25,6 +25,8 @@ pub enum Error {
         /// The budget, in bytes.
         budget: u64,
     },
+    /// The system refused memory that reading the source needs.
+    OutOfMemory,
     /// An event falls outside the root node: a [`Start`](crate::Event::Start) after the root
     /// is finished, or a [`Token`](crate::Event::Token), a [`Finish`](crate::Event::Finish), or
     /// an [`Error`](crate::Event::Error) with no node open.
@@ -69,6 +71,7 @@ impl fmt::Display for Error {
                 f,
                 "reading the source takes more memory than the budget of {budget} bytes"
             ),
+            Self::OutOfMemory => write!(f, "not enough memory"),
             Self::EventOutsideRoot { event } => {
                 write!(f, "event {event} falls outside the root node")
             }

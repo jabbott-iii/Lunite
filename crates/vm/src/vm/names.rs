@@ -10,31 +10,126 @@
 //! a global, or a method read with a constant key. Lunite's instructions follow PUC-Rio Lua
 //! 5.5.1's closely enough that the same rules give the same names; the instructions Lunite
 //! adds, such as `UNASSIGN` and `NEWLIST`, set registers as PUC-Rio's of the same form do.
+//!
+//! A name may be as long as a source, so finding one gives where it is, a [`Name`], and copies
+//! nothing. Its text is copied once, when the memory limit has room for it (ADR-0109).
 
 use lunite_bytecode::Instruction;
 
 use super::interpreter::extra_operand;
 use super::metamethods::is_number;
 use super::{Frame, Kind, Vm};
-use crate::error::{Position, RuntimeError, Variable, VariableKind};
+use crate::error::{Lossy, Position, RuntimeError, Variable, VariableKind};
 use crate::function::Proto;
 use crate::meta::Event;
+use crate::meter;
 use crate::number;
 use crate::work::{byte_units, code_units};
-use crate::{Error, Heap, Value};
+use crate::{Error, Handle, Heap, Value};
 
 /// The name of the upvalue or local that holds a chunk's globals.
-const ENV: &str = "_ENV";
+const ENV: &[u8] = b"_ENV";
+
+/// Where the bytes of a name are: in the prototype that a handle names, or in the VM's own code.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Place {
+    /// The name of the local variable with this index in the prototype's debug information.
+    Local(Handle, usize),
+    /// The name of the prototype's upvalue with this index.
+    Upvalue(Handle, usize),
+    /// The name of the prototype's running closure.
+    Running(Handle),
+    /// The prototype's constant with this index.
+    Constant(Handle, usize),
+    /// A name that the VM gives.
+    Own(&'static [u8]),
+}
+
+/// A variable or a metamethod that a message or a traceback names: what it is, and where its name
+/// is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct Name {
+    /// What the name is.
+    pub(super) kind: VariableKind,
+    place: Place,
+}
+
+impl Name {
+    /// Returns a name of kind `kind` that the VM gives, `name`.
+    pub(super) const fn own(kind: VariableKind, name: &'static [u8]) -> Self {
+        Self {
+            kind,
+            place: Place::Own(name),
+        }
+    }
+
+    /// Returns the name of the local variable with the index `index` in the debug information of
+    /// the prototype `proto`.
+    pub(super) const fn local(proto: Handle, index: usize) -> Self {
+        Self {
+            kind: VariableKind::Local,
+            place: Place::Local(proto, index),
+        }
+    }
+
+    /// Returns the name of upvalue `index` of the prototype `proto`.
+    pub(super) const fn upvalue(proto: Handle, index: usize) -> Self {
+        Self {
+            kind: VariableKind::Upvalue,
+            place: Place::Upvalue(proto, index),
+        }
+    }
+
+    /// Returns the string constant `index` of the prototype `proto` as a name.
+    pub(super) const fn constant(proto: Handle, index: usize) -> Self {
+        Self {
+            kind: VariableKind::Constant,
+            place: Place::Constant(proto, index),
+        }
+    }
+
+    /// Returns the name's bytes, or `?` when the debug information has none, or for a constant that
+    /// isn't a string.
+    pub(super) fn bytes(self, heap: &Heap) -> &[u8] {
+        let proto = |handle| heap.prototypes.get(handle).ok();
+        let bytes = match self.place {
+            Place::Local(handle, index) => proto(handle)
+                .and_then(|proto| proto.debug.locals.get(index))
+                .map(|local| local.name.as_bytes()),
+            Place::Upvalue(handle, index) => proto(handle)
+                .and_then(|proto| proto.debug.upvalue_names.get(index))
+                .map(|name| name.as_bytes()),
+            Place::Running(handle) => proto(handle)
+                .and_then(|proto| proto.debug.running_name.as_ref())
+                .map(|name| name.as_bytes()),
+            Place::Constant(handle, index) => proto(handle)
+                .and_then(|proto| proto.constants.get(index))
+                .and_then(|&constant| heap.bytes_of(constant)),
+            Place::Own(name) => Some(name),
+        };
+        bytes.unwrap_or(b"?")
+    }
+}
 
 /// One function's code and the heap its constants are in, read to name a register. Each search
 /// through the code or its locals counts its work, since a script can catch errors in a loop
 /// (ADR-0107).
 pub(super) struct Code<'a> {
     heap: &'a Heap,
+    handle: Handle,
     pub(super) proto: &'a Proto,
 }
 
-impl Code<'_> {
+impl<'a> Code<'a> {
+    /// Returns the code of the prototype `handle` in `heap`, or `None` when it names no live one.
+    fn new(heap: &'a Heap, handle: Handle) -> Option<Self> {
+        heap.prototypes.get(handle).ok().map(|proto| Self {
+            heap,
+            handle,
+            proto,
+        })
+    }
+
     /// Returns the instruction at `pc`, or `None` past the code or for a word that decodes to none.
     pub(super) fn at(&self, pc: usize) -> Option<Instruction> {
         self.proto
@@ -45,41 +140,44 @@ impl Code<'_> {
 
     /// Returns the name of the local variable that `register` holds at `pc`, as PUC-Rio's
     /// `luaF_getlocalname` finds it.
-    fn local(&self, register: u8, pc: usize) -> Option<Box<str>> {
+    fn local(&self, register: usize, pc: usize) -> Option<Name> {
         let pc = u32::try_from(pc).unwrap_or(u32::MAX);
         let locals = &self.proto.debug.locals;
         self.heap.work.add(code_units(locals.len()));
         locals
             .iter()
-            .find(|local| local.register == register && local.start <= pc && pc < local.end)
-            .map(|local| local.name.clone())
+            .position(|local| {
+                usize::from(local.register) == register && local.start <= pc && pc < local.end
+            })
+            .map(|index| Name::local(self.handle, index))
     }
 
-    /// Returns the name of the upvalue `index`, or `?` when the debug information has none.
-    fn upvalue(&self, index: u8) -> Box<str> {
-        self.proto
-            .debug
-            .upvalue_names
-            .get(usize::from(index))
-            .cloned()
-            .unwrap_or(Box::from("?"))
+    /// Returns the name of the upvalue `index`.
+    fn upvalue(&self, index: u8) -> Name {
+        Name::upvalue(self.handle, usize::from(index))
     }
 
     /// Returns the constant `index` as a name when it is a string, as PUC-Rio's `kname` does.
-    fn constant(&self, index: usize) -> Option<Box<str>> {
-        match self.proto.constants.get(index) {
-            Some(&Value::String(handle)) => self
-                .heap
-                .string_bytes(handle)
-                .ok()
-                .map(|bytes| String::from_utf8_lossy(bytes).into()),
-            _ => None,
+    fn constant(&self, index: usize) -> Option<Name> {
+        self.proto
+            .constants
+            .get(index)
+            .filter(|constant| matches!(constant, Value::String(_)))
+            .map(|_| Name::constant(self.handle, index))
+    }
+
+    /// Returns the name of kind `kind` that a key that is the constant `index` gives: its string,
+    /// or `?`.
+    fn key(&self, kind: VariableKind, index: u8) -> Name {
+        Name {
+            kind,
+            ..Name::constant(self.handle, usize::from(index))
         }
     }
 
-    /// Returns the name a key that is the constant `index` gives a field: its string, or `?`.
-    fn key(&self, index: u8) -> Box<str> {
-        self.constant(usize::from(index)).unwrap_or(Box::from("?"))
+    /// Returns whether `name` is `_ENV`, the name of what holds a chunk's globals.
+    fn is_env(&self, name: Name) -> bool {
+        name.bytes(self.heap) == ENV
     }
 
     /// Returns the index of the last instruction before `last` that sets `register`, as PUC-Rio's
@@ -126,8 +224,8 @@ impl Code<'_> {
     fn basic(&self, pc: usize, register: u8) -> Found {
         let (mut pc, mut register, mut first) = (pc, register, None);
         loop {
-            if let Some(name) = self.local(register, pc) {
-                return (Some(variable(VariableKind::Local, name)), None, first);
+            if let Some(name) = self.local(usize::from(register), pc) {
+                return (Some(name), None, first);
             }
             let Some(setter) = self.setter(pc, register) else {
                 return (None, None, first);
@@ -138,24 +236,19 @@ impl Code<'_> {
                     (pc, register) = (setter, src);
                     continue;
                 }
-                Some(Instruction::GetUpval { upvalue, .. }) => {
-                    Some(variable(VariableKind::Upvalue, self.upvalue(upvalue)))
-                }
+                Some(Instruction::GetUpval { upvalue, .. }) => Some(self.upvalue(upvalue)),
                 // The running closure is the upvalue PUC-Rio's local function has for its name.
-                Some(Instruction::LoadSelf { .. }) => self
-                    .proto
-                    .debug
-                    .running_name
-                    .clone()
-                    .map(|name| variable(VariableKind::Upvalue, name)),
-                Some(Instruction::LoadK { constant, .. }) => self
-                    .constant(usize::from(constant))
-                    .map(|name| variable(VariableKind::Constant, name)),
+                Some(Instruction::LoadSelf { .. }) => {
+                    self.proto.debug.running_name.as_ref().map(|_| Name {
+                        kind: VariableKind::Upvalue,
+                        place: Place::Running(self.handle),
+                    })
+                }
+                Some(Instruction::LoadK { constant, .. }) => self.constant(usize::from(constant)),
                 Some(Instruction::LoadKx { .. }) => self
                     .at(setter + 1)
                     .and_then(extra_operand)
-                    .and_then(|index| self.constant(index))
-                    .map(|name| variable(VariableKind::Constant, name)),
+                    .and_then(|index| self.constant(index)),
                 _ => None,
             };
             return (named, Some(setter), first);
@@ -173,7 +266,7 @@ impl Code<'_> {
     /// [`Code::basic`] names it, or by the table access that set it. With the name comes the index
     /// of the instruction whose span an error about the register's value takes, as
     /// [`Code::basic`] finds it.
-    fn object(&self, last: usize, register: u8) -> (Option<Variable>, Option<usize>) {
+    fn object(&self, last: usize, register: u8) -> (Option<Name>, Option<usize>) {
         let (named, setter, first) = self.basic(last, register);
         if named.is_some() {
             return (named, first);
@@ -183,34 +276,29 @@ impl Code<'_> {
     }
 
     /// Names the value that the table access at `setter` read, if it is one.
-    fn read(&self, setter: usize) -> Option<Variable> {
+    fn read(&self, setter: usize) -> Option<Name> {
         self.at(setter).and_then(|instruction| match instruction {
             Instruction::GetTabUp { upvalue, key, .. } => {
-                let kind = if &*self.upvalue(upvalue) == ENV {
+                let kind = if self.is_env(self.upvalue(upvalue)) {
                     VariableKind::Global
                 } else {
                     VariableKind::Field
                 };
-                Some(variable(kind, self.key(key)))
+                Some(self.key(kind, key))
             }
             Instruction::GetTable { table, key, .. } => {
-                let name = match self.basic(setter, key).0 {
-                    Some(Variable {
-                        kind: VariableKind::Constant,
-                        name,
-                        ..
-                    }) => name,
-                    _ => Box::from("?"),
-                };
-                Some(variable(self.environment(setter, table), name))
+                let key = self.basic(setter, key).0;
+                let kind = self.environment(setter, table);
+                Some(
+                    key.filter(|key| key.kind == VariableKind::Constant)
+                        .map_or(Name::own(kind, b"?"), |key| Name { kind, ..key }),
+                )
             }
-            Instruction::GetI { .. } => {
-                Some(variable(VariableKind::Field, Box::from("integer index")))
-            }
+            Instruction::GetI { .. } => Some(Name::own(VariableKind::Field, b"integer index")),
             Instruction::GetField { table, key, .. } => {
-                Some(variable(self.environment(setter, table), self.key(key)))
+                Some(self.key(self.environment(setter, table), key))
             }
-            Instruction::Method { key, .. } => Some(variable(VariableKind::Method, self.key(key))),
+            Instruction::Method { key, .. } => Some(self.key(VariableKind::Method, key)),
             _ => None,
         })
     }
@@ -219,11 +307,12 @@ impl Code<'_> {
     /// holds the local or the upvalue `_ENV`, or a field, as PUC-Rio's `isEnv` decides.
     fn environment(&self, pc: usize, register: u8) -> VariableKind {
         match self.basic(pc, register).0 {
-            Some(Variable {
-                kind: VariableKind::Local | VariableKind::Upvalue,
-                name,
-                ..
-            }) if &*name == ENV => VariableKind::Global,
+            Some(
+                name @ Name {
+                    kind: VariableKind::Local | VariableKind::Upvalue,
+                    ..
+                },
+            ) if self.is_env(name) => VariableKind::Global,
             _ => VariableKind::Field,
         }
     }
@@ -231,14 +320,8 @@ impl Code<'_> {
 
 /// Returns the metamethod of `event` as a message names it: by the event without `__`, such as
 /// `(metamethod 'index')`.
-fn metamethod(event: Event) -> Variable {
-    let key = String::from_utf8_lossy(event.key());
-    Variable::new(VariableKind::Metamethod, &key[2..])
-}
-
-/// Returns a variable of kind `kind` named `name`.
-fn variable(kind: VariableKind, name: Box<str>) -> Variable {
-    Variable::new(kind, &name)
+fn metamethod(event: Event) -> Name {
+    Name::own(VariableKind::Metamethod, &event.key()[2..])
 }
 
 /// Returns whether `instruction` may set `register`: one of the registers that `LOADNIL`,
@@ -406,6 +489,9 @@ const fn event(instruction: Instruction) -> Option<Event> {
     }
 }
 
+/// The iterator that a generic `for` calls.
+const FOR_ITERATOR: Name = Name::own(VariableKind::ForIterator, b"for iterator");
+
 /// The registers of a binary operator's operands, `None` for a constant or an immediate, and their
 /// values.
 type Operands = ([Option<u8>; 2], [Value; 2]);
@@ -413,11 +499,11 @@ type Operands = ([Option<u8>; 2], [Value; 2]);
 /// The variable or metamethod a runtime error's message names, if any; the register of the value
 /// at fault, if the instruction read it from one; and the instruction whose span the error takes,
 /// if another instruction set that register.
-type Named = (Option<Variable>, Option<u8>, Option<usize>);
+type Named = (Option<Name>, Option<u8>, Option<usize>);
 
 /// What [`Code::basic`] finds for a register: its name, the instruction that set it last, and the
 /// one that set it first.
-type Found = (Option<Variable>, Option<usize>, Option<usize>);
+type Found = (Option<Name>, Option<usize>, Option<usize>);
 
 impl Vm {
     /// Returns the name that the instruction `frame` runs, a Lua function's, gives the function it
@@ -425,28 +511,57 @@ impl Vm {
     /// call reads the function from, `for iterator` for `TFORCALL`, or a metamethod's event for an
     /// instruction that calls one. A frame of no function gives none. It counts the work of the
     /// name's bytes, since a script's names may be of any length.
-    pub(super) fn called_as(&self, frame: &Frame) -> Option<Variable> {
+    pub(super) fn called_as(&self, frame: &Frame) -> Option<Name> {
         let pc = frame.pc.saturating_sub(1);
-        self.heap
-            .prototypes
-            .get(frame.proto)
-            .ok()
-            .and_then(|proto| {
-                let code = Code {
-                    heap: &self.heap,
-                    proto,
-                };
+        Code::new(&self.heap, frame.proto)
+            .and_then(|code| {
                 code.at(pc).and_then(|instruction| match instruction {
                     Instruction::Call { func, .. } | Instruction::TailCall { func, .. } => {
                         code.object(pc, func).0
                     }
-                    Instruction::TForCall { .. } => {
-                        Some(Variable::new(VariableKind::ForIterator, "for iterator"))
-                    }
+                    Instruction::TForCall { .. } => Some(FOR_ITERATOR),
                     other => event(other).map(metamethod),
                 })
             })
-            .inspect(|variable| self.heap.work.add(byte_units(variable.name.len())))
+            .inspect(|name| {
+                self.heap
+                    .work
+                    .add(byte_units(Lossy(name.bytes(&self.heap)).len()));
+            })
+    }
+
+    /// Returns the variable that `name` names, with a copy of its name.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] or [`Error::OutOfMemory`] when there is no room for the copy
+    /// of a long name.
+    pub(super) fn variable(&mut self, name: Name) -> Result<Variable, Error> {
+        self.name_text(name).map(|text| Variable {
+            kind: name.kind,
+            name: text,
+        })
+    }
+
+    /// Returns a copy of the text of `name`.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] or [`Error::OutOfMemory`] when there is no room for the copy
+    /// of a long name.
+    pub(super) fn name_text(&mut self, name: Name) -> Result<Box<str>, Error> {
+        let len = Lossy(name.bytes(&self.heap)).len();
+        self.heap
+            .make_room_in_parts(meter::charge(len, 1))
+            .map(|()| Lossy(name.bytes(&self.heap)).copy())
+    }
+
+    /// Returns the name of the local variable that `register` holds at the running instruction of
+    /// `frame`, or `?` when the debug information names none, as PUC-Rio's `luaG_findlocal` does.
+    pub(super) fn local_name(&self, frame: &Frame, register: usize) -> Name {
+        Code::new(&self.heap, frame.proto)
+            .and_then(|code| code.local(register, frame.pc.saturating_sub(1)))
+            .unwrap_or(Name::own(VariableKind::Local, b"?"))
     }
 
     /// Returns `error` with the context PUC-Rio Lua 5.5.1's message gives it, when the running
@@ -460,40 +575,39 @@ impl Vm {
     /// did, and else the running instruction's (ADR-0056). An error that leaves the script, which
     /// no protected call catches and no coroutine or finalizer runs, also gets its hint, if one
     /// applies, read from the frame while it still holds every value.
-    pub(super) fn describe(&self, frame: &Frame, error: Error) -> Error {
+    ///
+    /// When there is no room for a copy of a long name, the error of that takes its place.
+    pub(super) fn describe(&mut self, frame: &Frame, error: Error) -> Error {
         if frame.kind == Kind::Base || !error.is_bare() {
             return error;
         }
         // The running instruction is the one before the next.
         let pc = frame.pc.saturating_sub(1);
+        let (name, register, at) = Code::new(&self.heap, frame.proto)
+            .and_then(|code| {
+                code.at(pc)
+                    .map(|instruction| self.named(frame, &code, pc, instruction, &error))
+            })
+            .unwrap_or_default();
+        let variable = match name.map(|name| self.variable(name)).transpose() {
+            Ok(variable) => variable,
+            Err(refused) => return refused,
+        };
+        // An error that names no value, or a local read in place, points at the running
+        // instruction.
+        let at = at.filter(|_| variable.is_some()).unwrap_or(pc);
         let leaves = self.error_leaves_script();
-        let (position, variable, hint) =
-            self.heap
-                .prototypes
-                .get(frame.proto)
-                .ok()
-                .map_or((None, None, None), |proto| {
-                    let code = Code {
-                        heap: &self.heap,
-                        proto,
-                    };
-                    let (variable, register, at) =
-                        code.at(pc).map_or((None, None, None), |instruction| {
-                            self.named(frame, &code, pc, instruction, &error)
-                        });
-                    // An error that names no value, or a local read in place, points at the
-                    // running instruction.
-                    let at = at.filter(|_| variable.is_some()).unwrap_or(pc);
-                    let line = proto.debug.lines.get(pc).copied();
-                    let span = proto.debug.spans.get(at).copied();
-                    // The position copies the chunk's name, which may be its whole source.
-                    self.heap.work.add(byte_units(proto.debug.source.len()));
-                    let position = Position::new(&proto.debug.source, line).with_span(span);
-                    let hint = leaves
-                        .then(|| self.hint(frame, &code, pc, register, &error, variable.as_ref()))
-                        .flatten();
-                    (Some(position), variable, hint)
-                });
+        let (position, hint) = Code::new(&self.heap, frame.proto).map_or((None, None), |code| {
+            let debug = &code.proto.debug;
+            // The chunk's name, which may be its whole source, counts its work (ADR-0107).
+            self.heap.work.add(byte_units(debug.source.len()));
+            let position = Position::shared(&debug.source, debug.lines.get(pc).copied())
+                .with_span(debug.spans.get(at).copied());
+            let hint = leaves
+                .then(|| self.hint(frame, &code, pc, register, &error, variable.as_ref()))
+                .flatten();
+            (Some(position), hint)
+        });
         let mut runtime = RuntimeError::new(error, position, variable);
         runtime.hint = hint;
         Error::Runtime(Box::new(runtime))
@@ -530,18 +644,15 @@ impl Vm {
                 let (named, at) = code.object(pc, func);
                 (named, Some(func), at)
             }
-            (Error::NotCallable(_), Instruction::TForCall { .. }) => (
-                Some(Variable::new(VariableKind::ForIterator, "for iterator")),
-                None,
-                None,
-            ),
+            (Error::NotCallable(_), Instruction::TForCall { .. }) => {
+                (Some(FOR_ITERATOR), None, None)
+            }
             (Error::NotCallable(_), _) => (event.map(metamethod), None, None),
             (
                 Error::NotIndexable(_),
                 Instruction::GetTabUp { upvalue, .. } | Instruction::SetTabUp { upvalue, .. },
             ) => (
-                self.operand_fault
-                    .then(|| variable(VariableKind::Upvalue, code.upvalue(upvalue))),
+                self.operand_fault.then(|| code.upvalue(upvalue)),
                 None,
                 None,
             ),
@@ -705,10 +816,7 @@ mod tests {
             32
         ];
         let handle = heap.load(prototype).unwrap();
-        let code = Code {
-            heap: &heap,
-            proto: heap.prototypes.get(handle).unwrap(),
-        };
+        let code = Code::new(&heap, handle).unwrap();
         let start = heap.work_units();
         assert_eq!(code.local(0, 63), None);
         assert_eq!(heap.work_units() - start, 2);
@@ -739,10 +847,7 @@ mod tests {
         .map(Instruction::encode)
         .to_vec();
         let handle = heap.load(prototype).unwrap();
-        let code = Code {
-            heap: &heap,
-            proto: heap.prototypes.get(handle).unwrap(),
-        };
+        let code = Code::new(&heap, handle).unwrap();
         // `LOADI` sets register 2 alone, and `MOVE` register 0.
         assert!(code.kept(0, 2, 0));
         assert!(!code.kept(0, 3, 0));

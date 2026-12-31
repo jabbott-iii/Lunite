@@ -8,9 +8,9 @@ use std::rc::{Rc, Weak};
 use lunite_vm::{Arenas, Handle, Heap};
 
 use crate::error::Fault;
-use crate::multi::{call, owned};
+use crate::multi::{call, results};
 use crate::state::{Shared, State, within};
-use crate::{Error, FromLua, FromLuaMulti, IntoLua, IntoLuaMulti, Type, TypeInfo, Value, Values};
+use crate::{Error, FromLua, FromLuaMulti, IntoLua, IntoLuaMulti, Type, TypeInfo, Value};
 
 /// A counted reference to an object in a state's heap, with a weak link to the state. Clones share
 /// the one reference, which the last of them queues for its state to release when dropped.
@@ -198,7 +198,9 @@ impl Table {
     ///
     /// Returns [`Error::StateDropped`] or [`Error::WrongState`] when the table or the key isn't of
     /// `lua`'s state, a [`RuntimeError`](crate::RuntimeError) for a key that can't be hashed, such
-    /// as a list, and [`Error::FromLua`] when `V` can't hold the value.
+    /// as a list, [`Error::FromLua`] when `V` can't hold the value, [`Error::Limit`] when a limit
+    /// of the state's leaves no room for the key or the value's copy, and [`Error::Memory`] when
+    /// the system refuses either.
     ///
     /// ```
     /// use lunite::{Error, Lua, Options, Table};
@@ -222,18 +224,15 @@ impl Table {
             .and_then(|key| {
                 within(lua, |shared, access| {
                     let heap = access.heap();
-                    self.0
-                        .handle_in(shared)
-                        .and_then(|table| {
-                            key.to_counted(shared, heap).and_then(|key| {
-                                let value = heap.table_get(table, key);
-                                heap.release(key).and(value).map_err(Fault::Vm)
-                            })
+                    self.0.handle_in(shared).and_then(|table| {
+                        key.to_counted(shared, heap).and_then(|key| {
+                            let value = heap.table_get(table, key);
+                            heap.release(key).and(value).map_err(Fault::Vm)
                         })
-                        .and_then(|value| owned(shared, access, value))
+                    })
                 })
             })
-            .and_then(|value| V::from_lua(value, lua))
+            .and_then(|value| results(lua, vec![value]))
     }
 
     /// Sets the value of `key` in the table to `value`, without metamethods, as `rawset` does.
@@ -242,8 +241,9 @@ impl Table {
     /// # Errors
     ///
     /// Returns [`Error::StateDropped`] or [`Error::WrongState`] when the table, the key, or the
-    /// value isn't of `lua`'s state, and a [`RuntimeError`](crate::RuntimeError) for a key that is
-    /// `nil` or NaN, or that can't be hashed, such as a list.
+    /// value isn't of `lua`'s state, a [`RuntimeError`](crate::RuntimeError) for a key that is
+    /// `nil` or NaN, or that can't be hashed, such as a list, [`Error::Limit`] when the entry would
+    /// pass the memory limit, and [`Error::Memory`] when the system refuses it.
     pub fn raw_set<S: State, K: IntoLua, V: IntoLua>(
         &self,
         lua: &mut S,
@@ -264,7 +264,7 @@ impl Table {
 }
 
 /// Sets the value of `key` in `table` to `value`, without metamethods.
-pub(crate) fn store(
+fn store(
     shared: &Rc<Shared>,
     heap: &mut Heap,
     table: Handle,
@@ -288,8 +288,9 @@ impl Function {
     ///
     /// Returns [`Error::StateDropped`] or [`Error::WrongState`] when the function or an argument
     /// isn't of `lua`'s state, the error that the call raised and nothing in it caught,
-    /// [`Error::Limit`] when a limit of the state's stops it, and [`Error::FromLua`] when `R` can't
-    /// hold the results.
+    /// [`Error::Limit`] when a limit of the state's stops it or leaves no room for the copies of
+    /// its results, [`Error::Memory`] when the system refuses an allocation, and [`Error::FromLua`]
+    /// when `R` can't hold the results.
     ///
     /// ```
     /// use lunite::{Error, Function, Lua, Options};
@@ -315,6 +316,6 @@ impl Function {
                         .and_then(|function| call(shared, access, function, &args))
                 })
             })
-            .and_then(|results| R::from_lua_multi(&mut Values::new(results), lua))
+            .and_then(|values| results(lua, values))
     }
 }

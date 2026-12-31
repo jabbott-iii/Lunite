@@ -5,7 +5,8 @@
 //! runner in `crates/lunite/tests/conformance.rs` runs, compares the messages with PUC-Rio
 //! Lua 5.5.1's; these tests check the API and the edges a script can't print.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
 use std::sync::Arc;
 
 use lunite_compiler::compile;
@@ -847,6 +848,65 @@ fn a_finalizer_s_error_value_becomes_a_warning() {
             b"error in __gc (error object is not a string)".to_vec(),
         ]
     );
+}
+
+/// Returns [`state`] with a string of `len` bytes as its global `s`, a chunk that makes a table
+/// whose finalizer raises `s`, and what the state's warning sink gets.
+fn state_with_a_finalizer_that_raises(len: usize) -> (Vm, Value, Rc<RefCell<Vec<String>>>) {
+    let mut vm = state();
+    let warnings: Rc<RefCell<Vec<String>>> = Rc::default();
+    let sink = Rc::clone(&warnings);
+    vm.set_warning_sink(move |warning| {
+        sink.borrow_mut()
+            .push(String::from_utf8_lossy(warning).into_owned());
+    });
+    let Value::Table(globals) = vm.globals() else {
+        unreachable!("the globals are a table");
+    };
+    let heap = vm.heap_mut();
+    let (key, message) = (
+        heap.create_string(b"s"),
+        heap.create_string(&vec![b'x'; len]),
+    );
+    let (key, message) = (key.expect("a string"), message.expect("a string"));
+    heap.table_set(globals, key, message).expect("a store");
+    heap.release(key).expect("a release");
+    heap.release(message).expect("a release");
+    let source = "setmetatable({}, {__gc = function() error(s, 0) end}) return 1";
+    let chunk = load(&mut vm, source);
+    (vm, chunk, warnings)
+}
+
+#[test]
+fn the_warning_of_a_finalizer_s_error_counts_a_unit_for_each_64_bytes_of_its_message() {
+    let counted = |len| {
+        let (mut vm, chunk, warnings) = state_with_a_finalizer_that_raises(len);
+        assert_eq!(vm.call(chunk, &[]), Ok(vec![Value::Integer(1)]));
+        let warning = format!("error in __gc ({})", "x".repeat(len));
+        assert_eq!(*warnings.borrow(), [warning]);
+        vm.heap().work_units()
+    };
+    let short = counted(63);
+    assert_eq!(counted(64), short + 1);
+    assert_eq!(counted(127), short + 1);
+    assert_eq!(counted(6_400), short + 100);
+}
+
+#[test]
+fn the_warning_of_a_finalizer_s_error_gives_the_limit_s_when_its_message_has_no_room() {
+    for (room, fits) in [(1_900, false), (4_000, true)] {
+        let (mut vm, chunk, warnings) = state_with_a_finalizer_that_raises(2_000);
+        let limit = vm.heap().bytes() + room;
+        vm.heap_mut()
+            .set_limits(lunite_vm::Limits::default().memory(limit));
+        assert_eq!(vm.call(chunk, &[]), Ok(vec![Value::Integer(1)]));
+        let message = if fits {
+            "x".repeat(2_000)
+        } else {
+            Error::MemoryLimit { limit }.to_string()
+        };
+        assert_eq!(*warnings.borrow(), [format!("error in __gc ({message})")]);
+    }
 }
 
 /// Asks for a protected call with a handler twice, then returns its first argument's call.

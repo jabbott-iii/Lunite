@@ -572,7 +572,8 @@ impl Vm {
                 .metamethod(value, Event::Close)
                 .and_then(|handler| {
                     if handler == Value::Nil {
-                        Err(Error::NonClosable(self.local_name(frame, register)))
+                        self.name_text(self.local_name(frame, register))
+                            .and_then(|name| Err(Error::NonClosable(name)))
                     } else {
                         let len = self.to_close.len() + 1;
                         self.heap

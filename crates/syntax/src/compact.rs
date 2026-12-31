@@ -117,6 +117,8 @@ pub struct CompactTree {
     comparisons: Vec<Comparison>,
     /// The elements of every list of f-string parts.
     parts: Vec<FStringPart>,
+    /// The bytes that the source's tokens and this tree count, by the budget's charges.
+    charge: u64,
 }
 
 impl CompactTree {
@@ -149,6 +151,7 @@ impl CompactTree {
     ///   under, by the budget's charges. The events are charged by their length. Building stops as
     ///   soon as a charge would pass the budget, before it allocates, and this error comes before
     ///   any other that the same event gives.
+    /// - [`Error::OutOfMemory`] when the system refuses the memory for one of those lists.
     pub fn build(source: &[u8], lexed: &Lexed, events: &[Event]) -> Result<Self, Error> {
         build::build(source, lexed, events)
     }
@@ -170,6 +173,62 @@ impl CompactTree {
     #[must_use]
     pub fn lines(&self) -> &LineMap {
         &self.lines
+    }
+
+    /// Returns every statement of the source, each after the statements and expressions it holds:
+    /// what a later step needs to work out, from their number and their kinds, how much memory it
+    /// may take. [`CompactTree::block`] gives the chunk's own statements, in order.
+    #[must_use]
+    pub fn statements(&self) -> &[Stat] {
+        &self.stats
+    }
+
+    /// Returns every expression of the source, each after the expressions it holds.
+    #[must_use]
+    pub fn expressions(&self) -> &[Expr] {
+        &self.exprs
+    }
+
+    /// Returns every function body of the source, each after the function bodies it holds.
+    #[must_use]
+    pub fn functions(&self) -> &[Function] {
+        &self.functions
+    }
+
+    /// Returns every part of every f-string of the source, and of every format spec in one, each
+    /// list's in order.
+    #[must_use]
+    pub fn parts(&self) -> &[FStringPart] {
+        &self.parts
+    }
+
+    /// Returns the bytes of every name and every string of the source, one after another, which a
+    /// [`Bytes`] picks one of.
+    #[must_use]
+    pub fn text(&self) -> &[u8] {
+        &self.bytes
+    }
+
+    /// Returns the bytes that the source's tokens and this tree count, by the charges with which
+    /// reading a source counts its memory against its [budget](Lexed::budget). A later step that
+    /// goes on under the budget, as the compiler does, counts its own memory on top of them.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let source = b"x = 1";
+    /// let lexed = lex(source, SourceId::new(0), Origin::String, &Limits::default())?;
+    /// let tree = CompactTree::build(source, &lexed, &parse(source, &lexed)?)?;
+    /// assert!(tree.charge() > 0 && tree.charge() < lexed.budget());
+    /// # Ok(())
+    /// # }
+    /// ```
+    #[must_use]
+    pub const fn charge(&self) -> u64 {
+        self.charge
     }
 }
 

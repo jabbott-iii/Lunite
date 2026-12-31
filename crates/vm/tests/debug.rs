@@ -144,14 +144,14 @@ fn locals_of_each_level(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let mut found = Vec::new();
     for level in [0, past, host] {
         for n in [0, -1] {
-            found.push(call.local(&levels, level, n));
+            found.push(call.local(&levels, level, n)?);
         }
     }
     let set = [
         call.set_local(&levels, past, 0, Value::Nil)?,
         call.set_local(&levels, host, 0, Value::Nil)?,
     ];
-    let info = call.level_info(&levels, past);
+    let info = call.level_info(&levels, past)?;
     for local in found {
         call.push(Value::Boolean(local.is_some()))?;
     }
@@ -173,10 +173,35 @@ fn a_native_functions_level_has_its_arguments_and_no_other_level_has_locals() {
     );
 }
 
+/// Returns whether the largest level there could be has information or a local 0, and whether
+/// setting that local sets it.
+fn largest_level(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    let levels = call.stack_levels(None)?;
+    let found = [
+        call.level_info(&levels, usize::MAX)?.is_some(),
+        call.local(&levels, usize::MAX, 0)?.is_some(),
+        call.set_local(&levels, usize::MAX, 0, Value::Nil)?
+            .is_some(),
+    ];
+    for one in found {
+        call.push(Value::Boolean(one))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn the_largest_level_there_could_be_has_neither_information_nor_locals() {
+    // On a 32-bit target, `debug.getinfo(4294967295)` asks for this level.
+    assert_eq!(
+        run(largest_level, &[Value::Integer(7)]),
+        Ok(vec![Value::Boolean(false); 3])
+    );
+}
+
 /// Returns the name and the value of local 0 of level 0, the native function's first argument.
 fn first_argument(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let levels = call.stack_levels(None)?;
-    let (name, value) = call.local(&levels, 0, 0).ok_or(Error::InvalidCode)?;
+    let (name, value) = call.local(&levels, 0, 0)?.ok_or(Error::InvalidCode)?;
     let name = call.heap().create_string(name.as_bytes())?;
     call.push(name)?;
     call.push(value)
@@ -199,7 +224,7 @@ fn a_native_functions_argument_is_a_c_temporary() {
 
 /// Returns whether an integer has upvalue 0, and whether setting it sets it.
 fn upvalues_of_an_integer(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let found = call.function_upvalue(Value::Integer(1), 0);
+    let found = call.function_upvalue(Value::Integer(1), 0)?;
     let set = call.set_function_upvalue(Value::Integer(1), 0, Value::Nil)?;
     call.push(Value::Boolean(found.is_some()))?;
     call.push(Value::Boolean(set.is_some()))
@@ -218,13 +243,13 @@ fn a_value_that_isnt_a_function_has_no_upvalues() {
 fn rename_upvalue(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let function = call.arguments().first().copied().unwrap_or(Value::Nil);
     let (got, _) = call
-        .function_upvalue(function, 0)
+        .function_upvalue(function, 0)?
         .ok_or(Error::InvalidCode)?;
     let set = call
         .set_function_upvalue(function, 0, Value::Integer(5))?
         .ok_or(Error::InvalidCode)?;
     let (_, value) = call
-        .function_upvalue(function, 0)
+        .function_upvalue(function, 0)?
         .ok_or(Error::InvalidCode)?;
     for name in [got, set] {
         let name = call.heap().create_string(name.as_bytes())?;
@@ -267,7 +292,7 @@ fn the_heap_gives_no_information_of_a_value_that_isnt_a_live_function() {
     let heap = vm.heap_mut();
     for value in [Value::Integer(1), function] {
         assert_eq!(heap.function_info(value), None, "{value:?}");
-        assert_eq!(heap.active_lines(value), None, "{value:?}");
+        assert_eq!(heap.active_lines(value), Ok(None), "{value:?}");
         assert_eq!(heap.parameter_name(value, 0), None, "{value:?}");
         assert_eq!(heap.function_source(value), b"=[C]", "{value:?}");
     }

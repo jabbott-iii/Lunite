@@ -13,9 +13,10 @@
 //! ADR-0063).
 
 use super::metamethods::MAX_NESTED;
-use super::{Frame, Vm};
+use super::{Frame, VALUE_BYTES, Vm};
 use crate::format::{self, Formatted, Subject};
 use crate::meta::Event;
+use crate::meter::charge;
 use crate::work::byte_units;
 use crate::{Arenas, Error, Handle, Value, number};
 
@@ -122,7 +123,7 @@ impl Vm {
                 (Value::Nil, other) => {
                     let mut text = Vec::new();
                     self.plain_text(caller, other, &mut text)
-                        .and_then(|()| self.heap.create_string(&text))
+                        .and_then(|()| self.heap.create_string_from(text))
                 }
                 (handler, _) => self.call_tostring(caller, handler, value),
             })
@@ -148,8 +149,8 @@ impl Vm {
     /// than 200 levels deep, counting the plain calls around it, raises [`Error::CStackOverflow`]
     /// (ADR-0063). A list's elements are read one at a time, each as it is then, since an
     /// element's `__tostring` may change the list, and a set's members are taken first, as
-    /// CPython's `set_repr` does. Each byte counts a work unit, with room made for it under the
-    /// memory limit, before it is written.
+    /// CPython's `set_repr` does. Each byte counts a work unit, and has room made for it under the
+    /// memory limit before it is written.
     fn collection_text(
         &mut self,
         caller: &Frame,
@@ -229,17 +230,18 @@ impl Vm {
         let mut members = Vec::new();
         let written = self.take_members(set, &mut members).and_then(|()| {
             if members.is_empty() {
-                self.add_text(out, b"set()")
-            } else {
-                self.add_text(out, b"set([")
+                return self.add_text(out, b"set()");
+            }
+            self.holding(members.capacity(), VALUE_BYTES, |vm| {
+                vm.add_text(out, b"set([")
                     .and_then(|()| {
                         members.iter().enumerate().try_for_each(|(index, &member)| {
-                            self.separate(out, index)
-                                .and_then(|()| self.element_text(caller, member, out, open))
+                            vm.separate(out, index)
+                                .and_then(|()| vm.element_text(caller, member, out, open))
                         })
                     })
-                    .and_then(|()| self.add_text(out, b"])"))
-            }
+                    .and_then(|()| vm.add_text(out, b"])"))
+            })
         });
         members
             .into_iter()
@@ -247,9 +249,13 @@ impl Vm {
     }
 
     /// Puts the members of the set `set` names in `members`, in the order `next` visits them, each
-    /// with a counted reference that the caller owns, after counting a work unit for each.
+    /// with a counted reference that the caller owns, after counting a work unit for each and
+    /// making room for the list under the memory limit.
     fn take_members(&mut self, set: Handle, members: &mut Vec<Value>) -> Result<(), Error> {
-        self.heap.set_len(set).and_then(|len| self.spend(len))?;
+        self.heap.set_len(set).and_then(|len| {
+            self.spend(len)
+                .and_then(|()| self.heap.reserve_exact(members, len, VALUE_BYTES))
+        })?;
         let mut member = Value::Nil;
         loop {
             match self.heap.set_next(set, member) {
@@ -280,11 +286,9 @@ impl Vm {
     ) -> Result<(), Error> {
         if let Value::String(handle) = element {
             let len = self.heap.string_bytes(handle).map_or(0, quoted_len);
-            return self.make_text_room(out, len).and_then(|()| {
-                self.heap
-                    .string_bytes(handle)
-                    .and_then(|bytes| quote(bytes, out))
-            });
+            return self
+                .spend(len)
+                .and_then(|()| self.quote_string(handle, len, out));
         }
         self.heap
             .metamethod(element, Event::Tostring)
@@ -294,7 +298,9 @@ impl Vm {
                 }
                 (Value::Nil, None) => self.own_text(element, out),
                 (handler, _) => self
-                    .call_tostring(caller, handler, element)
+                    .holding(out.capacity(), 1, |vm| {
+                        vm.call_tostring(caller, handler, element)
+                    })
                     .and_then(|text| {
                         let written = self.own_text(text, out);
                         self.heap.release(text).and(written)
@@ -303,26 +309,34 @@ impl Vm {
     }
 
     /// Appends the text of `value`, which isn't a collection, without its `__tostring`, as
-    /// [`Vm::default_text`] writes it, to the text of a collection, counting its bytes.
+    /// [`Vm::default_text`] writes it, to the text of a collection, and counts its bytes.
     fn own_text(&mut self, value: Value, out: &mut Vec<u8>) -> Result<(), Error> {
-        let mut text = Vec::new();
-        self.default_text(value, &mut text)
-            .and_then(|()| self.add_text(out, &text))
+        let start = out.len();
+        self.default_text(value, out)
+            .and_then(|()| self.spend(out.len() - start))
     }
 
     /// Appends `bytes` to the text of a collection, `out`, after counting a work unit for each and
-    /// making room for the text with them under the memory limit.
+    /// making room for them, so that a collection's text stops at either limit before it is
+    /// written (ADR-0060).
     fn add_text(&mut self, out: &mut Vec<u8>, bytes: &[u8]) -> Result<(), Error> {
-        self.make_text_room(out, bytes.len())
-            .and_then(|()| extend(out, bytes))
+        self.spend(bytes.len()).and_then(|()| self.add(out, bytes))
     }
 
-    /// Counts a work unit for each of `more` bytes about to be added to `out`, and makes room
-    /// under the memory limit for `out` with them, so that a collection's text stops at either
-    /// limit before it is written (ADR-0060).
-    fn make_text_room(&mut self, out: &[u8], more: usize) -> Result<(), Error> {
-        let total = u64::try_from(out.len().saturating_add(more)).unwrap_or(u64::MAX);
-        self.spend(more).and_then(|()| self.heap.make_room(total))
+    /// Appends `bytes` to `out`, after making room for them under the memory limit.
+    fn add(&mut self, out: &mut Vec<u8>, bytes: &[u8]) -> Result<(), Error> {
+        self.heap
+            .reserve(out, bytes.len(), 1)
+            .map(|()| out.extend_from_slice(bytes))
+    }
+
+    /// Appends the bytes of the string `string` to `out` in quotes, as [`quote`] writes them, after
+    /// making room for the `len` bytes that [`quoted_len`] gives for them.
+    fn quote_string(&mut self, string: Handle, len: usize, out: &mut Vec<u8>) -> Result<(), Error> {
+        self.heap
+            .reserve(out, len, 1)
+            .and_then(|()| self.heap.string_bytes(string))
+            .and_then(|bytes| quote(bytes, out))
     }
 
     /// Appends the text of `value` to `out`, as `tostring` gives it, for the running Lua function
@@ -339,7 +353,10 @@ impl Vm {
                 if handler == Value::Nil {
                     self.plain_text(caller, value, out)
                 } else {
-                    self.call_tostring(caller, handler, value).and_then(|text| {
+                    self.holding(out.capacity(), 1, |vm| {
+                        vm.call_tostring(caller, handler, value)
+                    })
+                    .and_then(|text| {
                         let appended = self.default_text(text, out);
                         appended.and(self.heap.release(text))
                     })
@@ -371,10 +388,10 @@ impl Vm {
     fn default_text(&mut self, value: Value, out: &mut Vec<u8>) -> Result<(), Error> {
         match value {
             Value::String(handle) => self.string_text(handle, out),
-            Value::Nil | Value::Unassigned => extend(out, b"nil"),
-            Value::Boolean(truth) => extend(out, if truth { b"true" } else { b"false" }),
+            Value::Nil | Value::Unassigned => self.add(out, b"nil"),
+            Value::Boolean(truth) => self.add(out, if truth { b"true" } else { b"false" }),
             Value::Integer(_) | Value::Float(_) => {
-                extend(out, number::text(value).unwrap_or_default().as_bytes())
+                self.add(out, number::text(value).unwrap_or_default().as_bytes())
             }
             Value::Table(_)
             | Value::List(_)
@@ -390,19 +407,22 @@ impl Vm {
                     if let Value::String(handle) = name {
                         self.string_text(handle, out)
                     } else {
-                        extend(out, value.type_name().as_bytes())
+                        self.add(out, value.type_name().as_bytes())
                     }
                 })
                 .and_then(|()| self.heap.object_id(value))
-                .and_then(|id| extend(out, format!(": #{}", id.unwrap_or_default()).as_bytes())),
+                .and_then(|id| self.add(out, format!(": #{}", id.unwrap_or_default()).as_bytes())),
         }
     }
 
-    /// Appends the bytes of the string `string` to `out`, after counting their work.
+    /// Appends the bytes of the string `string` to `out`, after counting their work and making room
+    /// for them under the memory limit.
     fn string_text(&mut self, string: Handle, out: &mut Vec<u8>) -> Result<(), Error> {
-        self.spend(byte_units(self.heap.string_len(string)))
+        let len = self.heap.string_len(string);
+        self.spend(byte_units(len))
+            .and_then(|()| self.heap.reserve(out, len, 1))
             .and_then(|()| self.heap.string_bytes(string))
-            .and_then(|bytes| extend(out, bytes))
+            .map(|bytes| out.extend_from_slice(bytes))
     }
 
     /// Runs `JOIN`: puts in register `first` one string, the text of each of the `count` registers
@@ -421,7 +441,7 @@ impl Vm {
                 Value::String(handle) => self.string_text(handle, &mut joined),
                 other => self.append_text(frame, other, &mut joined),
             })
-            .and_then(|()| self.heap.create_string(&joined))
+            .and_then(|()| self.heap.create_string_from(joined))
             .and_then(|string| self.put(start, string))
     }
 
@@ -431,14 +451,17 @@ impl Vm {
     pub(super) fn repr(&mut self, frame: &Frame, dst: u8, src: u8) -> Result<(), Error> {
         let mut text = Vec::new();
         let written = match self.register(frame, src) {
-            Value::String(handle) => self
-                .spend(byte_units(self.heap.string_len(handle)))
-                .and_then(|()| self.heap.string_bytes(handle))
-                .and_then(|bytes| quote(bytes, &mut text)),
+            Value::String(handle) => {
+                let units = byte_units(self.heap.string_len(handle));
+                self.spend(units).and_then(|()| {
+                    let len = self.heap.string_bytes(handle).map_or(0, quoted_len);
+                    self.quote_string(handle, len, &mut text)
+                })
+            }
             other => self.append_text(frame, other, &mut text),
         };
         written
-            .and_then(|()| self.heap.create_string(&text))
+            .and_then(|()| self.heap.create_string_from(text))
             .and_then(|string| self.put(super::interpreter::slot(frame, dst), string))
     }
 
@@ -495,22 +518,25 @@ impl Vm {
         value: Value,
         spec: Handle,
     ) -> Result<Value, Error> {
-        self.spend(self.heap.string_len(spec))?;
+        let spec_len = self.heap.string_len(spec);
+        // The message of a spec that the mini-language refuses holds a copy of the spec.
+        self.spend(spec_len)
+            .and_then(|()| self.heap.make_room_in_parts(charge(spec_len, 1)))?;
         match self.with_formatted(value, spec, |formatted| formatted.len())? {
             None => self.tostring(caller, value),
             Some(len) => {
+                // A text longer than this target's memory could hold counts as the longest one, so
+                // that a limit stops it first on every target.
                 let len = len
                     .and_then(|len| usize::try_from(len).ok())
-                    .ok_or(Error::OutOfMemory)?;
+                    .unwrap_or(usize::MAX);
                 // A width can make a text far longer than what it is given, so a task goes on past
                 // its budget only for a text that a whole budget pays for.
                 self.within_budget(|heap| heap.spend(len))?;
-                self.heap
-                    .make_room(u64::try_from(len).unwrap_or(u64::MAX))?;
                 let mut text = Vec::new();
-                text.try_reserve_exact(len)?;
+                self.heap.reserve_exact(&mut text, len, 1)?;
                 self.with_formatted(value, spec, |formatted| formatted.write(&mut text))
-                    .and_then(|_| self.heap.create_string(&text))
+                    .and_then(|_| self.heap.create_string_from(text))
             }
         }
     }

@@ -90,7 +90,7 @@ impl Heap {
     pub fn create_userdata(&mut self, data: Rc<dyn Any>, user_values: u16) -> Result<Value, Error> {
         let len = usize::from(user_values);
         let mut values = Vec::new();
-        self.make_room(Userdata::CHARGE.saturating_add(meter::charge(len, USER_VALUE_CHARGE)))
+        self.make_room_for(|heap| &heap.userdata, meter::charge(len, USER_VALUE_CHARGE))
             .and_then(|()| values.try_reserve_exact(len).map_err(Error::from))
             .and_then(|()| {
                 values.resize(len, Value::Nil);

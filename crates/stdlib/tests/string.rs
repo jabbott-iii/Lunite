@@ -291,7 +291,7 @@ fn format_counts_a_work_unit_for_each_percent_sign_it_writes() {
 #[test]
 fn format_makes_room_for_the_id_that_p_gives_under_the_memory_limit() {
     // An object's first ID counts 32 bytes, kept while the object lives, so `%p` of an object
-    // without one needs 32 bytes more room than `%p` of one with an ID, and with no room it stops
+    // without one needs 32 bytes more room than `%p` of one with an ID, and without them it stops
     // at the memory limit before it gives one. `run` returns the call's result count, or `()` for
     // the memory limit, and then the IDs of another table and of the table, asked for in that
     // order after the call, so the other table gets ID 1 only if the call gave the table none.
@@ -318,13 +318,17 @@ fn format_makes_room_for_the_id_that_p_gives_under_the_memory_limit() {
         }
         (results, ids)
     };
-    assert_eq!(run(false, 0), (Err(()), (Ok(Some(1)), Ok(Some(2)))));
     let needs = |named| least(0, 1000, |room| run(named, room).0.is_ok());
-    assert_eq!(needs(false) - needs(true), 32);
-    assert_eq!(
-        run(false, needs(false)),
-        (Ok(1), (Ok(Some(2)), Ok(Some(1))))
-    );
+    let needed = needs(false);
+    assert_eq!(needed - needs(true), 32);
+    let (none, given) = ((Ok(Some(1)), Ok(Some(2))), (Ok(Some(2)), Ok(Some(1))));
+    assert_eq!(run(false, needed), (Ok(1), given.clone()));
+    // The ID comes before the string that shows it, which may still have no room then.
+    let id = least(0, needed, |room| run(false, room).1 == given);
+    for room in 0..needed {
+        let ids = if room < id { &none } else { &given };
+        assert_eq!(run(false, room), (Err(()), ids.clone()), "{room}");
+    }
 }
 
 #[test]
@@ -681,6 +685,26 @@ fn each_string_function_makes_room_under_the_memory_limit_before_its_work() {
         state.vm.call(char, &[Value::Integer(65); 100_000]),
         Err(Error::MemoryLimit { limit })
     );
+}
+
+#[test]
+fn char_makes_room_for_a_byte_of_each_argument() {
+    // After a call without a limit, the state keeps the room that a call with as many arguments
+    // takes, so only the bytes of the result need more.
+    let needs = |count: usize| {
+        least(0, 1 << 20, |room| {
+            let mut state = State::new();
+            let char = state.function("char");
+            let codes = vec![Value::Integer(65); count];
+            assert_eq!(state.call_function(char, &codes, Limits::none()), Ok(1));
+            state.vm.collect().expect("a collection");
+            let limit = state.vm.heap().bytes() + room;
+            let results = state.call_function(char, &codes, Limits::none().memory(limit));
+            assert!(matches!(results, Ok(1)) || results == Err(Error::MemoryLimit { limit }));
+            results.is_ok()
+        })
+    };
+    assert_eq!(needs(1_500) - needs(1_200), 300);
 }
 
 #[test]

@@ -178,7 +178,7 @@ metamethod, and finalizer as `Error::Exit` does (ADR-0079: an output sink may st
 
 | Limit | Counts | Default without a host limit |
 | :- | :- | :- |
-| Memory | Bytes the state has allocated ([`memory.md`](memory.md)) | 256 MB. Without a limit, as under `Options::trusted()`, a failed allocation runs the loop collector, then raises a catchable `not enough memory` |
+| Memory | Bytes that the state holds, keeps for reuse, and works in ([What the memory limit bounds](#what-the-memory-limit-bounds)) | 256 MB. Without a limit, as under `Options::trusted()`, an allocation that the system refuses runs the loop collector, then raises a catchable `not enough memory` |
 | Instructions | Bytecode instructions one call from the host runs, plus the [work units](#work-units) of the work inside them | 1,000,000,000 |
 | Call depth | Nested calls, Lua and native | PUC-Rio Lua 5.5.1's fixed limits: 1,000,000 stack slots, and 200 nested calls of native functions, metamethods, and finalizers |
 | String size | Bytes in one string | `2^63 - 1`, limited by memory in practice |
@@ -200,16 +200,21 @@ Reading a source takes memory of its own, at most 176 bytes for each byte of sou
 counted by a state's memory limit; [`syntax.md`](syntax.md#the-memory-of-reading-a-source)).
 `lunite-syntax` counts it by fixed charges, as the heap is counted, against a budget of bytes,
 and refuses a source whose reading would pass it
-([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)). `Lua::load` and `load`
-pass the bytes the memory limit leaves as that budget, after a loop collection when the first
-reading is refused, and report a refusal as the memory limit's error. `load` stops calling a
-reader function once its pieces pass the source size, so a reader that never ends is refused
-like a source that is too long.
+([`syntax.md`](syntax.md#the-budget-for-the-memory-of-reading-a-source)). Since M18.7, compiling the
+source comes out of the same budget: the compiler works out the most that it can need from the parts
+of the source's tree before it starts ([`compiler.md`](compiler.md#the-memory-of-compiling)). A
+typical script needs about 50 to 60 bytes for each of its bytes in all, so the default limit takes
+one of about 4 to 5 MB.
+
+`Lua::load` and `load` pass the bytes the memory limit leaves as that budget, after a loop
+collection when the first reading is refused, and report a refusal as the memory limit's error.
+`load` stops calling a reader function once its pieces pass the source size, so a reader that never
+ends is refused like a source that is too long.
 
 An instruction or a library function whose work grows with its data counts that work against the
 instruction limit too, in work units, so no script runs long on few instructions.
-[Work units](#work-units) says what each operation counts. M18.7 does the same for memory that the
-memory limit misses.
+[Work units](#work-units) says what each operation counts. Since M18.7, the memory limit covers the
+buffers of such work too.
 
 From M18.3 on, a host can also give a state a closure that the VM calls between instructions, at
 points that the count of instructions fixes. The closure returns a `ControlFlow`, and breaking stops
@@ -247,9 +252,53 @@ and a new heap starts with them, so a `lunite_vm::Vm` is bounded as a `Lua` is. 
 holds no memory or instruction limit and a source size of 4,294,967,294 bytes; `Options::trusted()`
 sets it, with `Libraries::ALL` and `FileAccess::Unrestricted`, as PUC-Rio's `lua` gives a script
 every library and file. A host that only wants the limits off sets `Limits::none()` on
-`Options::default()`, which keeps `Libraries::SAFE` and `FileAccess::NoFiles`. The memory limit is
-checked before each allocation, against the charges of [`memory.md`](memory.md#charges-and-growth),
-so the count never passes it.
+`Options::default()`, which keeps `Libraries::SAFE` and `FileAccess::NoFiles`.
+
+### What the memory limit bounds
+
+**A state asks the system for at most 3 times its memory limit at any moment, on top of what the
+process takes without it.** A host can therefore work out the limit from the memory that it can
+spare: with 768 MB for a state, it sets 256 MB, which is the default (ADR-0109: the memory limit
+counts the slots a state keeps, and bounds its process at 3 times the limit). Built in M18.7.
+
+The limit is checked before each allocation, against fixed charges, so a script stops at the same
+point on every target. It covers three kinds of memory, whose sum never passes it
+([`memory.md`](memory.md#what-the-memory-limit-counts)):
+
+- the objects that the state holds, which `collectgarbage("count")` shows;
+- the slots of freed objects, which the state keeps for the next ones of the same kind;
+- the buffers in which an operation builds its result, and the copies that the embedding API makes
+  for a host's Rust function.
+
+The rest of the 3 times is memory that a state needs for a moment on top of the limit: the lists of
+a loop collection, which runs when the limit is reached; the old parts of a table while a larger one
+takes their place; and the room to grow that a list of the VM's gets when it doubles. Of 34 scripts
+written to need as much as they can, and all 364 operators and library functions on data as large as
+the limit allows, the worst asked for 2.5 times its limit, on x86-64 Linux with limits of 4 to
+28 MB.
+
+The bound leaves out some memory:
+
+- **A fixed part**, which doesn't grow with the limit: the program's own code and data, a new
+  state's 48 KB, and less than 1 MB for small buffers and for asking the system ahead.
+- **What the host makes:** its Rust values, what its Rust functions allocate, the values that it
+  gets from a state, and the collection log that it turns on.
+- **The gaps of the system's allocator.** Every allocator that never moves a block leaves gaps
+  between the blocks in use, and a script can steer it to leave many. One that frees most of its
+  strings, but keeps a few on each page, took 6.5 times its limit while Lunite had asked for 1.4
+  times, and one written against glibc's allocator took 12.7 times a limit of 64 MB. No check in
+  Lunite can bound this.
+
+So a host that runs hostile scripts limits its process as well:
+
+- **A limit on addresses**, such as `ulimit -v` on Linux, makes the system refuse memory. The script
+  then gets `not enough memory`, which `pcall` catches, and the host goes on. Two cases can still
+  end the process, because Rust ends it when a small block of a fixed size finds no memory: another
+  thread takes the last memory at that moment, or the main thread's stack has to grow and can't.
+  Leave the host itself some room above what its states may take.
+- **A limit on a container**, or on a Linux control group, doesn't refuse memory. When the process
+  passes it, the kernel ends the process. This protects the rest of the computer, not the host, so
+  run hostile scripts in a process that may end.
 
 ### Work units
 
@@ -291,12 +340,12 @@ The VM counts these units, on top of the instruction itself:
 | An error | One for each 16 instructions, or 16 local variables, that are read to name the value at fault; and one for each 64 bytes of its message, the variable's name, and the chunk's name |
 | Compiling a chunk that a script loads | 16, and one for each byte of the source text or the precompiled chunk |
 | A loop collection | One for each object it visits, and one for each 64 bytes of what the object holds, less one for each 16 bytes allocated since the last collection ([`memory.md`](memory.md#schedule)) |
-| A finalizer | One, besides the instructions that it runs; and when the state has weak tables, those of finding what they must let go of first ([`memory.md`](memory.md#schedule)) |
+| A finalizer | One, besides the instructions that it runs; one for each 64 bytes of the message of an error that it raises, which goes into a warning; and when the state has weak tables, those of finding what they must let go of first ([`memory.md`](memory.md#schedule)) |
 | A change of a table's metatable, when its mode is weak before or after | One for each 64 bytes of what the table holds |
 
 A count for each 64 bytes, or for each few values, is rounded down, so an operation on little data
-costs its instruction alone. A chunk loaded without a name is named by its whole source, which an
-error in it then copies.
+costs its instruction alone. A chunk loaded without a name is named by its whole source, so an
+error in it counts one unit for each 64 bytes of the source.
 
 A library function counts one unit for each byte or element that it reads, copies, or makes, on top
 of what the VM counts for the work it hands over, such as a comparison in `table.sort`:
@@ -360,7 +409,9 @@ yield.
 Before the memory limit stops a script, the VM runs the loop collector once, so garbage loops
 never cause a limit error. The VM then stops the script and returns `Error::Limit` to the host,
 naming the limit. `pcall` and `xpcall` don't catch it, so a script can't catch the error and keep
-going. Since M3.20, each limit's message names the method of `Limits` that raises it (ADR-0075):
+going. The operation that needed the memory leaves nothing behind: a library function's buffers, a
+chunk that was partly loaded, and the values of a coroutine's switch are all released. Since M3.20,
+each limit's message names the method of `Limits` that raises it (ADR-0075):
 
 - `memory limit of 268435456 bytes reached (Limits::memory)`;
 - `instruction limit of 1000000000 reached in one call (Limits::instructions)`;
@@ -424,6 +475,10 @@ memory is.
     can read or replace a module another crate loaded (ADR-0038).
 11. An operation whose work grows with its data counts that work against the instruction limit, and
     a script takes the same number of instructions and work units on every target.
+12. A state asks the system for at most 3 times its memory limit, on top of a fixed part and of what
+    the host makes for itself.
+13. When the system refuses memory whose size a script decides, the script gets `not enough memory`,
+    `pcall` catches it, and the process goes on.
 
 ## Tests
 
@@ -501,6 +556,24 @@ memory is.
   ([`../04-quality.md`](../04-quality.md#lunite-testkit)). [`vm.md`](vm.md#tests),
   [`memory.md`](memory.md#tests), [`stdlib.md`](stdlib.md#tests), and [`lunite.md`](lunite.md#tests)
   list the tests of each part's units, and of the tasks that pause.
+- Invariant 12, built in M18.7: `crates/lunite/tests/process_memory.rs` runs hostile scripts on
+  Linux, each in a process of its own, and compares the peak of the memory that the process had,
+  which the system reports, with 3 times the limit. One test runs 46 scripts that fill the memory
+  with objects, or make buffers of the size of the limit, under a limit of 8 MB. Another runs the
+  364 operators and library functions of `crates/lunite/tests/operations/mod.rs` under a limit of
+  512 KB, on data of three sizes, up to 87% of the limit.
+- Invariant 13, built in M18.7: two tests of the same file start each process under `ulimit -v`,
+  with 256 MB of addresses. The process reserves all but a few of them and gives its state no memory
+  limit. With 4 MB left, 30 scripts fill the memory with objects, and each must get
+  `not enough memory` through `pcall`. Two more scripts check what a refusal puts off: a loop
+  collection that the system refuses changes nothing, and a later one frees the loops; and a
+  finalizer whose look at the weak tables it refuses runs once a later collection has the memory.
+  With 1 MB left, the 364 operators and library functions run on data of 45% and 85% of it, and each
+  must finish or get that error. The process, and in the first test the state too, must then go on.
+- Invariants 2 and 12, for each operation: `crates/lunite/tests/memory_limits.rs` runs the same
+  364 on every target under many memory limits, from none left to just enough. Each run must end
+  with its normal result or the limit's error, and leave the state as large as a run without a
+  limit does. `crates/lunite/tests/room.rs` does this for the embedding API's conversions.
 
 Built in M3.2 for invariants 2, 3, and 8, apart from the patterns, which M3.3 built, and a
 coroutine that a script resumes, which M3.8 built with the `coroutine` library. M3.3 stops a pattern

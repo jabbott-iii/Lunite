@@ -143,6 +143,13 @@
 //!   limits, grants every library, and reaches every file, for a host that runs only its own
 //!   scripts, and [`Limits::none`] turns the limits off alone (ADR-0075). A source is read with
 //!   at most 16 MB of text, which the limits change, and 197 levels of nesting.
+//! - The memory that a state asks the system for stays within 3 times its memory limit (ADR-0109).
+//!   What the host's own functions allocate comes on top, and so do the gaps that the system's
+//!   allocator leaves, so a host that runs hostile scripts limits its process too, as the
+//!   [sandbox spec] says.
+//! - What the API copies out of a state, such as the bytes of a string, needs room under the memory
+//!   limit until its conversion ends, and the arguments of a Rust function until the function
+//!   returns. So a string longer than the room left gives [`Error::Limit`] in place of its copy.
 //! - A state's scripts reach only the [`Libraries`] its host granted, and every state has
 //!   `require`, which finds the modules the host added (ADR-0074: libraries granted with a set of
 //!   flags). [`Libraries::DEBUG`] reads and changes every local and upvalue, and
@@ -167,9 +174,11 @@
 //!
 //! [embedding spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/lunite.md
 //! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
+//! [sandbox spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/sandbox.md#what-the-memory-limit-bounds
 
 mod api;
 mod collections;
+mod copies;
 mod error;
 mod function;
 mod handle;

@@ -136,6 +136,20 @@ fn with(offset: usize, fields: &[u8]) -> Vec<u8> {
 }
 
 #[test]
+fn a_chunk_takes_a_buffer_of_exactly_its_length() {
+    for detail in [Detail::Full, Detail::Stripped] {
+        let chunk = write_chunk(&everything(), detail);
+        assert!(chunk.len() > 100, "{detail:?}: {} bytes", chunk.len());
+        assert_eq!(chunk.capacity(), chunk.len(), "{detail:?}");
+    }
+}
+
+#[test]
+fn a_refusal_of_the_system_is_not_enough_memory() {
+    assert_eq!(ChunkError::OutOfMemory.to_string(), "not enough memory");
+}
+
+#[test]
 fn every_field_reads_back_as_written() {
     let main = everything();
     let chunk = write_chunk(&main, Detail::Full);

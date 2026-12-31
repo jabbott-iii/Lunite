@@ -12,6 +12,10 @@
 //! return, or an error that ends the coroutine moves the values back the other way, and the
 //! resumer's native function returns them as its results.
 //!
+//! A switch makes all the room it needs before it changes anything, on the stack of the thread it
+//! goes to too. So when the memory limit or the system refuses the memory, no coroutine is left
+//! half switched: the refusal is an error in the thread that asked for the switch.
+//!
 //! The main thread has an object too, made the first time something asks for it, so that
 //! `coroutine.running` can return it: it never runs from its object, whose status says only that
 //! it is the main thread (ADR-0065: the main thread's object, and `coroutine.wrap`'s resumes).
@@ -26,7 +30,8 @@ use super::{
     CLOSE_CHARGE, FRAME_CHARGE, Flow, Frame, Kind, NATIVE_CHARGE, OPEN_CHARGE, Open,
     PROTECTION_CHARGE, Vm, position_at_level,
 };
-use crate::meter::{self, charge};
+use crate::error::unless_refused;
+use crate::meter::{self, Meter, charge};
 use crate::stack::{MAX_SLOTS, Stack};
 use crate::work::byte_units;
 use crate::{Arenas, Error, Handle, Heap, Object, Owner, Value};
@@ -306,6 +311,67 @@ enum Given {
     One(Value),
 }
 
+/// The results that a coroutine whose turn ends gives the native function's call that resumed or
+/// closed it.
+#[derive(Clone, Copy, Debug)]
+struct Results {
+    /// The boolean before the values, if any: `true` when no error ended the turn.
+    lead: Option<bool>,
+    given: Given,
+}
+
+impl Results {
+    /// Returns `true` and the `count` values from slot `first` of the coroutine's stack.
+    const fn success(first: usize, count: usize) -> Self {
+        Self {
+            lead: Some(true),
+            given: Given::Slots { first, count },
+        }
+    }
+
+    /// Returns `false` and `value`, an error's value, a counted reference it takes over.
+    const fn failure(value: Value) -> Self {
+        Self {
+            lead: Some(false),
+            given: Given::One(value),
+        }
+    }
+
+    /// Returns no results, for a call that raises an error instead.
+    const fn none() -> Self {
+        Self {
+            lead: None,
+            given: Given::Slots { first: 0, count: 0 },
+        }
+    }
+
+    /// Returns how many values the results are.
+    fn count(self) -> usize {
+        let given = match self.given {
+            Given::Slots { count, .. } => count,
+            Given::One(_) => 1,
+        };
+        given.saturating_add(usize::from(self.lead.is_some()))
+    }
+}
+
+/// Makes the room that the close of a coroutine needs in its parts `stack` and `protections`: the
+/// slot of its error's value, and the protected call around its `<close>` variables.
+///
+/// # Errors
+///
+/// Returns [`Error::MemoryLimit`] when the room would pass the memory limit, and
+/// [`Error::OutOfMemory`] when the system refuses it.
+fn room_to_close(
+    stack: &mut Stack,
+    protections: &mut Vec<Protection>,
+    meter: &mut Meter,
+) -> Result<(), Error> {
+    stack
+        .ensure(1, meter)
+        .and_then(|()| meter::reserve(protections, 1, MAX_SLOTS, PROTECTION_CHARGE, meter))
+}
+
 impl Heap {
     /// Returns a new coroutine that calls `function` when it is first resumed, as a counted
     /// reference that the caller owns, as `coroutine.create` makes it. The thread counts its own
@@ -323,7 +389,7 @@ impl Heap {
         let mut stack = Stack::new();
         // The room for the thread and its stack comes first, so that neither can be refused once
         // the stack holds the function.
-        self.make_room(Thread::CHARGE.saturating_add(Stack::first_charge()))
+        self.make_room_for(|heap| &heap.threads, Stack::first_charge())
             .and_then(|()| self.increment(function))
             .and_then(|()| stack.push(function, self))
             .and_then(|()| {
@@ -348,7 +414,7 @@ impl Heap {
     /// Returns a new object for the main thread, a counted reference that the caller owns, which
     /// counts 392 bytes and holds nothing.
     fn create_main_thread(&mut self) -> Result<Handle, Error> {
-        self.make_room(Thread::CHARGE).and_then(|()| {
+        self.make_room_for(|heap| &heap.threads, 0).and_then(|()| {
             let thread = Thread {
                 state: State::default(),
                 status: Status::Main,
@@ -514,7 +580,6 @@ impl Vm {
         purpose: Purpose,
         error: Error,
     ) -> Result<Flow, Error> {
-        let message = self.error_value(error);
         let kept = if purpose.raises() {
             self.heap.increment(Value::Thread(thread))
         } else {
@@ -525,7 +590,8 @@ impl Vm {
                 .with_room(|heap| self.stack.ensure(call.func + 2, &mut heap.meter))
         })
         .and_then(|()| self.put(call.func, Value::Boolean(false)))
-        .and_then(|()| self.put(call.func + 1, message))
+        .and_then(|()| self.error_value(error))
+        .and_then(|message| self.put(call.func + 1, message))
         .and_then(|()| self.stack.truncate(call.func + 2, &mut self.heap))
         .and_then(|()| {
             if purpose.raises() {
@@ -619,7 +685,8 @@ impl Vm {
             .threads
             .get(thread)
             .map_or(0, |object| object.state.stack.len());
-        self.grow_waiting(Some(thread), len + pushed)
+        self.room_for_frame(frame)
+            .and_then(|()| self.grow_waiting(Some(thread), len + pushed))
             .and_then(|()| self.suspend(frame))
             .and_then(|()| self.switch_to(thread, resumer, base, first, len))
             .and_then(|()| match start {
@@ -685,45 +752,69 @@ impl Vm {
             })
     }
 
-    /// Ends the running coroutine `thread`'s turn and switches back to `resumer`: the resumer's
-    /// native function's call gets `lead`, if any, then `given`, as its results, the coroutine's
-    /// stack ends at `keep`, and the frame of the Lua function that made the call, if one did,
-    /// becomes the running one. A coroutine that gives more values than the resumer's stack can
-    /// hold, with `lead` before them, gives `false` and PUC-Rio's `too many results to resume`
-    /// instead.
+    /// Makes the room that `results` need on the stack of the thread that resumed the running
+    /// coroutine, before the coroutine's turn ends, and returns them as [`Vm::hand_back`] gives
+    /// them. A coroutine that gives more values than the resumer's stack can hold, with `true`
+    /// before them, gives `false` and PUC-Rio's `too many results to resume` instead. A function of
+    /// `coroutine.wrap` needs the same room as `coroutine.resume`, as PUC-Rio's shared `auxresume`
+    /// checks it, though the `true` is left out for it, as it is for a task.
     ///
-    /// For a function of `coroutine.wrap`, a `true` lead is left out, and a `false` one goes on as
-    /// [`Vm::wrap_failed`] says.
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when the room would pass the memory limit, and
+    /// [`Error::OutOfMemory`] when the system refuses it, and changes nothing then.
+    fn room_for(&mut self, results: Results) -> Result<Results, Error> {
+        let resumer = self
+            .running
+            .ok_or(Error::InvalidCode)
+            .and_then(|thread| self.heap.threads.get(thread))
+            .and_then(|object| object.resumer.ok_or(Error::InvalidCode));
+        resumer.and_then(
+            |Resumer {
+                 thread,
+                 call,
+                 purpose,
+                 ..
+             }| {
+                if call.func.saturating_add(results.count()) > MAX_SLOTS {
+                    // The values stay on the coroutine's stack.
+                    self.grow_waiting(thread, call.func + 2)
+                        .and_then(|()| self.message_value(&Error::ResumeResults))
+                        .map(Results::failure)
+                } else {
+                    let results = Results {
+                        lead: results.lead.filter(|&lead| !lead || purpose.leads()),
+                        given: results.given,
+                    };
+                    self.grow_waiting(thread, call.func + results.count())
+                        .map(|()| results)
+                }
+            },
+        )
+    }
+
+    /// Ends the running coroutine `thread`'s turn and switches back to `resumer`: the resumer's
+    /// native function's call gets `results`, for which [`Vm::room_for`] made room, or raises the
+    /// error in their place, the coroutine's stack ends at `keep`, and the frame of the Lua
+    /// function that made the call, if one did, becomes the running one. For a function of
+    /// `coroutine.wrap`, a failure goes on as [`Vm::wrap_failed`] says.
     fn hand_back(
         &mut self,
         frame: &mut Frame,
         thread: Handle,
         resumer: Resumer,
-        lead: Option<bool>,
-        given: Given,
+        results: Result<Results, Error>,
         keep: usize,
     ) -> Result<Flow, Error> {
+        let (results, raised) = match results {
+            Ok(results) => (results, Ok(())),
+            Err(error) => (Results::none(), Err(error)),
+        };
         let func = resumer.call.func;
+        let total = results.count();
+        let Results { lead, given } = results;
         let head = usize::from(lead.is_some());
-        // The values a coroutine gives from its stack stay there when they are too many, and its
-        // stack ends at `keep` all the same. A function of `coroutine.wrap` needs the same room as
-        // `coroutine.resume`, as PUC-Rio's shared `auxresume` checks it.
-        let (lead, given, total) = match given {
-            Given::Slots { count, .. } if func.saturating_add(head + count) > MAX_SLOTS => {
-                let message = self.error_value(Error::ResumeResults);
-                (Some(false), Given::One(message), 2)
-            }
-            Given::Slots { count, .. } => (lead, given, head + count),
-            Given::One(_) => (lead, given, head + 1),
-        };
-        let (lead, total) = if !resumer.purpose.leads() && lead == Some(true) {
-            (None, total - 1)
-        } else {
-            (lead, total)
-        };
-        let head = usize::from(lead.is_some());
-        self.grow_waiting(resumer.thread, func + total)
-            .and_then(|()| self.take_state(resumer.thread))
+        self.take_state(resumer.thread)
             .and_then(|mut state| {
                 let led = lead.map_or(Ok(()), |lead| {
                     state.stack.put(func, Value::Boolean(lead), &mut self.heap)
@@ -769,6 +860,7 @@ impl Vm {
                         kind: resumer.call.returns,
                     }),
             })
+            .and_then(|flow| raised.map(|()| flow))
     }
 
     /// Goes on with the call `call` of a function that `coroutine.wrap` made, whose resume of the
@@ -823,19 +915,22 @@ impl Vm {
         let position = position_at_level(&self.heap, &self.frames, frame, 1);
         match (value, position) {
             (Value::String(handle), Some(position)) => {
-                let line = position.line.unwrap_or_default();
-                let text = self
-                    .spend(byte_units(self.heap.string_len(handle)))
+                let line = format!(":{}: ", position.line.unwrap_or_default());
+                let place = [&position.chunk()[..], line.as_bytes()].concat();
+                let len = self.heap.string_len(handle);
+                let mut text = Vec::new();
+                let located = self
+                    .spend(byte_units(len))
+                    .and_then(|()| {
+                        let len = len.saturating_add(place.len());
+                        self.heap.reserve_exact(&mut text, len, 1)
+                    })
                     .and_then(|()| self.heap.string_bytes(handle))
                     .map(|bytes| {
-                        [
-                            position.chunk(),
-                            format!(":{line}: ").into_bytes(),
-                            bytes.to_vec(),
-                        ]
-                        .concat()
-                    });
-                let located = text.and_then(|text| self.heap.create_string(&text));
+                        text.extend_from_slice(&place);
+                        text.extend_from_slice(bytes);
+                    })
+                    .and_then(|()| self.heap.create_string_from(text));
                 self.heap.release(value).and(located)
             }
             _ => Ok(value),
@@ -871,26 +966,12 @@ impl Vm {
             caller: frame.kind != Kind::Base,
         };
         let first = self.stack.len().saturating_sub(pushed);
-        self.suspend(frame)
-            .and_then(|()| {
-                self.heap.threads.get_mut(thread).map(|object| {
-                    object.status = Status::Suspended(call);
-                    object.resumer.take()
-                })
-            })
-            .and_then(|resumer| resumer.ok_or(Error::InvalidCode))
-            .and_then(|resumer| {
-                self.hand_back(
-                    frame,
-                    thread,
-                    resumer,
-                    Some(true),
-                    Given::Slots {
-                        first,
-                        count: pushed,
-                    },
-                    first,
-                )
+        self.room_for_frame(frame)
+            .and_then(|()| self.room_for(Results::success(first, pushed)))
+            .and_then(|results| {
+                self.suspend(frame)
+                    .and_then(|()| self.end_turn(thread, Status::Suspended(call)))
+                    .and_then(|resumer| self.hand_back(frame, thread, resumer, Ok(results), first))
             })
     }
 
@@ -902,36 +983,34 @@ impl Vm {
         func: usize,
         count: usize,
     ) -> Result<Flow, Error> {
-        self.ended_turn().and_then(|(thread, resumer)| {
-            self.hand_back(
-                frame,
-                thread,
-                resumer,
-                Some(true),
-                Given::Slots { first: func, count },
-                0,
-            )
+        self.room_for(Results::success(func, count))
+            .and_then(|results| {
+                self.ended_turn().and_then(|(thread, resumer)| {
+                    self.hand_back(frame, thread, resumer, Ok(results), 0)
+                })
+            })
+    }
+
+    /// Marks the running coroutine dead, and returns it with what resumed it.
+    fn ended_turn(&mut self) -> Result<(Handle, Resumer), Error> {
+        self.running.ok_or(Error::InvalidCode).and_then(|thread| {
+            let memory = self
+                .heap
+                .threads
+                .get(thread)
+                .is_ok_and(|object| object.resumer.is_some_and(|resumer| resumer.memory));
+            self.end_turn(thread, Status::Dead { memory })
+                .map(|resumer| (thread, resumer))
         })
     }
 
-    /// Marks the running coroutine dead, and returns it with the thread that resumed it.
-    fn ended_turn(&mut self) -> Result<(Handle, Resumer), Error> {
-        self.running
-            .ok_or(Error::InvalidCode)
-            .and_then(|thread| {
-                self.heap.threads.get_mut(thread).map(|object| {
-                    let resumer = object.resumer.take();
-                    object.status = Status::Dead {
-                        memory: resumer.is_some_and(|resumer| resumer.memory),
-                    };
-                    (thread, resumer)
-                })
-            })
-            .and_then(|(thread, resumer)| {
-                resumer
-                    .ok_or(Error::InvalidCode)
-                    .map(|resumer| (thread, resumer))
-            })
+    /// Gives the running coroutine `thread` the status `status`, which ends its turn, and returns
+    /// what resumed it.
+    fn end_turn(&mut self, thread: Handle, status: Status) -> Result<Resumer, Error> {
+        self.heap.threads.get_mut(thread).and_then(|object| {
+            object.status = status;
+            object.resumer.take().ok_or(Error::InvalidCode)
+        })
     }
 
     /// Ends the running coroutine `thread` with `error`, which no protected call in it caught: it is
@@ -940,6 +1019,10 @@ impl Vm {
     /// error's value, with `nil` replaced by `<no error object>`, as PUC-Rio's `luaG_errormsg`
     /// replaces it. A task's coroutine passes the error to the host instead, as
     /// [`Vm::fail_task`] does.
+    ///
+    /// The coroutine ends whatever memory the system refuses, so that its error is handled once:
+    /// without room for the frame that the error stopped, the coroutine keeps the others, and
+    /// without room for the results, the resumer's native function raises the refusal instead.
     pub(super) fn kill(
         &mut self,
         frame: &mut Frame,
@@ -950,32 +1033,31 @@ impl Vm {
         if self.is_task(thread) {
             return self.fail_task(frame, thread, memory, error);
         }
-        let value = self.error_value(error);
+        let value = self.error_value(error)?;
         let value = self.no_object(value);
         // The frame the error stopped stays a level of the dead coroutine's stack (ADR-0072).
-        if let Err(error) = self.suspend(frame) {
+        if let Err(error) = unless_refused(self.suspend(frame), ()) {
             return self.heap.release(value).and(Err(error));
         }
+        *frame = Frame::base();
+        let results = self.room_for(Results::failure(value));
+        // The results, if they have room, hold a copy of the value that the coroutine keeps.
+        results
+            .as_ref()
+            .map_or(Ok(()), |_| self.heap.increment(value))
+            .and_then(|()| self.end_with(thread, memory, value))
+            .and_then(|resumer| self.hand_back(frame, thread, resumer, results, usize::MAX))
+    }
+
+    /// Marks the running coroutine `thread` dead, with `value`, a counted reference it takes over,
+    /// as the value of the error that ended it, which it keeps, and returns what resumed it.
+    /// `memory` says whether it is a memory error.
+    fn end_with(&mut self, thread: Handle, memory: bool, value: Value) -> Result<Resumer, Error> {
         self.heap
-            .increment(value)
-            .and_then(|()| {
-                self.heap.threads.get_mut(thread).map(|object| {
-                    object.status = Status::Dead { memory };
-                    object.error = Some(value);
-                    object.resumer.take()
-                })
-            })
-            .and_then(|resumer| resumer.ok_or(Error::InvalidCode))
-            .and_then(|resumer| {
-                self.hand_back(
-                    frame,
-                    thread,
-                    resumer,
-                    Some(false),
-                    Given::One(value),
-                    usize::MAX,
-                )
-            })
+            .threads
+            .get_mut(thread)
+            .map(|object| object.error = Some(value))
+            .and_then(|()| self.end_turn(thread, Status::Dead { memory }))
     }
 
     /// Ends the running coroutine `thread`, a task's, with `error`, which no protected call in it
@@ -992,28 +1074,13 @@ impl Vm {
     ) -> Result<Flow, Error> {
         let copy = match &error {
             Error::Value(value) => self.heap.increment(*value).map(|()| *value),
-            other => Ok(self.error_value(other.clone())),
+            other => self.message_value(other),
         };
         copy.and_then(|copy| {
             let copy = self.no_object(copy);
-            self.heap.threads.get_mut(thread).map(|object| {
-                object.status = Status::Dead { memory };
-                object.error = Some(copy);
-                object.resumer.take()
-            })
+            self.end_with(thread, memory, copy)
         })
-        .and_then(|resumer| resumer.ok_or(Error::InvalidCode))
-        .and_then(|resumer| {
-            self.hand_back(
-                frame,
-                thread,
-                resumer,
-                None,
-                Given::Slots { first: 0, count: 0 },
-                usize::MAX,
-            )
-        })
-        .and(Err(error))
+        .and_then(|resumer| self.hand_back(frame, thread, resumer, Err(error), usize::MAX))
     }
 
     /// Returns `value`, an error's value, or the string `<no error object>` in place of `nil`, as
@@ -1075,7 +1142,12 @@ impl Vm {
             // A paused task's coroutine is in the middle of its run, as a normal one is.
             Status::Paused(_) => Err(Error::CloseNormal),
             Status::Active if self.base.is_some() => Err(Error::YieldAcrossBoundary),
-            Status::Active => self.begin_close(frame, None),
+            Status::Active => self
+                .heap
+                .with_room(|heap| {
+                    room_to_close(&mut self.stack, &mut self.protections, &mut heap.meter)
+                })
+                .and_then(|()| self.begin_close(frame, None)),
             Status::Fresh | Status::Suspended(_) | Status::Dead { .. } => {
                 self.close_waiting(frame, call, thread, Purpose::Close)
             }
@@ -1103,7 +1175,18 @@ impl Vm {
                     purpose,
                     memory: matches!(status, Status::Dead { memory: true }),
                 };
-                self.suspend(frame)
+                self.room_for_frame(frame)
+                    .and_then(|()| {
+                        self.heap.with_room(|heap| {
+                            heap.threads.get_mut(thread).and_then(|object| {
+                                let State {
+                                    stack, protections, ..
+                                } = &mut object.state;
+                                room_to_close(stack, protections, &mut heap.meter)
+                            })
+                        })
+                    })
+                    .and_then(|()| self.suspend(frame))
                     .and_then(|()| self.switch_to(thread, resumer, base, first, 0))
             })
             .and_then(|()| {
@@ -1133,37 +1216,22 @@ impl Vm {
     }
 
     /// Starts closing the running coroutine, which `error`, a counted reference it takes over, if
-    /// any, ended: abandons its frames and protected calls, puts the error's value, or `nil`, in
-    /// slot 0, below every local, closes the cells of its locals, drops its comparisons, and sets up
-    /// a protected call of its own around the `<close>` variables, which can't yield, so that an
-    /// error in a `__close` is caught and replaces the error, as PUC-Rio's `luaD_closeprotected`
-    /// does. The protected call ends with [`Kind::Closing`].
+    /// any, ended, and for which [`room_to_close`] made room: abandons its frames and protected
+    /// calls, puts the error's value, or `nil`, in slot 0, below every local, closes the cells of
+    /// its locals, drops its comparisons, and sets up a protected call of its own around the
+    /// `<close>` variables, which can't yield, so that an error in a `__close` is caught and
+    /// replaces the error, as PUC-Rio's `luaD_closeprotected` does. The protected call ends with
+    /// [`Kind::Closing`].
     fn begin_close(&mut self, frame: &mut Frame, error: Option<Value>) -> Result<Flow, Error> {
         self.frames.clear();
         self.natives.clear();
         self.protections.clear();
         *frame = Frame::base();
-        let protection = Protection::closing(error.is_some());
-        self.heap
-            .with_room(|heap| self.stack.ensure(1, &mut heap.meter))
-            .and_then(|()| self.put(0, error.unwrap_or(Value::Nil)))
-            .and_then(|()| {
-                self.heap.with_room(|heap| {
-                    meter::reserve(
-                        &mut self.protections,
-                        1,
-                        MAX_SLOTS,
-                        PROTECTION_CHARGE,
-                        &mut heap.meter,
-                    )
-                })
-            })
-            .and_then(|()| {
-                self.protections.push(protection);
-                self.nested = self.nested_base + 1;
-                self.nny = 1;
-                self.abandon_comparisons(0)
-            })
+        self.protections.push(Protection::closing(error.is_some()));
+        self.nested = self.nested_base + 1;
+        self.nny = 1;
+        self.put(0, error.unwrap_or(Value::Nil))
+            .and_then(|()| self.abandon_comparisons(0))
             .and_then(|()| self.close(1))
             .map(|()| Flow::Unwind)
     }
@@ -1176,6 +1244,14 @@ impl Vm {
     pub(super) fn end_close(&mut self, frame: &mut Frame, count: usize) -> Result<Flow, Error> {
         let failed = self.stack.get(0) == Value::Boolean(false);
         let error = self.stack.get(1);
+        // Without room for the results, the call that closed the coroutine raises the refusal.
+        let results = self.room_for(Results {
+            lead: Some(!failed),
+            given: Given::Slots {
+                first: 1,
+                count: count.saturating_sub(1),
+            },
+        });
         self.ended_turn().and_then(|(thread, resumer)| {
             let kept = if failed && !resumer.purpose.closes() {
                 self.heap.increment(error).and_then(|()| {
@@ -1187,19 +1263,7 @@ impl Vm {
             } else {
                 Ok(())
             };
-            kept.and_then(|()| {
-                self.hand_back(
-                    frame,
-                    thread,
-                    resumer,
-                    Some(!failed),
-                    Given::Slots {
-                        first: 1,
-                        count: count.saturating_sub(1),
-                    },
-                    0,
-                )
-            })
+            kept.and_then(|()| self.hand_back(frame, thread, resumer, results, 0))
         })
     }
 

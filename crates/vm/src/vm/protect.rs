@@ -20,11 +20,12 @@
 
 use super::metamethods::MAX_NESTED;
 use super::{FRAME_CHARGE, Flow, Frame, Kind, PROTECTION_CHARGE, Vm};
+use crate::error::{NOT_ENOUGH_MEMORY, unless_refused};
 use crate::meta::Event;
 use crate::meter;
 use crate::stack::MAX_SLOTS;
 use crate::work::byte_units;
-use crate::{Arenas, Error, Value};
+use crate::{Arenas, Error, Heap, Value};
 
 /// The most calls that may be nested while a message handler handles an error: PUC-Rio Lua
 /// 5.5.1's `LUAI_MAXCCALLS / 10 * 11`. A handler called with more raises
@@ -90,6 +91,14 @@ fn widen(count: u32) -> usize {
     usize::try_from(count).unwrap_or(usize::MAX)
 }
 
+/// Returns the string of the message of `error`, as [`Vm::message_value`] does.
+fn message(heap: &mut Heap, error: &Error) -> Result<Value, Error> {
+    heap.text(error).and_then(|message| {
+        heap.work.add(byte_units(message.len()));
+        heap.create_string_from(message)
+    })
+}
+
 impl Vm {
     /// Starts the protected call that the native function in slot `func` asked for with the
     /// `pushed` values at the top of the stack, the function and then its arguments, which stay
@@ -148,25 +157,37 @@ impl Vm {
     /// Suspends the running frame `frame` while a protected call, a resume, or a close it made runs,
     /// or while its coroutine is suspended, unless it is of no function: it waits in the list of
     /// suspended frames, and a frame of no function takes its place.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Vm::room_for_frame`], after which it can't fail.
     pub(super) fn suspend(&mut self, frame: &mut Frame) -> Result<(), Error> {
-        if frame.kind == Kind::Base {
-            return Ok(());
-        }
-        let len = self.frames.len() + 1;
-        self.heap
-            .with_room(|heap| {
-                meter::reserve(
-                    &mut self.frames,
-                    len,
-                    MAX_SLOTS,
-                    FRAME_CHARGE,
-                    &mut heap.meter,
-                )
-            })
-            .map(|()| {
+        self.room_for_frame(frame).map(|()| {
+            if frame.kind != Kind::Base {
                 self.frames.push(*frame);
                 *frame = Frame::base();
-            })
+            }
+        })
+    }
+
+    /// Makes room in the list of suspended frames for the running frame `frame`, which needs none
+    /// when it is of no function.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when the list would pass the memory limit, and
+    /// [`Error::OutOfMemory`] when the system refuses its memory.
+    pub(super) fn room_for_frame(&mut self, frame: &Frame) -> Result<(), Error> {
+        let len = self.frames.len() + usize::from(frame.kind != Kind::Base);
+        self.heap.with_room(|heap| {
+            meter::reserve(
+                &mut self.frames,
+                len,
+                MAX_SLOTS,
+                FRAME_CHARGE,
+                &mut heap.meter,
+            )
+        })
     }
 
     /// Handles `error`, raised while `frame` ran: the innermost protected call of the running
@@ -197,10 +218,9 @@ impl Vm {
                     } else {
                         Ok(())
                     };
-                    noted.and_then(|()| {
-                        let value = self.error_value(error);
-                        self.handle(frame, protection, value)
-                    })
+                    noted
+                        .and_then(|()| self.error_value(error))
+                        .and_then(|value| self.handle(frame, protection, value))
                 }
                 (None, None, Some(thread)) => self.kill(frame, thread, error),
                 (None, _, _) => return Err(error),
@@ -214,18 +234,34 @@ impl Vm {
 
     /// Returns the Lua value of `error`, a counted reference that the caller owns: an error value's
     /// own value, or the string of any other error's message, as PUC-Rio's runtime errors are.
-    /// When the system refuses the string's allocation, the value is `nil`, which needs none. A
-    /// message counts the work of its bytes, since it may quote a script's own names, of any length.
-    pub(super) fn error_value(&mut self, error: Error) -> Value {
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Vm::message_value`].
+    pub(super) fn error_value(&mut self, error: Error) -> Result<Value, Error> {
         match error {
-            Error::Value(value) => value,
-            other => {
-                let message = other.to_string();
-                self.heap.work.add(byte_units(message.len()));
-                self.heap
-                    .create_string(message.as_bytes())
-                    .unwrap_or(Value::Nil)
-            }
+            Error::Value(value) => Ok(value),
+            other => self.message_value(&other),
+        }
+    }
+
+    /// Returns the string of the message of `error`, which holds no Lua value, as a counted
+    /// reference that the caller owns. A message counts the work of its bytes, since it may quote a
+    /// script's own names, of any length.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when the string would pass the memory limit, and
+    /// [`Error::OutOfMemory`] when the system refuses its memory, which then takes the first
+    /// error's place. The message `not enough memory` has room of its own
+    /// ([`Heap::create_refusal`]). When the system refuses even the 17 bytes of its text, the value
+    /// is `nil`, which needs none.
+    pub(super) fn message_value(&mut self, error: &Error) -> Result<Value, Error> {
+        if *error == Error::OutOfMemory {
+            self.heap.work.add(byte_units(NOT_ENOUGH_MEMORY.len()));
+            unless_refused(self.heap.create_refusal(), Value::Nil)
+        } else {
+            message(&mut self.heap, error)
         }
     }
 
@@ -248,7 +284,7 @@ impl Vm {
             return self
                 .heap
                 .release(value)
-                .map(|()| self.error_value(Error::ErrorInErrorHandling))
+                .and_then(|()| self.message_value(&Error::ErrorInErrorHandling))
                 .and_then(|value| self.unwind_to(frame, protection, value));
         }
         // The call counts before it is set up, so that a handler that can't even be set up, such

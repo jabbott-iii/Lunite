@@ -2892,7 +2892,7 @@ mod tests {
     use lunite_syntax::{Limits, Origin, SourceId, lex, parse};
 
     use super::*;
-    use crate::resolve::resolve;
+    use crate::resolve;
 
     /// Compiles `source` within the limits `caps`, and returns its error as `load` writes it.
     fn message(source: &str, caps: Caps) -> (ErrorKind, String) {
@@ -2904,7 +2904,7 @@ mod tests {
             &parse(bytes, &lexed).expect("the source reads within the budget"),
         )
         .unwrap();
-        let resolution = resolve(bytes, &lexed, &tree, crate::TopLevel::Locals).unwrap();
+        let resolution = resolve(bytes, &lexed, &tree).unwrap();
         let error = generate_with(bytes, &lexed, &tree, &resolution, caps).unwrap_err();
         let message = format!("input:{}: {error}", error.line);
         (error.kind, message)

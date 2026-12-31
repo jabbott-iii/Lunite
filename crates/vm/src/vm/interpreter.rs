@@ -10,16 +10,17 @@ use std::mem;
 use lunite_bytecode::{Instruction, UpvalueDesc};
 
 use super::metamethods::{Callee, Then, is_number};
+use super::names::Name;
 use super::native::Request;
 use super::thread::Purpose;
 use super::{FRAME_CHARGE, Flow, Frame, Kind, NativeLevel, Thread, Vm, for_loop, operators};
 use crate::collection;
-use crate::function::{Cell, closure_charge};
+use crate::function::{Cell, cells_charge};
 use crate::meta::Event;
 use crate::meter;
 use crate::number::{self, Arithmetic, Bitwise};
 use crate::stack::MAX_SLOTS;
-use crate::work::{code_units, value_units};
+use crate::work::value_units;
 use crate::{Arenas, Error, Handle, Value};
 
 /// The largest count a named vararg table's field `n` may hold: PUC-Rio Lua 5.5.1's `INT_MAX / 2`.
@@ -117,7 +118,7 @@ impl Vm {
                 Ok(()) => self
                     .trace(&frame)
                     .and_then(|()| self.step(&mut frame))
-                    .and_then(|done| self.collect_if_due().map(|()| done)),
+                    .and_then(|done| self.heap.collect_if_due().map(|()| done)),
             };
             let done = match stepped {
                 Ok(done) => done,
@@ -129,15 +130,6 @@ impl Vm {
             if self.heap.has_finalizers() {
                 self.finalize_after(&frame)?;
             }
-        }
-    }
-
-    /// Runs one loop collection when the schedule by allocation count calls for one.
-    fn collect_if_due(&mut self) -> Result<(), Error> {
-        if self.heap.collection_due() {
-            self.heap.collect().map(drop)
-        } else {
-            Ok(())
         }
     }
 
@@ -184,7 +176,8 @@ impl Vm {
                 .map(running),
             Instruction::CheckAssigned { src, name } => {
                 if self.register(frame, src) == Value::Unassigned {
-                    Err(Error::ReadBeforeAssignment(self.name(frame, name)))
+                    self.name(frame, name)
+                        .and_then(|name| Err(Error::ReadBeforeAssignment(name)))
                 } else {
                     Ok(None)
                 }
@@ -193,7 +186,8 @@ impl Vm {
                 if self.register(frame, src) == Value::Nil {
                     Ok(None)
                 } else {
-                    Err(Error::GlobalAlreadyDefined(self.name(frame, name)))
+                    self.name(frame, name)
+                        .and_then(|name| Err(Error::GlobalAlreadyDefined(name)))
                 }
             }
             Instruction::GetUpval { dst, upvalue } => self
@@ -680,19 +674,9 @@ impl Vm {
 
     /// Returns the name that the operand `operand` of `CHECKASSIGNED` or `CHECKGLOBAL` names: the
     /// string constant `operand - 1`, or `?` for 0 or a constant that isn't a string.
-    fn name(&self, frame: &Frame, operand: u16) -> Box<str> {
-        let constant = usize::from(operand)
-            .checked_sub(1)
-            .map_or(Value::Nil, |index| self.constant(frame, index));
-        match constant {
-            Value::String(handle) => self
-                .heap
-                .string_bytes(handle)
-                .map_or(Box::from("?"), |bytes| {
-                    String::from_utf8_lossy(bytes).into()
-                }),
-            _ => Box::from("?"),
-        }
+    fn name(&mut self, frame: &Frame, operand: u16) -> Result<Box<str>, Error> {
+        let index = usize::from(operand).checked_sub(1).unwrap_or(usize::MAX);
+        self.name_text(Name::constant(frame.proto, index))
     }
 
     /// Returns the cell of the running function's upvalue `upvalue`, and what it holds.
@@ -1273,9 +1257,10 @@ impl Vm {
             .get_mut(child)
             .map(|proto| proto.upvalues = descriptions);
         // The closure's room comes before it takes the cells over, so that a refusal releases them.
-        let room = made
-            .and(restored)
-            .and_then(|()| self.heap.make_room(closure_charge(cells.len())));
+        let room = made.and(restored).and_then(|()| {
+            self.heap
+                .make_room_for(|heap| &heap.closures, cells_charge(cells.len()))
+        });
         match room {
             Ok(()) => self
                 .heap
@@ -1306,28 +1291,5 @@ impl Vm {
                     self.heap.cells.increment(handle).map(|()| handle)
                 }),
         }
-    }
-
-    /// Returns the name of the local variable that `register` holds at the running instruction,
-    /// from the debug information, or `?` when it names none, as PUC-Rio's `luaG_findlocal` does.
-    pub(super) fn local_name(&self, frame: &Frame, register: usize) -> Box<str> {
-        let pc = u32::try_from(frame.pc.saturating_sub(1)).unwrap_or(u32::MAX);
-        self.heap
-            .prototypes
-            .get(frame.proto)
-            .ok()
-            .and_then(|proto| {
-                let locals = &proto.debug.locals;
-                self.heap.work.add(code_units(locals.len()));
-                locals
-                    .iter()
-                    .find(|local| {
-                        usize::from(local.register) == register
-                            && local.start <= pc
-                            && pc < local.end
-                    })
-                    .map(|local| local.name.clone())
-            })
-            .unwrap_or(Box::from("?"))
     }
 }

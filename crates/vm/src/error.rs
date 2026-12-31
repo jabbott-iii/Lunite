@@ -3,16 +3,21 @@
 //! the variable its message names, and the hint an error that reached the host may have.
 
 use std::collections::TryReserveError;
-use std::fmt;
+use std::fmt::{self, Write};
+use std::sync::Arc;
 
 use lunite_bytecode::ByteRange;
 use lunite_syntax::PythonName;
 
-use crate::{Handle, Value};
+use crate::heap::SMALL_BUFFER;
+use crate::{Handle, Heap, Value, meter};
 
 /// The most bytes of a chunk's name that a message shows: PUC-Rio Lua 5.5.1's `LUA_IDSIZE`, which
 /// counts the C string's terminating zero.
 const ID_SIZE: usize = 60;
+
+/// The message of [`Error::OutOfMemory`], which PUC-Rio Lua 5.5.1's memory errors have too.
+pub(crate) const NOT_ENOUGH_MEMORY: &str = "not enough memory";
 
 /// An error from one of this crate's functions.
 ///
@@ -358,6 +363,151 @@ impl Error {
     }
 }
 
+/// A text as it is written, such as an error's message: its length, and its bytes as long as there
+/// are no more than `most`, so that one pass writes a short text and measures a long one.
+struct Written {
+    bytes: Vec<u8>,
+    len: usize,
+    most: u64,
+}
+
+impl Written {
+    /// Returns what `text` writes, in `bytes`, which is empty.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::OutOfMemory`] when the system refuses the bytes, or `text` can't be
+    /// written.
+    fn of(text: &dyn fmt::Display, bytes: Vec<u8>, most: u64) -> Result<Self, Error> {
+        let mut written = Self {
+            bytes,
+            len: 0,
+            most,
+        };
+        write!(written, "{text}")
+            .map(|()| written)
+            .map_err(|_| Error::OutOfMemory)
+    }
+
+    /// Returns whether the bytes are all that was written.
+    fn is_whole(&self) -> bool {
+        meter::charge(self.len, 1) <= self.most
+    }
+}
+
+impl Write for Written {
+    fn write_str(&mut self, piece: &str) -> fmt::Result {
+        self.len = self.len.saturating_add(piece.len());
+        if !self.is_whole() {
+            return Ok(());
+        }
+        // Memory full of small strings may have no room for `not enough memory` itself.
+        self.bytes
+            .try_reserve(piece.len())
+            .map(|()| self.bytes.extend_from_slice(piece.as_bytes()))
+            .map_err(unwritten)
+    }
+}
+
+/// Returns the error with which a text stops when the system refuses it memory.
+fn unwritten(_: TryReserveError) -> fmt::Error {
+    fmt::Error
+}
+
+/// Returns the result of an operation, or `instead` when the system refused it the memory it
+/// needed, for what goes on without: a collection that the program didn't ask for, or the end of a
+/// coroutine whose memory has run out. Any other error stays.
+pub(crate) fn unless_refused<T>(result: Result<T, Error>, instead: T) -> Result<T, Error> {
+    match result {
+        Err(Error::OutOfMemory) => Ok(instead),
+        result => result,
+    }
+}
+
+impl Heap {
+    /// Returns the bytes that `text` writes, such as an error's message, which may quote a script's
+    /// own names and strings. A text of more than 1,024 bytes gets a buffer of exactly its length,
+    /// once there is room for it, as [`Heap::reserve_exact`] checks (ADR-0109: the memory limit
+    /// bounds the process).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::OutOfMemory`] when the system refuses the text's memory, or when `text`
+    /// fails to write itself, and for a text of more than 1,024 bytes the errors of
+    /// [`Heap::reserve_exact`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, Heap, Limits};
+    ///
+    /// let mut heap = Heap::with_seed(1);
+    /// heap.set_limits(Limits::default().memory(2000));
+    /// let short = Error::GlobalAlreadyDefined("x".into());
+    /// assert_eq!(heap.text(&short)?, b"global 'x' already defined");
+    /// let long = Error::GlobalAlreadyDefined("x".repeat(3000).into());
+    /// assert_eq!(heap.text(&long), Err(Error::MemoryLimit { limit: 2000 }));
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn text(&mut self, text: &dyn fmt::Display) -> Result<Vec<u8>, Error> {
+        let mut written = Written::of(text, Vec::new(), SMALL_BUFFER)?;
+        if written.is_whole() {
+            return Ok(written.bytes);
+        }
+        written.bytes.clear();
+        self.reserve_exact(&mut written.bytes, written.len, 1)
+            .and_then(|()| Written::of(text, written.bytes, u64::MAX))
+            .map(|written| written.bytes)
+    }
+}
+
+/// Bytes shown as text, with U+FFFD for each byte or start of a character that isn't valid UTF-8,
+/// as [`String::from_utf8_lossy`] writes them, but with no copy of the whole text in between, since
+/// a script decides how long a message is. The text may take 3 times the room of the bytes.
+///
+/// # Example
+///
+/// ```
+/// use lunite_vm::Lossy;
+///
+/// assert_eq!(Lossy(b"caf\xc3\xa9 \xff!").to_string(), "café \u{fffd}!");
+/// ```
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Lossy<'a>(pub &'a [u8]);
+
+impl Lossy<'_> {
+    /// Returns the pieces of the text.
+    fn pieces(&self) -> impl Iterator<Item = &str> {
+        self.0.utf8_chunks().flat_map(|chunk| {
+            let replaced = if chunk.invalid().is_empty() {
+                ""
+            } else {
+                "\u{fffd}"
+            };
+            [chunk.valid(), replaced]
+        })
+    }
+
+    /// Returns the length of the text in bytes.
+    pub(crate) fn len(&self) -> usize {
+        self.pieces().map(str::len).sum()
+    }
+
+    /// Returns a copy of the text, which takes no more memory than its length. Its caller has made
+    /// room for it.
+    pub(crate) fn copy(&self) -> Box<str> {
+        let mut text = String::with_capacity(self.len());
+        self.pieces().for_each(|piece| text.push_str(piece));
+        text.into_boxed_str()
+    }
+}
+
+impl fmt::Display for Lossy<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.pieces().try_for_each(|piece| f.write_str(piece))
+    }
+}
+
 /// A runtime error with the context PUC-Rio Lua 5.5.1's message gives it (ADR-0051), and the hint
 /// that Lunite works out for it once it reaches the host (ADR-0056).
 ///
@@ -405,8 +555,9 @@ impl RuntimeError {
 #[derive(Clone, Debug, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Position {
-    /// The chunk's name, as the prototype's debug information holds it, such as `@main.lit`.
-    pub source: Box<[u8]>,
+    /// The chunk's name, as the prototype's debug information holds it, such as `@main.lit`. The
+    /// position shares the prototype's copy of the name, which may be a whole source.
+    pub source: Arc<[u8]>,
     /// The source line of the instruction, or `None` when the debug information has none.
     pub line: Option<u32>,
     /// The bytes of the chunk's source that the error points at, or `None` when the debug
@@ -420,8 +571,13 @@ impl Position {
     /// Returns a position in the chunk named `source` at `line`, with no span.
     #[must_use]
     pub fn new(source: &[u8], line: Option<u32>) -> Self {
+        Self::shared(&Arc::from(source), line)
+    }
+
+    /// Returns a position at `line` in the chunk whose name is `source`, with no span.
+    pub(crate) fn shared(source: &Arc<[u8]>, line: Option<u32>) -> Self {
         Self {
-            source: Box::from(source),
+            source: Arc::clone(source),
             line,
             span: None,
         }
@@ -645,7 +801,7 @@ impl fmt::Display for Error {
                 "internal error: a stale handle names slot {} at generation {}",
                 handle.index, handle.generation
             ),
-            Self::OutOfMemory => f.write_str("not enough memory"),
+            Self::OutOfMemory => f.write_str(NOT_ENOUGH_MEMORY),
             Self::IndexIsNil => f.write_str("table index is nil"),
             Self::IndexIsNan => f.write_str("table index is NaN"),
             Self::InvalidKeyToNext => f.write_str("invalid key to 'next'"),
@@ -700,7 +856,7 @@ impl fmt::Display for Error {
             Self::TostringNotString => f.write_str("'__tostring' must return a string"),
             Self::Format(name) => write!(f, "attempt to format a {name} value"),
             Self::FormatNotString => f.write_str("'__format' must return a string"),
-            Self::FormatSpec(message) => f.write_str(&String::from_utf8_lossy(message)),
+            Self::FormatSpec(message) => Lossy(message).fmt(f),
             Self::IndexOutOfRange(name) => write!(f, "{name} index out of range"),
             Self::Unhashable(name) => write!(f, "unhashable type: '{name}'"),
             Self::Value(value) => {
@@ -719,11 +875,11 @@ impl fmt::Display for Error {
             Self::ModuleNotFound { name, tried } => write!(
                 f,
                 "module '{}' not found{}{}",
-                String::from_utf8_lossy(name),
+                Lossy(name),
                 if tried.is_some() { ":" } else { "" },
-                String::from_utf8_lossy(tried.as_deref().unwrap_or_default())
+                Lossy(tried.as_deref().unwrap_or_default())
             ),
-            Self::Syntax(message) => f.write_str(&String::from_utf8_lossy(message)),
+            Self::Syntax(message) => Lossy(message).fmt(f),
             Self::MemoryLimit { limit } => {
                 write!(f, "memory limit of {limit} bytes reached (Limits::memory)")
             }
@@ -756,6 +912,88 @@ impl From<lunite_bytecode::Error> for Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Returns an empty heap whose memory limit is `limit`.
+    fn limited(limit: u64) -> Heap {
+        let mut heap = Heap::with_seed(0);
+        heap.set_limits(crate::Limits::none().memory(limit));
+        heap
+    }
+
+    #[test]
+    fn a_text_of_1024_bytes_needs_no_room_and_a_longer_one_does() {
+        // The message's own words take 25 bytes: `global '` and `' already defined`.
+        let error = |len: usize| Error::GlobalAlreadyDefined("x".repeat(len - 25).into());
+        let short = limited(0).text(&error(1_024)).unwrap();
+        assert_eq!(
+            (short.len(), short),
+            (1_024, error(1_024).to_string().into())
+        );
+        assert_eq!(
+            limited(1_024).text(&error(1_025)),
+            Err(Error::MemoryLimit { limit: 1_024 })
+        );
+        let long = limited(1_025).text(&error(1_025)).unwrap();
+        // The buffer is no longer than the text.
+        assert_eq!((long.len(), long.capacity()), (1_025, 1_025));
+        assert_eq!(long, error(1_025).to_string().into_bytes());
+    }
+
+    #[test]
+    fn a_text_that_cannot_be_written_is_not_enough_memory() {
+        /// Writes nothing but an error.
+        struct Unwritable;
+
+        impl fmt::Display for Unwritable {
+            fn fmt(&self, _: &mut fmt::Formatter<'_>) -> fmt::Result {
+                Err(fmt::Error)
+            }
+        }
+
+        assert_eq!(limited(0).text(&Unwritable), Err(Error::OutOfMemory));
+        // What a text stops with when the system refuses it memory.
+        let refused = Vec::<u8>::new().try_reserve(usize::MAX).unwrap_err();
+        assert_eq!(unwritten(refused), fmt::Error);
+    }
+
+    #[test]
+    fn only_a_refusal_by_the_system_lets_an_operation_go_on_without_its_result() {
+        assert_eq!(unless_refused(Ok(1), 2), Ok(1));
+        assert_eq!(unless_refused(Err(Error::OutOfMemory), 2), Ok(2));
+        for error in [Error::MemoryLimit { limit: 0 }, Error::InvalidCode] {
+            assert_eq!(unless_refused(Err(error.clone()), 2), Err(error));
+        }
+    }
+
+    #[test]
+    fn a_text_in_many_pieces_is_whole_whatever_its_length() {
+        // Pieces of 3 bytes pass 1,024 in the middle of one.
+        for len in [0, 341, 342, 1_000] {
+            let bytes = vec![0xff; len];
+            let text = "\u{fffd}".repeat(len);
+            assert_eq!(limited(3_000).text(&Lossy(&bytes)), Ok(text.into_bytes()));
+        }
+    }
+
+    #[test]
+    fn bytes_that_are_not_utf_8_show_as_std_shows_them() {
+        let texts: [&[u8]; 6] = [
+            b"",
+            b"plain",
+            "caf\u{e9} \u{1f600}".as_bytes(),
+            b"\xff",
+            // A character cut short, one after another, and text after them.
+            b"a\xf0\x9f\x98b\xe2\x82\xc3c",
+            b"\x80\x80 end\xc3",
+        ];
+        for text in texts {
+            let expected = String::from_utf8_lossy(text);
+            let lossy = Lossy(text);
+            assert_eq!(lossy.to_string(), expected);
+            assert_eq!(lossy.len(), expected.len());
+            assert_eq!(&*lossy.copy(), expected);
+        }
+    }
 
     #[test]
     fn a_stale_handle_is_an_internal_error_that_names_its_slot() {

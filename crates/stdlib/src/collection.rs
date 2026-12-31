@@ -6,18 +6,22 @@
 //!
 //! A function that reads another collection takes a list's or a tuple's elements, a set's members
 //! in the order `next` visits them, or a table's values at the keys 0 to `#t - 1` read without
-//! metamethods, as `rawlen` and `rawget` read them, and counts a work unit for each before it
-//! reads them.
+//! metamethods, as `rawlen` and `rawget` read them. It counts a work unit for each, and makes room
+//! for the list of them under the memory limit, before it reads them (ADR-0109).
 
 use std::convert::identity;
 
 use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
 
-use crate::arguments::{raise, table_handle, type_error, type_name, value};
+use crate::arguments::{raise_of, table_handle, type_error, type_name, value};
 use crate::base::{loaded, set};
 
 /// What a function that reads another collection's values takes, as its argument errors name it.
 pub(crate) const SOURCES: &str = "list, tuple, set, or table";
+
+/// The bytes a value takes at most on any target, for the lists of values that a library function
+/// makes room for under the memory limit (ADR-0109).
+pub(crate) const VALUE_BYTES: u64 = 16;
 
 /// Puts a collection library in `vm`: the table `name`, with each of `functions`, in the table of
 /// globals and in the registry's `_LOADED`, whose metatable's `__call` is `constructor`, so that
@@ -157,16 +161,8 @@ pub(crate) fn values_of(
 ) -> Result<Option<Vec<Value>>, Error> {
     let heap = call.heap();
     match source {
-        Value::List(handle) | Value::Tuple(handle) => heap
-            .elements(handle)
-            .map(<[Value]>::to_vec)
-            .and_then(|values| hold(heap, values))
-            .map(Some),
-        Value::Set(handle) => heap
-            .set_len(handle)
-            .and_then(|len| heap.spend(len))
-            .and_then(|()| members(heap, handle))
-            .map(Some),
+        Value::List(handle) | Value::Tuple(handle) => elements_of(heap, handle).map(Some),
+        Value::Set(handle) => members(heap, handle).map(Some),
         Value::Table(handle) => sequence(heap, handle).map(Some),
         _ => Ok(None),
     }
@@ -179,11 +175,26 @@ pub(crate) fn source_values(call: &mut NativeCall<'_>, n: usize) -> Result<Vec<V
     values_of(call, source).and_then(|values| values.ok_or_else(|| type_error(call, n, SOURCES)))
 }
 
-/// Counts a work unit for each of `values`, then a reference to each, which the caller owns.
-fn hold(heap: &mut Heap, values: Vec<Value>) -> Result<Vec<Value>, Error> {
-    heap.spend(values.len())
-        .and_then(|()| values.iter().try_for_each(|&value| heap.increment(value)))
+/// Returns an empty list of values for the `len` that the caller fills it with, after counting a
+/// work unit for each and making room for the list under the memory limit (ADR-0109).
+pub(crate) fn values_buffer(heap: &mut Heap, len: usize) -> Result<Vec<Value>, Error> {
+    let mut values = Vec::new();
+    heap.spend(len)
+        .and_then(|()| heap.reserve_exact(&mut values, len, VALUE_BYTES))
         .map(|()| values)
+}
+
+/// Returns the elements of the list or the tuple `sequence` names, each a counted reference that
+/// the caller owns, after counting a work unit for each.
+fn elements_of(heap: &mut Heap, sequence: Handle) -> Result<Vec<Value>, Error> {
+    let len = length(heap, sequence);
+    values_buffer(heap, len).and_then(|mut values| {
+        values.extend_from_slice(heap.elements(sequence).unwrap_or_default());
+        values
+            .iter()
+            .try_for_each(|&value| heap.increment(value))
+            .map(|()| values)
+    })
 }
 
 /// Returns the values of the table `table` names at the keys 0 to `#t - 1`, without metamethods,
@@ -191,19 +202,22 @@ fn hold(heap: &mut Heap, values: Vec<Value>) -> Result<Vec<Value>, Error> {
 /// holds every one of them already, so the list is no longer than the table.
 fn sequence(heap: &mut Heap, table: Handle) -> Result<Vec<Value>, Error> {
     heap.table_length(table).and_then(|length| {
-        heap.spend(usize::try_from(length).unwrap_or(usize::MAX))
-            .and_then(|()| {
-                (0..length)
-                    .map(|key| heap.table_get(table, Value::Integer(key)))
-                    .collect()
-            })
+        values_buffer(heap, usize::try_from(length).unwrap_or(usize::MAX)).and_then(|mut values| {
+            (0..length)
+                .try_for_each(|key| {
+                    heap.table_get(table, Value::Integer(key))
+                        .map(|value| values.push(value))
+                })
+                .map(|()| values)
+        })
     })
 }
 
 /// Returns the members of the set `set` names, each a counted reference that the caller owns, in
-/// the order `next` visits them.
-pub(crate) fn members(heap: &mut Heap, set: Handle) -> Result<Vec<Value>, Error> {
-    let mut members = Vec::new();
+/// the order `next` visits them, after counting a work unit for each.
+fn members(heap: &mut Heap, set: Handle) -> Result<Vec<Value>, Error> {
+    let len = heap.set_len(set).unwrap_or_default();
+    let mut members = values_buffer(heap, len)?;
     let mut member = Value::Nil;
     loop {
         match heap.set_next(set, member) {
@@ -293,21 +307,23 @@ pub(crate) fn constructor_values(
 /// Returns the error of a constructor's argument `source`, of a type no collection is built from,
 /// as [`constructor_values`] words it.
 fn constructor_error(call: &mut NativeCall<'_>, kind: &str, source: Value) -> Error {
-    let name = call.called_as().map_or_else(
-        || kind.as_bytes().to_vec(),
-        |variable| variable.name.as_bytes().to_vec(),
-    );
-    type_name(call, source).map_or_else(identity, |got| {
-        let message = [
-            b"bad argument #1 to '",
-            name.as_slice(),
-            b"' (",
-            SOURCES.as_bytes(),
-            b" expected, got ",
-            &got,
-            b")",
-        ]
-        .concat();
-        raise(call, &message)
-    })
+    call.called_as()
+        .and_then(|called| {
+            let name = called.as_ref().map_or(kind, |variable| &variable.name);
+            call.holding(name.len(), 1, |call| {
+                type_name(call, source).map(|got| {
+                    let message = [
+                        "bad argument #1 to '".into(),
+                        name.into(),
+                        "' (".into(),
+                        SOURCES.into(),
+                        " expected, got ".into(),
+                        got,
+                        ")".into(),
+                    ];
+                    raise_of(call, &message)
+                })
+            })
+        })
+        .unwrap_or_else(identity)
 }

@@ -192,6 +192,20 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
 - `FromLuaMulti` and `IntoLuaMulti` convert the values of calls: one `FromLua` type takes the first
   value, `nil` when there is none; a tuple of up to 8 takes one value for each; `()` takes none; and
   `Variadic<T>` takes all that are left. `Values` holds the values a `FromLuaMulti` type takes.
+- Since M18.7, what the API copies out of a state needs room under the memory limit beside what the
+  state holds, until the conversion ends. A script decides how many copies there are and how long,
+  such as those of a list that holds one long string many times (ADR-0109: a state's process takes
+  at most 3 times its memory limit). `crates/lunite/src/copies.rs` counts them:
+  - a string's bytes, 48 bytes for each handle, and 16 for each item of a `Vec`, or the size of the
+    item's type when that is more than 32 bytes;
+  - twice an item's bytes for each entry of a `HashSet` or a `HashMap`, which leaves some of its
+    entries empty;
+  - nothing for the first 1,024 bytes of a conversion.
+
+  The outermost conversion counts for those inside it, such as that of each list in a list. A copy
+  without room fails with `Error::Limit`, so `eval::<String>()` of a string longer than the room
+  that is left does, and one that the system refuses fails with `Error::Memory`. Once a conversion
+  ends, its copies belong to the host, and count nothing more.
 
 ### Rust functions
 
@@ -212,6 +226,9 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
   limit refuses fails with `Error::Limit`, so a script whose argument is too long stops before the
   function runs. What the host copies outside a call, and what the function returns, counts nothing.
   Nor does the work that the function does itself, in Rust, which the API gives it no way to count.
+- Since M18.7, the copies of a function's arguments keep their room under the memory limit until the
+  function returns, because the function holds them while it calls back into the script. What it
+  allocates itself, in Rust, isn't counted.
 - An error the function returns is raised where it was called. A `RuntimeError` is raised as it
   was: one that an instruction raised keeps its kind, and an error value its value.
   `Error::runtime(message)` raises the message's string, as `error(message, 0)` does.
@@ -238,6 +255,10 @@ number or a number into a string (ADR-0023), or a float into an integer (ADR-002
   (ADR-0084: a traceback in `RuntimeError`). A host gets it without granting the `debug` library,
   and an error value, which has no `location`, has one too. The chunk and the function are bytes, as
   the message is. The struct is `#[non_exhaustive]`, so the new field breaks no host.
+- Since M18.7, the parts of a runtime error need room under the memory limit too: its message, the
+  chunk's name in its location, and the words of its hint, each of which a script can make as long
+  as its source. An error without that room reaches the host as `Error::Limit`, and one whose parts
+  the system refuses as `Error::Memory`.
 - A Rust function that gets a `RuntimeError` from a call it makes sees its frames, and keeps them
   when it returns the error. The list is empty where a protected call, a coroutine, or a finalizer
   of the script would catch the error, and an error made with `Error::runtime` gets the frames of
@@ -772,6 +793,14 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
 - The script crates of a state, built in M14.5, and since M15.8 those of a state for a crate's
   tests: `crates/lunite/tests/packages.rs`, as [`package.md`](package.md#tests) describes for its
   invariant 2.
+- The room that the API's copies need under the memory limit, built in M18.7:
+  `crates/lunite/tests/room.rs` checks how many bytes each conversion counts, the first 1,024 that
+  need none, how the copies of a list, of a call's values, and of a runtime error's message add up,
+  and that each copy gives its room back when its conversion ends or fails, or when the Rust
+  function that got it returns or yields. `crates/lunite/tests/memory_limits.rs` runs 364 operators
+  and library functions through the API under many limits, and
+  `crates/lunite/tests/process_memory.rs` measures the process that they run in, as
+  [`sandbox.md`](sandbox.md#tests) describes for its invariants 12 and 13.
 - Invariant 1: `using_a_handle_after_its_state_is_dropped_returns_state_dropped` in
   `crates/lunite/tests/handles.rs` keeps a value, a table, a function, a list, and a set, drops
   their state, and checks that each use returns `Error::StateDropped` and each drop does nothing.

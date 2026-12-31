@@ -11,15 +11,13 @@
 //!
 //! [standard library spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/stdlib.md#lists-tuples-and-sets
 
-use std::mem::size_of;
-
 use lunite_vm::{Arenas, Error, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{check_any, check_integer, opt_integer, raise, value};
 use crate::base::first;
 use crate::collection::{
-    built, check_list, constructor_values, length, list_of, open_collection, release_all,
-    source_values,
+    VALUE_BYTES, built, check_list, constructor_values, length, list_of, open_collection,
+    release_all, source_values,
 };
 use crate::sequence::{self, Kind, copy_of, find};
 use crate::string::clamp;
@@ -41,10 +39,13 @@ const FUNCTIONS: [(&[u8], NativeFunction); 13] = [
     (b"unpack", unpack),
 ];
 
-/// The bytes `sort` holds for each element while it sorts, for which it makes room under the
-/// memory limit first: two positions, of the order and of the merge's scratch space, and two
-/// values, a key and the copy the sorted order is written from.
-const SORT_BYTES: usize = 2 * size_of::<usize>() + 2 * size_of::<Value>();
+/// The bytes that a position in a list takes at most on any target.
+const POSITION_BYTES: u64 = 8;
+
+/// The bytes `sort` holds for each element while it sorts, which it sets aside under the memory
+/// limit first: two positions, of the order and of the merge's scratch space, and two values, a key
+/// and the copy the sorted order is written from.
+const SORT_BYTES: u64 = 2 * POSITION_BYTES + 2 * VALUE_BYTES;
 
 /// Puts the list library in `vm`: the table `list`, with `append`, `extend`, `insert`, `pop`,
 /// `remove`, `clear`, `index`, `count`, `sort`, `reverse`, `copy`, `slice`, and `unpack`, in the
@@ -234,7 +235,8 @@ fn sort(call: &mut NativeCall<'_>) -> Result<(), Error> {
     })
 }
 
-/// Sorts `values` as [`sort`] does, or leaves them in their order after an error.
+/// Sorts `values` as [`sort`] does, or leaves them in their order after an error. Its buffers are
+/// held to the end, because `key` and `__lt` run script code (ADR-0109).
 fn sort_values(
     call: &mut NativeCall<'_>,
     values: &mut [Value],
@@ -242,16 +244,60 @@ fn sort_values(
     reverse: bool,
 ) -> Result<(), Error> {
     let len = values.len();
-    let room = u64::try_from(len.saturating_mul(SORT_BYTES)).unwrap_or(u64::MAX);
-    call.heap().make_room(room)?;
-    call.heap().spend(len)?;
-    let keys = keys_of(call, values, key)?;
-    let mut order: Vec<usize> = if reverse {
-        (0..len).rev().collect()
+    call.holding(len, SORT_BYTES, |call| {
+        call.heap()
+            .spend(len)
+            .and_then(|()| Buffers::new(len))
+            .and_then(|buffers| sort_in(call, values, key, reverse, buffers))
+    })
+}
+
+/// The buffers of a sort, each with room for every element.
+#[derive(Default)]
+struct Buffers {
+    /// The key of each element.
+    keys: Vec<Value>,
+    /// The elements in the order they had.
+    old: Vec<Value>,
+    /// The positions of the elements in the order that the sort finds.
+    order: Vec<usize>,
+    /// The merge's scratch space.
+    scratch: Vec<usize>,
+}
+
+impl Buffers {
+    /// Returns empty buffers for `len` elements, or [`Error::OutOfMemory`] when the system refuses
+    /// one.
+    fn new(len: usize) -> Result<Self, Error> {
+        let mut buffers = Self::default();
+        buffers
+            .keys
+            .try_reserve_exact(len)
+            .and_then(|()| buffers.old.try_reserve_exact(len))
+            .and_then(|()| buffers.order.try_reserve_exact(len))
+            .and_then(|()| buffers.scratch.try_reserve_exact(len))
+            .map_err(Error::from)
+            .map(|()| buffers)
+    }
+}
+
+/// Sorts `values` as [`sort_values`] does, in `buffers`.
+fn sort_in(
+    call: &mut NativeCall<'_>,
+    values: &mut [Value],
+    key: Value,
+    reverse: bool,
+    mut buffers: Buffers,
+) -> Result<(), Error> {
+    let len = values.len();
+    let keys = keys_of(call, values, key, buffers.keys)?;
+    if reverse {
+        buffers.order.extend((0..len).rev());
     } else {
-        (0..len).collect()
-    };
-    let merged = merge_sort(call, &keys, &mut order);
+        buffers.order.extend(0..len);
+    }
+    buffers.scratch.resize(len, 0);
+    let merged = merge_sort(call, &keys, &mut buffers.order, &mut buffers.scratch);
     let released = if key == Value::Nil {
         Ok(())
     } else {
@@ -259,22 +305,27 @@ fn sort_values(
     };
     merged.and(released)?;
     if reverse {
-        order.reverse();
+        buffers.order.reverse();
     }
-    let old = values.to_vec();
-    for (slot, at) in values.iter_mut().zip(order) {
-        *slot = old.get(at).copied().unwrap_or_default();
+    buffers.old.extend_from_slice(values);
+    for (slot, at) in values.iter_mut().zip(buffers.order) {
+        *slot = buffers.old.get(at).copied().unwrap_or_default();
     }
     Ok(())
 }
 
-/// Returns the keys `values` sort by: the values themselves without a `key`, borrowed, or the
-/// first result of `key` called with each, which the caller owns.
-fn keys_of(call: &mut NativeCall<'_>, values: &[Value], key: Value) -> Result<Vec<Value>, Error> {
+/// Returns `keys`, an empty buffer, with the keys that `values` sort by: the values themselves
+/// without a `key`, borrowed, or the first result of `key` called with each, which the caller owns.
+fn keys_of(
+    call: &mut NativeCall<'_>,
+    values: &[Value],
+    key: Value,
+    mut keys: Vec<Value>,
+) -> Result<Vec<Value>, Error> {
     if key == Value::Nil {
-        return Ok(values.to_vec());
+        keys.extend_from_slice(values);
+        return Ok(keys);
     }
-    let mut keys = Vec::with_capacity(values.len());
     for &value in values {
         match call
             .call(key, &[value])
@@ -288,14 +339,14 @@ fn keys_of(call: &mut NativeCall<'_>, values: &[Value], key: Value) -> Result<Ve
 }
 
 /// Sorts `order`, positions in `keys`, by the keys at them, stably, with a merge sort that merges
-/// runs of 1, 2, 4, and so on.
+/// runs of 1, 2, 4, and so on into `scratch`, which is as long.
 fn merge_sort(
     call: &mut NativeCall<'_>,
     keys: &[Value],
     order: &mut Vec<usize>,
+    scratch: &mut Vec<usize>,
 ) -> Result<(), Error> {
     let len = order.len();
-    let mut scratch = vec![0; len];
     let mut width = 1;
     while width < len {
         let mut start = 0;
@@ -311,7 +362,7 @@ fn merge_sort(
             merge(call, keys, runs, out)?;
             start = end;
         }
-        std::mem::swap(order, &mut scratch);
+        std::mem::swap(order, scratch);
         width = width.saturating_mul(2);
     }
     Ok(())

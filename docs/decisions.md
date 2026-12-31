@@ -687,7 +687,8 @@ it is `Proposed`, and no code may depend on it.
 ## ADR-0021 — Count instructions per call, finalizers included, and bytes alike on all targets
 
 - **Status:** Accepted; on 2026-11-24 the owner accepted the agent's proposal for meeting both
-  requirements
+  requirements. ADR-0109 adds that the memory limit also counts the slots a state keeps, and that a
+  state asks the system for at most 3 times its limit
 - **Date:** 2026-11-24
 - **Context:**
   - [Nadir](https://github.com/jabbott-iii/Nadir), a game engine that embeds Lunite, keeps
@@ -6784,3 +6785,117 @@ it is `Proposed`, and no code may depend on it.
     stay usable while an app runs, but it takes more code, and the slowest answer above took 3.3 ms.
 - **Revisit when:** the module takes more than 1 MB compressed, an example needs more than 50 ms for
   a page, or an accepted record lets a crate export functions to WebAssembly.
+
+## ADR-0109 — Count the slots a state keeps against its memory limit, and bound its process at 3 times the limit
+
+- **Status:** Accepted
+- **Date:** 2026-12-30
+- **Context:**
+  - The memory limit applies to a count made from fixed charges (ADR-0021: bytes count alike on
+    every target), not to the memory that the process takes. ADR-0021 asks to look at its decision
+    again when a state's real memory is more than twice its counted bytes. The agent measured such a
+    state on 2026-12-26, and the owner added M18.7.
+  - The count left out three kinds of memory whose size a script decides: the buffers in which
+    operators and library functions build a result, the memory that the compiler takes for a source
+    that it has read, and the slots that an arena, the pool that holds a state's objects of one
+    kind, keeps after the objects in them are freed.
+  - On 2026-12-30 the agent ran hostile scripts in processes of their own, on x86-64 Linux with
+    glibc, in a release build under a memory limit of 16 MB. "Allocated" is the most bytes that the
+    process had asked the system for at once, and "resident" the most memory that the process had,
+    both as multiples of the limit:
+
+    | Script | Allocated | Resident |
+    | :- | -: | -: |
+    | `warn` with 50 long strings | 33 | 26.1 |
+    | One f-string of 64 long parts | 32.5 | 26.6 |
+    | `load` with a function that returns long pieces | 19.8 | 12.4 |
+    | A number formatted by a very long spec | 10.0 | 10.1 |
+    | Many objects of each kind, one kind after the other | 7.2 | 6.6 |
+    | `in` with a long string on the left | 4.0 | — |
+
+  - A prototype that counts the kept slots takes the fifth script to 1.75 times the limit
+    allocated, and 1.85 resident. Of the scripts that fill the memory with live objects, the worst
+    then allocates 2.5 times the limit, most of it in the lists that the loop collector makes for a
+    collection.
+  - The system's allocator adds memory of its own. A script that frees most of its strings, so that
+    a few of them hold on to large regions, took 6.5 times its limit while Lunite had asked for 1.0
+    to 1.4 times. One that was written to steer glibc's allocator took 12.7 times a limit of 64 MB,
+    while Lunite had asked for 0.4 times. Copying the live strings to new memory from time to time
+    didn't bound that script, because glibc gives a copy the place that the last one left. An
+    allocator that doesn't move the blocks it gave out always has such a worst case.
+- **Decision** (the owner chose the first three points on 2026-12-30, each as the agent recommended;
+  the agent settled the rest):
+  - **The memory limit counts the slots that an arena keeps** after their objects are freed. It
+    counts the room that the table of short strings and the table of object IDs keep in the same
+    way. Only the limit sees this memory: `collectgarbage("count")`, the bytes that a host reads,
+    and the points at which the loop collector runs stay as they were. An object that takes a kept
+    slot needs no new room.
+  - **The memory that a state asks the system for is at most 3 times its memory limit,** at any
+    moment, on top of what the process takes without the state. That covers everything whose size a
+    script decides. It doesn't cover a small fixed part, a host's own Rust values, or what a host's
+    Rust function allocates for itself.
+  - **The documents say what the bound leaves out:** the gaps that the system's allocator leaves
+    between blocks. They tell a host that runs hostile scripts to limit the process too. A limit on
+    addresses, such as `ulimit -v`, makes the system refuse memory: a script then gets
+    `not enough memory`, and the host goes on. A container's limit makes the system end the process
+    instead, which protects the rest of the computer, not the host.
+  - **A buffer has to fit under the limit before it is filled,** unless it takes at most 1,024
+    bytes. An operation that fills several at once checks them together. A buffer that is held while
+    other code allocates counts against the limit for that time, above all while a library function
+    calls a script's functions, because up to 200 such calls can be nested. A string of more than 40
+    bytes takes over the buffer that it was built in, instead of a copy.
+  - **What the embedding API copies out of a state counts in the same way:** the copies of a
+    conversion until it ends, the arguments of a Rust function until it returns, and the parts of an
+    error. A copy without room gives the host the limit's error in its place.
+  - **The compiler checks a bound of the memory that it needs** before it compiles a source, from
+    the numbers of the parts of its tree, against what reading the source left of the budget of
+    ADR-0042 (reading a source takes at most 176 bytes per byte).
+  - **The loop collector's memory isn't counted.** A collection runs when the limit is reached, so a
+    limit on its lists would stop it at the moment it is needed. They are a part of the factor 3. A
+    collection now keeps one list of 24 bytes for each object that it looks at, where it kept
+    several.
+  - **Every allocation whose size a script decides returns an error** when the system refuses it,
+    after one loop collection and a second try. One that no system can give, of more than 2^47
+    bytes, or of 2^31 or more on a 32-bit target, fails without the collection.
+  - **A state asks the system ahead for the memory of small blocks,** whose size is fixed, such as
+    the box of an error. Rust ends the process when the system refuses one of those. So each time
+    the count has moved by 64 KB, the state asks for 96 KB and gives them back, and a refusal there
+    is an error of the script. The strings keep a slot free for the message `not enough memory`.
+  - **An operation that is refused memory leaves nothing behind.** A load that fails lets go of the
+    functions that it made, and a switch between coroutines makes all its room before it changes
+    anything.
+  - **What no script asked for is put off, not an error.** When the system refuses the memory of a
+    collection that the schedule started, or of running the finalizers that wait, the script goes
+    on, and the next collection does the work.
+- **Consequences:**
+  - Good: a host can work out the memory that a state takes at most from the limit that it sets.
+  - Good: a script gets the same error at the same point on every target as before, because the kept
+    slots are counted by the same fixed charges.
+  - Bad: a script that once held many objects of one kind has less room left for the other kinds,
+    and may stop at a limit that it stayed under before.
+  - Bad: `collectgarbage("count")` can show fewer bytes than the limit counts, so a script that
+    reads it can't tell how much room is left.
+  - Bad: the bound says nothing about the allocator's gaps, so a hostile script can still take more
+    memory than 3 times the limit in a host that doesn't limit its process.
+  - Bad: compiling a source counts too, so the longest source of a usual kind that the default limit
+    takes falls from about 7 MB to 4 or 5 MB.
+  - Bad: once a process has less than 96 KB left in one piece, a state in it gets
+    `not enough memory` for everything that needs new memory, though a smaller piece is free.
+  - Bad: another thread, or one large block of the state's own, can still take the last memory
+    between two of the questions that a state asks ahead, and the next small block then ends the
+    process.
+- **Alternatives considered:**
+  - **Giving the slots back to the system:** an arena can only give back the slots at its end, so
+    one live object there keeps all of them. The fifth script above takes as much memory as before
+    when it keeps the last object of each kind.
+  - **Only documenting the kept slots:** the documents would have to say 7 times or more, which is
+    too much for a host to plan with.
+  - **A bound of 2 times the limit:** the loop collector would need lists of less than half their
+    size, and a table could not be rebuilt near the limit, because its old and its new parts exist
+    side by side for a moment.
+  - **Memory that Lunite manages itself,** in blocks of fixed sizes whose objects it can move: it
+    could bound the gaps too, but it is a new allocator, with a cost for each access to an object.
+  - **Counting the kept slots in every number:** `collectgarbage("count")` would no longer fall when
+    objects are freed, and every script would collect at other points than before.
+- **Revisit when:** a state's process asks the system for more than 3 times its memory limit, or a
+  host reports a script that stops at its limit because of slots that it no longer uses.

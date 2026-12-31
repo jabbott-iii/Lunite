@@ -109,6 +109,13 @@ fn reads_x_eq_1_at_the_peak_of_each_step_that_its_charges_add_up_to() {
         read(source, Origin::String, 1072),
         read(source, Origin::String, u64::MAX)
     );
+    // Once the tree is built, it holds its copy of the line map, 4, its statement, 60, that
+    // statement's id, 4, its expression, 64, its target, 40, its 8 bytes for text, and its list of
+    // 8 ids of expressions, 32, on top of the 148 that the tokens, the trivia, and their line map
+    // take.
+    let lexed_at_1072 = lexed(source, 1072).expect("lexing takes less");
+    let tree = CompactTree::build(source, &lexed_at_1072, &events).expect("the budget suffices");
+    assert_eq!(tree.charge(), 360);
 }
 
 /// Sources that use each part of reading that charges: strings with each kind of escape,
@@ -195,6 +202,26 @@ fn refuses_every_budget_below_a_sources_peak_and_reads_it_at_the_peak() {
 }
 
 #[test]
+fn refuses_an_error_that_quotes_the_source_wherever_the_budget_ends() {
+    // Each source has one more token than the last, so that the list of events is full at another
+    // place, among them the last event before the parser copies the attribute's name.
+    for before in 0..40 {
+        let source = ";".repeat(before) + "local x <bad> = 1";
+        let source = source.as_bytes();
+        let peak = peak(source);
+        for memory in 0..peak {
+            assert_eq!(
+                read(source, Origin::String, memory),
+                Err(Error::OverBudget { budget: memory }),
+                "{before} semicolons"
+            );
+        }
+        let read = read(source, Origin::String, peak).expect("the budget suffices");
+        assert!(read.tree.is_err(), "{before} semicolons");
+    }
+}
+
+#[test]
 fn reads_generated_programs_at_their_peak_and_refuses_each_budget_below_it() {
     Config::default().assert(generate_program, |program| {
         let source = program.as_bytes();
@@ -244,4 +271,5 @@ fn says_which_budget_reading_a_source_would_pass() {
         Error::OverBudget { budget: 100 }.to_string(),
         "reading the source takes more memory than the budget of 100 bytes"
     );
+    assert_eq!(Error::OutOfMemory.to_string(), "not enough memory");
 }

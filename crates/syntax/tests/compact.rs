@@ -1191,6 +1191,50 @@ fn keeps_no_empty_statement() {
 }
 
 #[test]
+fn gives_every_part_of_each_kind_after_the_parts_it_holds() {
+    let tree = compact("function f(a) return f'x{a:>{w}}' end g('text')");
+    let statements: Vec<&str> = tree
+        .statements()
+        .iter()
+        .map(|stat| match stat.kind {
+            StatKind::Return(_) => "return",
+            StatKind::Function { .. } => "function",
+            StatKind::Call(_) => "call",
+            other => panic!("the source holds no {other:?}"),
+        })
+        .collect();
+    assert_eq!(statements, ["return", "function", "call"]);
+    let text = |bytes: Bytes| String::from_utf8_lossy(&tree[bytes]).into_owned();
+    let expressions: Vec<String> = tree
+        .expressions()
+        .iter()
+        .map(|expr| match expr.kind {
+            ExprKind::Name(name) => text(name),
+            ExprKind::String(value) => format!("'{}'", text(value)),
+            ExprKind::FString(_) => String::from("f-string"),
+            ExprKind::Call(_) => String::from("call"),
+            other => panic!("the source holds no {other:?}"),
+        })
+        .collect();
+    assert_eq!(expressions, ["a", "w", "f-string", "g", "'text'"]);
+    let [function] = tree.functions() else {
+        panic!("one function: {:?}", tree.functions());
+    };
+    assert_eq!(tree[function.params].len(), 1);
+    // A spec's parts come before those of the f-string that holds its field.
+    let parts: Vec<String> = tree
+        .parts()
+        .iter()
+        .map(|part| match *part {
+            FStringPart::Text(value) => text(value),
+            FStringPart::Field(field) => format!("field {}", field.spec.is_some()),
+        })
+        .collect();
+    assert_eq!(parts, [">", "field false", "x", "field true"]);
+    assert_eq!(tree.text(), b"faxa>wgtext");
+}
+
+#[test]
 fn refuses_a_source_with_a_lexical_error() {
     // The unfinished comment is in no token, and the malformed numeral is an error token.
     for source in [&b"x = 1 --[[ never closed"[..], b"x = 0x", b"x = \"\\q\""] {

@@ -365,6 +365,45 @@ fn a_chunk_that_needs_more_memory_than_the_limit_leaves_is_refused() {
 }
 
 #[test]
+fn a_load_that_the_memory_limit_stops_leaves_nothing_in_the_heap() {
+    let mut vm = state();
+    // Each function has a constant of its own, which only it holds, and the names of the locals
+    // make the functions differ in size.
+    let source = "\
+        local function first(a, b)
+            local function inner() return a, 'a constant of more than forty bytes, for inner' end
+            local function second() return b, 'a constant of more than forty bytes, for second' end
+            return inner, second, 'a constant of more than forty bytes, for first'
+        end
+        local function last() return 'a constant of more than forty bytes, for last' end
+        return first, last, 'a constant of more than forty bytes, for the chunk'";
+    let chunk = dumped(&mut vm, source, b"=nested", Detail::Full);
+    let prototype = read_chunk(&chunk, u64::MAX).expect("a chunk of the dump");
+    vm.collect().expect("a collection");
+    let before = vm.heap().bytes();
+    let mut stopped = 0;
+    loop {
+        let limit = before + 8 * stopped;
+        vm.heap_mut().set_limits(Limits::default().memory(limit));
+        let loaded = vm.load(prototype.clone());
+        vm.heap_mut().set_limits(Limits::default());
+        match loaded {
+            Ok(function) => {
+                vm.heap_mut().release(function).expect("a release");
+                break;
+            }
+            Err(error) => assert_eq!(error, Error::MemoryLimit { limit }),
+        }
+        assert_eq!(vm.heap().bytes(), before, "under {limit} bytes");
+        stopped += 1;
+    }
+    vm.collect().expect("a collection");
+    assert_eq!(vm.heap().bytes(), before);
+    // Five functions and as many constants, each of more than 48 bytes, were refused one by one.
+    assert!(stopped > 2 * 5 * 48 / 8, "{stopped}");
+}
+
+#[test]
 fn a_dump_that_needs_more_memory_than_the_limit_leaves_is_refused() {
     let mut vm = state();
     let source = format!("return {{{}}}", "1.5, ".repeat(5000));

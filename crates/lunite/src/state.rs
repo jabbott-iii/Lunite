@@ -15,6 +15,7 @@ use std::rc::Rc;
 
 use lunite_vm::{Arenas, Heap, NativeCall, TraceFrame, Vm};
 
+use crate::copies::Copies;
 use crate::error::Fault;
 use crate::function::create;
 use crate::userdata::{self, UserData};
@@ -135,7 +136,8 @@ impl Access for NativeCall<'_> {
 
 /// What a state shares with its handles, which keep a weak link to it: the values of the handles
 /// dropped since the state last ran an operation, the coroutines of the tasks dropped since it
-/// last ran one from the host, and the metatables of the userdata types it made values of.
+/// last ran one from the host, the metatables of the userdata types it made values of, and what the
+/// conversions in progress have copied out of it.
 ///
 /// A handle can't release its value when it is dropped, because that needs the state's heap, which
 /// a running script has borrowed. It queues the value instead, and the state releases the queue at
@@ -151,6 +153,8 @@ pub struct Shared {
     /// The metatable of each userdata type, by the type's ID, which the state keeps until it is
     /// dropped.
     metatables: Cell<BTreeMap<TypeId, Table>>,
+    /// What the conversions in progress have copied for the host.
+    pub(crate) copies: Copies,
 }
 
 impl Shared {
@@ -160,6 +164,7 @@ impl Shared {
             released: Cell::new(Vec::new()),
             closing: Cell::new(Vec::new()),
             metatables: Cell::new(BTreeMap::new()),
+            copies: Copies::default(),
         })
     }
 
@@ -178,10 +183,13 @@ impl Shared {
         self.metatables.set(metatables);
     }
 
-    /// Queues `value`, a dropped handle's counted reference, for the state to release.
+    /// Queues `value`, a dropped handle's counted reference, for the state to release. When the
+    /// system refuses the queue's memory, which a handle's drop can't report, the object stays
+    /// alive until the state is dropped.
     pub(crate) fn release(&self, value: lunite_vm::Value) {
         let mut released = self.released.take();
-        released.push(value);
+        let room = released.try_reserve(1);
+        released.extend(room.ok().map(|()| value));
         self.released.set(released);
     }
 

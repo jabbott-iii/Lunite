@@ -4,12 +4,13 @@
 //! but changes nothing in the state except the count of work units, to which naming a function adds
 //! (ADR-0107: one work unit for each 64 bytes in the VM).
 
-use std::fmt;
+use std::fmt::{self, Write};
+use std::hash::{DefaultHasher, Hasher};
 use std::iter;
 
 use super::debug::Place;
 use super::{Frame, Vm};
-use crate::error::Variable;
+use crate::error::Lossy;
 use crate::heap::Live;
 use crate::{Error, Value};
 
@@ -66,11 +67,48 @@ impl fmt::Display for TraceFrame {
 /// The traceback of the error that is leaving the script.
 #[derive(Debug)]
 pub(super) struct Traceback {
-    /// The error, without a counted reference of its own, to tell it from one that a native
-    /// function raises in its place.
-    error: Error,
+    /// The hash of the error, to tell it from one that a native function raises in its place. A
+    /// copy of the error itself could be as long as a source (ADR-0109).
+    error: Option<u64>,
     /// The frames, the innermost first.
     frames: Vec<TraceFrame>,
+}
+
+impl Traceback {
+    /// Returns the traceback of `error`, which left `frames`.
+    fn new(error: &Error, frames: Vec<TraceFrame>) -> Self {
+        Self {
+            error: Hashed::of(error),
+            frames,
+        }
+    }
+
+    /// Returns whether this is the traceback of `error`.
+    fn is_of(&self, error: &Error) -> bool {
+        self.error.is_some() && self.error == Hashed::of(error)
+    }
+}
+
+/// The hash of what is written to it.
+struct Hashed(DefaultHasher);
+
+impl Hashed {
+    /// Returns the hash of `error`, with every value and name that it holds, or `None` for NaN as
+    /// an error's value, which isn't equal to itself.
+    fn of(error: &Error) -> Option<u64> {
+        let nan = matches!(error, Error::Value(Value::Float(float)) if float.is_nan());
+        let mut hashed = Self(DefaultHasher::new());
+        // A hash never refuses what is written to it.
+        write!(hashed, "{error:?}").unwrap_or_default();
+        (!nan).then(|| hashed.0.finish())
+    }
+}
+
+impl Write for Hashed {
+    fn write_str(&mut self, piece: &str) -> fmt::Result {
+        self.0.write(piece.as_bytes());
+        Ok(())
+    }
 }
 
 impl Vm {
@@ -146,7 +184,7 @@ impl Vm {
             && self
                 .traceback
                 .as_ref()
-                .is_some_and(|traceback| traceback.error == *error);
+                .is_some_and(|traceback| traceback.is_of(error));
         if passed_on || !self.error_leaves_script() {
             return;
         }
@@ -154,10 +192,7 @@ impl Vm {
         if given.is_empty() {
             self.gather(caller, failed, error);
         } else {
-            self.traceback = Some(Traceback {
-                error: error.clone(),
-                frames: given,
-            });
+            self.traceback = Some(Traceback::new(error, given));
         }
     }
 
@@ -174,10 +209,7 @@ impl Vm {
     fn gather(&mut self, caller: &Frame, failed: Option<(usize, usize)>, error: &Error) {
         let shown = !error.is_uncatchable() && *error != Error::OutOfMemory;
         if shown && self.error_leaves_script() {
-            self.traceback = Some(Traceback {
-                error: error.clone(),
-                frames: self.trace_frames(caller, failed),
-            });
+            self.traceback = Some(Traceback::new(error, self.trace_frames(caller, failed)));
         }
     }
 
@@ -190,10 +222,11 @@ impl Vm {
             .into_iter()
             .filter_map(|(place, below)| self.place_info(place, below))
             .enumerate()
-            .map(|(at, info)| {
-                let function = match &info.name {
-                    Some(Variable { kind, name, .. }) => {
-                        [kind.name().as_bytes(), b" '", &cut(name.as_bytes()), b"'"].concat()
+            .map(|(at, (info, name))| {
+                let function = match name {
+                    Some(name) => {
+                        let kind = name.kind.name().as_bytes();
+                        [kind, b" '", &cut(name.bytes(&self.heap)), b"'"].concat()
                     }
                     None if info.what == "main" => b"main chunk".to_vec(),
                     None => {
@@ -217,7 +250,7 @@ impl Vm {
             .collect();
         for (at, name) in self.loaded_names(&unnamed) {
             frames.get_mut(at).into_iter().for_each(|frame| {
-                frame.function = [b"function '", &cut(&name)[..], b"'"].concat();
+                frame.function = [b"function '", &name[..], b"'"].concat();
             });
         }
         frames
@@ -257,9 +290,9 @@ impl Vm {
     /// Returns the names of the functions of `unnamed`, each with the position given with it, for
     /// those that `debug.traceback` finds among the loaded modules, as PUC-Rio Lua 5.5.1's
     /// `pushglobalfuncname` does: the key of a module's field, after the module's name and a `.`,
-    /// without the `_G.` of a global, or the key of the module itself. It walks the modules once,
-    /// and keeps no list of what they hold, so that a table a script filled takes no uncounted
-    /// memory.
+    /// without the `_G.` of a global, or the key of the module itself, cut as [`cut_bytes`] cuts
+    /// it. It walks the modules once, and keeps no list of what they hold, so that a table a script
+    /// filled takes no uncounted memory.
     fn loaded_names(&self, unnamed: &[(usize, Value)]) -> Vec<(usize, Vec<u8>)> {
         let live = self.heap.live();
         let mut unnamed = unnamed.to_vec();
@@ -282,12 +315,11 @@ impl Vm {
                     !found
                 });
             };
-            find(value, &|| module.to_vec());
+            find(value, &|| cut_bytes(module));
             for (field, value) in self.fields(&live, value) {
                 find(value, &|| {
-                    let name = [module, b".", field].concat();
-                    name.strip_prefix(b"_G.")
-                        .map_or(name.clone(), <[u8]>::to_vec)
+                    let name = [start_of(module), b".", start_of(field)].concat();
+                    cut_bytes(name.strip_prefix(b"_G.").unwrap_or(&name))
                 });
             }
         }
@@ -309,7 +341,7 @@ impl Vm {
         table
             .into_iter()
             .flat_map(|table| table.present(live))
-            .filter_map(|(key, value)| self.string(key).map(|key| (key, value)))
+            .filter_map(|(key, value)| self.heap.bytes_of(key).map(|key| (key, value)))
     }
 }
 
@@ -336,11 +368,23 @@ fn with_below(places: Vec<Place>) -> impl Iterator<Item = (Place, Option<Place>)
         .zip(below.into_iter().map(Some).chain([None]))
 }
 
+/// Returns the text of `name`, with U+FFFD for each byte that isn't valid UTF-8, as [`cut_bytes`]
+/// cuts it. It copies no more of a long name than it shows.
+fn cut(name: &[u8]) -> Vec<u8> {
+    cut_bytes(Lossy(start_of(name)).copy().as_bytes())
+}
+
 /// Returns the bytes of `name` that a frame holds: all of them, or the first 200 and `...` of a
 /// longer one.
-fn cut(name: &[u8]) -> Vec<u8> {
+fn cut_bytes(name: &[u8]) -> Vec<u8> {
     match name.split_at_checked(MAX_NAME) {
         Some((start, rest)) if !rest.is_empty() => [start, b"..."].concat(),
         _ => name.to_vec(),
     }
+}
+
+/// Returns the start of `name` from which a frame shows the same as from the whole: the bytes that
+/// it holds, and enough more to tell that the name is longer.
+fn start_of(name: &[u8]) -> &[u8] {
+    &name[..name.len().min(MAX_NAME + char::MAX_LEN_UTF8)]
 }

@@ -60,7 +60,8 @@ pub struct Limits {
     pub source_len: u32,
     /// The most bytes that reading a source may hold at once, counted by fixed charges. A
     /// source whose reading would hold more is refused with
-    /// [`Error::OverBudget`](crate::Error::OverBudget) as soon as a charge would pass it.
+    /// [`Error::OverBudget`](crate::Error::OverBudget) as soon as a charge would pass it. The
+    /// compiler, in `lunite-compiler`, goes on under the same number.
     pub memory: u64,
 }
 

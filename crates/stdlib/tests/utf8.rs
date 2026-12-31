@@ -1,9 +1,9 @@
 //! Tests of the `utf8` library that its conformance script can't make: the cases where Lunite
 //! differs from PUC-Rio Lua 5.5.1 on purpose, such as arguments that convert nothing (ADR-0023),
 //! floats that don't stand in for integers (ADR-0024), and the control value of `codes`'s iteration
-//! function; results too many for the stack; and the work units each function counts under the
-//! limits a host sets (ADR-0064). Each runs Lunite source in a state with the base, string, and
-//! `utf8` libraries, through `Vm::load_text`.
+//! function; results too many for the stack; and, under the limits a host sets, the work units each
+//! function counts (ADR-0064) and the room that `char` needs for its bytes (ADR-0109). Each runs
+//! Lunite source in a state with the base, string, and `utf8` libraries, through `Vm::load_text`.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -116,14 +116,17 @@ fn units(function: &str, arguments: &str) -> u64 {
     if runs_within(0) {
         return 0;
     }
-    let (mut low, mut high) = (0, 1 << 20);
-    assert!(
-        runs_within(high),
-        "{function}({arguments}) runs within 2^20 units"
-    );
+    least(1 << 20, runs_within)
+}
+
+/// Returns the least number above 0 and up to `high` for which `passes` holds, by bisection, after
+/// checking that it holds for `high`.
+fn least(mut high: u64, passes: impl Fn(u64) -> bool) -> u64 {
+    assert!(passes(high), "{high} are enough");
+    let mut low = 0;
     while high - low > 1 {
         let middle = low + (high - low) / 2;
-        if runs_within(middle) {
+        if passes(middle) {
             high = middle;
         } else {
             low = middle;
@@ -306,4 +309,42 @@ fn each_function_counts_a_work_unit_for_each_byte_it_touches() {
             "{function}({arguments})"
         );
     }
+}
+
+#[test]
+fn char_makes_room_for_the_bytes_of_each_character() {
+    // After a call without a limit, the state keeps the room that a call with as many arguments
+    // takes, so only the bytes of the result need more.
+    let passes = |code: i64, count: usize, room: u64| {
+        let mut state = State::new();
+        let chunk = state.load("return utf8.char");
+        let functions = state.vm.call(chunk, &[]).expect("the chunk runs");
+        state.release(&[chunk]);
+        let codes = vec![Value::Integer(code); count];
+        let made = state.vm.call(functions[0], &codes).expect("a string");
+        state.release(&made);
+        state.vm.collect().expect("a collection");
+        let limit = state.vm.heap().bytes() + room;
+        state.vm.heap_mut().set_limits(Limits::none().memory(limit));
+        let result = state.vm.call(functions[0], &codes);
+        state.vm.heap_mut().set_limits(Limits::none());
+        state.release(&functions);
+        match result {
+            Ok(made) => {
+                state.release(&made);
+                true
+            }
+            Err(error) => {
+                assert_eq!(error, Error::MemoryLimit { limit });
+                false
+            }
+        }
+    };
+    let needs = |code, count| {
+        assert!(!passes(code, count, 0), "{count} characters need no room");
+        least(1 << 20, |room| passes(code, count, room))
+    };
+    assert_eq!(needs(65, 1_500) - needs(65, 1_200), 300);
+    // A character of 4 bytes.
+    assert_eq!(needs(0x1F600, 500) - needs(0x1F600, 400), 400);
 }

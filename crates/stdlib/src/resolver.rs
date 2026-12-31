@@ -13,11 +13,12 @@
 use std::fmt;
 use std::rc::Rc;
 
-use lunite_vm::{Arenas, Error, NativeCall, Owner, Value, Vm};
+use lunite_vm::{Arenas, Error, Handle, NativeCall, Owner, Value, Vm};
 
-use crate::arguments::{get, table_handle, userdata_at};
+use crate::arguments::{get, room_for_copies, spend_bytes, table_handle, userdata_at};
 use crate::base::subtable;
 use crate::package::{Loading, put, run_source};
+use crate::string::text;
 
 /// The registry's userdata of the state's [`Resolver`], which the host sets. No script reaches it,
 /// even with `package`.
@@ -189,11 +190,13 @@ pub fn set_resolver(vm: &mut Vm, resolver: Rc<dyn Resolver>) -> Result<(), Error
 /// crate for `None`, loading it the first time, or returns why it means none, as
 /// [`Unresolved::NoCrate`] without a hint in a state without a resolver.
 ///
-/// The resolver reads the whole name, so each of its bytes counts a work unit first.
+/// The resolver reads the whole name, so each of its bytes counts a work unit first, and copies it
+/// into its messages, so the name needs room for the copies, which are text: each byte that isn't
+/// valid UTF-8 takes three (ADR-0109).
 pub(crate) fn require_crate(
     call: &mut NativeCall<'_>,
     from: Option<Owner>,
-    name: &[u8],
+    name: Handle,
 ) -> Result<Result<(), Unresolved>, Error> {
     let crates = call.registry().and_then(|registry| {
         let held = get(call.heap(), registry, RESOLVER)?;
@@ -203,8 +206,9 @@ pub(crate) fn require_crate(
     let Some(crates) = crates else {
         return Ok(Err(Unresolved::NoCrate { hint: None }));
     };
-    call.spend(name.len())?;
-    match crates.0.resolve(from, name) {
+    let len = text(call.heap(), name).len();
+    spend_bytes(call, name).and_then(|()| room_for_copies(call.heap(), len.saturating_mul(3)))?;
+    match crates.0.resolve(from, text(call.heap(), name)) {
         Ok(module) => load(call, &module).map(Ok),
         Err(unresolved) => Ok(Err(unresolved)),
     }
@@ -238,8 +242,8 @@ fn load_into(
     }
     let name = module.whole_name();
     let loading = Loading {
-        name: name.as_bytes(),
-        from: format!("crate '{}'", module.package).into_bytes(),
+        name: name.as_str().into(),
+        from: &["crate '".into(), module.package.into(), "'".into()],
         data: CRATE_DATA,
         source: module.source,
         owner: Some(module.owner),

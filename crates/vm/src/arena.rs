@@ -1,6 +1,7 @@
 //! Arenas: the growable arrays of slots that hold a heap's objects, one arena for each kind of
 //! object, with the handles that name the objects and the counts of references to them.
 
+use std::cell::Cell;
 use std::mem::size_of;
 use std::num::NonZeroU32;
 
@@ -47,7 +48,8 @@ pub(crate) const IDENTIFIED: u32 = 1 << 31;
 ///   the object's entry in its heap's list of marks. `collector` is the loop collector's: 0, or
 ///   1 when the object is in its heap's list of candidates, or during a collection the position
 ///   plus 2 of the object's entry in the collector's table; its top bit, [`IDENTIFIED`], is set
-///   apart from those when the object has an ID;
+///   apart from those when the object has an ID. It changes through a shared reference, so that
+///   the collector marks the objects that another one refers to while it reads that one;
 /// - dying: `object` holds an object whose count reached 0, `count` is 0, and `link` is the next
 ///   slot of the arena's dying list;
 /// - free: `object` is `None`, `count` is 0, and `link` is the next slot of the free list, unless
@@ -57,7 +59,7 @@ struct Slot<T> {
     generation: u32,
     count: u32,
     link: Option<NonZeroU32>,
-    collector: u32,
+    collector: Cell<u32>,
     object: Option<T>,
 }
 
@@ -175,6 +177,23 @@ impl<T: Object> Arena<T> {
         self.len == 0
     }
 
+    /// Returns the bytes of the room kept for freed objects that the next object takes: its charge
+    /// when a slot is free, or 0 when the arena has to grow.
+    pub(crate) const fn kept(&self) -> u64 {
+        if self.free.is_some() { T::CHARGE } else { 0 }
+    }
+
+    /// Checks that `meter` has room for one more object whose parts count `parts` bytes, on top of
+    /// its own charge. An object that takes a free slot needs new room for its parts alone,
+    /// because the limit counts the slot already (ADR-0109).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Meter::admit`].
+    pub(crate) fn admit(&self, parts: u64, meter: &Meter) -> Result<(), Error> {
+        meter.admit_in(T::CHARGE.saturating_add(parts), self.kept())
+    }
+
     /// Puts `object` in a slot with a count of 1, charges [`Object::CHARGE`] to `meter`, and
     /// returns the object's handle.
     ///
@@ -189,13 +208,14 @@ impl<T: Object> Arena<T> {
     /// arena already holds `u32::MAX` slots. `object` is dropped then, and the references it holds
     /// aren't released.
     pub fn insert(&mut self, object: T, meter: &mut Meter) -> Result<Handle, Error> {
-        meter.admit(T::CHARGE)?;
+        self.admit(0, meter)?;
+        let kept = self.kept();
         let placed = match self.free {
             Some(link) => Ok(self.reuse(link, object)),
             None => self.push(object),
         };
         placed.inspect(|_| {
-            meter.charge(T::CHARGE);
+            meter.charge_in(T::CHARGE, kept);
             self.len += 1;
         })
     }
@@ -303,7 +323,7 @@ impl<T: Object> Arena<T> {
             }
             (count, _) => {
                 slot.count = count - 1;
-                if slot.collector & !IDENTIFIED == 0 {
+                if slot.collector.get() & !IDENTIFIED == 0 {
                     Left::Candidate
                 } else {
                     Left::Held
@@ -317,7 +337,7 @@ impl<T: Object> Arena<T> {
     pub(crate) fn collector(&self, handle: Handle) -> Option<u32> {
         live(&self.slots, handle)
             .ok()
-            .map(|slot| slot.collector & !IDENTIFIED)
+            .map(|slot| slot.collector.get() & !IDENTIFIED)
     }
 
     /// Sets the loop collector's field of the live object `handle` names to `value`, which is below
@@ -326,9 +346,11 @@ impl<T: Object> Arena<T> {
     /// # Errors
     ///
     /// Returns [`Error::StaleHandle`] when `handle` names no live object.
-    pub(crate) fn set_collector(&mut self, handle: Handle, value: u32) -> Result<(), Error> {
-        live_mut(&mut self.slots, handle)
-            .map(|slot| slot.collector = slot.collector & IDENTIFIED | value)
+    pub(crate) fn set_collector(&self, handle: Handle, value: u32) -> Result<(), Error> {
+        live(&self.slots, handle).map(|slot| {
+            slot.collector
+                .set(slot.collector.get() & IDENTIFIED | value);
+        })
     }
 
     /// Marks the live object `handle` names as having an entry in its heap's table of object IDs,
@@ -345,9 +367,9 @@ impl<T: Object> Arena<T> {
         room: Result<(), Error>,
     ) -> Result<bool, Error> {
         live_mut(&mut self.slots, handle).and_then(|slot| {
-            if slot.collector & IDENTIFIED == 0 {
+            if slot.collector.get() & IDENTIFIED == 0 {
                 room.map(|()| {
-                    slot.collector |= IDENTIFIED;
+                    slot.collector.set(slot.collector.get() | IDENTIFIED);
                     true
                 })
             } else {
@@ -357,9 +379,9 @@ impl<T: Object> Arena<T> {
     }
 
     /// Frees the live object `handle` names at once, whatever its count, as the loop collector
-    /// frees an object that only loops keep alive: refunds its [`Object::CHARGE`] to `meter`, and
-    /// returns it, so the caller can release the references it held, with whether it had an
-    /// object ID, so the caller can remove its entry. Its slot goes to the free list as
+    /// frees an object that only loops keep alive: takes its [`Object::CHARGE`] off `meter`'s
+    /// count, and returns it, so the caller can release the references it held, with whether it had
+    /// an object ID, so the caller can remove its entry. Its slot goes to the free list as
     /// [`Arena::take_dying`] sends one, and every handle to it goes stale.
     ///
     /// # Errors
@@ -372,16 +394,16 @@ impl<T: Object> Arena<T> {
     ) -> Result<(T, bool), Error> {
         live_mut(&mut self.slots, handle)?;
         let slot = &mut self.slots[slot_index(handle.index)];
-        let identified = slot.collector & IDENTIFIED != 0;
+        let identified = slot.collector.get() & IDENTIFIED != 0;
         slot.count = 0;
         slot.link = None;
-        slot.collector = 0;
+        slot.collector.set(0);
         if let Some(generation) = slot.generation.checked_add(1) {
             slot.generation = generation;
             slot.link = self.free;
             self.free = link_to(handle.index);
         }
-        meter.refund(T::CHARGE);
+        meter.keep(T::CHARGE);
         self.len -= 1;
         slot.object
             .take()
@@ -445,12 +467,13 @@ impl<T: Object> Arena<T> {
         })
     }
 
-    /// Frees the object that joined the dying list last, refunds its [`Object::CHARGE`] to `meter`,
-    /// and returns it, so the caller can release the references it held. Returns `None` when no
-    /// object is dying.
+    /// Frees the object that joined the dying list last, takes its [`Object::CHARGE`] off `meter`'s
+    /// count, and returns it, so the caller can release the references it held. Returns `None` when
+    /// no object is dying.
     ///
     /// The slot's generation goes up by one, so every handle to the object goes stale, and the slot
-    /// joins the free list, unless its generation has reached `u32::MAX`, which retires it.
+    /// joins the free list, unless its generation has reached `u32::MAX`, which retires it. Either
+    /// way the arena keeps the slot, so the meter's limit still counts it, as [`Meter::kept`] says.
     pub fn take_dying(&mut self, meter: &mut Meter) -> Option<T> {
         self.take_dying_identified(meter).map(|(object, _)| object)
     }
@@ -463,19 +486,19 @@ impl<T: Object> Arena<T> {
     ) -> Option<(T, Option<Handle>)> {
         let link = self.dying?;
         let slot = &mut self.slots[index_of(link)];
-        let identified = (slot.collector & IDENTIFIED != 0).then_some(Handle {
+        let identified = (slot.collector.get() & IDENTIFIED != 0).then_some(Handle {
             index: link.get() - 1,
             generation: slot.generation,
         });
         self.dying = slot.link;
         slot.link = None;
-        slot.collector = 0;
+        slot.collector.set(0);
         if let Some(generation) = slot.generation.checked_add(1) {
             slot.generation = generation;
             slot.link = self.free;
             self.free = Some(link);
         }
-        meter.refund(T::CHARGE);
+        meter.keep(T::CHARGE);
         self.len -= 1;
         slot.object.take().map(|object| (object, identified))
     }
@@ -501,7 +524,7 @@ impl<T: Object> Arena<T> {
                 generation: 0,
                 count: 1,
                 link: None,
-                collector: 0,
+                collector: Cell::new(0),
                 object: Some(object),
             });
             Handle {
@@ -511,15 +534,40 @@ impl<T: Object> Arena<T> {
         })
     }
 
-    /// Makes room for one more slot, reserving exactly the capacity of the growth rule.
+    /// Makes room for one more slot, growing the arena when it is full.
     fn reserve(&mut self) -> Result<(), Error> {
-        let len = self.slots.len();
-        if len < self.slots.capacity() {
-            return Ok(());
+        if self.slots.len() < self.slots.capacity() {
+            Ok(())
+        } else {
+            self.grow()
         }
+    }
+
+    /// Makes sure that a slot is still free once the next object has its own, growing the arena
+    /// when fewer than two are: for the arena of the strings, which must take the message `not
+    /// enough memory` when the system has none left.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::OutOfMemory`] when the arena can't grow, as [`Arena::insert`] does.
+    pub(crate) fn reserve_two(&mut self) -> Result<(), Error> {
+        let freed = self.free.map_or(0, |link| {
+            1 + usize::from(self.slots[index_of(link)].link.is_some())
+        });
+        if freed + self.slots.capacity() - self.slots.len() < 2 {
+            self.grow()
+        } else {
+            Ok(())
+        }
+    }
+
+    /// Makes room for more slots, reserving exactly the capacity of the growth rule.
+    fn grow(&mut self) -> Result<(), Error> {
+        let len = self.slots.len();
         // An arena that holds `MAX_SLOTS` can't grow. Asking for `usize::MAX` more slots fails
         // without allocating, so that case returns the same error as a refused allocation.
-        let additional = meter::grown(len, MAX_SLOTS).map_or(usize::MAX, |capacity| capacity - len);
+        let additional = meter::grown(self.slots.capacity(), MAX_SLOTS)
+            .map_or(usize::MAX, |capacity| capacity - len);
         self.slots
             .try_reserve_exact(additional)
             .map_err(Error::from)
@@ -619,6 +667,93 @@ mod tests {
             })
             .collect();
         assert_eq!(handles, expected);
+    }
+
+    #[test]
+    fn the_slot_of_a_freed_object_is_kept_for_the_next_one() {
+        let (mut arena, mut meter) = (Arena::new(), Meter::new());
+        meter.set_limit(60);
+        let first = insert(&mut arena, &mut meter, 0);
+        insert(&mut arena, &mut meter, 1);
+        assert_eq!((meter.bytes(), meter.kept(), arena.kept()), (40, 0, 0));
+        free(&mut arena, &mut meter, first);
+        // The limit still counts the slot, so freeing the object left no more room than before.
+        assert_eq!((meter.bytes(), meter.kept(), arena.kept()), (20, 20, 20));
+        assert_eq!(meter.left(), 20);
+        // The next object takes the slot, and needs new room for its parts alone.
+        assert_eq!(arena.admit(20, &meter), Ok(()));
+        assert_eq!(
+            arena.admit(21, &meter),
+            Err(Error::MemoryLimit { limit: 60 })
+        );
+        insert(&mut arena, &mut meter, 2);
+        assert_eq!((meter.bytes(), meter.kept(), arena.kept()), (40, 0, 0));
+        assert_eq!(arena.admit(0, &meter), Ok(()));
+        assert_eq!(
+            arena.admit(1, &meter),
+            Err(Error::MemoryLimit { limit: 60 })
+        );
+    }
+
+    #[test]
+    fn a_full_limit_lets_an_object_take_a_freed_slot_and_no_other() {
+        let (mut arena, mut meter) = (Arena::new(), Meter::new());
+        meter.set_limit(40);
+        let refused = Err(Error::MemoryLimit { limit: 40 });
+        let first = insert(&mut arena, &mut meter, 0);
+        insert(&mut arena, &mut meter, 1);
+        assert_eq!(arena.insert(Thing(2), &mut meter), refused);
+        free(&mut arena, &mut meter, first);
+        assert_eq!(insert(&mut arena, &mut meter, 3).index, first.index);
+        assert_eq!(arena.insert(Thing(4), &mut meter), refused);
+        assert_eq!((arena.len(), meter.bytes()), (2, 40));
+    }
+
+    #[test]
+    fn a_retired_slot_stays_kept_though_no_object_takes_it() {
+        let (mut arena, mut meter) = (Arena::new(), Meter::new());
+        insert(&mut arena, &mut meter, 0);
+        arena.slots[0].generation = u32::MAX;
+        let last = Handle {
+            index: 0,
+            generation: u32::MAX,
+        };
+        free(&mut arena, &mut meter, last);
+        assert_eq!((meter.bytes(), meter.kept(), arena.kept()), (0, 20, 0));
+        // The next object needs a new slot, and the limit counts both.
+        meter.set_limit(39);
+        assert_eq!(
+            arena.insert(Thing(1), &mut meter),
+            Err(Error::MemoryLimit { limit: 39 })
+        );
+        meter.set_limit(40);
+        insert(&mut arena, &mut meter, 1);
+        assert_eq!((meter.bytes(), meter.kept(), meter.left()), (20, 20, 0));
+    }
+
+    #[test]
+    fn a_slot_can_be_left_for_the_object_after_the_next() {
+        let (mut arena, mut meter) = (Arena::new(), Meter::new());
+        arena.reserve_two().unwrap();
+        assert_eq!(arena.slots.capacity(), 4);
+        let handles = [0, 1].map(|n| insert(&mut arena, &mut meter, n));
+        arena.reserve_two().unwrap();
+        insert(&mut arena, &mut meter, 2);
+        assert_eq!(arena.slots.capacity(), 4);
+        // One slot is left, and the next object would take it.
+        arena.reserve_two().unwrap();
+        assert_eq!(arena.slots.capacity(), 8);
+        for n in 3..8 {
+            insert(&mut arena, &mut meter, n);
+        }
+        // A free slot is as good as one that no object has had yet.
+        free(&mut arena, &mut meter, handles[0]).unwrap();
+        free(&mut arena, &mut meter, handles[1]).unwrap();
+        arena.reserve_two().unwrap();
+        assert_eq!(arena.slots.capacity(), 8);
+        insert(&mut arena, &mut meter, 8);
+        arena.reserve_two().unwrap();
+        assert_eq!(arena.slots.capacity(), 16);
     }
 
     #[test]
@@ -817,7 +952,7 @@ mod tests {
             arena.identify(handle, Err(Error::OutOfMemory)),
             Err(Error::OutOfMemory)
         );
-        assert_eq!(arena.slots[0].collector, 0);
+        assert_eq!(arena.slots[0].collector.get(), 0);
         assert_eq!(arena.identify(handle, Ok(())), Ok(true));
         // An object with an entry needs no room for one.
         assert_eq!(arena.identify(handle, Err(Error::OutOfMemory)), Ok(false));
@@ -827,9 +962,9 @@ mod tests {
         assert_eq!(arena.decrement_counted(handle), Ok(Left::Candidate));
         arena.set_collector(handle, 7).unwrap();
         assert_eq!(arena.collector(handle), Some(7));
-        assert_eq!(arena.slots[0].collector, IDENTIFIED | 7);
+        assert_eq!(arena.slots[0].collector.get(), IDENTIFIED | 7);
         arena.set_collector(handle, 0).unwrap();
-        assert_eq!(arena.slots[0].collector, IDENTIFIED);
+        assert_eq!(arena.slots[0].collector.get(), IDENTIFIED);
         // Freeing the object says it had an ID, and names it by the handle it had.
         assert_eq!(arena.decrement_counted(handle), Ok(Left::Dying));
         assert_eq!(

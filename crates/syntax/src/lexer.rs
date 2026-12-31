@@ -15,8 +15,8 @@ mod numeral;
 pub use error::{LexError, LexErrorKind, Near};
 pub use numeral::{Number, numeral_value};
 
-use crate::budget::{Charged, Growth, Meter, charge_of, make_room, push, release, shrink};
-use crate::source::{checked_len, count_lines};
+use crate::budget::{Charged, Growth, Meter, make_room, push, release, shrink};
+use crate::source::checked_len;
 use crate::{
     Error, Limits, LineMap, MAX_SOURCE_LEN, SourceId, Span, Token, TokenKind, Trivia, TriviaKind,
 };
@@ -108,9 +108,11 @@ impl Lexed {
         self.charge
     }
 
-    /// Returns the budget for the memory of reading the source, from the [`Limits`] it was
-    /// lexed under.
-    pub(crate) const fn budget(&self) -> u64 {
+    /// Returns the budget for the memory of reading the source, the [`memory`](Limits::memory) of
+    /// the [`Limits`] it was lexed under. The parser and the compact tree's builder go on under
+    /// it, and so does the compiler, in `lunite-compiler`.
+    #[must_use]
+    pub const fn budget(&self) -> u64 {
         self.budget
     }
 
@@ -134,6 +136,8 @@ impl Lexed {
 /// Returns [`Error::OverBudget`] if the lists of tokens, trivia, errors, and line starts would
 /// hold more than `limits.memory` bytes at once, by the budget's charges. The lexer stops as soon
 /// as a charge would pass the budget, before it allocates.
+///
+/// Returns [`Error::OutOfMemory`] when the system refuses the memory for one of those lists.
 ///
 /// # Examples
 ///
@@ -159,10 +163,8 @@ pub fn lex(source: &[u8], id: SourceId, origin: Origin, limits: &Limits) -> Resu
         Origin::String => (0, 0),
     };
     let mut meter = Meter::new(0, limits.memory);
-    let line_count = count_lines(source, first_line);
-    meter.charge(charge_of::<u32>(line_count));
+    let lines = LineMap::counting_from(source, first_line, len, &mut meter);
     meter.check()?;
-    let lines = LineMap::counting_from(source, first_line, len, line_count);
     let mut lexer = Lexer {
         source,
         id,
@@ -350,16 +352,15 @@ pub(crate) fn index(value: u32) -> usize {
 }
 
 /// Returns the text of an error's `near`: `head`, then `tail`, in a list of exactly their length,
-/// charged to `meter` before it is made. When the meter refuses, the error goes unread with the
-/// rest of the source, so its text is left empty.
+/// charged to `meter` before it is made. When the meter or the system refuses it, the error goes
+/// unread with the rest of the source, so its text is left empty.
 fn text_near(meter: &mut Meter, head: &[u8], tail: &[u8]) -> Near {
+    let mut text = Vec::new();
     let len = head.len().saturating_add(tail.len());
-    if !meter.charge(charge_of::<u8>(len)) {
-        return Near::Text(Vec::new());
+    if make_room(&mut text, len, Growth::Exact, meter) {
+        text.extend_from_slice(head);
+        text.extend_from_slice(tail);
     }
-    let mut text = Vec::with_capacity(len);
-    text.extend_from_slice(head);
-    text.extend_from_slice(tail);
     Near::Text(text)
 }
 
@@ -453,10 +454,10 @@ impl Lexer<'_> {
         self.pos = first_line;
     }
 
-    /// Reads the whole source, or as much as the budget allows: once the meter refuses a charge,
-    /// the lexer reads no further token.
+    /// Reads the whole source, or as much as the budget and the system allow: once the meter
+    /// refuses a charge, the lexer reads no further token.
     fn run(&mut self) {
-        while !self.meter.is_over() {
+        while !self.meter.has_refused() {
             match self.nest.last().copied() {
                 Some(Frame::Text(fstring)) => self.stretch(Part::Text, fstring),
                 Some(Frame::Spec(fstring)) => self.stretch(Part::Spec, fstring),

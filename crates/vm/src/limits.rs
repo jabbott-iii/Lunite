@@ -6,11 +6,13 @@
 /// The limits a host sets on a state, as the [sandbox spec] describes (ADR-0014: the VM is the
 /// sandbox).
 ///
-/// - **Memory:** the most bytes the heap may count, by the memory spec's fixed charges, across
-///   calls. Before an allocation would pass it, the state runs one loop collection, so loops of
-///   garbage never reach it; an allocation that would still pass it stops the script with
-///   [`Error::MemoryLimit`](crate::Error::MemoryLimit). Reading a source counts against the bytes
-///   left (ADR-0042).
+/// - **Memory:** the most bytes the state may hold across calls: those that the heap counts, by the
+///   memory spec's fixed charges, with the free slots that its arenas keep and the buffers that a
+///   function fills while it works (ADR-0109). Before an allocation would pass it, the state runs
+///   one loop collection, so loops of garbage never reach it; an allocation that would still pass
+///   it stops the script with [`Error::MemoryLimit`](crate::Error::MemoryLimit). Reading a source
+///   and compiling it count against the bytes left (ADR-0042). What the state asks the system for
+///   stays within 3 times the limit, as the sandbox spec describes.
 /// - **Instructions:** the most instructions and work units one call from the host may run, from
 ///   zero at the start of each: [`Vm::call`](crate::Vm::call) and
 ///   [`Vm::collect`](crate::Vm::collect), finalizers included (ADR-0021). The next instruction

@@ -4631,7 +4631,7 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     - A script counts the same units on every target.
   - Verify: `cargo test -p lunite -p lunite-vm -p lunite-stdlib --locked`
 
-- [ ] **M18.7 — vm: bound the memory that a state's process takes**
+- [x] **M18.7 — vm: bound the memory that a state's process takes**
   - Note: added on 2026-12-26, the owner's choice. The memory limit applies to a count made from
     fixed charges (ADR-0021: bytes are counted alike on every target), not to the memory that the
     process takes. The count leaves out some of the buffers in which operators and library functions
@@ -4647,6 +4647,42 @@ M17's goal and exit criteria cover them. M18's own tasks come next, in the order
     of a format's spec. In `crates/stdlib/src/`: the copy of a string that `arguments::copied`
     makes, as `print` does; the pieces that `load` gets from its reader; the parts of `gsub`'s
     replacement string; and the message of `warn`.
+  - Note: 2026-12-30, the owner chose to count the slots against the limit, a multiple of 3, and to
+    document the gaps that the system's allocator leaves between blocks, which no check in Lunite
+    can bound. ADR-0109 records the three choices, and what the agent settled for them.
+  - Note: 2026-12-30, in a release build on x86-64 Linux, with limits of 4 to 28 MB, the worst
+    script asks the system for 2.5 times its limit. Before, a script that joined 64 long strings in
+    one f-string took 26.6 times a limit of 16 MB.
+    [`specs/sandbox.md`](specs/sandbox.md#what-the-memory-limit-bounds) gives the bound and what it
+    leaves out.
+  - Note: 2026-12-30, the tests are in `crates/lunite/tests/`: `process_memory.rs` measures
+    processes on Linux, and `memory_limits.rs` runs on every target. They run the same 364 operators
+    and library functions as `work_units.rs`, from `operations/mod.rs`, so a new library function
+    needs one entry there for all three.
+  - Note: 2026-12-30, the tests found five faults of the code as it was, which are fixed. A memory
+    limit could leave a coroutine that others could never resume, with the status `normal`; a resume
+    that it stopped lost the values passed to it; a load that it stopped left its functions in the
+    state; and `os.tmpname` left a file behind when its name had no room. When the system refused
+    memory just before a finalizer, the finalizer never ran, and its object stayed in the state.
+  - Note: 2026-12-30, a gap that M18.6 left is closed: the warning of a finalizer's error copied the
+    error's message without counting work. It counts one unit for each 64 bytes now.
+  - Note: 2026-12-30, the agent ran 1.2 million scripts, cut and joined at random from those of the
+    tests, on this version and the one before. Their results, errors, output, and counted bytes were
+    the same. Only work units differed: for the warnings above, by 2 for `debug.getlocal` of a
+    function with 41 locals, and by at most 6 in scripts with weak tables.
+  - Note: 2026-12-30, the agent also ran 190,000 such scripts, and the 364 operations under ten
+    memory limits, on x86-64 and as WebAssembly in Node, the one 32-bit target. Results, errors,
+    counted bytes, and work units were the same. In a module of at most 48 MB, each script of
+    `process_memory.rs` that fills the memory got `not enough memory`, and the module went on.
+  - Note: 2026-12-30, those runs also found three faults that only the web shows. They are older
+    than this task, and none is fixed yet:
+    - In a state with every file, `os.tmpname` and `io.tmpfile` end the module, because Rust's
+      `env::temp_dir` panics where there are no files.
+    - `utf8.codepoint('abc', 4294967296)` raises its `out of bounds` for argument 2, and on the
+      other targets for argument 3.
+    - An operation that asks for more than 2^32 work units counts 2^32 − 1, because `Heap::spend`
+      takes a `usize`. So under an instruction limit above that, or none, it can count less than
+      elsewhere, or give another error.
   - Depends: M3.25
   - Decide first: what happens with the slots that an arena keeps. The limit can count them, the
     arena can give them back to the system, or the documents can say how much more memory than its
@@ -6036,6 +6072,10 @@ launched by `lunite dap` or running inside a host.
 - [ ] **M10.3 — dap: stack, variables, and evaluation**
   - Note (from M2.20): A stop on an error can show `lunite::RuntimeError`'s `location` and
     `hint`, which the VM works out only for an error that leaves the script (ADR-0056).
+  - Note (from M18.7): when an error leaves a function that a native function called, such as the
+    comparator of `table.sort`, the function that raised it is no longer among the stack's levels
+    when `xpcall`'s message handler runs. PUC-Rio shows it. A stop on such an error needs that
+    level.
   - Depends: M10.2
   - Do:
     - Build stack traces, scopes, variables with expansion, `evaluate`, `setVariable`, and stopping

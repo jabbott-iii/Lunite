@@ -26,7 +26,7 @@ use crate::arguments::{
     argument_error, check_integer, check_number, check_string, opt_integer, raise,
 };
 use crate::format::room;
-use crate::string::{buffer, integer, push_bytes, search_start, text};
+use crate::string::{buffer, integer, push_buffer, search_start, text};
 
 /// The largest size of a string or a result: the largest integer, PUC-Rio's `MAX_SIZE` on a 64-bit
 /// target, on every target.
@@ -498,7 +498,7 @@ pub(crate) fn pack(call: &mut NativeCall<'_>) -> Result<(), Error> {
             }
         }
     }
-    push_bytes(call, &out)
+    push_buffer(call, out)
 }
 
 /// `string.packsize(fmt)`: returns the length of a string that `string.pack` writes with the
@@ -539,7 +539,7 @@ fn push_slice(
 ) -> Result<(), Error> {
     let mut bytes = buffer(call, range.len())?;
     bytes.extend_from_slice(text(call.heap(), data).get(range).unwrap_or_default());
-    let pushed = push_bytes(call, &bytes);
+    let pushed = push_buffer(call, bytes);
     result(call, pushed)
 }
 

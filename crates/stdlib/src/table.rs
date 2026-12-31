@@ -21,12 +21,11 @@
 use lunite_vm::{Arenas, Error, Event, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{
-    argument, argument_error, check_integer, opt_integer, opt_string, raise, table_handle,
+    add, argument, argument_error, check_integer, opt_integer, opt_string, raise, table_handle,
     type_error, value,
 };
 use crate::base::{first, loaded, push_copy, set};
-use crate::format::room;
-use crate::string::{integer, text};
+use crate::string::{integer, push_buffer};
 
 /// The table functions, by name, in the order of PUC-Rio Lua 5.5.1's `tab_funcs`.
 const FUNCTIONS: [(&[u8], NativeFunction); 8] = [
@@ -199,33 +198,27 @@ fn concat(call: &mut NativeCall<'_>) -> Result<(), Error> {
         for i in start..end - 1 {
             add_field(call, &mut out, table, i)?;
             if let Some(separator) = separator {
-                let len = text(call.heap(), separator).len();
-                room(call, &mut out, len)?;
-                out.extend_from_slice(text(call.heap(), separator));
+                add(call, &mut out, &[separator.into()])?;
             }
         }
         add_field(call, &mut out, table, end - 1)?;
     }
-    call.heap()
-        .create_string(&out)
-        .and_then(|string| call.push(string))
+    push_buffer(call, out)
 }
 
 /// Adds the string `table[i]` to `out`, after counting a work unit for each of its bytes and making
 /// room for it, or raises PUC-Rio's error for an element that isn't a string, as its `addfield`
-/// does.
+/// does. `out` is held while an `__index` runs (ADR-0109).
 fn add_field(
     call: &mut NativeCall<'_>,
     out: &mut Vec<u8>,
     table: Value,
     i: i64,
 ) -> Result<(), Error> {
-    get(call, table, i).and_then(|element| {
+    let element = call.holding(out.capacity(), 1, |call| get(call, table, i));
+    element.and_then(|element| {
         let added = match element {
-            Value::String(string) => {
-                let len = text(call.heap(), string).len();
-                room(call, out, len).map(|()| out.extend_from_slice(text(call.heap(), string)))
-            }
+            Value::String(string) => add(call, out, &[string.into()]),
             other => {
                 let message = format!(
                     "invalid value ({}) at index {i} in table for 'concat'",
@@ -380,18 +373,17 @@ fn transfer(
 /// `table.pack(...)`: returns a new table with the arguments at 0 to n − 1, and their count, n, in
 /// the field `n`.
 fn pack(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let values = call.arguments().to_vec();
-    call.heap().spend(values.len())?;
-    let heap = call.heap();
-    let table = heap.create_table(values.len(), 1)?;
-    let filled = (0_i64..)
-        .zip(&values)
-        .try_for_each(|(i, &value)| {
+    let count = call.arguments().len();
+    call.heap().spend(count)?;
+    let table = call.heap().create_table(count, 1)?;
+    let filled = (0..count)
+        .try_for_each(|i| {
+            let packed = value(call, i + 1);
             table_handle(table).map_or(Ok(()), |handle| {
-                heap.table_set(handle, Value::Integer(i), value)
+                call.heap().table_set(handle, integer(i), packed)
             })
         })
-        .and_then(|()| set(heap, table, b"n", integer(values.len())));
+        .and_then(|()| set(call.heap(), table, b"n", integer(count)));
     match filled {
         Ok(()) => call.push(table),
         Err(error) => call.heap().release(table).and(Err(error)),

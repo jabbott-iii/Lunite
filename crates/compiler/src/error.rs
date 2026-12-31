@@ -114,11 +114,43 @@ impl Error {
                 message
                     .extend_from_slice(format!("break outside a loop at line {line}").as_bytes());
             }
+            ErrorKind::OverBudget { budget } => message.extend_from_slice(
+                format!("compiling the source takes more memory than the budget of {budget} bytes")
+                    .as_bytes(),
+            ),
+            ErrorKind::OutOfMemory => message.extend_from_slice(b"not enough memory"),
         }
         if let Some(near) = &self.near {
             near.append_to(&mut message);
         }
         message
+    }
+
+    /// Returns how many bytes of the source's own text the message quotes: the names of its kind
+    /// and the text it is near, which a script can make as long as a source may be. The rest of the
+    /// message is at most 128 bytes, so a caller that bounds its memory can make room for the
+    /// message before [`Error::message`] builds it.
+    #[must_use]
+    pub fn quoted(&self) -> usize {
+        let names = match &self.kind {
+            ErrorKind::AssignToConst { name }
+            | ErrorKind::NoEnclosingVariable { name }
+            | ErrorKind::DeclaredAfterUse { name, .. }
+            | ErrorKind::EnvIsGlobal { name }
+            | ErrorKind::LabelAlreadyDefined { name, .. }
+            | ErrorKind::NoVisibleLabel { name, .. } => name.len(),
+            ErrorKind::JumpIntoScope { label, name, .. } => label.len().saturating_add(name.len()),
+            ErrorKind::TooManyUpvalues { .. }
+            | ErrorKind::TooMany { .. }
+            | ErrorKind::ControlStructureTooLong
+            | ErrorKind::BreakOutsideLoop { .. }
+            | ErrorKind::OverBudget { .. }
+            | ErrorKind::OutOfMemory => 0,
+        };
+        match &self.near {
+            Some(Near::Text(text)) => names.saturating_add(text.len()),
+            Some(Near::Eof) | None => names,
+        }
     }
 }
 
@@ -145,7 +177,8 @@ impl std::error::Error for Error {}
 ///
 /// Eight kinds come from PUC-Rio Lua 5.5.1's parser and code generator, `lparser.c` and
 /// `lcode.c`, with the same words. Two report Lunite's own scoping rules, which the [language
-/// spec] gives, in words modeled on PUC-Rio's, and one a tree that no source parses to.
+/// spec] gives, in words modeled on PUC-Rio's, and one a tree that no source parses to. The last
+/// two report memory that compiling needs, and point at the end of the source.
 ///
 /// [language spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/language.md#scoping-adr-0025
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -235,6 +268,15 @@ pub enum ErrorKind {
         /// The line of the `break`.
         line: u32,
     },
+    /// Compiling the source may take more memory than the budget it was lexed under, the
+    /// [`memory`](lunite_syntax::Limits::memory) of its limits, leaves beside its tokens and its
+    /// compact tree. The compiler works out how much it may take before it allocates.
+    OverBudget {
+        /// The budget, in bytes.
+        budget: u64,
+    },
+    /// The system refused the memory that compiling the source may take.
+    OutOfMemory,
 }
 
 /// What a function has too many of, in an [`ErrorKind::TooMany`].
@@ -305,6 +347,76 @@ impl Declaration {
         match self {
             Self::Global => b"global ",
             Self::Nonlocal => b"nonlocal ",
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_message_holds_the_bytes_it_quotes_and_at_most_128_more() {
+        let name = || vec![b'n'; 1_000];
+        // The longest number a line can be, and the longest words a limit has.
+        let line = u32::MAX;
+        let limit = Limit::ConstructorItems;
+        let kinds = [
+            (ErrorKind::AssignToConst { name: name() }, 1_000),
+            (ErrorKind::NoEnclosingVariable { name: name() }, 1_000),
+            (
+                ErrorKind::DeclaredAfterUse {
+                    declaration: Declaration::Nonlocal,
+                    name: name(),
+                    line,
+                },
+                1_000,
+            ),
+            (ErrorKind::EnvIsGlobal { name: name() }, 1_000),
+            (ErrorKind::TooManyUpvalues { line_defined: line }, 0),
+            (
+                ErrorKind::TooMany {
+                    limit,
+                    line_defined: line,
+                },
+                0,
+            ),
+            (ErrorKind::ControlStructureTooLong, 0),
+            (ErrorKind::LabelAlreadyDefined { name: name(), line }, 1_000),
+            (ErrorKind::NoVisibleLabel { name: name(), line }, 1_000),
+            (
+                ErrorKind::JumpIntoScope {
+                    label: vec![b'l'; 300],
+                    line,
+                    name: name(),
+                },
+                1_300,
+            ),
+            (ErrorKind::BreakOutsideLoop { line }, 0),
+            (ErrorKind::OverBudget { budget: u64::MAX }, 0),
+            (ErrorKind::OutOfMemory, 0),
+        ];
+        let nears = [
+            (None, 0),
+            (Some(Near::Eof), 0),
+            (Some(Near::Text(vec![b't'; 500])), 500),
+        ];
+        for (kind, names) in kinds {
+            for (near, text) in &nears {
+                let error = Error {
+                    kind: kind.clone(),
+                    span: Span {
+                        source: lunite_syntax::SourceId::new(0),
+                        start: 0,
+                        end: 0,
+                    },
+                    line,
+                    near: near.clone(),
+                };
+                assert_eq!(error.quoted(), names + text, "{kind:?}");
+                let words = error.message().len() - error.quoted();
+                assert!(words <= 128, "{kind:?}: {words}");
+            }
         }
     }
 }

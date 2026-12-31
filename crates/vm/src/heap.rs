@@ -8,17 +8,38 @@ use std::mem;
 
 use crate::collection::Sequence;
 use crate::collector::{Collectable, Collector};
+use crate::error::NOT_ENOUGH_MEMORY;
 use crate::function::{Cell, Closure, Native, Proto};
 use crate::hash::{self, Key};
 use crate::limits::Limits;
 use crate::meta::{EVENTS, Event, Marked, SHARED_METATABLES};
+use crate::meter::{self, Entries, ask_system};
 use crate::number;
-use crate::string::Strings;
+use crate::string::{SHORT_MAX, Strings};
 use crate::table::{self, Context, KeyChange, Mode, Sizes, Table};
 use crate::userdata::Userdata;
 use crate::vm::Thread;
 use crate::work::{Work, byte_units};
 use crate::{Arena, Arenas, Error, Handle, Meter, Object, Value};
+
+/// The bytes that the first buffer of [`Heap::reserve`] takes at least, so that a text put together
+/// from small pieces doesn't grow over and over.
+const MIN_BUFFER: u64 = 64;
+
+/// The most bytes of a buffer that needs no room under the memory limit while an operation holds
+/// it. Such buffers belong to the fixed part of a state's memory, so that a short text, such as an
+/// error's message, still reaches a script whose memory is full (ADR-0109).
+pub(crate) const SMALL_BUFFER: u64 = 1_024;
+
+/// The most bytes that the heap asks the system for at once. No computer has more than 2^47 bytes,
+/// 128 TB, to give. On a 32-bit target, such as the web, Rust makes no block of 2^31 bytes or more,
+/// and a size that doesn't fit in a `usize` stands as the largest one. No loop collection makes
+/// room for any of these.
+const MOST_BYTES: u64 = if usize::BITS < 64 {
+    (1 << (usize::BITS - 1)) - 1
+} else {
+    1 << 47
+};
 
 /// The bytes each entry of the table of object IDs counts: the object, its ID, and the hash table's
 /// room around them.
@@ -222,6 +243,8 @@ pub struct Heap {
     /// so freeing it removes its entry. Its keys are handles the heap gives out, so a fixed hash
     /// suits it, and the table is never walked, so its order never shows.
     ids: HashMap<Named, u64, BuildHasherDefault<DefaultHasher>>,
+    /// The entries of the table of object IDs, as the meter counts them.
+    id_entries: Entries,
     /// The last ID given, 0 before the first.
     last_id: u64,
 }
@@ -310,6 +333,7 @@ impl Heap {
             budget_start: 0,
             held: 0,
             ids: HashMap::with_hasher(BuildHasherDefault::new()),
+            id_entries: Entries::new(),
             last_id: 0,
         }
     }
@@ -614,9 +638,277 @@ impl Heap {
         self.with_room(|heap| heap.meter.admit(bytes))
     }
 
+    /// Makes room in `buffer`, which an operation fills before the heap counts what it makes of it,
+    /// for `more` more elements, after checking the whole buffer with them against the memory
+    /// limit, as [`Heap::make_room`] does. `each` is the bytes that one element takes at most on
+    /// any target, so that a script gets the same error on all of them: 1 for a byte, and 16 for a
+    /// [`Value`].
+    ///
+    /// A buffer that has to grow gets twice its capacity, and at least 64 bytes, or all the room
+    /// that the limit leaves when that is less. So the time to fill a buffer piece by piece grows
+    /// with its length alone, and the buffer never takes more than the limit leaves (ADR-0109).
+    /// [`Heap::reserve_exact`] is for a buffer whose length is known.
+    ///
+    /// A buffer of at most 1,024 bytes needs no room. It belongs to the fixed part of a state's
+    /// memory that no limit counts, so that a short text, such as an error's message, still reaches
+    /// a script whose memory is full.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when the buffer would pass the limit after a loop collection,
+    /// and [`Error::OutOfMemory`] when the system refuses the memory. The buffer stays as it was.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, Heap, Limits};
+    ///
+    /// let mut heap = Heap::with_seed(1);
+    /// heap.set_limits(Limits::default().memory(5000));
+    /// let mut text = Vec::new();
+    /// heap.reserve(&mut text, 3000, 1)?;
+    /// text.extend_from_slice(&[b'a'; 3000]);
+    /// // 6,000 bytes would pass the limit, so the buffer takes the 5,000 that it allows.
+    /// heap.reserve(&mut text, 100, 1)?;
+    /// assert_eq!(text.capacity(), 5000);
+    /// assert_eq!(heap.reserve(&mut text, 2001, 1), Err(Error::MemoryLimit { limit: 5000 }));
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn reserve<T>(&mut self, buffer: &mut Vec<T>, more: usize, each: u64) -> Result<(), Error> {
+        let least = usize::try_from(MIN_BUFFER / each.max(1)).unwrap_or(usize::MAX);
+        let wanted = buffer.capacity().saturating_mul(2).max(least);
+        self.grow(buffer, more, each, wanted)
+    }
+
+    /// Makes room in `buffer` for exactly `more` more elements of `each` bytes, after checking the
+    /// whole buffer with them against the memory limit, as [`Heap::reserve`] does.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Heap::reserve`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, Heap, Limits, Value};
+    ///
+    /// let mut heap = Heap::with_seed(1);
+    /// heap.set_limits(Limits::default().memory(5000));
+    /// let mut values: Vec<Value> = Vec::new();
+    /// heap.reserve_exact(&mut values, 312, 16)?;
+    /// assert_eq!(values.capacity(), 312);
+    /// let refused = heap.reserve_exact(&mut values, 313, 16);
+    /// assert_eq!(refused, Err(Error::MemoryLimit { limit: 5000 }));
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn reserve_exact<T>(
+        &mut self,
+        buffer: &mut Vec<T>,
+        more: usize,
+        each: u64,
+    ) -> Result<(), Error> {
+        self.grow(buffer, more, each, 0)
+    }
+
+    /// Makes room in `buffer` for `more` more elements of `each` bytes, as [`Heap::reserve`]
+    /// describes, with a capacity of `wanted` when they need less than that and there is room for
+    /// it.
+    fn grow<T>(
+        &mut self,
+        buffer: &mut Vec<T>,
+        more: usize,
+        each: u64,
+        wanted: usize,
+    ) -> Result<(), Error> {
+        let needed = buffer.len().saturating_add(more);
+        if needed <= buffer.capacity() {
+            return Ok(());
+        }
+        let bytes = meter::charge(needed, each);
+        let room = if bytes <= SMALL_BUFFER {
+            Ok(SMALL_BUFFER)
+        } else {
+            self.make_room(bytes).map(|()| self.meter.left())
+        };
+        room.and_then(|room| {
+            let most = usize::try_from(room / each.max(1)).unwrap_or(usize::MAX);
+            let more = wanted.min(most).max(needed) - buffer.len();
+            self.ask_or_collect(bytes, || {
+                buffer.try_reserve_exact(more).map_err(Error::from)
+            })
+        })
+    }
+
+    /// Runs `ask`, which asks the system for `bytes`. When it refuses them, a loop collection runs
+    /// and `ask` runs once more, as [`Heap::with_room`] does it, unless no system has that many.
+    fn ask_or_collect(
+        &mut self,
+        bytes: u64,
+        mut ask: impl FnMut() -> Result<(), Error>,
+    ) -> Result<(), Error> {
+        if bytes > MOST_BYTES {
+            Err(Error::OutOfMemory)
+        } else {
+            self.with_room(|_| ask())
+        }
+    }
+
+    /// Makes room for `bytes` that the caller then takes from the system in several parts, none of
+    /// which can say that the system refused it, such as the copies of an error's names. It checks
+    /// them against the memory limit, as [`Heap::make_room`] does, asks the system for all of them
+    /// at once, and gives them back, so that the parts find them. Only another thread of the
+    /// process could take them in between (ADR-0109). As in [`Heap::reserve`], at most 1,024 bytes
+    /// need no room.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when they would pass the limit after a loop collection, and
+    /// [`Error::OutOfMemory`] when the system refuses them.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, Heap, Limits};
+    ///
+    /// let mut heap = Heap::with_seed(1);
+    /// heap.set_limits(Limits::none());
+    /// heap.make_room_in_parts(5000)?;
+    /// // No system has this many bytes.
+    /// assert_eq!(heap.make_room_in_parts(u64::MAX), Err(Error::OutOfMemory));
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn make_room_in_parts(&mut self, bytes: u64) -> Result<(), Error> {
+        if bytes <= SMALL_BUFFER {
+            Ok(())
+        } else {
+            self.make_room(bytes)
+                .and_then(|()| self.ask_or_collect(bytes, || ask_system(bytes)))
+        }
+    }
+
+    /// Checks for the room that [`Heap::make_room_in_parts`] makes, without a loop collection, for
+    /// a step of a larger one that [`Heap::with_room`] tries again as a whole.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when `bytes` would pass the memory limit, and
+    /// [`Error::OutOfMemory`] when the system refuses them.
+    pub(crate) fn admit_in_parts(&self, bytes: u64) -> Result<(), Error> {
+        if bytes <= SMALL_BUFFER {
+            return Ok(());
+        }
+        self.meter.admit(bytes).and_then(|()| ask_system(bytes))
+    }
+
+    /// Makes sure the system has `bytes` for what the caller then takes in several parts, as
+    /// [`Heap::make_room_in_parts`] does, without checking them against the memory limit: for parts
+    /// that the heap counts as it takes them, or that [`Heap::set_aside`] has set aside. As there,
+    /// it asks for nothing when they are at most 1,024.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::OutOfMemory`] when the system refuses them after a loop collection.
+    pub fn ask_in_parts(&mut self, bytes: u64) -> Result<(), Error> {
+        if bytes <= SMALL_BUFFER {
+            Ok(())
+        } else {
+            self.ask_or_collect(bytes, || ask_system(bytes))
+        }
+    }
+
+    /// Sets `bytes` aside: they take room under the memory limit until the operation around them,
+    /// such as [`NativeCall::holding`], ends, though [`Heap::bytes`] doesn't count them. It is for
+    /// a buffer that an operation still holds while other code allocates (ADR-0109). An operation
+    /// that isn't a call of a native function ends with [`Heap::give_back`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when they would pass the limit after a loop collection.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, Heap, Limits};
+    ///
+    /// let mut heap = Heap::with_seed(1);
+    /// heap.set_limits(Limits::default().memory(1000));
+    /// let before = heap.aside();
+    /// heap.set_aside(800)?;
+    /// assert_eq!(heap.make_room(300), Err(Error::MemoryLimit { limit: 1000 }));
+    /// heap.give_back(before);
+    /// assert_eq!(heap.make_room(300), Ok(()));
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// [`NativeCall::holding`]: crate::NativeCall::holding
+    pub fn set_aside(&mut self, bytes: u64) -> Result<(), Error> {
+        self.with_room(|heap| heap.meter.set_aside(bytes))
+    }
+
+    /// Returns the bytes that the operations in progress have set aside with [`Heap::set_aside`],
+    /// which an operation passes to [`Heap::give_back`] when it ends.
+    #[must_use]
+    pub const fn aside(&self) -> u64 {
+        self.meter.aside()
+    }
+
+    /// Gives back what was set aside since [`Heap::aside`] returned `before`, once the buffers are
+    /// gone or belong to the host.
+    pub const fn give_back(&mut self, before: u64) {
+        self.meter.give_back(before);
+    }
+
+    /// Runs `operation` while the `len` elements of `each` bytes of a buffer that its caller holds
+    /// are set aside, as [`Heap::set_aside`] sets them, so that what `operation` allocates fits
+    /// beside the buffer. As in [`Heap::reserve`], a buffer of at most 1,024 bytes needs no room.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Heap::set_aside`] and of `operation`.
+    pub(crate) fn holding<T>(
+        &mut self,
+        len: usize,
+        each: u64,
+        operation: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let before = self.meter.aside();
+        let done = self.hold_buffer(len, each).and_then(|()| operation(self));
+        self.meter.give_back(before);
+        done
+    }
+
+    /// Sets the `len` elements of `each` bytes of a buffer aside, unless it is a small one, which
+    /// needs no room.
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Heap::set_aside`].
+    pub(crate) fn hold_buffer(&mut self, len: usize, each: u64) -> Result<(), Error> {
+        match meter::charge(len, each) {
+            0..=SMALL_BUFFER => Ok(()),
+            bytes => self.set_aside(bytes),
+        }
+    }
+
+    /// Makes sure one more object of the arena that `arena` picks, whose parts count `parts` bytes
+    /// on top of its own charge, can be counted without passing the memory limit, as
+    /// [`Heap::make_room`] does. An object that takes a free slot needs room for its parts alone.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when it still can't after the collection.
+    pub(crate) fn make_room_for<T: Object>(
+        &mut self,
+        arena: fn(&Self) -> &Arena<T>,
+        parts: u64,
+    ) -> Result<(), Error> {
+        self.with_room(|heap| arena(heap).admit(parts, &heap.meter))
+    }
+
     /// Holds every pending finalizer for the next collection, after a limit stopped the call that
-    /// was to run them (ADR-0059). Those the objects behind them in the queue took out of the tables
-    /// of weak values take their own look again when they run.
+    /// was to run them (ADR-0059), or the system refused memory before the next could start. Those
+    /// whose objects have left the tables of weak values take a look of their own again when they
+    /// run.
     pub(crate) fn hold_finalizers(&mut self) {
         self.held = self.finalizers.len();
         self.collector.cleared = 0;
@@ -647,6 +939,59 @@ impl Heap {
         .map(Value::String)
     }
 
+    /// Returns the string `not enough memory`, the message of [`Error::OutOfMemory`], as a counted
+    /// reference that the caller owns. The strings always have a slot left for it, and its few
+    /// bytes may come from the memory that [`Meter::admit`] keeps for small blocks, so a script
+    /// gets the message even when strings fill the memory (ADR-0109).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when the string would pass the memory limit, and
+    /// [`Error::OutOfMemory`] when the system refuses even its 17 bytes.
+    pub(crate) fn create_refusal(&mut self) -> Result<Value, Error> {
+        let asked = self.meter.open_spare();
+        let message = self.with_room(|heap| {
+            heap.strings.create_refusal(
+                NOT_ENOUGH_MEMORY.as_bytes(),
+                heap.key,
+                &mut heap.meter,
+                &mut heap.work,
+            )
+        });
+        self.meter.close_spare(asked);
+        message.map(Value::String)
+    }
+
+    /// Returns a string with the bytes of `buffer`, as [`Heap::create_string`] does, except that a
+    /// string of more than 40 bytes takes the buffer over, so that no second copy of a long result
+    /// is made (ADR-0109).
+    ///
+    /// # Errors
+    ///
+    /// Returns the errors of [`Heap::create_string`].
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Arenas, Error, Heap, Value};
+    ///
+    /// let mut heap = Heap::with_seed(1);
+    /// let line = heap.create_string_from(vec![b'-'; 72])?;
+    /// if let Value::String(handle) = line {
+    ///     assert_eq!(heap.string_bytes(handle)?, [b'-'; 72]);
+    /// }
+    /// heap.release(line)?;
+    /// assert_eq!(heap.bytes(), 0);
+    /// # Ok::<(), Error>(())
+    /// ```
+    pub fn create_string_from(&mut self, mut buffer: Vec<u8>) -> Result<Value, Error> {
+        if buffer.len() <= SHORT_MAX {
+            return self.create_string(&buffer);
+        }
+        self.with_room(|heap| heap.strings.adopt(&mut buffer, &mut heap.meter))
+            .map(Value::String)
+    }
+
     /// Returns the bytes of the string `handle` names.
     ///
     /// # Errors
@@ -654,6 +999,14 @@ impl Heap {
     /// Returns [`Error::StaleHandle`] when `handle` names no live string.
     pub fn string_bytes(&self, handle: Handle) -> Result<&[u8], Error> {
         self.strings.bytes(handle)
+    }
+
+    /// Returns the bytes of `value`, if it is a string.
+    pub(crate) fn bytes_of(&self, value: Value) -> Option<&[u8]> {
+        match value {
+            Value::String(handle) => self.string_bytes(handle).ok(),
+            _ => None,
+        }
     }
 
     /// Returns the hash of the string `handle` names, under the heap's seed. A short string's hash
@@ -804,10 +1157,7 @@ impl Heap {
     /// Returns the ID of the object `value` names, as [`Heap::object_id`] does, without a loop
     /// collection: the slot of an object without an ID is flagged only once its entry has room.
     fn identify(&mut self, value: Value) -> Result<Option<u64>, Error> {
-        let room = self
-            .meter
-            .admit(ID_CHARGE)
-            .and_then(|()| self.ids.try_reserve(1).map_err(Error::from));
+        let room = self.reserve_id();
         let (object, flagged): (Named, _) = match value {
             Value::String(handle) => (Named::String(handle), self.strings.identify(handle, room)),
             Value::Table(handle) => (
@@ -864,7 +1214,7 @@ impl Heap {
         // The count goes up by one for each object, so 64 bits never run out.
         self.last_id += 1;
         self.ids.insert(object, self.last_id);
-        self.meter.charge(ID_CHARGE);
+        self.id_entries.add(ID_CHARGE, &mut self.meter);
         self.last_id
     }
 
@@ -872,7 +1222,7 @@ impl Heap {
     pub(crate) fn forget(&mut self, object: Option<impl Into<Named>>) {
         if let Some(object) = object {
             self.ids.remove(&object.into());
-            self.meter.refund(ID_CHARGE);
+            self.id_entries.remove(ID_CHARGE, &mut self.meter);
         }
     }
 
@@ -882,7 +1232,7 @@ impl Heap {
         let Some(native) = native else { return };
         for n in 0..count {
             if self.ids.remove(&Named::Upvalue(native, n)).is_some() {
-                self.meter.refund(ID_CHARGE);
+                self.id_entries.remove(ID_CHARGE, &mut self.meter);
             }
         }
     }
@@ -929,10 +1279,7 @@ impl Heap {
 
     /// Returns the object ID of `cell`, giving it the next when it has none.
     fn identify_cell(&mut self, cell: Handle) -> Result<u64, Error> {
-        let room = self
-            .meter
-            .admit(ID_CHARGE)
-            .and_then(|()| self.ids.try_reserve(1).map_err(Error::from));
+        let room = self.reserve_id();
         let object = Named::Object(Collectable::Cell(cell));
         self.cells.identify(cell, room).map(|first| {
             if first {
@@ -950,12 +1297,16 @@ impl Heap {
         let object = Named::Upvalue(native, n);
         match self.ids.get(&object) {
             Some(&id) => Ok(id),
-            None => self
-                .meter
-                .admit(ID_CHARGE)
-                .and_then(|()| self.ids.try_reserve(1).map_err(Error::from))
-                .map(|()| self.assign_id(object)),
+            None => self.reserve_id().map(|()| self.assign_id(object)),
         }
+    }
+
+    /// Makes room for one more entry in the table of object IDs, which counts nothing until
+    /// [`Heap::assign_id`] adds the entry.
+    fn reserve_id(&mut self) -> Result<(), Error> {
+        self.meter
+            .admit_in(ID_CHARGE, self.id_entries.kept(ID_CHARGE))
+            .and_then(|()| self.ids.try_reserve(1).map_err(Error::from))
     }
 
     /// Returns a new, empty table, as a counted reference that the caller owns, with an array part
@@ -1002,8 +1353,8 @@ impl Heap {
     pub(crate) fn new_table(&mut self, array: usize, hash: usize) -> Result<Handle, Error> {
         Sizes::new(array, hash).and_then(|sizes| {
             self.with_room(|heap| {
-                heap.meter
-                    .admit(Table::CHARGE.saturating_add(sizes.charge()))
+                heap.tables
+                    .admit(sizes.charge(), &heap.meter)
                     .and_then(|()| Table::new(sizes))
                     .and_then(|table| heap.tables.insert(table, &mut heap.meter))
                     .inspect(|_| heap.meter.charge(sizes.charge()))
@@ -1535,7 +1886,232 @@ impl Arenas for Heap {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+
     use super::*;
+
+    /// Returns an empty heap whose memory limit is `limit`.
+    fn limited(limit: u64) -> Heap {
+        let mut heap = Heap::with_seed(0);
+        heap.set_limits(Limits::none().memory(limit));
+        heap
+    }
+
+    #[test]
+    fn a_buffer_filled_piece_by_piece_doubles_from_64_bytes() {
+        let mut heap = limited(1_000);
+        let (mut text, mut values) = (Vec::new(), Vec::new());
+        let (mut capacities, mut places) = (Vec::new(), Vec::new());
+        for _ in 0..600 {
+            heap.reserve(&mut text, 1, 1).unwrap();
+            text.push(b'x');
+            capacities.push(text.capacity());
+        }
+        for _ in 0..40 {
+            heap.reserve(&mut values, 1, 16).unwrap();
+            values.push(Value::Nil);
+            places.push(values.capacity());
+        }
+        capacities.dedup();
+        places.dedup();
+        // The last step is cut, because a buffer of more than 1,024 bytes would need room.
+        assert_eq!(capacities, [64, 128, 256, 512, 1_024]);
+        assert_eq!(places, [4, 8, 16, 32, 64]);
+        // A piece longer than what doubling gives gets its own length.
+        let mut long: Vec<u8> = Vec::new();
+        heap.reserve(&mut long, 700, 1).unwrap();
+        assert_eq!(long.capacity(), 700);
+    }
+
+    #[test]
+    fn a_buffer_of_1024_bytes_needs_no_room_and_a_longer_one_does() {
+        let mut heap = limited(0);
+        let refused = Err(Error::MemoryLimit { limit: 0 });
+        let mut text = Vec::new();
+        assert_eq!(heap.reserve(&mut text, 1_024, 1), Ok(()));
+        text.resize(1_024, b'x');
+        assert_eq!(heap.reserve(&mut text, 1, 1), refused);
+        assert_eq!(heap.reserve_exact(&mut text, 1, 1), refused);
+        assert_eq!((text.len(), text.capacity()), (1_024, 1_024));
+        // An element of 16 bytes counts them on every target, however large it is there.
+        let mut values: Vec<Value> = Vec::new();
+        assert_eq!(heap.reserve_exact(&mut values, 65, 16), refused);
+        assert_eq!(heap.reserve_exact(&mut values, 64, 16), Ok(()));
+        // Room that the buffer has already needs no check.
+        values.resize(64, Value::Nil);
+        values.clear();
+        assert_eq!(heap.reserve(&mut values, 64, 16), Ok(()));
+    }
+
+    #[test]
+    fn a_buffer_that_no_system_has_is_out_of_memory_without_a_collection() {
+        let mut heap = limited(u64::MAX);
+        heap.record_collections();
+        let mut text: Vec<u8> = Vec::new();
+        let refused = Err(Error::OutOfMemory);
+        for more in [usize::MAX, usize::MAX / 2 + 1] {
+            assert_eq!(heap.reserve(&mut text, more, 1), refused);
+            assert_eq!(heap.reserve_exact(&mut text, more, 1), refused);
+        }
+        for bytes in [u64::MAX, MOST_BYTES + 1] {
+            assert_eq!(heap.make_room_in_parts(bytes), refused);
+            assert_eq!(heap.ask_in_parts(bytes), refused);
+        }
+        assert_eq!(text.capacity(), 0);
+        assert_eq!(heap.collections(), []);
+    }
+
+    #[test]
+    fn what_the_system_refuses_once_is_asked_for_again_after_a_collection() {
+        let mut heap = limited(u64::MAX);
+        heap.record_collections();
+        let answers = RefCell::new(vec![Ok(()), Err(Error::OutOfMemory)]);
+        let ask = || {
+            answers
+                .borrow_mut()
+                .pop()
+                .unwrap_or(Err(Error::OutOfMemory))
+        };
+        assert_eq!(heap.ask_or_collect(2_000, ask), Ok(()));
+        assert_eq!(heap.collections().len(), 1);
+        // It asks no third time.
+        assert_eq!(heap.ask_or_collect(2_000, ask), Err(Error::OutOfMemory));
+        assert_eq!(heap.collections().len(), 2);
+    }
+
+    #[test]
+    fn room_in_parts_is_checked_from_1025_bytes_on() {
+        let mut heap = limited(0);
+        assert_eq!(heap.make_room_in_parts(1_024), Ok(()));
+        assert_eq!(heap.admit_in_parts(1_024), Ok(()));
+        assert_eq!(heap.ask_in_parts(1_024), Ok(()));
+        let refused = Err(Error::MemoryLimit { limit: 0 });
+        assert_eq!(heap.make_room_in_parts(1_025), refused);
+        assert_eq!(heap.admit_in_parts(1_025), refused);
+        // The system alone decides about these, which the caller has checked or counts.
+        assert_eq!(heap.ask_in_parts(1_025), Ok(()));
+        let mut heap = limited(1_025);
+        assert_eq!(heap.make_room_in_parts(1_025), Ok(()));
+        assert_eq!(heap.admit_in_parts(1_025), Ok(()));
+        // Without a limit, the system refuses what it can't give.
+        assert_eq!(
+            limited(u64::MAX).admit_in_parts(u64::MAX),
+            Err(Error::OutOfMemory)
+        );
+    }
+
+    #[test]
+    fn a_buffer_is_set_aside_while_an_operation_runs_beside_it() {
+        let mut heap = limited(3_000);
+        let refused = Err(Error::MemoryLimit { limit: 3_000 });
+        let held = RefCell::new(Vec::new());
+        let mut hold = |len, each, room| {
+            heap.holding(len, each, |heap| {
+                held.borrow_mut().push(heap.aside());
+                heap.make_room(room)
+            })
+        };
+        // A small one needs no room, and one byte more does.
+        assert_eq!(hold(1_024, 1, 3_000), Ok(()));
+        assert_eq!(hold(1_025, 1, 1_975), Ok(()));
+        assert_eq!(hold(1_025, 1, 1_976), refused);
+        assert_eq!(hold(100, 16, 1_400), Ok(()));
+        // An operation whose buffer has no room doesn't run.
+        assert_eq!(hold(3_001, 1, 0), refused);
+        assert_eq!(held.into_inner(), [0, 1_025, 1_025, 1_600]);
+        assert_eq!(heap.aside(), 0);
+    }
+
+    #[test]
+    fn what_an_operation_sets_aside_goes_with_it() {
+        let mut heap = limited(10_000);
+        let after = heap.holding(2_000, 1, |heap| {
+            assert_eq!(heap.set_aside(10), Ok(()));
+            let failed = heap.holding(3_000, 1, |heap| {
+                assert_eq!(heap.set_aside(500), Ok(()));
+                assert_eq!(heap.aside(), 5_510);
+                heap.set_aside(4_491)
+            });
+            assert_eq!(failed, Err(Error::MemoryLimit { limit: 10_000 }));
+            Ok(heap.aside())
+        });
+        assert_eq!((after, heap.aside()), (Ok(2_010), 0));
+    }
+
+    #[test]
+    fn garbage_loops_make_room_for_a_buffer() {
+        let mut heap = limited(u64::MAX);
+        // The table holds itself, so only a loop collection frees it.
+        let table = heap.new_table(64, 0).unwrap();
+        heap.table_set(table, Value::Integer(0), Value::Table(table))
+            .unwrap();
+        heap.release(Value::Table(table)).unwrap();
+        let limit = heap.bytes() + 1_500;
+        heap.set_limits(Limits::none().memory(limit));
+        heap.record_collections();
+        let mut text: Vec<u8> = Vec::new();
+        assert_eq!(heap.reserve_exact(&mut text, 1_500, 1), Ok(()));
+        assert_eq!(heap.collections(), []);
+        // The 1,024 bytes of its array part go with it, and its slot stays.
+        assert_eq!(heap.reserve_exact(&mut text, 1_500 + 1_024, 1), Ok(()));
+        assert_eq!(heap.collections().len(), 1);
+        assert!(!heap.tables.is_live(table));
+        let room = usize::try_from(heap.meter.left()).unwrap();
+        assert_eq!(
+            heap.reserve_exact(&mut text, room + 1, 1),
+            Err(Error::MemoryLimit { limit })
+        );
+        assert_eq!(heap.reserve_exact(&mut text, room, 1), Ok(()));
+    }
+
+    #[test]
+    fn an_object_in_a_freed_slot_needs_room_for_its_parts_alone() {
+        let mut heap = limited(Table::CHARGE + 100);
+        let table = heap.create_table(0, 0).unwrap();
+        let refused = Err(Error::MemoryLimit {
+            limit: Table::CHARGE + 100,
+        });
+        assert_eq!(heap.make_room_for(|heap| &heap.tables, 0), refused);
+        heap.release(table).unwrap();
+        assert_eq!(heap.make_room_for(|heap| &heap.tables, 100), Ok(()));
+        assert_eq!(heap.make_room_for(|heap| &heap.tables, 101), refused);
+        // An object of another kind can't take the slot.
+        assert_eq!(heap.make_room_for(|heap| &heap.closures, 100), refused);
+    }
+
+    #[test]
+    fn a_string_made_from_a_buffer_counts_like_any_other() {
+        let mut heap = limited(48 + 41 + 48 + 40 + 32);
+        let long = heap.create_string_from(vec![b'x'; 41]).unwrap();
+        assert_eq!(heap.bytes(), 48 + 41);
+        // One of 40 bytes is interned, so a second one is the same object.
+        let short = heap.create_string_from(vec![b'x'; 40]).unwrap();
+        assert_eq!(heap.bytes(), 48 + 41 + 48 + 40 + 32);
+        assert_eq!(heap.create_string_from(vec![b'x'; 40]), Ok(short));
+        assert_eq!(heap.bytes_of(long), Some(&[b'x'; 41][..]));
+        assert_eq!(heap.bytes_of(Value::Nil), None);
+        let limit = heap.bytes();
+        assert_eq!(
+            heap.create_string_from(vec![b'y'; 41]),
+            Err(Error::MemoryLimit { limit })
+        );
+    }
+
+    #[test]
+    fn an_object_takes_the_entry_of_an_id_that_went() {
+        let mut heap = Heap::with_seed(0);
+        let first = heap.create_table(0, 0).unwrap();
+        assert_eq!(heap.object_id(first), Ok(Some(1)));
+        let limit = Table::CHARGE + ID_CHARGE;
+        assert_eq!(heap.bytes(), limit);
+        heap.release(first).unwrap();
+        assert_eq!((heap.bytes(), heap.meter.kept()), (0, limit));
+        // The next table takes the slot and its ID the entry, though the limit has no more room.
+        heap.set_limits(Limits::none().memory(limit));
+        let second = heap.create_table(0, 0).unwrap();
+        assert_eq!(heap.object_id(second), Ok(Some(2)));
+        assert_eq!((heap.bytes(), heap.meter.kept()), (limit, 0));
+    }
 
     #[test]
     fn each_seed_is_siphash_of_the_count_before_it_under_the_seed_key() {

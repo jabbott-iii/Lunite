@@ -167,6 +167,8 @@ nothing, so such a local is checked where it needn't be, never the other way.
 | `no visible label 'x' for <goto> at line N` | The `end` of the `goto`'s function, or the chunk's last token | PUC-Rio, for a `goto` whose label is in no block around it |
 | `<goto x> at line N jumps into the scope of 'y'` | The last token of the block that holds the label: the token before its `end`, `else`, or `elseif`, the end of a `repeat` loop's condition, a function's `end`, or the chunk's last token | PUC-Rio, for a `goto` to a label in the scope of a local declared after the `goto` |
 | `break outside a loop at line N` | The same as a `goto` with no visible label | PUC-Rio Lua 5.4's, for a `break` that no loop holds, which only a tree built without the parser's error has |
+| `compiling the source takes more memory than the budget of N bytes` | The end of the source | Lunite's own ([The memory of compiling](#the-memory-of-compiling)); a state reports its memory limit's error instead |
+| `not enough memory` | The end of the source | The system refused the memory that compiling needs, in PUC-Rio's words |
 
 For PUC-Rio's errors, the line is the one PUC-Rio Lua 5.5.1 names: `luaK_semerror` names the line
 where the last token its parser used ends, which is the name, not the `=` after it; a limit names
@@ -477,6 +479,75 @@ block by jumping back, the two trade places, so the `CLOSE` closes the registers
 first free one up before the `JMP` runs, as PUC-Rio's `closegoto` does. The `CLOSE` that never runs names register 0, so a
 function with a `goto` or a `break` has a frame of at least one register.
 
+## The memory of compiling
+
+`compile` and `resolve` work out the most memory that they can need before they fill a list, and
+refuse a source that needs more than its budget leaves. The budget is the one that the source was
+read under, `Limits::memory` of `lunite-syntax`, so a state's memory limit bounds a whole `load`
+([`sandbox.md`](sandbox.md#limits)). Built in M18.7 (ADR-0109: the memory limit bounds the process
+of a state).
+
+The resolver and the code generator fill dozens of lists, maps, and stacks, and none of them can
+report that the system refused it memory. Counting each as it grows, as the parser does, would add
+a check to every step. A count of the parts of the compact tree bounds all of them at once, before
+the work. Its cost is that most sources take less than their bound, because each weight is that of
+the costliest source found.
+
+The bound is the sum of these weights:
+
+| Part of the source | Bytes |
+| :- | -: |
+| A function body | 1,400 |
+| A statement | 200 |
+| An expression | 100 |
+| A name that an expression reads, on top | 130 |
+| A field or an index that an expression reads, on top | 250 |
+| A call, on top of its statement or its expression | 140 |
+| A name that a statement or a function declares | 500 |
+| A variable that an assignment assigns to | 380 |
+| A branch of an `if` statement | 210 |
+| A `goto`, a `break`, or a label, on top of its statement | 310 |
+| A field of a table constructor, a comparison of a chain, or a part of an f-string | 170 |
+| A byte of a name or of a string's value | 5 |
+| A byte of the source, because an error copies the token that it is near | 1 |
+
+Two things can grow far past the number of parts, so the resolver takes their bytes as it finds
+them:
+
+- **Upvalues.** A name that a function nested in many others captures is an upvalue of each of them:
+  100 bytes, and the name's length, for each one.
+- **Constants.** A name declared `<const>` with a string stands for a copy of the string wherever it
+  is used: three times the string's length for each use in code, and once for each use in the value
+  of another constant.
+
+`CompactTree::charge` gives what the tokens and the tree hold, and the budget less that is what
+compiling may take. When the bound is more, the error is `ErrorKind::OverBudget`, which a state
+turns into its memory limit's error, after a loop collection and a second try. Otherwise the
+compiler asks the system for the bound at once and gives it back, so that its lists then find their
+memory. When the system refuses, the error is `ErrorKind::OutOfMemory`. It asks for 96 KB more than
+the bound, which no budget counts: up to about 68 KB of that is for the stacks of a source that
+nests as deep as the parser lets it.
+
+`Error::quoted` returns how many bytes of the source an error's message quotes. The rest of the
+message is at most 128 bytes, so a caller can make room for a message before `Error::message` builds
+it.
+
+**How the weights were found.** On 2026-12-30, a scratch program that counts every allocation
+compiled about 110 kinds of costly source, each at eight sizes from 60,000 to 263,000 bytes, typical
+scripts, and 4,100 generated programs, in a release build on x86-64 Linux with a Core i7-11800H. A
+linear program gave the least weights that cover them all, and each weight above is rounded up from
+them. Together with what reading a source holds, for each byte of the source:
+
+| Source | Bytes |
+| :- | -: |
+| The 33 scripts of this repository | 26 to 75, half of them under 60 |
+| `a''` repeated | 310 |
+| `{a<a,a<a}` repeated | 317 |
+| 190 upvalues captured through 94 functions | 833 |
+
+So under the default memory limit of 256 MB, a typical source can have about 4 to 5 MB. Before
+M18.7, when only reading it counted, it could have about 7 MB.
+
 ## Type hints
 
 Where an annotation gives a local or parameter a primitive type, such as `integer` or
@@ -494,6 +565,8 @@ Hints never change what the bytecode does.
 6. A read of a function-wide local is checked unless every path to it assigns the local first.
 7. Compiling takes the same amount of call stack however deeply the source nests.
 8. Each word of code has a span, and each span lies inside the source.
+9. Compiling takes no more memory than its budget leaves: a source that would need one byte more is
+   refused, and one that needs exactly that compiles.
 
 ## Tests
 
@@ -552,6 +625,14 @@ Hints never change what the bytecode does.
   span of each instruction of sources that hold each kind of expression and statement. The
   `compiler` fuzz target checks the spans of every prototype it compiles, and the span of every
   compile error.
+- Invariant 9, built in M18.7: `crates/compiler/tests/budget.rs` finds the least budget that each of
+  four sources compiles under, by bisection, and checks that one byte less is refused, with an error
+  at the end of the source. In each, the last thing taken is another one of the parts of the tree,
+  an upvalue, and the copies of a constant. Unit tests in `crates/compiler/src/budget.rs` add up the
+  weight of each part, and check that the system's refusal is an error of its own. No test measures
+  the memory itself, because a counting allocator needs `unsafe`.
+  `crates/lunite/tests/process_memory.rs` measures it in a process of its own, for sources of many
+  statements, comparisons, and functions ([`sandbox.md`](sandbox.md#tests)).
 - The scoping property of [`language.md`](language.md#tests) (its invariant 8):
   `crates/compiler/tests/scoping.rs` generates 2,000 programs of nested functions, assignments,
   locals, blocks, and declarations, and checks each assignment against a model of the scoping

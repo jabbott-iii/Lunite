@@ -287,6 +287,38 @@ fn a_hook_201_plain_calls_deep_raises_c_stack_overflow() {
 }
 
 #[test]
+fn a_message_handler_sees_each_call_once_and_the_innermost_first_when_plain_calls_nest() {
+    // `gsub` calls each function in a plain call, and both plain calls have failed when the handler
+    // runs, so that `outer` waits in the list of frames before the frames that they left, and once
+    // more after them. `fails`, whose frame ran when `error` raised its error, is no level by then,
+    // as the VM's spec says of plain calls.
+    let source = "local function fails() error('x', 0) end\n\
+                  local function inner() ('b'):gsub('b', fails) end\n\
+                  local function outer() ('a'):gsub('a', inner) end\n\
+                  local function levels(message)\n\
+                  for level = 1, 100 do\n\
+                  local info = debug.getinfo(level, 'nS')\n\
+                  if info == nil then return message end\n\
+                  print(level, info.what, info.name, info.linedefined)\n\
+                  end\n\
+                  end\n\
+                  print(xpcall(outer, levels))";
+    let levels = [
+        "1\tLua\tnil\t4\n",
+        "2\tC\tnil\t-1\n",
+        "3\tC\tgsub\t-1\n",
+        "4\tLua\tnil\t2\n",
+        "5\tC\tgsub\t-1\n",
+        "6\tLua\tnil\t3\n",
+        "7\tC\txpcall\t-1\n",
+        "8\tmain\tnil\t0\n",
+        "9\tC\tnil\t-1\n",
+        "false\tx\n",
+    ];
+    assert_eq!(State::new().run(source), Ok(levels.concat()));
+}
+
+#[test]
 fn an_error_in_a_count_hook_or_a_line_hook_leaves_the_function_it_runs_for() {
     // The line hook runs at the function's next line.
     for mask in ["'', 1", "'l'"] {

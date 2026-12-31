@@ -1,11 +1,13 @@
 //! Tests of the diagnostics of a source's errors, through the public API: the code, severity,
 //! message, and span of the diagnostic of each kind of lexical and syntax error, the fixes for
-//! Lua's operators, the order of [`source_errors`], and what a [`SourceError`] gives.
+//! Lua's operators, the order of [`source_errors`], and what a [`SourceError`] gives, and that
+//! [`first_error`] gives the first of them.
 
 use lunite_syntax::{
     Code, Diagnostic, Edit, Fix, Lexed, Limits, Origin, Severity, SourceError, SourceId, Span,
-    Tool, diagnostics, lex, parse, source_errors,
+    Tool, diagnostics, first_error, lex, parse, source_errors,
 };
+use lunite_testkit::{Config, Source, generate_program};
 
 /// Lexes `source` as a string, as `load` reads one.
 fn lexed(source: &[u8]) -> Lexed {
@@ -274,8 +276,119 @@ fn gives_each_source_errors_message_line_span_and_diagnostic() {
     );
 }
 
+/// Pieces of text that cause errors of many kinds where they land in a program.
+const DAMAGE: [&[u8]; 24] = [
+    b"",
+    b"",
+    b" 0x ",
+    b" 'a\\q' ",
+    b" \"\\u{110000000}\" ",
+    b" \"unfinished",
+    b" [==[",
+    b" --[[",
+    b" [= ",
+    b" f'{a",
+    b" f'}' ",
+    b" f'{a:{b' ",
+    b" \0 ",
+    b"\xFF",
+    b" = = ",
+    b" .. ",
+    b" break ",
+    b" end ",
+    b" elif x: ",
+    b" local x <foo> ",
+    b" local a <close>, b <close> = 1 ",
+    b" global x <close> ",
+    b" function f() return ... end ",
+    b" return 1, ",
+];
+
+/// Returns a generated program in which one to four pieces of [`DAMAGE`] stand where up to four
+/// bytes were.
+fn generate_damaged(source: &mut Source) -> Vec<u8> {
+    let mut below = |bound: usize| {
+        let bound = u64::try_from(bound).expect("a short program");
+        usize::try_from(source.below(bound)).expect("below a usize")
+    };
+    let pieces: Vec<(usize, usize, usize)> = (0..=below(4))
+        .map(|_| (below(1 << 20), below(5), below(DAMAGE.len())))
+        .collect();
+    let mut program = generate_program(source).into_bytes();
+    for (at, len, piece) in pieces {
+        let start = at % (program.len() + 1);
+        let end = program.len().min(start + len);
+        program.splice(start..end, DAMAGE[piece].iter().copied());
+    }
+    program
+}
+
+#[test]
+fn first_error_is_the_first_of_source_errors() {
+    Config::default()
+        .with_cases(4_000)
+        .assert(generate_damaged, |source| {
+            let lexed = lexed(source);
+            let events = parse(source, &lexed).expect("the source reads within the budget");
+            let first = first_error(&lexed, &events);
+            let expected = source_errors(&lexed, &events).first().copied();
+            if first == expected {
+                Ok(())
+            } else {
+                Err(format!("{first:?}, not {expected:?}"))
+            }
+        });
+}
+
+#[test]
+fn quotes_no_more_of_the_source_than_the_errors_span_holds() {
+    let most = |source: &[u8]| {
+        let lexed = lexed(source);
+        let events = parse(source, &lexed).expect("the source reads within the budget");
+        source_errors(&lexed, &events)
+            .iter()
+            .map(|error| {
+                let span = error.span();
+                let quoted = usize::try_from(span.end - span.start).expect("a short span");
+                error.message().len().saturating_sub(quoted)
+            })
+            .max()
+    };
+    Config::default()
+        .with_cases(4_000)
+        .assert(generate_damaged, |source| match most(source) {
+            None | Some(..=100) => Ok(()),
+            Some(words) => Err(format!("{words} bytes on top of the span's")),
+        });
+    // Each error is near a long token, or quotes a long name.
+    let long = "n".repeat(10_000);
+    for source in [
+        format!("x = = {long}"),
+        format!("x = 1 {long} y"),
+        format!("x = 0x{long}"),
+        format!("x = '{long}\\q'"),
+        format!("x = \"{long}"),
+        format!("x = [[{long}]] [[{long}]] y"),
+        format!("x = '\\n{long}' y"),
+        format!("x = f'{long}}}'"),
+        format!("break {long}"),
+        format!("break '{long}'"),
+        format!("function f() return ... end {long}"),
+        format!("local x <{long}> = 1"),
+        format!("for {long} do end"),
+        format!("if x {long} end"),
+    ] {
+        let words = most(source.as_bytes()).expect("the source has an error");
+        assert!(words <= 100, "{words}: {}", &source[..12]);
+    }
+}
+
 #[test]
 fn gives_no_diagnostic_for_a_source_without_an_error() {
     assert_eq!(diagnosed(b""), []);
     assert_eq!(diagnosed(b"local x = f\"{1 + 2}\"\nprint(x)\n"), []);
+    let source = b"x = 1";
+    let lexed = lexed(source);
+    let events = parse(source, &lexed).expect("the source reads within the budget");
+    assert_eq!(first_error(&lexed, &events), None);
 }

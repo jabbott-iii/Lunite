@@ -8,16 +8,19 @@
 //! `io.stderr` write to the output and error sinks as each write comes, so that what a script
 //! writes reaches the host in order with what `print` writes (ADR-0068). Every byte a read gives
 //! a script counts a work unit, and the memory limit must have room for the result before it grows
-//! (ADR-0060).
+//! (ADR-0060). The limit counts neither a stream's own buffers, at most 4,096 bytes for reading and
+//! as many for writing, nor what the system keeps for it: the system limits how many files a
+//! process opens (ADR-0109).
 
 use std::cell::RefCell;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::process::{Child, ExitStatus};
 
-use lunite_vm::{Error, NativeCall, Value};
+use lunite_vm::{Error, Handle, NativeCall, Value};
 
 use crate::files::{bad_descriptor, illegal_seek};
+use crate::string::text;
 
 /// The size of a stream's buffer, glibc's for a file on most file systems. `file:setvbuf` changes
 /// how a stream buffers, but not this size, as glibc's `setvbuf` ignores it when Lua passes no
@@ -30,15 +33,16 @@ const LONGEST_NUMERAL: usize = 200;
 /// A file handle: the userdata's value, a stream, or nothing once it is closed.
 #[derive(Debug)]
 pub(crate) struct FileHandle {
-    /// The stream, or `None` once the handle is closed.
-    pub(crate) stream: RefCell<Option<Stream>>,
+    /// The stream, or `None` once the handle is closed. It has a box of its own, so that a closed
+    /// handle, of which a script can keep any number, takes little memory.
+    pub(crate) stream: RefCell<Option<Box<Stream>>>,
 }
 
 impl FileHandle {
     /// Returns a handle of `stream`.
     pub(crate) fn new(stream: Stream) -> Self {
         Self {
-            stream: RefCell::new(Some(stream)),
+            stream: RefCell::new(Some(Box::new(stream))),
         }
     }
 
@@ -51,10 +55,10 @@ impl FileHandle {
     /// stream, which stays open, as PUC-Rio's `io_noclose` keeps it, or a closed handle.
     pub(crate) fn close(&self) -> Option<Closed> {
         let mut slot = self.stream.borrow_mut();
-        if slot.as_ref().is_some_and(Stream::is_standard) {
+        if slot.as_ref().is_some_and(|stream| stream.is_standard()) {
             return None;
         }
-        slot.take().map(Stream::close)
+        slot.take().map(|stream| stream.close())
     }
 }
 
@@ -62,7 +66,7 @@ impl Drop for FileHandle {
     /// Writes what the stream's buffer holds, when the handle is freed open, as C's `exit` flushes
     /// every stream. An error has no one to go to then.
     fn drop(&mut self) {
-        let _ = self.stream.get_mut().as_mut().map(Stream::flush);
+        let _ = self.stream.get_mut().as_mut().map(|stream| stream.flush());
     }
 }
 
@@ -174,15 +178,12 @@ pub(crate) enum Failure {
     Io(io::Error),
 }
 
-/// Counts a work unit for each of `read` bytes, and makes room for `total` bytes of a result
-/// under the memory limit (ADR-0060).
-fn room(call: &mut NativeCall<'_>, read: usize, total: usize) -> Result<(), Failure> {
+/// Counts a work unit for each of `read` bytes, and makes room for them in `result` under the
+/// memory limit (ADR-0060).
+fn room(call: &mut NativeCall<'_>, read: usize, result: &mut Vec<u8>) -> Result<(), Failure> {
     call.heap()
         .spend(read)
-        .and_then(|()| {
-            call.heap()
-                .make_room(u64::try_from(total).unwrap_or(u64::MAX))
-        })
+        .and_then(|()| call.heap().reserve(result, read, 1))
         .map_err(Failure::Vm)
 }
 
@@ -260,9 +261,9 @@ impl Stream {
         })
     }
 
-    /// Writes `bytes`, as C's `fwrite` does: to the host's sinks at once, and to a file or a
-    /// command through the buffer, which goes out when the buffering says. Returns the system's
-    /// error inside `Ok`, for the script to see.
+    /// Writes the bytes of the string `string`, from where the heap holds them, as C's `fwrite`
+    /// does: to the host's sinks at once, and to a file or a command through the buffer, which goes
+    /// out when the buffering says. Returns the system's error inside `Ok`, for the script to see.
     ///
     /// # Errors
     ///
@@ -270,17 +271,16 @@ impl Stream {
     pub(crate) fn write(
         &mut self,
         call: &mut NativeCall<'_>,
-        bytes: &[u8],
+        string: Handle,
     ) -> Result<io::Result<()>, Error> {
         match self.device {
-            Device::Output => call.write_output(bytes).map(Ok),
-            Device::Errors => {
-                call.write_error(bytes);
-                Ok(Ok(()))
+            Device::Output => call.write_output_string(string).map(Ok),
+            Device::Errors => call.write_error_string(string).map(Ok),
+            Device::File { .. } | Device::Command(_) | Device::Input => {
+                Ok(self.buffer(text(call.heap(), string)))
             }
-            Device::File { .. } | Device::Command(_) | Device::Input => Ok(self.buffer(bytes)),
             #[cfg(windows)]
-            Device::Folder => Ok(self.buffer(bytes)),
+            Device::Folder => Ok(self.buffer(text(call.heap(), string))),
         }
     }
 
@@ -361,7 +361,7 @@ impl Stream {
                 .iter()
                 .position(|&byte| byte == b'\n')
                 .map_or((unread.len(), false), |at| (at + 1, true));
-            room(call, length, line.len() + length)?;
+            room(call, length, &mut line)?;
             let kept = if newline && chop { length - 1 } else { length };
             line.extend_from_slice(&self.unread()[..kept]);
             self.at += length;
@@ -386,7 +386,7 @@ impl Stream {
             let length = usize::try_from(left(&bytes))
                 .unwrap_or(usize::MAX)
                 .min(self.unread().len());
-            room(call, length, bytes.len() + length)?;
+            room(call, length, &mut bytes)?;
             bytes.extend_from_slice(&self.unread()[..length]);
             self.at += length;
         }
@@ -467,17 +467,18 @@ impl Numeral<'_> {
     fn skip_spaces(&mut self, call: &mut NativeCall<'_>) {
         while let Some(byte) = self.peek(call)
             && matches!(byte, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r')
-            && self.counted(call, 0)
+            && self.counted(call)
         {
             self.stream.at += 1;
         }
     }
 
-    /// Counts a work unit for a byte about to be read, with room for `total` bytes of numeral, and
-    /// returns whether the limits allow it.
-    fn counted(&mut self, call: &mut NativeCall<'_>, total: usize) -> bool {
-        room(call, 1, total)
-            .map_err(|failure| self.failure = Some(failure))
+    /// Counts a work unit for a byte about to be read, and returns whether the limit allows it. The
+    /// numeral itself, at most 200 bytes, needs no room under the memory limit.
+    fn counted(&mut self, call: &mut NativeCall<'_>) -> bool {
+        call.heap()
+            .spend(1)
+            .map_err(|error| self.failure = Some(Failure::Vm(error)))
             .is_ok()
     }
 
@@ -495,7 +496,7 @@ impl Numeral<'_> {
             self.overflowed = true;
             return false;
         }
-        if !self.counted(call, self.text.len() + 1) {
+        if !self.counted(call) {
             return false;
         }
         self.text.push(self.stream.unread()[0]);

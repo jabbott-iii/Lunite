@@ -20,7 +20,7 @@ use crate::arguments::{
     argument, argument_error, check_integer, check_string, opt_integer, raise, value,
 };
 use crate::base::{open_library, push_copy, set};
-use crate::string::{buffer, integer, push_bytes, text};
+use crate::string::{integer, push_buffer, text};
 
 /// The `utf8` functions but `codes`, by name, in the order of PUC-Rio Lua 5.5.1's `funcs`.
 const FUNCTIONS: [(&[u8], NativeFunction); 4] = [
@@ -45,6 +45,9 @@ const MAX_UNICODE: u32 = 0x10_ffff;
 /// bytes, so that a longer encoding than a code point needs is refused; the first entry refuses a
 /// byte from 0x80 to 0xBF where a character starts.
 const LEAST: [u32; 6] = [u32::MAX, 0x80, 0x800, 0x1_0000, 0x20_0000, 0x400_0000];
+
+/// The most bytes that the encoding of a code point up to [`MAX_UTF`] takes.
+const LONGEST: usize = 6;
 
 /// The pattern that matches one character's encoding, as PUC-Rio's `UTF8PATT` is.
 const CHAR_PATTERN: &[u8] = b"[\0-\x7F\xC2-\xFD][\x80-\xBF]*";
@@ -264,24 +267,11 @@ fn char_of(call: &mut NativeCall<'_>) -> Result<(), Error> {
             .ok()
             .filter(|&code| code <= MAX_UTF)
             .ok_or_else(|| argument_error(call, n, b"value out of range"))?;
+        call.heap().reserve(&mut encoded, LONGEST, 1)?;
         encode(code, &mut encoded);
     }
-    let mut bytes = buffer(call, encoded.len())?;
-    bytes.extend_from_slice(&encoded);
-    push_bytes(call, &bytes)
-}
-
-/// Returns the code points of the characters that start from byte `start` up to `end` of `bytes`,
-/// or `None` at the first that encodes none.
-fn decode_all(bytes: &[u8], start: usize, end: usize, strict: bool) -> Option<Vec<u32>> {
-    let mut codes = Vec::new();
-    let mut at = start;
-    while at < end {
-        let (code, next) = decode(bytes, at, strict)?;
-        codes.push(code);
-        at = next;
-    }
-    Some(codes)
+    call.heap().spend(encoded.len())?;
+    push_buffer(call, encoded)
 }
 
 /// `utf8.codepoint(s [, i [, j [, lax]]])`: returns the code points of the characters of `s` that
@@ -311,12 +301,15 @@ fn codepoint(call: &mut NativeCall<'_>) -> Result<(), Error> {
         return Err(raise(call, b"stack overflow (string slice too long)"));
     }
     call.heap().spend(end - start)?;
-    match decode_all(text(call.heap(), string), start, end, strict) {
-        Some(codes) => codes
-            .into_iter()
-            .try_for_each(|code| call.push(Value::Integer(i64::from(code)))),
-        None => Err(raise(call, INVALID)),
+    let mut at = start;
+    while at < end {
+        let Some((code, next)) = decode(text(call.heap(), string), at, strict) else {
+            return Err(raise(call, INVALID));
+        };
+        call.push(Value::Integer(i64::from(code)))?;
+        at = next;
     }
+    Ok(())
 }
 
 /// Returns `n`, a position in a string, as an integer.

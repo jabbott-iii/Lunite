@@ -108,6 +108,15 @@ pub(super) enum Called {
     Arguments,
 }
 
+/// Returns the error with which a write stops when `flow`, the output sink's answer, stops the
+/// script.
+const fn sent(flow: ControlFlow<()>) -> Result<(), Error> {
+    match flow {
+        ControlFlow::Continue(()) => Ok(()),
+        ControlFlow::Break(()) => Err(Error::Stopped),
+    }
+}
+
 impl<'a> NativeCall<'a> {
     /// Returns the call of the native function `native`, whose `count` arguments start at slot
     /// `first` of `vm`'s stack, which the frame `caller` made.
@@ -190,6 +199,60 @@ impl NativeCall<'_> {
         self.vm.spend(units)
     }
 
+    /// Runs `operation` while the `len` elements of `each` bytes of a buffer that the native
+    /// function holds are set aside, so that what `operation` allocates, such as what a function
+    /// that it calls makes, fits beside the buffer under the memory limit (ADR-0109).
+    /// [`Heap::bytes`] doesn't count them. As in [`Heap::reserve`], which made room for the buffer,
+    /// `each` is 1 for a byte and 16 for a [`Value`], and a buffer of at most 1,024 bytes needs no
+    /// room.
+    ///
+    /// What `operation` itself sets aside, with [`Heap::set_aside`], is given back as it ends.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] when the buffer would pass the limit after a loop collection,
+    /// and the errors of `operation`.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, Limits, NativeCall, Value, Vm};
+    ///
+    /// /// Makes a string of 3,000 bytes while it holds a buffer of as many.
+    /// fn twice(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    ///     let mut text = Vec::new();
+    ///     call.heap().reserve_exact(&mut text, 3000, 1)?;
+    ///     text.resize(3000, b'a');
+    ///     let string = call.holding(text.len(), 1, |call| call.heap().create_string(&text))?;
+    ///     call.push(string)
+    /// }
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// let mut vm = Vm::with_seed(1)?;
+    /// let twice = vm.heap_mut().create_native(twice)?;
+    /// vm.heap_mut().set_limits(Limits::default().memory(5000));
+    /// assert_eq!(vm.call(twice, &[]), Err(Error::MemoryLimit { limit: 5000 }));
+    /// vm.heap_mut().set_limits(Limits::default().memory(10_000));
+    /// assert_eq!(vm.call(twice, &[])?.len(), 1);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn holding<T>(
+        &mut self,
+        len: usize,
+        each: u64,
+        operation: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        let before = self.vm.heap.meter.aside();
+        let done = self
+            .vm
+            .heap
+            .hold_buffer(len, each)
+            .and_then(|()| operation(self));
+        self.vm.heap.meter.give_back(before);
+        done
+    }
+
     /// Returns whether `a` and `b` are equal without metamethods, as [`Heap::raw_equal`] finds it,
     /// after counting the bytes of two strings that it compares, a work unit for each 64, as `is`
     /// does (ADR-0107).
@@ -230,8 +293,9 @@ impl NativeCall<'_> {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::StackOverflow`] when the register stack already holds 1,000,000 slots, and
-    /// [`Error::OutOfMemory`] when it can't grow. The call releases `value` then.
+    /// Returns [`Error::StackOverflow`] when the register stack already holds 1,000,000 slots,
+    /// [`Error::MemoryLimit`] when its growth would pass the memory limit, and
+    /// [`Error::OutOfMemory`] when the system refuses it. The call releases `value` then.
     pub fn push(&mut self, value: Value) -> Result<(), Error> {
         let settled = self.settle();
         let pushed = self.vm.stack.push(value, &mut self.vm.heap);
@@ -270,9 +334,16 @@ impl NativeCall<'_> {
     /// `for`'s iterator, or the event without `__` for a metamethod, such as `index`. Returns
     /// `None` when the host, the VM, or a native function called it. Finding the name counts work
     /// units for the code it reads and for the name's length (ADR-0107).
-    #[must_use]
-    pub fn called_as(&self) -> Option<Variable> {
-        self.vm.called_as(&self.caller)
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] or [`Error::OutOfMemory`] when there is no room for the copy
+    /// of a name of more than 1,024 bytes (ADR-0109).
+    pub fn called_as(&mut self) -> Result<Option<Variable>, Error> {
+        self.vm
+            .called_as(&self.caller)
+            .map(|name| self.vm.variable(name))
+            .transpose()
     }
 
     /// Writes `bytes` to the state's output sink, which `print` writes to, or drops them when the
@@ -283,16 +354,69 @@ impl NativeCall<'_> {
     /// Returns [`Error::Stopped`] when the sink stops the script, which the native function
     /// returns, so that the script stops (ADR-0079).
     pub fn write_output(&mut self, bytes: &[u8]) -> Result<(), Error> {
-        match self.vm.output.send(bytes) {
-            ControlFlow::Continue(()) => Ok(()),
-            ControlFlow::Break(()) => Err(Error::Stopped),
-        }
+        sent(self.vm.output.send(bytes))
+    }
+
+    /// Writes the bytes of the string `string` to the state's output sink, as
+    /// [`NativeCall::write_output`] does, from where the heap holds them, so that writing a long
+    /// string takes no memory for a copy (ADR-0109).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::StaleHandle`] when `string` names no live object, and [`Error::Stopped`]
+    /// when the sink stops the script.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use lunite_vm::{Error, NativeCall, Value, Vm};
+    ///
+    /// /// Writes its first argument, a string.
+    /// fn write(call: &mut NativeCall<'_>) -> Result<(), Error> {
+    ///     match call.arguments() {
+    ///         &[Value::String(text), ..] => call.write_output_string(text),
+    ///         _ => Ok(()),
+    ///     }
+    /// }
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// use std::{cell::RefCell, rc::Rc};
+    ///
+    /// let mut vm = Vm::with_seed(1)?;
+    /// let written = Rc::new(RefCell::new(Vec::new()));
+    /// let sink = Rc::clone(&written);
+    /// vm.set_output_sink(move |bytes| sink.borrow_mut().extend_from_slice(bytes));
+    /// let write = vm.heap_mut().create_native(write)?;
+    /// let text = vm.heap_mut().create_string(b"hello")?;
+    /// vm.call(write, &[text])?;
+    /// assert_eq!(*written.borrow(), b"hello");
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn write_output_string(&mut self, string: Handle) -> Result<(), Error> {
+        self.vm
+            .heap
+            .string_bytes(string)
+            .and_then(|bytes| sent(self.vm.output.send(bytes)))
     }
 
     /// Writes `bytes` to the state's error sink, which `io.stderr` writes to, or drops them when the
     /// host set none ([`Vm::set_error_sink`]).
     pub fn write_error(&mut self, bytes: &[u8]) {
         self.vm.errors.send(bytes);
+    }
+
+    /// Writes the bytes of the string `string` to the state's error sink, as
+    /// [`NativeCall::write_error`] does, from where the heap holds them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::StaleHandle`] when `string` names no live object.
+    pub fn write_error_string(&mut self, string: Handle) -> Result<(), Error> {
+        self.vm
+            .heap
+            .string_bytes(string)
+            .map(|bytes| self.vm.errors.send(bytes))
     }
 
     /// Reads into `buffer` from the state's input source, which `io.stdin` reads, as
@@ -391,12 +515,14 @@ impl NativeCall<'_> {
     ///
     /// # Errors
     ///
-    /// Returns `error` itself when it is an internal error or a limit's.
+    /// Returns `error` itself when it is an internal error or a limit's, [`Error::MemoryLimit`]
+    /// when the string would pass the memory limit, and [`Error::OutOfMemory`] when the system
+    /// refuses a message of more than 1,024 bytes.
     pub fn error_value(&mut self, error: Error) -> Result<Value, Error> {
         if error.is_uncatchable() {
             Err(error)
         } else {
-            Ok(self.vm.error_value(error))
+            self.vm.error_value(error)
         }
     }
 
@@ -658,8 +784,9 @@ impl NativeCall<'_> {
     /// `error in error handling`, as in PUC-Rio Lua 5.5.1.
     ///
     /// A runtime error's value is its message string, with its position and variable, as PUC-Rio
-    /// Lua 5.5.1's is, or `nil` when the system refuses the string's allocation, and an error
-    /// value's is its own value, with `nil` replaced by `<no error object>` after the handler. The
+    /// Lua 5.5.1's is, and an error value's is its own value, with `nil` replaced by
+    /// `<no error object>` after the handler. When the system refuses the memory of the message,
+    /// the value is `not enough memory` instead, or `nil` when it refuses even that string's. The
     /// callee runs as a frame of the interpreter's loop, and a protected call counts as a nested
     /// call: the 201st nested at once ends with `false` and `C stack overflow`. A coroutine can
     /// yield inside the callee, but not inside the handler.
@@ -1008,8 +1135,16 @@ impl NativeCall<'_> {
 
     /// Returns what `debug.getinfo` gives of level `level` of `levels`, which
     /// [`NativeCall::stack_levels`] read in this call, or `None` past the last level.
-    #[must_use]
-    pub fn level_info(&self, levels: &StackLevels, level: usize) -> Option<Info> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] or [`Error::OutOfMemory`] when there is no room for the copy
+    /// of a name of more than 1,024 bytes (ADR-0109).
+    pub fn level_info(
+        &mut self,
+        levels: &StackLevels,
+        level: usize,
+    ) -> Result<Option<Info>, Error> {
         self.vm.level_info(levels, level)
     }
 
@@ -1020,8 +1155,17 @@ impl NativeCall<'_> {
     /// native function's arguments and the values it pushed, as `(C temporary)`. A function-wide
     /// local that no assignment has reached reads as `nil`. Returns `None` for a local the level
     /// doesn't have.
-    #[must_use]
-    pub fn local(&self, levels: &StackLevels, level: usize, n: i64) -> Option<(Box<str>, Value)> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] or [`Error::OutOfMemory`] when there is no room for the copy
+    /// of a name of more than 1,024 bytes (ADR-0109).
+    pub fn local(
+        &mut self,
+        levels: &StackLevels,
+        level: usize,
+        n: i64,
+    ) -> Result<Option<(Box<str>, Value)>, Error> {
         self.vm.level_local(levels, level, n)
     }
 
@@ -1031,7 +1175,8 @@ impl NativeCall<'_> {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::StaleHandle`] when `value` names no live object.
+    /// Returns [`Error::StaleHandle`] when `value` names no live object, and the errors of
+    /// [`NativeCall::local`].
     pub fn set_local(
         &mut self,
         levels: &StackLevels,
@@ -1047,8 +1192,16 @@ impl NativeCall<'_> {
     /// with its name, or `(no name)` when its debug information has none, and a native function's
     /// with an empty name. Returns `None` for an upvalue the function doesn't have, and for a value
     /// that isn't a function.
-    #[must_use]
-    pub fn function_upvalue(&self, function: Value, n: usize) -> Option<(Box<str>, Value)> {
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::MemoryLimit`] or [`Error::OutOfMemory`] when there is no room for the copy
+    /// of a name of more than 1,024 bytes (ADR-0109).
+    pub fn function_upvalue(
+        &mut self,
+        function: Value,
+        n: usize,
+    ) -> Result<Option<(Box<str>, Value)>, Error> {
         self.vm.function_upvalue(function, n)
     }
 
@@ -1060,7 +1213,8 @@ impl NativeCall<'_> {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::StaleHandle`] when `value` names no live object.
+    /// Returns [`Error::StaleHandle`] when `value` names no live object, and the errors of
+    /// [`NativeCall::function_upvalue`].
     pub fn set_function_upvalue(
         &mut self,
         function: Value,

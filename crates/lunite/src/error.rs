@@ -8,8 +8,9 @@ use std::fmt;
 use std::rc::Rc;
 
 use lunite_package::GraphError;
-use lunite_vm::{Heap, NativeCall, TraceFrame};
+use lunite_vm::{Heap, Hint, Lossy, NativeCall, Position, TraceFrame};
 
+use crate::copies::{charge, copy};
 use crate::state::{Access, Shared};
 use crate::{ErrorKind, Value};
 
@@ -30,7 +31,10 @@ pub enum Error {
     Syntax(Vec<u8>),
     /// An error that a script raised and nothing in it caught: its message, where it points in the
     /// source, its hint, and its Lua value, as [`RuntimeError`] describes. `Display` writes the
-    /// message alone. The error is boxed, so a `Result` with an `Error` stays small.
+    /// message alone. The error is boxed, so a `Result` with an `Error` stays small. A script
+    /// decides how long its parts are, so an error whose parts have no room under the memory limit
+    /// becomes [`Error::Limit`], and one whose parts the system refuses [`Error::Memory`]
+    /// (ADR-0109).
     Runtime(Box<RuntimeError>),
     /// The system refused an allocation: PUC-Rio Lua 5.5.1's `not enough memory`, which a script's
     /// `pcall` catches, but which reaches the host as this error, not as a runtime error.
@@ -147,8 +151,7 @@ pub struct RuntimeError {
     pub message: Vec<u8>,
     /// Where the error points, for an error that an instruction raised: the expression whose
     /// value the message names, such as `pirnt` in `pirnt("hi")`, or else the whole failing
-    /// expression, such as `a < b`. An error that `error` or a library function raised, or that
-    /// stopped the state from being made, has none.
+    /// expression, such as `a < b`. An error that `error` or a library function raised has none.
     pub location: Option<Location>,
     /// A likely fix, when Lunite can work one out, such as ``did you mean `print`?``. The VM
     /// works it out only for an error that no protected call, coroutine, or finalizer in the
@@ -246,8 +249,8 @@ pub struct Location {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Syntax(message) => f.write_str(&String::from_utf8_lossy(message)),
-            Self::Runtime(error) => f.write_str(&String::from_utf8_lossy(&error.message)),
+            Self::Syntax(message) => write!(f, "{}", Lossy(message)),
+            Self::Runtime(error) => write!(f, "{}", Lossy(&error.message)),
             Self::Memory => f.write_str("not enough memory"),
             Self::Limit(limit) => write!(f, "{limit}"),
             // The VM's message for an internal error starts with `internal error:` already.
@@ -318,8 +321,7 @@ pub(crate) enum Fault {
 
 impl Fault {
     /// Returns the failure as the API's error, converting the VM's error, which left the frames
-    /// that
-    /// `access`, the state's part that ran the operation, gives.
+    /// that `access`, the state's part that ran the operation, gives.
     pub(crate) fn into_error<A>(self, shared: &Rc<Shared>, access: &mut A) -> Error
     where
         A: Access + ?Sized,
@@ -337,6 +339,10 @@ impl Fault {
 /// Returns the VM's `error`, which reached the host after leaving the frames of `traceback`, as the
 /// API's error. The counted reference of an error value becomes the handle in
 /// [`RuntimeError::value`].
+///
+/// A script decides how long an error's message is, so the copies of a long one need room under the
+/// memory limit (ADR-0109: the memory limit bounds the process). Without it, the host gets the
+/// error of the limit, or of the system, in the message's place.
 pub(crate) fn convert(
     shared: &Rc<Shared>,
     heap: &mut Heap,
@@ -344,77 +350,118 @@ pub(crate) fn convert(
     traceback: Vec<TraceFrame>,
 ) -> Error {
     match error {
-        ErrorKind::Value(value) => {
-            let message = heap.error_text(&ErrorKind::Value(value));
-            Value::from_owned(shared, heap, value).map_or_else(Error::Internal, |value| {
-                Error::Runtime(Box::new(RuntimeError {
-                    message,
-                    location: None,
-                    hint: None,
-                    traceback,
-                    value,
-                    raised: None,
-                }))
-            })
-        }
-        other => with_traceback(bare(other), traceback),
+        ErrorKind::Value(value) => thrown(shared, heap, value, traceback),
+        ErrorKind::Syntax(message) => Ok(Error::Syntax(message.into_vec())),
+        other => plain(other).or_else(|error| raised(heap, error, traceback)),
     }
+    .unwrap_or_else(refused)
 }
 
-/// Returns `error` with the frames of `traceback`, when it is a runtime error, the only kind that
-/// has them.
-fn with_traceback(mut error: Error, traceback: Vec<TraceFrame>) -> Error {
-    if let Error::Runtime(runtime) = &mut error {
-        runtime.traceback = traceback;
-    }
-    error
+/// Returns the VM's `error`, of an operation that runs no script, as the API's error: the system or
+/// a limit refused something, or Lunite has a bug.
+pub(crate) fn refused(error: ErrorKind) -> Error {
+    plain(error).unwrap_or_else(Error::Internal)
 }
 
-/// Returns the VM's `error`, which holds no Lua value, as the API's error: a syntax error, not
-/// enough memory, a limit's error, an internal error, or else a runtime error with its message as
-/// its value, its location, and its hint, but no frames.
-pub(crate) fn bare(error: ErrorKind) -> Error {
+/// Returns the VM's `error` as the API's error when its kind says all of it: not enough memory, a
+/// limit's error, `os.exit`'s, that of a sink that stopped the script, or an internal error. Gives
+/// back any other error, which has a message.
+fn plain(error: ErrorKind) -> Result<Error, ErrorKind> {
     match error.kind() {
-        ErrorKind::Syntax(message) => Error::Syntax(message.to_vec()),
-        ErrorKind::OutOfMemory => Error::Memory,
-        &ErrorKind::MemoryLimit { limit } => Error::Limit(Limit::Memory(limit)),
-        &ErrorKind::InstructionLimit { limit } => Error::Limit(Limit::Instructions(limit)),
-        &ErrorKind::Exit { status, close } => Error::Exit { status, close },
-        ErrorKind::Stopped => Error::Stopped,
-        kind if kind.is_internal() => Error::Internal(error),
-        _ => runtime(error),
+        ErrorKind::OutOfMemory => Ok(Error::Memory),
+        &ErrorKind::MemoryLimit { limit } => Ok(Error::Limit(Limit::Memory(limit))),
+        &ErrorKind::InstructionLimit { limit } => Ok(Error::Limit(Limit::Instructions(limit))),
+        &ErrorKind::Exit { status, close } => Ok(Error::Exit { status, close }),
+        ErrorKind::Stopped => Ok(Error::Stopped),
+        kind if kind.is_internal() => Ok(Error::Internal(error)),
+        _ => Err(error),
     }
 }
 
-/// Returns the VM's `error` as a runtime error, with the location and the hint of an error that an
-/// instruction raised.
-fn runtime(error: ErrorKind) -> Error {
-    let context = error.as_runtime();
-    let location = context
-        .and_then(|context| context.position.as_ref())
-        .and_then(|position| {
-            position
-                .line
-                .zip(position.span)
-                .map(|(line, span)| Location {
-                    chunk: position.source.to_vec(),
-                    line,
-                    start: offset(span.start),
-                    end: offset(span.end),
+/// Returns the runtime error of `value`, a counted reference that the caller owned, which a script
+/// raised, or the error of a copy that has no room.
+fn thrown(
+    shared: &Rc<Shared>,
+    heap: &mut Heap,
+    value: lunite_vm::Value,
+    traceback: Vec<TraceFrame>,
+) -> Result<Error, ErrorKind> {
+    Value::from_owned(shared, heap, value).and_then(|owned| {
+        match &owned {
+            Value::String(bytes) => copy(heap, bytes),
+            // The text of any other value names its type or writes a number.
+            _ => Ok(heap.error_text(&ErrorKind::Value(value))),
+        }
+        .map(|message| {
+            Error::Runtime(Box::new(RuntimeError {
+                message,
+                location: None,
+                hint: None,
+                traceback,
+                value: owned,
+                raised: None,
+            }))
+        })
+    })
+}
+
+/// Returns the VM's `error`, which has a message, as a runtime error, with the location and the
+/// hint of an error that an instruction raised, or the error of a copy that has no room.
+fn raised(
+    heap: &mut Heap,
+    error: ErrorKind,
+    traceback: Vec<TraceFrame>,
+) -> Result<Error, ErrorKind> {
+    heap.text(&error)
+        .and_then(|message| {
+            // The message once more as the error's value, the chunk's name, and the hint's words.
+            let context = error.as_runtime();
+            let position = context.and_then(|context| context.position.as_ref());
+            let hint = context.and_then(|context| context.hint.as_ref());
+            let copies = [
+                message.len(),
+                position.map_or(0, |position| position.source.len()),
+                hint.map_or(0, words),
+            ];
+            heap.make_room_in_parts(copies.into_iter().map(|len| charge(len, 1)).sum())
+                .map(|()| RuntimeError {
+                    value: Value::String(message.clone()),
+                    message,
+                    location: position.and_then(location),
+                    hint: hint.map(ToString::to_string),
+                    traceback,
+                    raised: None,
                 })
-        });
-    let hint = context
-        .and_then(|context| context.hint.as_ref())
-        .map(ToString::to_string);
-    let message = error.to_string().into_bytes();
-    Error::Runtime(Box::new(RuntimeError {
-        value: Value::String(message.clone()),
-        message,
-        location,
-        hint,
-        traceback: Vec::new(),
-        raised: Some(error),
-    }))
+        })
+        .map(|runtime| {
+            Error::Runtime(Box::new(RuntimeError {
+                raised: Some(error),
+                ..runtime
+            }))
+        })
+}
+
+/// Returns the length in bytes of the words of `hint` when a script decides it. Every other hint is
+/// short.
+fn words(hint: &Hint) -> usize {
+    match hint {
+        Hint::Text(text) => text.len(),
+        _ => 0,
+    }
+}
+
+/// Returns `position` as the place that the host sees, when the chunk's debug information gives its
+/// line and its span.
+fn location(position: &Position) -> Option<Location> {
+    position
+        .line
+        .zip(position.span)
+        .map(|(line, span)| Location {
+            chunk: position.source.to_vec(),
+            line,
+            start: offset(span.start),
+            end: offset(span.end),
+        })
 }
 
 /// Returns `error`, which a Rust function returned from `call`, as the error its caller gets: a

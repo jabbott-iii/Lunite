@@ -7,6 +7,7 @@
 //! [sandbox spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/sandbox.md#file-access
 
 use std::error::Error as StdError;
+use std::ffi::OsString;
 use std::fmt;
 use std::fs;
 use std::io::{self, ErrorKind};
@@ -198,9 +199,10 @@ pub(crate) fn path_of(bytes: &[u8]) -> io::Result<PathBuf> {
         .map_err(|_| io::Error::from(ErrorKind::InvalidInput))
 }
 
-/// Returns the bytes of `text`, an environment variable's value or a path the system gave.
-pub(crate) fn bytes_of(text: &std::ffi::OsStr) -> Vec<u8> {
-    text.as_encoded_bytes().to_vec()
+/// Returns the bytes of `text`, an environment variable's value or a path the system gave, without
+/// a copy.
+pub(crate) fn bytes_of(text: OsString) -> Vec<u8> {
+    text.into_encoded_bytes()
 }
 
 /// An error of C's that Rust's [`ErrorKind`] has no kind for, with its number and message as
@@ -469,7 +471,7 @@ mod tests {
 
     #[test]
     fn bytes_of_gives_a_system_text_s_bytes() {
-        assert_eq!(bytes_of(std::ffi::OsStr::new("a/b")), b"a/b");
+        assert_eq!(bytes_of(OsString::from("a/b")), b"a/b");
     }
 
     #[test]

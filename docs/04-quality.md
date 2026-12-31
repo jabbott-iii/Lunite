@@ -19,6 +19,7 @@ forbids weakening a test to make it pass and sets coverage at 100% of lines and 
 | Determinism tests | `crates/lunite/tests/` | Two runs with a fixed hash seed give the same collection log, which matches the log stored for the script, on every target ([`specs/memory.md`](specs/memory.md#determinism)) |
 | Property tests | Beside the code, using `lunite-testkit` | Laws that hold for every input, such as "formatting doesn't change the bytecode" |
 | Hostile-input tests | `tests/hostile_*.rs` in each crate that reads outside data | Empty, oversized, malformed, truncated, and deeply nested input, and each limit one past its value |
+| Memory tests | `crates/lunite/tests/process_memory.rs` and `memory_limits.rs` | The most memory a hostile script takes from the system, a script that goes on when the system refuses memory, and an operation that a limit stops anywhere and that leaves nothing behind ([Memory tests](#memory-tests)) |
 | Fuzzing | `fuzz/`, with crashes saved in `fuzz/regressions/` | Every parser and loader of outside data, and the interpreter, for crashes and hangs |
 | Benchmarks | `benches/` in each crate, and `benches/lua/` | Run time and memory against the budgets in [`00-overview.md`](00-overview.md) |
 | Doc tests | The examples in doc comments | Every example in the API reference compiles and runs |
@@ -132,6 +133,41 @@ LUNITE_RECORD_LOGS=1 cargo test -p lunite --test conformance --locked
 ```bash
 git diff tests/conformance/logs/
 ```
+
+### Memory tests
+
+A state's process takes at most 3 times the state's memory limit
+([`specs/sandbox.md`](specs/sandbox.md#what-the-memory-limit-bounds)). No test can count the bytes
+that Lunite asks the system for, because a counting allocator needs `unsafe`, which the workspace
+forbids. So `crates/lunite/tests/process_memory.rs` (M18.7) reads from Linux the most memory that a
+process ever had, `VmHWM` in `/proc/self/status`, and runs each script in a process of its own,
+because that number never falls.
+
+- **Children:** a test starts its own program again for each job, with the number of the job in
+  `LUNITE_PROCESS_MEMORY_JOB`, and fails when a child fails or writes to its standard error. At most
+  as many children run at once as the computer has processors. To run one job alone, for example in
+  a debugger, set the variable yourself:
+
+  ```bash
+  LUNITE_PROCESS_MEMORY_JOB=3 cargo test --locked -p lunite --test process_memory -- \
+    --exact a_hostile_script_takes_at_most_3_times_its_memory_limit_from_the_system
+  ```
+
+- **Refusals:** two of the tests start each child under `ulimit -v`, which makes the system refuse
+  memory, and reserve most of the addresses before the script runs. Only a real refusal shows that
+  no allocation ends the process.
+- **Coverage:** the children write no coverage profile. The tests run on Linux alone, so a line that
+  only they reach would count as covered there and not on Windows and macOS. Unit tests cover those
+  lines on every target.
+
+`crates/lunite/tests/memory_limits.rs` runs on every target. It runs each operation under many
+memory limits, from no room at all to the least that is enough, so that the limit stops it nearly
+everywhere it asks for memory. Each time, it checks the error, and that the state then holds no more
+than after a run without a limit.
+
+Both files, and `work_units.rs`, run the operators and library functions that
+`crates/lunite/tests/operations/mod.rs` lists. `work_units.rs` fails when a library function is
+missing from that list, so a new function gets all three kinds of test.
 
 ## The project's own test tools
 
@@ -808,6 +844,8 @@ installs PUC-Rio Lua: it compares against the recorded `.out` files.
 
 - Hostile-input tests cover the new path, a fuzz target reaches it, and each limit has a test one
   past its value.
+- A buffer whose size the input decides is checked against the memory limit before it is filled, and
+  is allocated with `try_reserve`, or after `Heap::make_room_in_parts`.
 
 **Diagnostics:**
 

@@ -87,7 +87,7 @@ fn truth(call: &mut NativeCall<'_>) -> Result<(), Error> {
 
 /// Returns the kind and the name its call gives it, as `kind name`, or `nil`.
 fn name(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    match call.called_as() {
+    match call.called_as()? {
         Some(variable) => {
             let text = format!("{} {}", variable.kind.name(), variable.name);
             let string = call.heap().create_string(text.as_bytes())?;
@@ -787,6 +787,26 @@ fn format_stops_at_a_limit_before_it_writes_its_text() {
     vm.heap_mut().set_limits(Limits::default().memory(100_000));
     let error = run_in(&mut vm, "return f\"{1:>200000}\"").expect_err("the limit");
     assert_eq!(error, Error::MemoryLimit { limit: 100_000 });
+}
+
+#[test]
+fn format_stops_at_a_limit_before_it_refuses_a_text_longer_than_memory_can_hold() {
+    // No memory holds a text of more than 2^64 bytes, nor one of 2^32 on a 32-bit target.
+    let source = "return format('a', '★<9223372036854775807')";
+    for (limits, stopped) in [
+        (
+            Limits::none().instructions(10_000),
+            Error::InstructionLimit { limit: 10_000 },
+        ),
+        (
+            Limits::none().memory(100_000),
+            Error::MemoryLimit { limit: 100_000 },
+        ),
+    ] {
+        let mut vm = state();
+        vm.heap_mut().set_limits(limits);
+        assert_eq!(run_in(&mut vm, source), Err(stopped));
+    }
 }
 
 #[test]

@@ -8,21 +8,30 @@
 //! writes precompiled chunks).
 
 use std::iter;
+use std::slice;
 use std::sync::Arc;
 
 use lunite_bytecode::{
     ChunkError, Constant, Detail, Prototype, SIGNATURE, read_chunk, write_chunk,
 };
-use lunite_compiler::{TopLevel, compile_with};
+use lunite_compiler::{ErrorKind, TopLevel, compile_with};
 use lunite_syntax::{
-    CompactTree, Limits, Origin, ParseErrorKind, SourceError, SourceId, lex, parse, source_errors,
+    CompactTree, Limits, Origin, ParseErrorKind, SourceError, SourceId, first_error, lex, parse,
 };
 
 use super::Vm;
 use crate::error::chunk_id;
-use crate::function::{Cell, Proto, closure_charge};
+use crate::function::{Cell, Proto, cells_charge, load_room};
 use crate::meter::charge;
 use crate::{Error, Handle, Heap, Object, Value};
+
+/// The most bytes that the message of a source's error, or of a chunk's, holds besides the text it
+/// quotes: its own words, the first 60 bytes of the chunk's name, and the line.
+const MESSAGE_WORDS: usize = 256;
+
+/// How many times the length of an error's message its making takes at most: the message as it
+/// grows, and the copy of it behind the chunk's name.
+const MESSAGE_COPIES: u64 = 3;
 
 impl Vm {
     /// Compiles `source`, a chunk of source text named `chunk`, and returns a Lua function of it,
@@ -32,11 +41,11 @@ impl Vm {
     /// errors name it as PUC-Rio's `luaO_chunkid` writes it: `=input` as `input`, `@main.lit` as
     /// `main.lit`, and any other name as `[string "..."]`. The function's first upvalue, its
     /// `_ENV`, is `env`, or the table of globals for `None`, and any other upvalue is `nil`, as
-    /// [`Vm::load`] sets them. The source is read under the state's
-    /// [`Limits`](crate::Limits): its length under the source length, and the memory reading it
-    /// takes under the bytes the memory limit leaves (ADR-0042: reading a source takes at most 176
-    /// bytes per byte). When that memory is more than the bytes left, a loop collection runs, and
-    /// the source is read once more.
+    /// [`Vm::load`] sets them. The source is read and compiled under the state's
+    /// [`Limits`](crate::Limits): its length under the source length, and the memory that both take
+    /// under the bytes the memory limit leaves (ADR-0042: reading a source takes at most 176 bytes
+    /// per byte; ADR-0109: compiling it takes its memory from the same budget). When that memory is
+    /// more than the bytes left, a loop collection runs, and the source is read once more.
     ///
     /// # Examples
     ///
@@ -64,8 +73,8 @@ impl Vm {
     /// nesting too deep, which PUC-Rio writes with no chunk name or line, and with the lexer's
     /// message for a source longer than the state's source length and the setting that raises it,
     /// such as `source of 20 bytes is longer than the limit of 16 bytes (Limits::source_len)`;
-    /// [`Error::MemoryLimit`] when reading the source, or the function made of it, would pass the
-    /// memory limit after a loop collection;
+    /// [`Error::MemoryLimit`] when reading the source, compiling it, the function made of it, or
+    /// the message of its error would pass the memory limit after a loop collection;
     /// [`Error::StaleHandle`] when `env` refers to no live object; and [`Error::OutOfMemory`] when
     /// the system refuses an allocation.
     pub fn load_text(
@@ -110,12 +119,7 @@ impl Vm {
     ) -> Result<Value, Error> {
         let env = env.unwrap_or_else(|| self.globals());
         self.heap
-            .with_room(|heap| {
-                let mut limits = Limits::default();
-                limits.source_len = heap.limits().source_len;
-                limits.memory = heap.meter.left();
-                compile_text(source, chunk, top_level, &limits, heap.meter.limit())
-            })
+            .with_room(|heap| compile_text(heap, source, chunk, top_level))
             .and_then(|prototype| self.load_with(prototype, env))
     }
 
@@ -185,7 +189,7 @@ impl Vm {
         self.heap
             .with_room(|heap| {
                 read_chunk(chunk, heap.meter.left())
-                    .map_err(|error| binary_error(&error, name, heap.meter.limit()))
+                    .map_err(|error| binary_error(heap, &error, name))
             })
             .and_then(|prototype| self.load_with(prototype, env))
     }
@@ -202,9 +206,9 @@ impl Vm {
     ///
     /// # Errors
     ///
-    /// Returns [`Error::StaleHandle`] when `function` refers to no live object, and
+    /// Returns [`Error::StaleHandle`] when `function` refers to no live object,
     /// [`Error::MemoryLimit`] when the room for the dump would pass the memory limit after a loop
-    /// collection.
+    /// collection, and [`Error::OutOfMemory`] when the system refuses it.
     pub fn dump(&mut self, function: Value, detail: Detail) -> Result<Option<Vec<u8>>, Error> {
         let Value::Function(handle) = function else {
             return Ok(None);
@@ -214,8 +218,9 @@ impl Vm {
             .closures
             .get(handle)
             .map(|closure| closure.proto)?;
-        self.heap.make_room(self.heap.dump_room(main))?;
-        Ok(Some(write_chunk(&self.heap.prototype(main), detail)))
+        self.heap
+            .make_room_in_parts(self.heap.dump_room(main))
+            .map(|()| Some(write_chunk(&self.heap.prototype(main), detail)))
     }
 
     /// Puts `prototype`, a chunk's main prototype, and every prototype nested in it in the heap,
@@ -225,11 +230,16 @@ impl Vm {
         let upvalues = prototype.upvalues.len();
         // The cells and the closure are counted on top of the prototypes, so their room comes
         // first, and then neither can be refused for want of memory.
-        let room = charge(upvalues, Cell::CHARGE).saturating_add(closure_charge(upvalues));
+        let parts = charge(upvalues, Cell::CHARGE).saturating_add(cells_charge(upvalues));
+        // The heap's lists of the constants and the children can't say that the system refused
+        // them.
+        let proto = self
+            .heap
+            .ask_in_parts(load_room(&prototype))
+            .and_then(|()| self.heap.load(prototype))?;
         self.heap
-            .load(prototype)
-            .and_then(|proto| self.heap.make_room(room).map(|()| proto))
-            .and_then(|proto| {
+            .make_room_for(|heap| &heap.closures, parts)
+            .and_then(|()| {
                 iter::once(env)
                     .chain(iter::repeat(Value::Nil))
                     .take(upvalues)
@@ -239,9 +249,14 @@ impl Vm {
                             .and_then(|()| self.heap.create_cell(Cell::Closed(value)))
                     })
                     .collect::<Result<Vec<_>, _>>()
-                    .and_then(|cells| self.heap.create_closure(proto, cells))
             })
+            .and_then(|cells| self.heap.create_closure(proto, cells))
             .map(Value::Function)
+            .or_else(|error| {
+                self.heap
+                    .let_go_of_code(iter::empty(), iter::once(proto))
+                    .and(Err(error))
+            })
     }
 }
 
@@ -254,8 +269,15 @@ impl Heap {
     /// span 10 for 8, each besides the bytes of the string constants.
     fn dump_room(&self, main: Handle) -> u64 {
         let mut room: u64 = 0;
-        let mut pending = vec![main];
-        while let Some(handle) = pending.pop() {
+        // Each entry is the children of a prototype that are still to be counted, so the list is no
+        // longer than the prototypes nest deep.
+        let mut pending = vec![slice::from_ref(&main)];
+        while let Some(children) = pending.last_mut() {
+            let Some((&handle, rest)) = children.split_first() else {
+                pending.pop();
+                continue;
+            };
+            *children = rest;
             let proto = self.prototypes.get(handle).ok();
             let strings = proto.map_or(0, |proto| {
                 proto.constants.iter().fold(0, |bytes: u64, &constant| {
@@ -266,7 +288,7 @@ impl Heap {
                 .saturating_add(Proto::CHARGE)
                 .saturating_add(proto.map_or(0, Proto::parts_charge))
                 .saturating_add(strings);
-            pending.extend(proto.map_or(&[][..], |proto| &proto.children));
+            pending.push(proto.map_or(&[], |proto| &proto.children));
         }
         room.saturating_mul(3)
     }
@@ -346,13 +368,18 @@ impl Heap {
 }
 
 /// Returns the error of [`Vm::load_binary`] for `error`, which `read_chunk` gave for the chunk
-/// named `name`: the memory limit's, naming `memory_limit`, for a chunk over the budget, and
-/// [`Error::Syntax`] with PUC-Rio's `name: bad binary format (why)` for any other.
-fn binary_error(error: &ChunkError, name: &[u8], memory_limit: u64) -> Error {
-    if let ChunkError::OverBudget { .. } = error {
-        return Error::MemoryLimit {
-            limit: memory_limit,
-        };
+/// named `name`: the memory limit's for a chunk over the budget, `not enough memory` for one the
+/// system has no room for, and [`Error::Syntax`] with PUC-Rio's `name: bad binary format (why)` for
+/// any other.
+fn binary_error(heap: &Heap, error: &ChunkError, name: &[u8]) -> Error {
+    match error {
+        ChunkError::OverBudget { .. } => {
+            return Error::MemoryLimit {
+                limit: heap.meter.limit(),
+            };
+        }
+        ChunkError::OutOfMemory => return Error::OutOfMemory,
+        _ => {}
     }
     // PUC-Rio's `luaU_undump` names the chunk past its `@` or `=`, and a chunk that `load` named
     // after itself, which starts with the signature's escape, `binary string`.
@@ -361,57 +388,67 @@ fn binary_error(error: &ChunkError, name: &[u8], memory_limit: u64) -> Error {
         Some((&first, _)) if first == SIGNATURE[0] => b"binary string",
         _ => name,
     };
-    let message = [name, format!(": bad binary format ({error})").as_bytes()].concat();
-    Error::Syntax(message.into_boxed_slice())
+    syntax_error(heap, name.len(), || {
+        [name, format!(": bad binary format ({error})").as_bytes()].concat()
+    })
 }
 
-/// Returns the main prototype of `source`, a chunk named `chunk`, read under `limits` and compiled
-/// with `top_level`, with the name
-/// in the debug information of each of its prototypes, or [`Error::Syntax`] with the message of its
-/// first error, or [`Error::MemoryLimit`] naming `memory_limit` when reading it would take more
-/// memory than the budget of `limits`.
+/// Returns the main prototype of `source`, a chunk named `chunk`, read under the limits of `heap`
+/// and compiled with `top_level`, with the name in the debug information of each of its prototypes;
+/// or [`Error::Syntax`] with the message of its first error; or [`Error::MemoryLimit`] or
+/// [`Error::OutOfMemory`] when the memory limit or the system leaves no room to read or compile it.
 fn compile_text(
+    heap: &Heap,
     source: &[u8],
     chunk: &[u8],
     top_level: TopLevel,
-    limits: &Limits,
-    memory_limit: u64,
 ) -> Result<Prototype, Error> {
-    let syntax = |error| syntax(error, memory_limit);
+    let memory_limit = heap.meter.limit();
+    let refused = |error| syntax(error, memory_limit);
+    let mut limits = Limits::default();
+    limits.source_len = heap.limits().source_len;
+    limits.memory = heap.meter.left();
     // `lex` refuses a source longer than the limit, and `lex` and `parse` one whose reading would
     // take more memory than the budget.
-    let (lexed, events) = lex(source, SourceId::new(0), Origin::String, limits)
+    let (lexed, events) = lex(source, SourceId::new(0), Origin::String, &limits)
         .and_then(|lexed| parse(source, &lexed).map(|events| (lexed, events)))
-        .map_err(syntax)?;
-    if let Some(first) = source_errors(&lexed, &events).first() {
-        return Err(source_error(chunk, first));
+        .map_err(refused)?;
+    if let Some(first) = first_error(&lexed, &events) {
+        return Err(source_error(heap, chunk, &first));
     }
     // A source with no error builds a tree, unless the budget refuses it, so the tree's error is
     // one of the syntax crate's own, as the lexer's is.
-    CompactTree::build(source, &lexed, &events)
-        .map_err(syntax)
-        .and_then(|tree| {
-            compile_with(source, &lexed, &tree, top_level)
-                .map_err(|error| located(chunk, error.line, &error.message()))
-        })
-        .map(|mut prototype| {
-            name_chunk(&mut prototype, chunk);
-            prototype
+    let built = CompactTree::build(source, &lexed, &events);
+    drop(events);
+    let compiled = built
+        .map_err(refused)
+        .map(|tree| compile_with(source, &lexed, &tree, top_level))?;
+    drop(lexed);
+    compiled
+        .map_err(|error| compile_error(heap, chunk, &error))
+        .and_then(|mut prototype| {
+            heap.admit_in_parts(charge(chunk.len(), 1)).map(|()| {
+                name_chunk(&mut prototype, chunk);
+                prototype
+            })
         })
 }
 
 /// Returns an error of the syntax crate as the VM's: a refusal of the budget for the memory of
-/// reading a source as the memory limit's error, naming `memory_limit`, and any other as
-/// [`Error::Syntax`], with its message and the setting that raises the source length, as in
-/// `source of 20 bytes is longer than the limit of 16 bytes (Limits::source_len)` (ADR-0075).
+/// reading a source as the memory limit's error, naming `memory_limit`; one of the system as
+/// [`Error::OutOfMemory`]; and any other as [`Error::Syntax`], with its message and the setting
+/// that raises the source length, as in `source of 20 bytes is longer than the limit of 16 bytes
+/// (Limits::source_len)` (ADR-0075).
 ///
 /// The lexer's refusal of a source longer than the source length is the only other error that
-/// reaches here: a source with no syntax error builds a tree unless the budget refuses it.
+/// reaches here: a source with no syntax error builds a tree unless the budget or the system
+/// refuses it.
 fn syntax(error: lunite_syntax::Error, memory_limit: u64) -> Error {
     match error {
         lunite_syntax::Error::OverBudget { .. } => Error::MemoryLimit {
             limit: memory_limit,
         },
+        lunite_syntax::Error::OutOfMemory => Error::OutOfMemory,
         other => Error::Syntax(
             format!("{other} (Limits::source_len)")
                 .into_bytes()
@@ -422,25 +459,53 @@ fn syntax(error: lunite_syntax::Error, memory_limit: u64) -> Error {
 
 /// Returns `error`, the first of a source named `chunk`, as [`Error::Syntax`] with PUC-Rio's
 /// message: `C stack overflow` alone for nesting too deep, and any other with the chunk and line.
-fn source_error(chunk: &[u8], error: &SourceError<'_>) -> Error {
-    match error {
+fn source_error(heap: &Heap, chunk: &[u8], error: &SourceError<'_>) -> Error {
+    // The message quotes no more than the bytes that the error is about.
+    let span = error.span();
+    let quoted = usize::try_from(span.end - span.start).unwrap_or(usize::MAX);
+    syntax_error(heap, quoted, || match error {
         SourceError::Parse(parse) if parse.kind == ParseErrorKind::NestingTooDeep => {
-            Error::Syntax(parse.message().into_boxed_slice())
+            parse.message()
         }
         other => located(chunk, other.line(), &other.message()),
+    })
+}
+
+/// Returns `error`, which the compiler found in the source named `chunk`, as the VM's: a refusal of
+/// the budget as the memory limit's error, one of the system as [`Error::OutOfMemory`], and any
+/// other as [`Error::Syntax`] with its message after the chunk and the line.
+fn compile_error(heap: &Heap, chunk: &[u8], error: &lunite_compiler::Error) -> Error {
+    match error.kind {
+        ErrorKind::OverBudget { .. } => Error::MemoryLimit {
+            limit: heap.meter.limit(),
+        },
+        ErrorKind::OutOfMemory => Error::OutOfMemory,
+        _ => syntax_error(heap, error.quoted(), || {
+            located(chunk, error.line, &error.message())
+        }),
     }
 }
 
-/// Returns [`Error::Syntax`] with `message` after the name of the chunk `chunk` and `line`, as
-/// PUC-Rio's `luaO_chunkid` and `luaX_syntaxerror` write them: `input:3: message`.
-fn located(chunk: &[u8], line: u32, message: &[u8]) -> Error {
-    let text = [
+/// Returns [`Error::Syntax`] with the message that `write` writes, which quotes at most `quoted`
+/// bytes of a source or of a chunk's name, once there is room for it, or the error that says there
+/// is none.
+fn syntax_error(heap: &Heap, quoted: usize, write: impl FnOnce() -> Vec<u8>) -> Error {
+    let room = charge(quoted.saturating_add(MESSAGE_WORDS), MESSAGE_COPIES);
+    match heap.admit_in_parts(room) {
+        Ok(()) => Error::Syntax(write().into_boxed_slice()),
+        Err(refused) => refused,
+    }
+}
+
+/// Returns `message` after the name of the chunk `chunk` and `line`, as PUC-Rio's `luaO_chunkid`
+/// and `luaX_syntaxerror` write them: `input:3: message`.
+fn located(chunk: &[u8], line: u32, message: &[u8]) -> Vec<u8> {
+    [
         chunk_id(chunk).as_slice(),
         format!(":{line}: ").as_bytes(),
         message,
     ]
-    .concat();
-    Error::Syntax(text.into_boxed_slice())
+    .concat()
 }
 
 /// Names the chunk of `prototype` `chunk` in its debug information and in that of every prototype
@@ -448,9 +513,140 @@ fn located(chunk: &[u8], line: u32, message: &[u8]) -> Error {
 /// instead of recursing.
 fn name_chunk(prototype: &mut Prototype, chunk: &[u8]) {
     let name: Arc<[u8]> = Arc::from(chunk);
-    let mut pending = vec![prototype];
-    while let Some(prototype) = pending.pop() {
-        prototype.debug.source = Arc::clone(&name);
-        pending.extend(prototype.children.iter_mut());
+    // Each entry is the children of a prototype that are still to be named, so the list is no
+    // longer than the prototypes nest deep.
+    let mut pending = vec![slice::from_mut(prototype).iter_mut()];
+    while let Some(prototypes) = pending.last_mut() {
+        match prototypes.next() {
+            Some(prototype) => {
+                prototype.debug.source = Arc::clone(&name);
+                pending.push(prototype.children.iter_mut());
+            }
+            None => {
+                pending.pop();
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use lunite_compiler::compile;
+
+    use super::*;
+
+    /// Returns an empty heap whose memory limit is `limit`.
+    fn limited(limit: u64) -> Heap {
+        let mut heap = Heap::with_seed(0);
+        heap.set_limits(crate::Limits::none().memory(limit));
+        heap
+    }
+
+    /// Returns the compiler's error for `source`.
+    fn refused(source: &str) -> lunite_compiler::Error {
+        let source = source.as_bytes();
+        let lexed = lex(source, SourceId::new(0), Origin::String, &Limits::default()).unwrap();
+        let tree = CompactTree::build(source, &lexed, &parse(source, &lexed).unwrap()).unwrap();
+        compile(source, &lexed, &tree).unwrap_err()
+    }
+
+    #[test]
+    fn a_refusal_of_memory_is_the_limit_s_error_or_the_system_s_wherever_it_comes() {
+        let heap = limited(5_000);
+        let limit = Error::MemoryLimit { limit: 5_000 };
+        assert_eq!(
+            [
+                syntax(lunite_syntax::Error::OverBudget { budget: 9 }, 5_000),
+                syntax(lunite_syntax::Error::OutOfMemory, 5_000),
+            ],
+            [limit.clone(), Error::OutOfMemory]
+        );
+        let mut error = refused("local x <const> = 1 x = 2");
+        let mut compiling = |kind| {
+            error.kind = kind;
+            compile_error(&heap, b"=c", &error)
+        };
+        assert_eq!(
+            [
+                compiling(ErrorKind::OverBudget { budget: 9 }),
+                compiling(ErrorKind::OutOfMemory),
+            ],
+            [limit.clone(), Error::OutOfMemory]
+        );
+        assert_eq!(
+            [
+                binary_error(&heap, &ChunkError::OverBudget { budget: 9 }, b"=c"),
+                binary_error(&heap, &ChunkError::OutOfMemory, b"=c"),
+            ],
+            [limit, Error::OutOfMemory]
+        );
+    }
+
+    #[test]
+    fn a_message_needs_room_for_three_times_what_it_quotes_once_that_is_more_than_1024_bytes() {
+        let written = |heap: &Heap, quoted| syntax_error(heap, quoted, || b"text".to_vec());
+        let text = Error::Syntax(Box::from(&b"text"[..]));
+        // 85 bytes and 256 of the message's own words, three times, are 1,023 bytes.
+        assert_eq!(written(&limited(0), 85), text);
+        assert_eq!(written(&limited(0), 86), Error::MemoryLimit { limit: 0 });
+        assert_eq!(written(&limited(1_026), 86), text);
+        // A length past every limit is refused like any other.
+        assert_eq!(
+            written(&limited(u64::MAX - 1), usize::MAX),
+            Error::MemoryLimit {
+                limit: u64::MAX - 1
+            }
+        );
+    }
+
+    #[test]
+    fn each_message_that_quotes_a_long_text_is_whole_or_refused() {
+        let name = "n".repeat(2_000);
+        let constant = refused(&format!("local {name} <const> = 1 {name} = 2"));
+        let source = format!("return '{name}\n");
+        let lexed = lex(
+            source.as_bytes(),
+            SourceId::new(0),
+            Origin::String,
+            &Limits::default(),
+        )
+        .unwrap();
+        let events = parse(source.as_bytes(), &lexed).unwrap();
+        let unfinished = first_error(&lexed, &events).unwrap();
+        type Make<'a> = &'a dyn Fn(&Heap) -> Error;
+        // What each quotes: the name, the unfinished string with its quote, and the chunk's name.
+        let cases: [(&str, u64, String, Make<'_>); 3] = [
+            (
+                "a compile error",
+                2_000,
+                format!("c:1: attempt to assign to const variable '{name}'"),
+                &|heap| compile_error(heap, b"=c", &constant),
+            ),
+            (
+                "a syntax error",
+                2_001,
+                format!("c:1: unfinished string near ''{name}'"),
+                &|heap| source_error(heap, b"=c", &unfinished),
+            ),
+            (
+                "an error of a precompiled chunk",
+                2_000,
+                format!("{name}: bad binary format (truncated chunk)"),
+                &|heap| binary_error(heap, &ChunkError::Truncated, name.as_bytes()),
+            ),
+        ];
+        for (what, quoted, message, make) in cases {
+            let room = 3 * (quoted + 256);
+            assert_eq!(
+                make(&limited(room - 1)),
+                Error::MemoryLimit { limit: room - 1 },
+                "{what}"
+            );
+            assert_eq!(
+                make(&limited(room)),
+                Error::Syntax(message.into_bytes().into_boxed_slice()),
+                "{what}"
+            );
+        }
     }
 }
