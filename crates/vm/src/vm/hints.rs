@@ -236,11 +236,11 @@ impl Vm {
             .find_map(|(handle, proto)| {
                 let index = proto.children.iter().position(|&held| held == child)?;
                 // Each child has its `CLOSURE`; code that broke that rule would make no closure.
-                let made_at = proto
-                    .code
+                let words = &proto.body.words;
+                let made_at = words
                     .iter()
                     .position(|&word| closure_child(word) == Some(index))
-                    .unwrap_or(proto.code.len());
+                    .unwrap_or(words.len());
                 Some((handle, proto, made_at))
             })
     }

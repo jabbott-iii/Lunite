@@ -65,12 +65,14 @@ struct Slot<T> {
     object: Option<T>,          // None when free
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Handle {
-    index: u32,
-    generation: u32,
-}
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(Rust, packed(4))]
+pub struct Handle(u64);         // the slot's index in the low half, its generation in the high half
 ```
+
+A handle is one word since M6.7, and was a struct of two halves before. A processor that reads a
+word right after the program wrote it as two halves has to wait for both. `packed(4)` keeps the
+alignment of the halves, so a list of objects' kinds and handles takes no more memory than before.
 
 A handle names a slot and the generation it expects. Each time a slot is freed, its generation
 goes up by one, so an old handle no longer matches. Reading through a stale handle returns an
@@ -92,6 +94,7 @@ enum Value {
     Boolean(bool),
     Integer(i64),
     Float(f64),
+    Unassigned,         // the mark of a function-wide local not yet assigned
     String(Handle),
     Table(Handle),
     List(Handle),
@@ -101,13 +104,14 @@ enum Value {
     Native(Handle),     // a native function
     Userdata(Handle),
     Thread(Handle),
-    Unassigned,         // the mark of a function-wide local not yet assigned
 }
 ```
 
-A `Value` is 16 bytes, the same size as PUC-Rio's. Lunite has no light userdata, because it has
-no C API (ADR-0017). Types and their instances appear as variants of their own in M7.3 (ADR-0094:
-`type` declares a type).
+A `Value` is 16 bytes, the same size as PUC-Rio's. Since M6.7, the tag that says which kind it is
+takes 8 of them, so that a value is two words, each read and written whole. The kinds that name an
+object come last, so one comparison tells whether a value holds a reference. Lunite has no light
+userdata, because it has no C API (ADR-0017). Types and their instances appear as variants of their
+own in M7.3 (ADR-0094: `type` declares a type).
 
 Built in M2.3 as `lunite_vm::Value`, with `Nil`, `Boolean`, `Integer`, `Float`, and `String`,
 and M2.4 added `Table`. M2.9 added `Function`, for a Lua closure; `Native`, for a native function,
@@ -607,7 +611,7 @@ Each task that builds a kind of object or a buffer records its charges here:
 | A set | What a table with its members as keys counts: 104 bytes for its object, and its parts' slots and nodes | M2.13 |
 | The list of levels of the comparisons of collections in progress | 56 bytes for each entry of its capacity: the goal, the two values, the position, and the frame | M2.13 |
 | The list of comparisons that wait for a metamethod | 32 bytes for each entry of its capacity: the frame, the instruction, the first level, and the result | M2.13 |
-| A prototype | 256 bytes for its object, 232 until M3.19 gave its debug information the first and last lines of its function and the name of its running closure; 4 for each word of code, 16 for each constant, 8 for each child, and 2 for each upvalue description; and for its debug information, 1 for each byte of the chunk's name, 4 for each line, 8 for each span, 32 and the bytes of its name for each local, 16 and its bytes for each upvalue's name, and 1 for each byte of its running closure's name | M2.9, M3.19 |
+| A prototype | 256 bytes for its object, which since M6.7 are its slot and the box that holds its code and constants, 232 until M3.19 gave its debug information the first and last lines of its function and the name of its running closure; 4 for each word of code, 16 for each constant, 8 for each child, and 2 for each upvalue description; and for its debug information, 1 for each byte of the chunk's name, 4 for each line, 8 for each span, 32 and the bytes of its name for each local, 16 and its bytes for each upvalue's name, and 1 for each byte of its running closure's name | M2.9, M3.19 |
 | A closure | 48 bytes for its object, and 8 for each of its cells | M2.9 |
 | A native function | 24 bytes for its object, and 16 for each of the values it holds, a number fixed when it is made; a Rust function's closure, which the object holds through an `Rc`, and what the closure captures aren't counted | M2.9, M3.1, M3.7 |
 | An upvalue cell | 40 bytes for its object; an open cell names its thread and a slot of 32 bits since M2.16, in the same slot | M2.9, M2.16 |

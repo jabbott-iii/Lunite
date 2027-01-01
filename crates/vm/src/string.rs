@@ -171,6 +171,26 @@ impl Strings {
         })
     }
 
+    /// Returns the hash of the short string `handle` names, or `None` when it names a long string,
+    /// or none.
+    #[inline(always)]
+    pub(crate) fn short_hash(&self, handle: Handle) -> Option<u64> {
+        self.arena.find(handle).and_then(Str::interned_hash)
+    }
+
+    /// Adds a reference to the string `handle` names, as [`Arena::retain`] does.
+    #[inline(always)]
+    pub(crate) fn retain(&mut self, handle: Handle) -> bool {
+        self.arena.retain(handle)
+    }
+
+    /// Drops a reference to the string `handle` names when it isn't the last, and returns whether
+    /// it did, as [`Arena::shed_leaf`] does.
+    #[inline(always)]
+    pub(crate) fn shed(&mut self, handle: Handle) -> bool {
+        self.arena.shed_leaf(handle)
+    }
+
     /// Returns the bytes of the string `handle` names.
     pub(crate) fn bytes(&self, handle: Handle) -> Result<&[u8], Error> {
         self.arena.get(handle).map(|string| &*string.bytes)
@@ -231,10 +251,7 @@ impl Strings {
         meter: &mut Meter,
         work: &mut Work,
     ) -> Result<(), Error> {
-        if let Ok(string) = self.arena.get(handle)
-            && let Some(hash) = string.interned_hash()
-            && self.arena.count(handle) == Ok(1)
-        {
+        if let Some(hash) = self.arena.find_last(handle).and_then(Str::interned_hash) {
             self.interned.remove(hash, handle, work);
             self.entries.remove(ENTRY_CHARGE, meter);
         }
@@ -346,22 +363,14 @@ impl Interned {
     /// Returns the handle of the string whose hash is `hash` and whose bytes are `bytes`, if the
     /// table holds one.
     fn find(&self, arena: &Arena<Str>, hash: u64, bytes: &[u8], work: &mut Work) -> Option<Handle> {
-        let mut walked = 0;
-        let found = self
-            .probe(hash)
-            .inspect(|_| walked += 1)
-            .map(|(_, entry)| entry)
-            .find(|entry| {
-                entry.hash == hash
-                    && arena
-                        .get(entry.handle)
-                        .is_ok_and(|string| *string.bytes == *bytes)
-            })
-            .map(|entry| entry.handle);
-        // A walk that ends at an empty bucket examined it too, and one that found its string
-        // stopped there.
-        work.add(walked - usize::from(found.is_some()));
-        found
+        let (found, passed) = self.walk(hash, |entry| {
+            entry.hash == hash
+                && arena
+                    .find(entry.handle)
+                    .is_some_and(|string| *string.bytes == *bytes)
+        });
+        work.add(passed);
+        found.map(|(_, entry)| entry.handle)
     }
 
     /// Makes room for one more entry, growing the table if the entry would fill more than 3/4 of
@@ -406,27 +415,30 @@ impl Interned {
 
     /// Removes the entry for `handle`, whose hash is `hash`, if the table holds one.
     fn remove(&mut self, hash: u64, handle: Handle, work: &mut Work) {
-        let mut walked = 0;
-        let found = self
-            .probe(hash)
-            .inspect(|_| walked += 1)
-            .find(|(_, entry)| entry.handle == handle)
-            .map(|(index, _)| index);
-        work.add(walked - usize::from(found.is_some()));
-        if let Some(index) = found {
+        let (found, passed) = self.walk(hash, |entry| entry.handle == handle);
+        work.add(passed);
+        if let Some((index, _)) = found {
             self.shift_back(index, work);
             self.len -= 1;
         }
     }
 
-    /// Returns each entry on the walk from `hash`'s home bucket to the first empty bucket, with its
-    /// bucket's index.
-    fn probe(&self, hash: u64) -> impl Iterator<Item = (usize, Entry)> + '_ {
+    /// Walks from `hash`'s home bucket to the first entry for which `is` returns true, or to the
+    /// first empty bucket, and returns that entry, with its bucket's index, and the number of
+    /// entries before it: the buckets that the walk examined after its first.
+    #[inline(always)]
+    fn walk(&self, hash: u64, is: impl Fn(&Entry) -> bool) -> (Option<(usize, Entry)>, usize) {
         let mask = self.mask();
-        let home = home(hash, mask);
-        (0..self.buckets.len())
-            .map(move |step| (home + step) & mask)
-            .map_while(|index| self.buckets[index].map(|entry| (index, entry)))
+        let mut index = home(hash, mask);
+        let mut passed = 0;
+        while let Some(Some(entry)) = self.buckets.get(index) {
+            if is(entry) {
+                return (Some((index, *entry)), passed);
+            }
+            index = (index + 1) & mask;
+            passed += 1;
+        }
+        (None, passed)
     }
 
     /// Puts `entry` in the first empty bucket at or after its home bucket. The table has one,
@@ -488,10 +500,7 @@ mod tests {
     fn entry(hash: u64, index: u32) -> Entry {
         Entry {
             hash,
-            handle: Handle {
-                index,
-                generation: 0,
-            },
+            handle: Handle::new(index, 0),
         }
     }
 
@@ -524,7 +533,7 @@ mod tests {
         table
             .buckets
             .iter()
-            .map(|bucket| bucket.map(|entry| entry.handle.index))
+            .map(|bucket| bucket.map(|entry| entry.handle.index()))
             .collect()
     }
 
@@ -566,6 +575,37 @@ mod tests {
     }
 
     #[test]
+    fn a_quick_path_reads_the_hash_of_a_short_string_and_counts_any() {
+        let (mut strings, mut meter, mut work) = (Strings::new(), Meter::new(), Work::new());
+        let key = Key::from_seed(1);
+        let mut create = |strings: &mut Strings, bytes: &[u8]| {
+            strings.create(bytes, key, &mut meter, &mut work).unwrap()
+        };
+        let (short, long) = (
+            create(&mut strings, &[b's'; SHORT_MAX]),
+            create(&mut strings, &[b'l'; SHORT_MAX + 1]),
+        );
+        assert_eq!(
+            strings.short_hash(short),
+            Some(key.hash(&[b's'; SHORT_MAX]))
+        );
+        // A long string has no place in a table by its hash alone, hashed already or not.
+        assert_eq!(strings.short_hash(long), None);
+        strings.hash(long, key, &mut Work::new()).unwrap();
+        assert_eq!(strings.short_hash(long), None);
+        for string in [short, long] {
+            assert!(!strings.shed(string));
+            assert!(strings.retain(string));
+            assert!(strings.shed(string));
+            assert!(!strings.shed(string));
+        }
+        let stale = Handle::new(9, 0);
+        assert_eq!(strings.short_hash(stale), None);
+        assert!(!strings.retain(stale));
+        assert!(!strings.shed(stale));
+    }
+
+    #[test]
     fn the_message_of_a_refusal_takes_a_bucket_of_a_table_that_cannot_grow() {
         let refused = || Err(Error::OutOfMemory);
         let mut work = Work::new();
@@ -576,7 +616,9 @@ mod tests {
         table.insert(entry(7, 1), &mut work);
         // One bucket is empty, where every walk ends, and an eighth entry would take it.
         assert_eq!(layout(&table).iter().flatten().count(), 7);
-        assert_eq!(table.probe(7).last().map(|(_, last)| last.hash), Some(7));
+        let found = table.walk(7, |found| found.hash == 7);
+        assert_eq!(found, (Some((7, entry(7, 1))), 0));
+        assert_eq!(table.walk(7, |_| false), (None, 1));
         assert_eq!(table.squeeze(refused()), refused());
         assert_eq!(table.squeeze(Ok(())), Ok(()));
         assert_eq!(Interned::default().squeeze(refused()), refused());
@@ -710,11 +752,8 @@ mod tests {
         }
         assert_eq!(table.buckets.len(), 16);
         for (hash, index) in [(3, 0), (11, 1), (4, 2), (19, 3), (20, 4), (21, 5), (22, 6)] {
-            let found = table
-                .probe(hash)
-                .map(|(_, found)| found)
-                .find(|found| found.handle.index == index);
-            assert_eq!(found, Some(entry(hash, index)));
+            let (found, _) = table.walk(hash, |found| found.handle.index() == index);
+            assert_eq!(found.map(|(_, found)| found), Some(entry(hash, index)));
         }
     }
 
@@ -809,6 +848,6 @@ mod tests {
 
     #[test]
     fn an_empty_table_finds_nothing() {
-        assert_eq!(Interned::default().probe(5).count(), 0);
+        assert_eq!(Interned::default().walk(5, |_| true), (None, 0));
     }
 }

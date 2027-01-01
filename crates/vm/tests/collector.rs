@@ -6,6 +6,7 @@
 //! collection log.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::thread;
 
 use lunite_compiler::compile;
@@ -13,7 +14,7 @@ use lunite_syntax::{CompactTree, Limits, Origin, SourceId, lex, parse};
 use lunite_testkit::{Config, Source};
 use lunite_vm::{
     Arenas, Collectable, CollectorMode, CollectorParam, Error, Handle, Heap, NativeCall,
-    NativeFunction, Value, Vm,
+    NativeFunction, OnLimit, Value, Vm,
 };
 
 thread_local! {
@@ -587,6 +588,107 @@ fn a_loop_frees_the_open_cell_of_a_local_whose_frame_still_runs() {
     assert_eq!(freed_kinds(&vm), ["table", "function", "cell", "cell"]);
 }
 
+/// Calls the chunk `source` in `vm` with `values`, and returns its one result.
+fn result(vm: &mut Vm, source: &str, values: &[Value]) -> Value {
+    let chunk = vm
+        .load_text(source.as_bytes(), b"=result", None)
+        .expect("the source compiles");
+    let results = vm.call(chunk, values).expect("the chunk runs");
+    vm.heap_mut().release(chunk).expect("a release");
+    results[0]
+}
+
+/// Makes an object in a state that holds two values, with references of its own.
+type Holder = fn(&mut Vm, [Value; 2]) -> Value;
+
+/// The kinds of object that a collection frees, each with a [`Holder`]. That of a function holds the
+/// values in its cells.
+const HOLDERS: [(&str, Holder); 8] = [
+    ("table", |vm, values| {
+        result(vm, "local a, b = ... return {a, b}", &values)
+    }),
+    ("list", |vm, values| {
+        result(vm, "local a, b = ... return [a, b]", &values)
+    }),
+    ("tuple", |vm, values| {
+        result(vm, "local a, b = ... return (a, b)", &values)
+    }),
+    ("set", |vm, values| {
+        let set = vm.heap_mut().create_set(2).expect("a set");
+        for member in values {
+            let Value::Set(handle) = set else {
+                panic!("{set:?} isn't a set");
+            };
+            vm.heap_mut().set_add(handle, member).expect("a member");
+        }
+        set
+    }),
+    ("function", |vm, values| {
+        let source = "local a, b = ... return function() return a, b end";
+        result(vm, source, &values)
+    }),
+    ("native", |vm, values| {
+        let native = vm.heap_mut().create_native_with_upvalues(nothing, &values);
+        native.expect("a native function")
+    }),
+    ("userdata", |vm, values| {
+        let userdata = vm.heap_mut().create_userdata(Rc::new(()), 2);
+        let userdata = userdata.expect("a userdata");
+        for (n, value) in [0, 1].into_iter().zip(values) {
+            let Value::Userdata(handle) = userdata else {
+                panic!("{userdata:?} isn't a userdata");
+            };
+            assert_eq!(vm.heap_mut().set_user_value(handle, n, value), Ok(true));
+        }
+        userdata
+    }),
+    ("thread", |vm, [a, b]| {
+        let source = "local wait, a, b = ... wait() return a, b";
+        let chunk = vm.load_text(source.as_bytes(), b"=thread", None);
+        let chunk = chunk.expect("the source compiles");
+        let heap = vm.heap_mut();
+        let thread = heap.create_thread(chunk).expect("a thread");
+        heap.release(chunk).expect("a release");
+        let wait = heap.create_native(|call| call.yield_values());
+        let wait = wait.expect("a native function");
+        let Value::Thread(handle) = thread else {
+            panic!("{thread:?} isn't a thread");
+        };
+        vm.resume_coroutine(handle, &[wait, a, b], OnLimit::Stop)
+            .expect("the thread waits");
+        vm.heap_mut().release(wait).expect("a release");
+        thread
+    }),
+];
+
+#[test]
+fn a_collection_lets_go_of_what_each_kind_of_object_that_it_frees_held() {
+    for (kind, holder) in HOLDERS {
+        let mut vm = state();
+        vm.heap_mut().set_automatic(false);
+        // The first round leaves the lists that it made grow, so the last two are the ones to
+        // compare.
+        let [_, before, after] = [(); 3].map(|()| {
+            let hub = table(vm.heap_mut());
+            let text = vm.heap_mut().create_string(&[b'x'; 100]);
+            let text = text.expect("a string");
+            let object = holder(&mut vm, [Value::Table(hub), text]);
+            let heap = vm.heap_mut();
+            set_field(heap, hub, b"object", object);
+            // Only the loop of the two holds them now, and only the object holds the string.
+            for value in [object, text, Value::Table(hub)] {
+                heap.release(value).expect("a release");
+            }
+            heap.collect().expect("a collection");
+            let freed = &heap.collections().last().expect("a collection").freed;
+            let named = |object: &Collectable| object.to_string().starts_with(kind);
+            assert!(freed.iter().any(named), "{kind}: {freed:?}");
+            heap.bytes()
+        });
+        assert_eq!(after, before, "{kind}");
+    }
+}
+
 #[test]
 fn a_native_function_that_only_an_ephemeron_value_holds_is_freed_with_it() {
     let mut heap = Heap::with_seed(2);
@@ -776,6 +878,36 @@ fn an_ephemeron_table_that_is_its_own_key_keeps_the_value_while_something_reache
     heap.collect().expect("a collection");
     assert_eq!(both(&heap), [false, false]);
     assert_eq!(heap.bytes(), empty);
+}
+
+#[test]
+fn a_loop_through_an_ephemeron_is_freed_whichever_of_its_objects_the_collector_finds_first() {
+    for order in [
+        [0, 1, 2],
+        [0, 2, 1],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 0, 1],
+        [2, 1, 0],
+    ] {
+        let mut heap = Heap::with_seed(14);
+        let empty = after_weak_tables(&mut heap, 1);
+        let ephemerons = weak_table(&mut heap, b"k");
+        let (key, value) = (table(&mut heap), table(&mut heap));
+        set_field(&mut heap, value, b"key", Value::Table(key));
+        set_field(&mut heap, value, b"table", Value::Table(ephemerons));
+        heap.table_set(ephemerons, Value::Table(key), Value::Table(value))
+            .expect("a store");
+        let tables = [ephemerons, key, value];
+        // The collector goes through the tables in the order in which they lose a reference.
+        for position in order {
+            heap.release(Value::Table(tables[position]))
+                .expect("a release");
+        }
+        heap.collect().expect("a collection");
+        let live = tables.map(|handle| alive(&heap, handle));
+        assert_eq!((live, heap.bytes()), ([false; 3], empty), "{order:?}");
+    }
 }
 
 #[test]

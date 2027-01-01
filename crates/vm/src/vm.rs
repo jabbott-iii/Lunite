@@ -19,6 +19,7 @@ mod names;
 mod native;
 mod operators;
 mod protect;
+mod quick;
 mod task;
 mod text;
 mod thread;
@@ -578,10 +579,7 @@ impl Frame {
     /// Returns a frame of [`Kind::Base`], which stands for the host or a native function below
     /// the frames that run, and names no closure.
     const fn base() -> Self {
-        let none = Handle {
-            index: u32::MAX,
-            generation: u32::MAX,
-        };
+        let none = Handle::new(u32::MAX, u32::MAX);
         Self {
             closure: none,
             proto: none,
@@ -999,11 +997,11 @@ impl Vm {
     /// left at its function's slot. An error goes to the innermost protected call that
     /// [`Vm::catch`] finds, and stops the loop when none catches it.
     ///
-    /// [`Vm::execute`] runs the instructions, and returns whenever one asks for more than that,
-    /// such as a call of a native function, which this loop then does. The frame of `execute` takes
-    /// more of the native stack than the rest of a nested call, and a native function may run a
-    /// loop of its own, so `execute` must not wait there meanwhile (ADR-0110). For the same reason,
-    /// no large function that this loop calls is inlined into it.
+    /// [`Vm::execute`] runs the instructions, with most calls of native functions, and returns
+    /// whenever one asks for more than that, such as the text of an f-string's field, which this
+    /// loop then does. Whatever it does may run a loop of its own, inside a native function, while
+    /// this one waits on the native stack. So no large function that this loop calls is inlined into
+    /// it, and its frame stays small (ADR-0110: 200 nested calls in 1 MB of stack).
     ///
     /// After each instruction comes a safe point: a loop collection runs when the schedule by
     /// allocation count calls for one, and then the finalizers that wait run; a limit that stops
@@ -1067,67 +1065,54 @@ impl Vm {
             .and(self.stack.truncate(func, &mut self.heap))
     }
 
-    /// Returns the frame of a call of the Lua function `closure`, in slot `func`, with the `count`
-    /// arguments after it, whose caller keeps `wanted` results.
+    /// Makes `frame` the frame of a call of the Lua function `closure`, in slot `func`, with the
+    /// `count` arguments after it, whose return does what `kind` says. An error leaves `frame` as it
+    /// was.
     ///
     /// The stack ends after the arguments the function takes, which releases the values above
     /// them, then grows to the frame's last register, with `nil` in each new slot. A vararg
     /// function's frame starts after all its arguments: its fixed parameters move up to its first
     /// registers, and its extra arguments stay below them, where `VARARG` reads them.
+    #[inline]
     fn enter(
         &mut self,
+        frame: &mut Frame,
         closure: Handle,
         func: usize,
         count: usize,
         kind: Kind,
-    ) -> Result<Frame, Error> {
+    ) -> Result<(), Error> {
+        let proto = self.heap.closures.get(closure)?.proto;
+        let prototype = self.heap.prototypes.get(proto)?;
+        let params = usize::from(prototype.params);
+        let registers = usize::from(prototype.max_registers);
+        let (kept, base, varargs, moved) = if prototype.is_vararg {
+            let base = func + 1 + count.max(params);
+            (count, base, count.saturating_sub(params), params)
+        } else {
+            (count.min(params), func + 1, 0, 0)
+        };
+        let extent = base + registers;
+        self.stack.truncate(func + 1 + kept, &mut self.heap)?;
         self.heap
-            .closures
-            .get(closure)
-            .map(|closure| closure.proto)
-            .and_then(|proto| {
-                self.heap.prototypes.get(proto).map(|prototype| {
-                    (
-                        proto,
-                        usize::from(prototype.params),
-                        prototype.is_vararg,
-                        usize::from(prototype.max_registers),
-                    )
-                })
-            })
-            .and_then(|(proto, params, is_vararg, registers)| {
-                let (kept, base, varargs, moved) = if is_vararg {
-                    let base = func + 1 + count.max(params);
-                    (count, base, count.saturating_sub(params), params)
-                } else {
-                    (count.min(params), func + 1, 0, 0)
-                };
-                let extent = base + registers;
-                self.stack
-                    .truncate(func + 1 + kept, &mut self.heap)
-                    .and_then(|()| {
-                        self.heap
-                            .with_room(|heap| self.stack.ensure(extent, &mut heap.meter))
-                    })
-                    .and_then(|()| {
-                        (0..moved).try_for_each(|index| {
-                            let value = self.stack.take(func + 1 + index);
-                            self.stack.put(base + index, value, &mut self.heap)
-                        })
-                    })
-                    .map(|()| Frame {
-                        closure,
-                        proto,
-                        pc: 0,
-                        func,
-                        base,
-                        extent,
-                        varargs,
-                        kind,
-                        tail: false,
-                        extra: 0,
-                    })
-            })
+            .with_room(|heap| self.stack.ensure(extent, &mut heap.meter))?;
+        for index in 0..moved {
+            let value = self.stack.take(func + 1 + index);
+            self.stack.put(base + index, value, &mut self.heap)?;
+        }
+        *frame = Frame {
+            closure,
+            proto,
+            pc: 0,
+            func,
+            base,
+            extent,
+            varargs,
+            kind,
+            tail: false,
+            extra: 0,
+        };
+        Ok(())
     }
 
     /// Calls the native function of `level`, in its slot, with the `count` arguments after it, for
@@ -1252,6 +1237,7 @@ impl Vm {
     /// Moves the `count` results from slot `first` down to slot `func`, keeping `wanted` of them,
     /// with `nil` for each one missing, or every one for `None`. The stack then ends after the
     /// last kept, which releases every value above it. Returns the number kept.
+    #[inline]
     fn place_results(
         &mut self,
         func: usize,
@@ -1262,66 +1248,59 @@ impl Vm {
         let kept = wanted.map_or(count, usize::from);
         self.heap.work.add(value_units(kept));
         self.drop_natives(func);
-        (0..kept)
-            .try_for_each(|index| {
-                let value = if index < count {
-                    self.stack.take(first + index)
-                } else {
-                    Value::Nil
-                };
-                self.stack.put(func + index, value, &mut self.heap)
-            })
-            .and_then(|()| self.stack.truncate(func + kept, &mut self.heap))
-            .map(|()| kept)
+        for index in 0..kept {
+            let value = if index < count {
+                self.stack.take(first + index)
+            } else {
+                Value::Nil
+            };
+            self.stack.put(func + index, value, &mut self.heap)?;
+        }
+        self.stack.truncate(func + kept, &mut self.heap)?;
+        Ok(kept)
     }
 
-    /// Returns from the running frame, `frame`, with the `count` values from slot `first`: closes
-    /// the cells of its locals, places its results for its caller, and makes the caller's frame
-    /// the running one. A metamethod's return then finishes the instruction that called it. The
-    /// return of a protected call's callee, of a message handler, or of a `__close` that an error
-    /// called goes on as [`Vm::complete`] says, and a host's call ends the loop.
+    /// Returns from the running frame, `frame`, whose cells are closed, with the `count` values from
+    /// slot `first`: places its results for its caller, and makes the caller's frame the running
+    /// one. A metamethod's return then finishes the instruction that called it. The return of a
+    /// protected call's callee, of a message handler, or of a `__close` that an error called goes on
+    /// as [`Vm::complete`] says, and a host's call ends the loop.
     fn leave(&mut self, frame: &mut Frame, first: usize, count: usize) -> Result<Flow, Error> {
-        let callee = *frame;
-        self.close(callee.base)
-            .and_then(|()| self.hook_return(&callee, first, count))
-            .and_then(|()| self.place_results(callee.func, first, count, callee.kind.wanted()))
-            .and_then(|kept| {
-                self.top = callee.func + kept;
-                match callee.kind {
-                    // A frame of no function never runs, so it never returns.
-                    Kind::Host | Kind::Base | Kind::Plain | Kind::Finalizer | Kind::Hook => {
-                        Ok(Flow::Done(kept))
-                    }
-                    // A Lua function's frame and a metamethod's always have a caller.
-                    Kind::Lua(_) | Kind::Meta(_) => self
-                        .frames
-                        .pop()
-                        .ok_or(Error::InvalidCode)
-                        .and_then(|caller| {
-                            *frame = caller;
-                            self.returned_to(&caller);
-                            self.heap
-                                .with_room(|heap| self.stack.ensure(caller.extent, &mut heap.meter))
-                        })
-                        .and_then(|()| match callee.kind {
-                            Kind::Meta(finish) => {
-                                self.nested -= 1;
-                                self.finish(frame, callee.func, finish)
-                            }
-                            _ => Ok(Flow::Run),
-                        }),
-                    Kind::Protected
-                    | Kind::Handler
-                    | Kind::Unwind
-                    | Kind::Coroutine
-                    | Kind::Closing => Ok(Flow::Returned {
-                        func: callee.func,
-                        first: callee.func,
-                        count: kept,
-                        kind: callee.kind,
-                    }),
-                }
-            })
+        let (func, kind) = (frame.func, frame.kind);
+        self.hook_return(frame, first, count)?;
+        let kept = self.place_results(func, first, count, kind.wanted())?;
+        self.top = func + kept;
+        match kind {
+            // A frame of no function never runs, so it never returns.
+            Kind::Host | Kind::Base | Kind::Plain | Kind::Finalizer | Kind::Hook => {
+                Ok(Flow::Done(kept))
+            }
+            Kind::Lua(_) => self.return_to_caller(frame).map(|()| Flow::Run),
+            Kind::Meta(finish) => self.return_to_caller(frame).and_then(|()| {
+                self.nested -= 1;
+                self.finish(frame, func, finish)
+            }),
+            Kind::Protected | Kind::Handler | Kind::Unwind | Kind::Coroutine | Kind::Closing => {
+                Ok(Flow::Returned {
+                    func,
+                    first: func,
+                    count: kept,
+                    kind,
+                })
+            }
+        }
+    }
+
+    /// Makes the frame that waits for the one in `frame` to return the running one, in its place,
+    /// with all its registers in the stack again.
+    #[inline]
+    fn return_to_caller(&mut self, frame: &mut Frame) -> Result<(), Error> {
+        // A Lua function's frame and a metamethod's always have a caller. Without one, the code of
+        // no function would run, which fails.
+        *frame = self.frames.pop().unwrap_or(Frame::base());
+        self.returned_to(frame);
+        self.heap
+            .with_room(|heap| self.stack.ensure(frame.extent, &mut heap.meter))
     }
 
     /// Delivers the `count` results from slot `first` of a call of kind `kind` whose function was
@@ -1385,7 +1364,17 @@ impl Vm {
     }
 
     /// Closes every open cell that names slot `level` or one above it, over the value of its slot.
+    #[inline]
     fn close(&mut self, level: usize) -> Result<(), Error> {
+        match self.open.last() {
+            Some(open) if open.slot >= level => self.close_cells(level),
+            _ => Ok(()),
+        }
+    }
+
+    /// Closes the cells that [`Vm::close`] names, which most calls have none of.
+    #[inline(never)]
+    fn close_cells(&mut self, level: usize) -> Result<(), Error> {
         let start = self.open.partition_point(|open| open.slot < level);
         self.open
             .drain(start..)
@@ -1479,6 +1468,25 @@ mod tests {
         }
         source.push_str(&format!("return f{}()", n - 1));
         source
+    }
+
+    #[test]
+    fn a_call_of_a_closure_whose_prototype_is_gone_fails_and_leaves_nothing() {
+        // Only a bug of the host leaves such a closure.
+        let gone = Handle::new(1_000, 0);
+        for hook in [Hook::default(), Hook::inherited(u8::MAX, i64::MAX)] {
+            let mut vm = Vm::with_seed(0).unwrap();
+            let closure = vm.heap.create_closure(gone, Vec::new()).unwrap();
+            vm.hook = hook;
+            for source in ["local f = ... return (f())", "local f = ... return f()"] {
+                let chunk = vm.load_text(source.as_bytes(), b"=gone", None).unwrap();
+                let called = vm.call(chunk, &[Value::Function(closure)]);
+                let error = called.map_err(|error| error.kind().clone());
+                assert_eq!(error, Err(Error::StaleHandle(gone)), "{source}");
+                assert_eq!(vm.stack.len(), 0, "{source}");
+            }
+            vm.hook = Hook::default();
+        }
     }
 
     #[test]

@@ -62,13 +62,13 @@ const MEMORY: u64 = 1 << 20;
 
 /// The most instructions and work units each call from the target may run.
 ///
-/// In a debug build on an Intel Core i7-11800H, a loop runs 40,000 instructions in about 5 ms, so
+/// In a debug build on an Intel Core i7-11800H, a loop runs 40,000 instructions in about 1 ms, so
 /// a program that loops forever costs little of a campaign's time. All work that grows with its
 /// data counts (ADR-0107). Of 271 scripts, most of them a loop of one kind of operation, the
-/// slowest was a loop that makes a table and collects the garbage on each pass. It took 0.28 s for
-/// its two calls there, about a quarter of the fuzzer's default time limit. A program that doubles
-/// a string takes about 33,000 units to reach the memory limit, so the target still reaches that
-/// limit in a few instructions.
+/// slowest was a loop that declares 190 local variables on each pass. It took 0.26 s for its two
+/// calls there, about a quarter of the fuzzer's default time limit. A program that doubles a string
+/// takes about 33,000 units to reach the memory limit, so the target still reaches that limit in a
+/// few instructions.
 const INSTRUCTIONS: u64 = 40_000;
 
 /// How many times the target calls the function it loads.

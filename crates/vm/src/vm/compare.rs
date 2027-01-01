@@ -280,9 +280,20 @@ impl Vm {
     /// Returns whether a comparison waits in `frame`'s running instruction, which runs again to go
     /// on with it.
     pub(super) fn resuming(&self, frame: &Frame) -> bool {
-        self.waiting.last().is_some_and(|waiting| {
-            waiting.base == frame.base && waiting.pc == frame.pc.wrapping_sub(1)
-        })
+        self.waits_at(frame, frame.pc.wrapping_sub(1))
+    }
+
+    /// Returns whether a comparison waits in `frame`'s next instruction, which will go on with it
+    /// whatever its registers hold by then.
+    pub(super) fn resumes_next(&self, frame: &Frame) -> bool {
+        self.waits_at(frame, frame.pc)
+    }
+
+    /// Returns whether a comparison waits in `frame`'s instruction at position `pc`.
+    fn waits_at(&self, frame: &Frame, pc: usize) -> bool {
+        self.waiting
+            .last()
+            .is_some_and(|waiting| waiting.base == frame.base && waiting.pc == pc)
     }
 
     /// Drops the levels from position `start` on, releasing the values they held.

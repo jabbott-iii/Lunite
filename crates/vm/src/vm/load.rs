@@ -280,9 +280,13 @@ impl Heap {
             *children = rest;
             let proto = self.prototypes.get(handle).ok();
             let strings = proto.map_or(0, |proto| {
-                proto.constants.iter().fold(0, |bytes: u64, &constant| {
-                    bytes.saturating_add(self.constant_bytes(constant))
-                })
+                proto
+                    .body
+                    .constants
+                    .iter()
+                    .fold(0, |bytes: u64, &constant| {
+                        bytes.saturating_add(self.constant_bytes(constant))
+                    })
             });
             room = room
                 .saturating_add(Proto::CHARGE)
@@ -335,19 +339,20 @@ impl Heap {
             .ok()
             .map(|proto| {
                 let mut copy = Prototype::default();
-                copy.code.clone_from(&proto.code);
+                copy.code = proto.body.words.to_vec();
                 copy.constants = proto
+                    .body
                     .constants
                     .iter()
                     .map(|&value| self.chunk_constant(value))
                     .collect();
                 copy.children = Vec::with_capacity(proto.children.len());
-                copy.upvalues.clone_from(&proto.upvalues);
+                copy.upvalues = proto.upvalues.to_vec();
                 copy.params = proto.params;
                 copy.is_vararg = proto.is_vararg;
                 copy.max_registers = proto.max_registers;
                 copy.debug.clone_from(&proto.debug);
-                (copy, proto.children.as_slice())
+                (copy, &*proto.children)
             })
             .unwrap_or_default()
     }

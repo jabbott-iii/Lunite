@@ -311,11 +311,11 @@ So a host that runs hostile scripts limits its process as well:
 
 A work unit stands for about as much work as an instruction: copying 64 bytes, reading one element,
 or compiling one byte. The instruction limit counts both together, so it bounds a script's time,
-whatever the script does. A release build on x86-64 Linux with a Core i7-11800H ran 268 scripts,
-most of them a loop of one kind of operation, under a limit of 1,000,000 instructions and 200 MB of
-memory. A plain loop took 12 ns for each instruction, and the slowest script about 350 ns for each
-instruction or unit. On that machine, a script therefore reaches the default limit of 1,000,000,000
-after about 12 s to 6 minutes.
+whatever the script does. On January 1, 2027, a release build on x86-64 Linux with a Core i7-11800H
+ran 268 scripts, most of them a loop of one kind of operation, under a limit of 1,000,000
+instructions and 200 MB of memory. A plain loop took 2.4 ns for each instruction, and the slowest
+script about 300 ns for each instruction or unit. On that machine, a script therefore reaches the
+default limit of 1,000,000,000 after about 2 s to 5 minutes.
 
 M3 built the counts of tables, collections, and most library functions, and M6.4 those of
 everything else whose work grows with its data (ADR-0107: one work unit for each 64 bytes that the
@@ -543,11 +543,11 @@ memory is.
   them first, in order.
 - Invariant 9: `hostile_sandbox.rs` runs both scripts in a state made with `Options::default()`, and
   checks each error and the setting it names. Built in M3.22 as described: the endless loop is
-  `while true do end`, and the table stores a string of 1 MB in each pass. A test build runs about
-  2.7 million instructions a second on x86-64 Linux, so the loop alone would take about 6 minutes to
-  reach 1,000,000,000; `string.rep` of a 64 KB piece first counts 999,948,288 work units in about
-  0.7 s, a unit for each byte it makes, and the loop runs the rest (ADR-0075). The same file runs a
-  script past each default limit, memory, instructions, and source size, in a state made with
+  `while true do end`, and the table stores a string of 1 MB in each pass. Since M6.7, a test build
+  runs about 50 million instructions a second on x86-64 Linux, so the loop alone would take about
+  20 s to reach 1,000,000,000; `string.rep` of a 64 KB piece first counts 999,948,288 work units in
+  about 0.7 s, a unit for each byte it makes, and the loop runs the rest (ADR-0075). The same file
+  runs a script past each default limit, memory, instructions, and source size, in a state made with
   `Options::trusted()` to its end, after the same script stops at that limit in a default state.
 - Invariant 10, for the names that a module's own code requires: a module requires a private module
   of a dependency, a crate its `Cargo.toml` doesn't list, and a module after changing

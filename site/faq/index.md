@@ -50,13 +50,13 @@ on its memory, its instructions, and its source. But the limits don't cover all 
 
 ## How fast is Lunite?
 
-It starts quickly and runs slowly. An empty script takes about 1 ms, against 8.3 ms in Python and
-19.4 ms in Node.js. Over 15 small programs, Lunite takes about 4 times as long as Python 3.12, and
-7 times as long as Lua 5.5. It is furthest behind Lua at arithmetic, function calls, and objects,
-and closest where built-in functions do the work, such as sorting. These times come from a laptop
-with an Intel Core i7-11800H, in December 2026. [The benchmarks](../#benchmarks) compare Lunite with
-six other languages, in a graph for each measurement. A faster interpreter is planned before the
-first release, and a just-in-time (JIT) compiler after it.
+It starts quickly, and then runs more slowly than Lua. An empty script takes about 1 ms, against
+8.5 ms in Python and 18.2 ms in Node.js. Over 15 small programs, Lunite takes about 2.4 times as
+long as Lua 5.5, and 1.3 times as long as Python 3.12. It is furthest behind Lua at compiling code,
+at reading and writing files line by line, and at making objects. It is closest where built-in
+functions do the work, such as sorting. These times come from a laptop with an Intel Core i7-11800H,
+in January 2027. [The benchmarks](../#benchmarks) compare Lunite with six other languages, in a
+graph for each measurement. A just-in-time (JIT) compiler is planned after the first release.
 
 ## Does Lunite code take fewer tokens than Python?
 

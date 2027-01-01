@@ -793,13 +793,26 @@ impl fmt::Display for RuntimeError {
     }
 }
 
+/// Puts the error of `done` in `first`, unless that holds one already, for a series of steps that
+/// goes on after one fails. Joining the results with [`Result::and`] moves each, and moving one
+/// takes longer than most of the steps do.
+#[inline(always)]
+pub(crate) fn keep_first(first: &mut Result<(), Error>, done: Result<(), Error>) {
+    if let Err(error) = done
+        && first.is_ok()
+    {
+        *first = Err(error);
+    }
+}
+
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::StaleHandle(handle) => write!(
                 f,
                 "internal error: a stale handle names slot {} at generation {}",
-                handle.index, handle.generation
+                handle.index(),
+                handle.generation()
             ),
             Self::OutOfMemory => f.write_str(NOT_ENOUGH_MEMORY),
             Self::IndexIsNil => f.write_str("table index is nil"),
@@ -997,10 +1010,7 @@ mod tests {
 
     #[test]
     fn a_stale_handle_is_an_internal_error_that_names_its_slot() {
-        let handle = Handle {
-            index: 3,
-            generation: 7,
-        };
+        let handle = Handle::new(3, 7);
         assert_eq!(
             Error::StaleHandle(handle).to_string(),
             "internal error: a stale handle names slot 3 at generation 7"
@@ -1370,13 +1380,7 @@ mod tests {
         );
         assert_eq!(Error::OutOfMemory.as_runtime(), None);
         assert!(wrapped.is_internal());
-        assert!(
-            Error::StaleHandle(Handle {
-                index: 0,
-                generation: 0
-            })
-            .is_internal()
-        );
+        assert!(Error::StaleHandle(Handle::new(0, 0)).is_internal());
         assert!(!Error::OutOfMemory.is_internal());
         assert_eq!(Error::OutOfMemory.kind(), &Error::OutOfMemory);
         assert_eq!(

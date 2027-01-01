@@ -405,20 +405,25 @@ fn a_load_that_the_memory_limit_stops_leaves_nothing_in_the_heap() {
 
 #[test]
 fn a_dump_that_needs_more_memory_than_the_limit_leaves_is_refused() {
-    let mut vm = state();
-    let source = format!("return {{{}}}", "1.5, ".repeat(5000));
-    let function = vm
-        .load_text(source.as_bytes(), b"=big", None)
-        .expect("the source compiles");
-    let limit = vm.heap().bytes() + 1000;
-    vm.heap_mut().set_limits(Limits::default().memory(limit));
-    assert_eq!(
-        vm.dump(function, Detail::Full),
-        Err(Error::MemoryLimit { limit })
-    );
-    vm.heap_mut().set_limits(Limits::default());
-    assert!(matches!(vm.dump(function, Detail::Full), Ok(Some(_))));
-    vm.heap_mut().release(function).expect("a release");
+    // The instructions of the first function take the memory, and a constant of the second.
+    for value in [
+        format!("{{{}}}", "1.5, ".repeat(5000)),
+        format!("'{}'", "x".repeat(5000)),
+    ] {
+        let mut vm = state();
+        let function = vm
+            .load_text(format!("return {value}").as_bytes(), b"=big", None)
+            .expect("the source compiles");
+        let limit = vm.heap().bytes() + 5000;
+        vm.heap_mut().set_limits(Limits::default().memory(limit));
+        assert_eq!(
+            vm.dump(function, Detail::Full),
+            Err(Error::MemoryLimit { limit })
+        );
+        vm.heap_mut().set_limits(Limits::default());
+        assert!(matches!(vm.dump(function, Detail::Full), Ok(Some(_))));
+        vm.heap_mut().release(function).expect("a release");
+    }
 }
 
 #[test]

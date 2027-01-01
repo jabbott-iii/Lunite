@@ -8,7 +8,7 @@ use std::mem;
 
 use crate::collection::Sequence;
 use crate::collector::{Collectable, Collector};
-use crate::error::NOT_ENOUGH_MEMORY;
+use crate::error::{NOT_ENOUGH_MEMORY, keep_first};
 use crate::function::{Cell, Closure, Native, Proto};
 use crate::hash::{self, Key};
 use crate::limits::Limits;
@@ -234,6 +234,10 @@ pub struct Heap {
     /// The instructions and work units counted when the running call from the host started, from
     /// which its instruction limit counts.
     budget_start: u64,
+    /// The two booleans, `false` first, for the quick loop, which copies them whole from here. A
+    /// boolean that the compiler knows is written as one byte, and a processor that then reads all
+    /// 16 bytes of the value waits until that byte reaches its cache (M6.7).
+    pub(crate) booleans: [Value; 2],
     /// How many of the objects at the front of the queue of pending finalizers wait for the next
     /// collection, because a limit stopped the call that was to run them (ADR-0059). No safe point
     /// runs them, and the next collection runs them first.
@@ -331,6 +335,7 @@ impl Heap {
             collector: Collector::new(),
             limits: Limits::DEFAULT,
             budget_start: 0,
+            booleans: [Value::Boolean(false), Value::Boolean(true)],
             held: 0,
             ids: HashMap::with_hasher(BuildHasherDefault::new()),
             id_entries: Entries::new(),
@@ -629,14 +634,19 @@ impl Heap {
     /// `operation` may run while values sit in registers and in the host's hands, which count
     /// their references, but never inside a release or a collection, which leave counts and
     /// references apart for a while.
+    #[inline]
     pub(crate) fn with_room<T>(
         &mut self,
         mut operation: impl FnMut(&mut Self) -> Result<T, Error>,
     ) -> Result<T, Error> {
-        match operation(self) {
-            Err(error) if error.wants_memory() => self.collect().and_then(|_| operation(self)),
-            done => done,
+        // A `match` on the result itself would copy all of it to return it, error or not.
+        let done = operation(self);
+        if let Err(error) = &done
+            && error.wants_memory()
+        {
+            return self.collect().and_then(|_| operation(self));
         }
+        done
     }
 
     /// Makes sure `bytes` more can be counted without passing the memory limit, running one loop
@@ -1380,15 +1390,23 @@ impl Heap {
     /// Returns the handle of a new, empty table with room for `array` and `hash` entries, as
     /// [`Heap::create_table`] makes it.
     pub(crate) fn new_table(&mut self, array: usize, hash: usize) -> Result<Handle, Error> {
-        Sizes::new(array, hash).and_then(|sizes| {
-            self.with_room(|heap| {
-                heap.tables
-                    .admit(sizes.charge(), &heap.meter)
-                    .and_then(|()| Table::new(sizes))
-                    .and_then(|table| heap.tables.insert(table, &mut heap.meter))
-                    .inspect(|_| heap.meter.charge(sizes.charge()))
-            })
-        })
+        let sizes = Sizes::new(array, hash)?;
+        self.with_room(|heap| heap.try_table(sizes))
+    }
+
+    /// Returns the handle of a new, empty table with parts of `sizes`, or an error, with the heap as
+    /// it was, when there is no memory for it without a loop collection.
+    #[inline(always)]
+    pub(crate) fn try_table(&mut self, sizes: Sizes) -> Result<Handle, Error> {
+        let charge = sizes.charge();
+        let mut table = Table::default();
+        let made = self
+            .tables
+            .admit(charge, &self.meter)
+            .and_then(|()| table.allocate(sizes))
+            .and_then(|()| self.tables.insert(table, &mut self.meter))?;
+        self.meter.charge(charge);
+        Ok(made)
     }
 
     /// Returns the value of `key` in the table `table` names, without metamethods, as a counted
@@ -1415,6 +1433,10 @@ impl Heap {
     ///
     /// Returns the errors of [`Heap::table_get`].
     pub(crate) fn peek(&mut self, table: Handle, key: Value) -> Result<Value, Error> {
+        if let Some((value, links)) = self.quick_peek(table, key) {
+            self.work.add(links);
+            return Ok(value);
+        }
         self.hashable(key).and_then(|()| {
             let (tables, mut cx, _) = self.reading();
             tables.get(table).map(|table| table.get(key, &mut cx))
@@ -1749,6 +1771,15 @@ impl Heap {
         }
     }
 
+    /// Drops the counted reference `value` that an object being freed held, as
+    /// [`Arenas::decrement`] does, and keeps the first error in `dropped`.
+    #[inline(always)]
+    fn drop_part(&mut self, value: Value, dropped: &mut Result<(), Error>) {
+        if value.is_object() && !self.shed(value) {
+            keep_first(dropped, self.decrement(value));
+        }
+    }
+
     /// Frees every object on a dying list, and each object whose count reaches 0 in turn.
     pub(crate) fn free_pending(&mut self) -> Result<(), Error> {
         while self.free_dying()? {}
@@ -1827,7 +1858,7 @@ impl Arenas for Heap {
         let mut dropped = Ok(());
         if let Some(proto) = self.prototypes.take_dying(&mut self.meter) {
             self.meter.refund(proto.parts_charge());
-            for value in proto.constants {
+            for &value in &proto.body.constants {
                 dropped = dropped.and(self.decrement(value));
             }
             for child in proto.children {
@@ -1838,9 +1869,7 @@ impl Arenas for Heap {
         if let Some((table, id)) = self.tables.take_dying_identified(&mut self.meter) {
             self.forget(id.map(Collectable::Table));
             self.meter.refund(table.parts_charge());
-            for value in table.into_references() {
-                dropped = dropped.and(self.decrement(value));
-            }
+            table.visit_references(|value| self.drop_part(value, &mut dropped));
             return dropped.map(|()| true);
         }
         if let Some((sequence, id)) = self.sequences.take_dying_identified(&mut self.meter) {
@@ -1859,9 +1888,7 @@ impl Arenas for Heap {
         if let Some((set, id)) = self.sets.take_dying_identified(&mut self.meter) {
             self.forget(id.map(Collectable::Set));
             self.meter.refund(set.parts_charge());
-            for member in set.into_references() {
-                dropped = dropped.and(self.decrement(member));
-            }
+            set.visit_references(|member| self.drop_part(member, &mut dropped));
             return dropped.map(|()| true);
         }
         if let Some((closure, id)) = self.closures.take_dying_identified(&mut self.meter) {

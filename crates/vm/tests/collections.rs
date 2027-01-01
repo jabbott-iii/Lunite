@@ -529,6 +529,37 @@ fn elements_order_with_their_metamethods() {
 }
 
 #[test]
+fn a_comparison_goes_on_when_its_metamethod_changes_its_operands() {
+    // The instruction runs again once the metamethod returns, when its registers hold numbers that
+    // compare the other way. What counts is the comparison that waits.
+    returns(
+        "local a, b
+        local mt = {}
+        local function operands()
+          nonlocal a, b
+          a, b = [setmetatable({}, mt)], [setmetatable({}, mt)]
+        end
+        local function change(result)
+          nonlocal a, b
+          a, b = 2, 1
+          return result
+        end
+        mt.__eq = function() return change(true) end
+        operands()
+        local equal = a == b
+        mt.__eq = function() return false end
+        mt.__lt = function() return change(true) end
+        mt.__le = mt.__lt
+        operands()
+        local less = a < b
+        operands()
+        local most = a <= b
+        return equal, less, most, a, b",
+        &["true", "true", "true", "2", "1"],
+    );
+}
+
+#[test]
 fn nested_elements_order_with_their_metamethods_at_every_level() {
     // Each level finds its first pair that isn't equal by `==`, so `__eq` runs once more at each
     // level down, and only the innermost pair calls `__lt` or `__le`, as Python's lists call them.
@@ -1313,6 +1344,26 @@ fn the_heap_removes_and_clears_a_set_s_members() {
             .expect("an add");
     }
     heap.set_clear(handle).expect("a clear");
+    assert_eq!(heap.set_len(handle), Ok(0));
+    assert_eq!(heap.bytes(), 104);
+    heap.release(set).expect("a release");
+    assert_eq!(heap.bytes(), 0);
+}
+
+#[test]
+fn a_cleared_set_lets_go_of_every_member_although_one_is_gone() {
+    let mut heap = Heap::with_seed(0);
+    let strings = [b"a", b"b", b"c"].map(|text| heap.create_string(text).expect("a string"));
+    let (set, handle) = new_set(&mut heap, &strings);
+    for string in strings {
+        heap.release(string).expect("a release");
+    }
+    // Only the set holds the strings now, and the second one loses that reference too.
+    heap.release(strings[1]).expect("a release");
+    let Value::String(gone) = strings[1] else {
+        panic!("{:?} isn't a string", strings[1]);
+    };
+    assert_eq!(heap.set_clear(handle), Err(Error::StaleHandle(gone)));
     assert_eq!(heap.set_len(handle), Ok(0));
     assert_eq!(heap.bytes(), 104);
     heap.release(set).expect("a release");

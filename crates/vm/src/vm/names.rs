@@ -103,7 +103,7 @@ impl Name {
                 .and_then(|proto| proto.debug.running_name.as_ref())
                 .map(|name| name.as_bytes()),
             Place::Constant(handle, index) => proto(handle)
-                .and_then(|proto| proto.constants.get(index))
+                .and_then(|proto| proto.body.constants.get(index))
                 .and_then(|&constant| heap.bytes_of(constant)),
             Place::Own(name) => Some(name),
         };
@@ -133,7 +133,8 @@ impl<'a> Code<'a> {
     /// Returns the instruction at `pc`, or `None` past the code or for a word that decodes to none.
     pub(super) fn at(&self, pc: usize) -> Option<Instruction> {
         self.proto
-            .code
+            .body
+            .words
             .get(pc)
             .and_then(|&word| Instruction::decode(word).ok())
     }
@@ -160,6 +161,7 @@ impl<'a> Code<'a> {
     /// Returns the constant `index` as a name when it is a string, as PUC-Rio's `kname` does.
     fn constant(&self, index: usize) -> Option<Name> {
         self.proto
+            .body
             .constants
             .get(index)
             .filter(|constant| matches!(constant, Value::String(_)))

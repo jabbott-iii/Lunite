@@ -14,6 +14,7 @@ use std::hash::{BuildHasherDefault, DefaultHasher};
 use std::mem;
 
 use crate::arena::Arena;
+use crate::error::keep_first;
 use crate::hash::Stream;
 use crate::meter::{self, Meter};
 use crate::number;
@@ -1010,10 +1011,11 @@ impl Heap {
     fn new_set(&mut self, capacity: usize) -> Result<Handle, Error> {
         Sizes::new(0, capacity).and_then(|sizes| {
             self.with_room(|heap| {
+                let mut members = Table::default();
                 heap.sets
                     .admit(sizes.charge(), &heap.meter)
-                    .and_then(|()| Table::new(sizes))
-                    .and_then(|members| heap.sets.insert(members, &mut heap.meter))
+                    .and_then(|()| members.allocate(sizes))
+                    .and_then(|()| heap.sets.insert(mem::take(&mut members), &mut heap.meter))
                     .inspect(|_| heap.meter.charge(sizes.charge()))
             })
         })
@@ -1228,19 +1230,12 @@ impl Heap {
     /// Returns [`Error::StaleHandle`] when `set` names no live set, or a member refers to no live
     /// object; every other member is still released.
     pub fn set_clear(&mut self, set: Handle) -> Result<(), Error> {
-        Sizes::new(0, 0)
-            .and_then(Table::new)
-            .and_then(|empty| {
-                self.sets
-                    .get_mut(set)
-                    .map(|members| mem::replace(members, empty))
-            })
-            .and_then(|old| {
-                self.meter.refund(old.parts_charge());
-                old.into_references()
-                    .map(|member| self.release(member))
-                    .fold(Ok(()), Result::and)
-            })
+        self.sets.get_mut(set).map(mem::take).and_then(|old| {
+            self.meter.refund(old.parts_charge());
+            let mut released = Ok(());
+            old.visit_references(|member| keep_first(&mut released, self.release(member)));
+            released
+        })
     }
 
     /// Returns whether every member of the set `a` is a member of `b`, as Python's `issubset`

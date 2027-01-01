@@ -23,7 +23,7 @@ use std::num::NonZeroU32;
 
 use crate::arena::{IDENTIFIED, Left};
 use crate::collection::Sequence;
-use crate::error::unless_refused;
+use crate::error::{keep_first, unless_refused};
 use crate::function::{Cell, Closure, Native};
 use crate::meta::Marked;
 use crate::meter;
@@ -145,14 +145,14 @@ impl Collectable {
     /// and generation, by which the collector sorts the objects it frees.
     const fn order(self) -> (u8, u32, u32) {
         let (_, arena, handle) = self.kind();
-        (arena, handle.index, handle.generation)
+        (arena, handle.index(), handle.generation())
     }
 }
 
 impl fmt::Display for Collectable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let (name, _, handle) = self.kind();
-        write!(f, "{name} {}.{}", handle.index, handle.generation)
+        write!(f, "{name} {}.{}", handle.index(), handle.generation())
     }
 }
 
@@ -247,6 +247,10 @@ pub(crate) struct Collector {
     allocated: u64,
     /// The bytes in use then.
     in_use: u64,
+    /// The meter's total of charges past which the schedule by allocation count calls for a
+    /// collection, as [`Collector::schedule`] works it out, so that the check after each
+    /// instruction is one comparison.
+    due_after: u64,
     /// The number of instructions the interpreter has run.
     pub(crate) instructions: u64,
     /// The collection log, when the host asked for one.
@@ -271,11 +275,26 @@ impl Collector {
             params: PARAMS,
             allocated: 0,
             in_use: 0,
+            due_after: 0,
             instructions: 0,
             log: None,
             cleared: 0,
             overflowed: false,
         }
+    }
+
+    /// Works out when the next collection is due, after a change to anything that decides it: once
+    /// the bytes allocated since the last one pass `pause` percent of the bytes in use after it, or
+    /// never while automatic collections are off.
+    const fn schedule(&mut self) {
+        let [a, b, c, d] = self.params[CollectorParam::Pause as usize].to_le_bytes();
+        let pause = u64::from_le_bytes([a, b, c, d, 0, 0, 0, 0]);
+        self.due_after = if self.automatic {
+            let allowed = self.in_use.saturating_mul(pause) / 100;
+            self.allocated.saturating_add(allowed)
+        } else {
+            u64::MAX
+        };
     }
 }
 
@@ -456,6 +475,23 @@ fn room_for_one<T>(list: &mut Vec<T>, keep: impl FnMut(&T) -> bool) -> usize {
     }
 }
 
+/// Calls `visit` with each object that `table`, a table or a set, refers to, as [`Heap::follow`]
+/// does, until a call fails, and returns its error.
+fn follow_entries(
+    table: &Table,
+    mut visit: impl FnMut(Collectable) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let mut followed = Ok(());
+    table.visit_edges(|value| {
+        if followed.is_ok()
+            && let Some(child) = Collectable::of(value)
+        {
+            keep_first(&mut followed, visit(child));
+        }
+    });
+    followed
+}
+
 impl Heap {
     /// Runs one loop collection, unless a finalizer is running, as PUC-Rio Lua 5.5.1 runs none
     /// inside a finalizer. Returns whether it ran.
@@ -586,12 +622,9 @@ impl Heap {
     /// Returns whether the schedule by allocation count calls for a collection: automatic
     /// collections are on, no finalizer runs, and the bytes allocated since the last collection
     /// pass `pause` percent of the bytes in use after it.
-    fn collection_due(&self) -> bool {
-        let collector = &self.collector;
-        let pause = u64::from(collector.params[CollectorParam::Pause as usize]);
-        collector.automatic
-            && !self.finalizing
-            && self.allocated_since() > collector.in_use.saturating_mul(pause) / 100
+    #[inline]
+    const fn collection_due(&self) -> bool {
+        self.meter.allocated() > self.collector.due_after && !self.finalizing
     }
 
     /// Starts the schedule by allocation count from the bytes in use now, as if a collection had
@@ -599,6 +632,7 @@ impl Heap {
     pub(crate) const fn restart_schedule(&mut self) {
         self.collector.allocated = self.meter.allocated();
         self.collector.in_use = self.meter.bytes();
+        self.collector.schedule();
     }
 
     /// Turns the collections that the schedule by allocation count runs on or off, as
@@ -606,6 +640,7 @@ impl Heap {
     /// run while they are off.
     pub const fn set_automatic(&mut self, on: bool) {
         self.collector.automatic = on;
+        self.collector.schedule();
     }
 
     /// Returns whether the schedule by allocation count runs collections, as
@@ -640,7 +675,9 @@ impl Heap {
     /// `collectgarbage("param", name, value)` does. [`CollectorParam::Pause`] sets the percent
     /// that the schedule by allocation count uses from its next check on.
     pub const fn set_collector_param(&mut self, param: CollectorParam, value: u32) -> u32 {
-        mem::replace(&mut self.collector.params[param as usize], value)
+        let before = mem::replace(&mut self.collector.params[param as usize], value);
+        self.collector.schedule();
+        before
     }
 
     /// Starts the collection log anew: from now on, each collection adds a [`Collection`] to the
@@ -670,8 +707,26 @@ impl Heap {
     /// next collection looks at every object instead of the candidates. Until then no more are
     /// recorded, since each would go through the whole list for room that it doesn't have.
     fn record(&mut self, object: Collectable) -> Result<(), Error> {
-        if self.collector.overflowed {
+        if !self.has_room_for_candidate() && !self.make_room_for_candidate() {
             return Ok(());
+        }
+        self.set_field(object, CANDIDATE)
+            .map(|()| self.collector.candidates.push(object))
+    }
+
+    /// Returns whether the list of candidates has room for one more.
+    #[inline]
+    const fn has_room_for_candidate(&self) -> bool {
+        let candidates = &self.collector.candidates;
+        candidates.len() < candidates.capacity()
+    }
+
+    /// Makes room in the full list of candidates for one more, and returns whether it has some. Once
+    /// the list can't grow, no more are recorded until the next collection, which takes the list.
+    #[inline(never)]
+    fn make_room_for_candidate(&mut self) -> bool {
+        if self.collector.overflowed {
+            return false;
         }
         let mut list = mem::take(&mut self.collector.candidates);
         let len = room_for_one(&mut list, |&candidate| {
@@ -684,16 +739,41 @@ impl Heap {
             CANDIDATE_CHARGE,
             &mut self.meter,
         );
-        let recorded = match room {
-            Ok(()) => self
-                .set_field(object, CANDIDATE)
-                .map(|()| list.push(object)),
-            Err(_) => {
-                self.collector.overflowed = true;
-                Ok(())
-            }
-        };
         self.collector.candidates = list;
+        self.collector.overflowed = room.is_err();
+        room.is_ok()
+    }
+
+    /// Drops a counted reference to the object `value` names, as [`Arenas::release`] does, when all
+    /// that is left to do then is to record the object as a candidate, in a list that has room.
+    /// Returns whether it did. [`Heap::shed`] does it for an object that needs no record.
+    ///
+    /// [`Arenas::release`]: crate::Arenas::release
+    #[inline(never)]
+    pub(crate) fn shed_to_candidate(&mut self, value: Value) -> bool {
+        if !self.has_room_for_candidate() {
+            return false;
+        }
+        let recorded = match value {
+            Value::Nil
+            | Value::Boolean(_)
+            | Value::Integer(_)
+            | Value::Float(_)
+            | Value::String(_)
+            | Value::Unassigned => false,
+            Value::Table(handle) => self.tables.shed_marked(handle, CANDIDATE),
+            Value::List(handle) | Value::Tuple(handle) => {
+                self.sequences.shed_marked(handle, CANDIDATE)
+            }
+            Value::Set(handle) => self.sets.shed_marked(handle, CANDIDATE),
+            Value::Function(handle) => self.closures.shed_marked(handle, CANDIDATE),
+            Value::Native(handle) => self.natives.shed_marked(handle, CANDIDATE),
+            Value::Userdata(handle) => self.userdata.shed_marked(handle, CANDIDATE),
+            Value::Thread(handle) => self.threads.shed_marked(handle, CANDIDATE),
+        };
+        if recorded && let Some(object) = Collectable::of(value) {
+            self.collector.candidates.push(object);
+        }
         recorded
     }
 
@@ -1028,7 +1108,7 @@ impl Heap {
             })
         };
         gather(entries(), entries().count()).map(|mut entries| {
-            entries.sort_unstable_by_key(|entry| (entry.key.order(), entry.table.index));
+            entries.sort_unstable_by_key(|entry| (entry.key.order(), entry.table.index()));
             entries
         })
     }
@@ -1086,24 +1166,23 @@ impl Heap {
         let Some(field) = self.slot_field(object) else {
             return Ok(());
         };
-        let marker = match Marker::of_field(field) {
-            Some(marker) => Ok(marker),
-            None => self.enter(object, field == CANDIDATE, entries),
+        let Some(marker) = Marker::of_field(field) else {
+            return self.enter(object, by, field == CANDIDATE, entries);
         };
-        marker.map(|marker| {
-            let entry = &mut entries[marker.position()];
-            entry.trial = entry.trial.saturating_sub(by);
-        })
+        let entry = &mut entries[marker.position()];
+        entry.trial = entry.trial.saturating_sub(by);
+        Ok(())
     }
 
     /// Adds an entry for the live object `object`, which was a candidate if `candidate` says so, to
-    /// `entries`, and names it in the object's collector field.
+    /// `entries`, with its count less `by`, and names it in the object's collector field.
     fn enter(
         &self,
         object: Collectable,
+        by: u32,
         candidate: bool,
         entries: &mut Vec<Entry>,
-    ) -> Result<Marker, Error> {
+    ) -> Result<(), Error> {
         Marker::at(entries.len())
             .ok_or(Error::OutOfMemory)
             .and_then(|marker| {
@@ -1111,7 +1190,7 @@ impl Heap {
                     .and_then(|count| {
                         let entry = Entry {
                             object,
-                            trial: count,
+                            trial: count.saturating_sub(by),
                             next: None,
                             state: State::Visited,
                             candidate,
@@ -1119,7 +1198,6 @@ impl Heap {
                         push(entries, entry, || self.collectables_len())
                     })
                     .and_then(|()| self.set_field(object, marker.0.get()))
-                    .map(|()| marker)
             })
     }
 
@@ -1134,28 +1212,45 @@ impl Heap {
         } = analysis;
         let mut done = Ok(());
         let mut position = 0;
-        while let (Ok(()), Some(&Entry { object, .. })) = (&done, entries.get(position)) {
+        while done.is_ok()
+            && let Some(&Entry { object, .. }) = entries.get(position)
+        {
             self.count_look(object);
-            let followed = |object, before| {
-                self.entry_of(object)
-                    .is_some_and(|marker| marker.position() < before)
-            };
-            done = self
-                .follow(object, |child| self.visit(child, 1, entries))
-                .and_then(|()| {
-                    self.ephemeral(object)
-                        .filter(|&(key, _)| !followed(key, position))
-                        .try_for_each(|(_, value)| self.visit(value, 1, entries))
-                })
-                .and_then(|()| {
-                    // A table that is a key of its own was just followed as the table.
-                    with_key(ephemerons, object)
-                        .filter(|entry| !followed(Collectable::Table(entry.table), position + 1))
-                        .try_for_each(|entry| self.visit(entry.value, 1, entries))
-                });
+            let followed = self.follow(object, |child| self.visit(child, 1, entries));
+            keep_first(&mut done, followed);
+            // Without an entry here, no object of the heap is an ephemeron table with one.
+            if !ephemerons.is_empty() {
+                done =
+                    done.and_then(|()| self.subtract_values(object, position, entries, ephemerons));
+            }
             position += 1;
         }
         done
+    }
+
+    /// Takes one from the trial count of each value that `object`, whose entry is at `position`,
+    /// refers to as the table or as the key of one of the `ephemerons`, for [`Heap::subtract`],
+    /// unless the other of the two was followed first.
+    fn subtract_values(
+        &self,
+        object: Collectable,
+        position: usize,
+        entries: &mut Vec<Entry>,
+        ephemerons: &[Ephemeron],
+    ) -> Result<(), Error> {
+        let followed = |object, before| {
+            self.entry_of(object)
+                .is_some_and(|marker| marker.position() < before)
+        };
+        self.ephemeral(object)
+            .filter(|&(key, _)| !followed(key, position))
+            .try_for_each(|(_, value)| self.visit(value, 1, entries))
+            .and_then(|()| {
+                // A table that is a key of its own was just followed as the table.
+                with_key(ephemerons, object)
+                    .filter(|entry| !followed(Collectable::Table(entry.table), position + 1))
+                    .try_for_each(|entry| self.visit(entry.value, 1, entries))
+            })
     }
 
     /// Marks as survivors the visited objects whose trial count is still above 0, which something
@@ -1198,10 +1293,15 @@ impl Heap {
         let mut done = Ok(());
         walk.reach(start);
         while let Some(object) = walk.next() {
-            done = done.and(self.follow(object, |child| {
+            let followed = self.follow(object, |child| {
                 walk.reach(self.entry_of(child));
                 Ok(())
-            }));
+            });
+            keep_first(&mut done, followed);
+            // Without an entry here, no object of the heap is an ephemeron table with one.
+            if analysis.ephemerons.is_empty() {
+                continue;
+            }
             for (key, value) in self.ephemeral(object) {
                 if is_alive(key, &walk) {
                     walk.reach(self.entry_of(value));
@@ -1217,24 +1317,23 @@ impl Heap {
     }
 
     /// Calls `visit` with each object that `object` refers to with a counted reference, and that
-    /// can be in a loop: a table's metatable, keys, and values, as [`Table::edges`] gives them,
-    /// which leaves out an ephemeron table's values of object keys; a list's or a tuple's values; a
-    /// set's members; a Lua function's cells; a native function's upvalues; a closed cell's value,
-    /// or an open cell's coroutine; a userdata's metatable and user values; and a thread's stack
-    /// values, the values of its comparisons in progress, and its error. A running thread's parts
-    /// are the state's own, so its object refers to nothing. An error of `visit` ends the calls.
+    /// can be in a loop: a table's metatable, keys, and values, as [`Table::visit_edges`] gives
+    /// them, which leaves out an ephemeron table's values of object keys; a list's or a tuple's
+    /// values; a set's members; a Lua function's cells; a native function's upvalues; a closed
+    /// cell's value, or an open cell's coroutine; a userdata's metatable and user values; and a
+    /// thread's stack values, the values of its comparisons in progress, and its error. A running
+    /// thread's parts are the state's own, so its object refers to nothing. An error of `visit`
+    /// ends the calls.
     fn follow(
         &self,
         object: Collectable,
         visit: impl FnMut(Collectable) -> Result<(), Error>,
     ) -> Result<(), Error> {
         match object {
-            Collectable::Table(handle) => self.tables.get(handle).and_then(|table| {
-                table
-                    .edges()
-                    .filter_map(Collectable::of)
-                    .try_for_each(visit)
-            }),
+            Collectable::Table(handle) => self
+                .tables
+                .get(handle)
+                .and_then(|table| follow_entries(table, visit)),
             Collectable::List(handle) | Collectable::Tuple(handle) => {
                 self.sequences.get(handle).and_then(|sequence| {
                     sequence
@@ -1248,7 +1347,7 @@ impl Heap {
             Collectable::Set(handle) => self
                 .sets
                 .get(handle)
-                .and_then(|set| set.edges().filter_map(Collectable::of).try_for_each(visit)),
+                .and_then(|set| follow_entries(set, visit)),
             Collectable::Function(handle) => self.closures.get(handle).and_then(|closure| {
                 closure
                     .cells
@@ -1393,7 +1492,7 @@ impl Heap {
                     .and_then(|(table, identified)| {
                         self.forget(identified.then_some(object));
                         self.meter.refund(table.parts_charge());
-                        self.let_go_of_values(table.into_references())
+                        self.let_go_of_entries(&table)
                     })
             }
             Collectable::List(handle) | Collectable::Tuple(handle) => self
@@ -1410,7 +1509,7 @@ impl Heap {
                     .and_then(|(set, identified)| {
                         self.forget(identified.then_some(object));
                         self.meter.refund(set.parts_charge());
-                        self.let_go_of_values(set.into_references())
+                        self.let_go_of_entries(&set)
                     })
             }
             Collectable::Function(handle) => self
@@ -1478,11 +1577,27 @@ impl Heap {
     fn let_go_of_values(&mut self, values: impl Iterator<Item = Value>) -> Result<(), Error> {
         let mut released = Ok(());
         for value in values {
-            if !Collectable::of(value).is_some_and(|object| self.is_garbage(object)) {
-                released = released.and(self.decrement_value(value, false));
-            }
+            keep_first(&mut released, self.let_go_of_value(value));
         }
         released
+    }
+
+    /// Releases the counted references that `table`, a table or a set that the running collection
+    /// freed, held, as [`Heap::let_go_of_values`] does.
+    fn let_go_of_entries(&mut self, table: &Table) -> Result<(), Error> {
+        let mut released = Ok(());
+        table.visit_references(|value| keep_first(&mut released, self.let_go_of_value(value)));
+        released
+    }
+
+    /// Releases the counted reference `value`, unless the running collection frees the object it
+    /// names.
+    fn let_go_of_value(&mut self, value: Value) -> Result<(), Error> {
+        if Collectable::of(value).is_some_and(|object| self.is_garbage(object)) {
+            Ok(())
+        } else {
+            self.decrement_value(value, false)
+        }
     }
 
     /// Adds a collection that started with `before` bytes and freed `garbage` to the log, if it is
@@ -1564,6 +1679,8 @@ impl Heap {
 
 #[cfg(test)]
 mod tests {
+    use lunite_testkit::{Config, Source};
+
     use super::*;
 
     /// Returns a new table of `heap` that holds itself, so that only a collection frees it once its
@@ -1663,6 +1780,74 @@ mod tests {
         assert_eq!(heap.collector.candidates, [Collectable::Table(last)]);
     }
 
+    /// What decides when the schedule by allocation count calls for a collection.
+    #[derive(Clone, Copy, Debug)]
+    struct Schedule {
+        /// The bytes charged before the last collection ended, and those of them still in use then.
+        before: u64,
+        in_use: u64,
+        pause: u32,
+        automatic: bool,
+        finalizing: bool,
+        /// The changes that set the values above, in the order a test makes them, each a number.
+        changes: [u8; 3],
+    }
+
+    impl Schedule {
+        /// Returns a schedule that `source` chooses.
+        fn choose(source: &mut Source) -> Self {
+            let any = |source: &mut Source| {
+                let most = 1 << source.below(63);
+                source.below(most)
+            };
+            let before = any(source);
+            let pause = any(source) % (1 << 32);
+            Self {
+                before,
+                in_use: any(source).min(before),
+                pause: u32::try_from(pause).unwrap(),
+                automatic: source.below(8) > 0,
+                finalizing: source.below(8) == 0,
+                changes: [[0, 1, 2], [1, 2, 0], [2, 0, 1]]
+                    [usize::try_from(source.below(3)).unwrap()],
+            }
+        }
+
+        /// Returns a heap whose last collection has just ended, with this schedule.
+        fn heap(&self) -> Heap {
+            let mut heap = Heap::with_seed(0);
+            heap.meter.charge(self.before);
+            heap.meter.refund(self.before - self.in_use);
+            heap.finalizing = self.finalizing;
+            for change in self.changes {
+                match change {
+                    0 => heap.restart_schedule(),
+                    1 => heap.set_automatic(self.automatic),
+                    _ => drop(heap.set_collector_param(CollectorParam::Pause, self.pause)),
+                }
+            }
+            heap
+        }
+    }
+
+    #[test]
+    fn a_collection_is_due_once_the_bytes_since_the_last_pass_the_pause() {
+        Config::default()
+            .with_cases(2_000)
+            .assert(Schedule::choose, |schedule| {
+                let allowed = schedule.in_use.saturating_mul(u64::from(schedule.pause)) / 100;
+                let runs = schedule.automatic && !schedule.finalizing;
+                for since in [0, allowed.saturating_sub(1), allowed, allowed + 1, 1 << 62] {
+                    let mut heap = schedule.heap();
+                    assert!(!heap.collection_due());
+                    heap.meter.charge(since);
+                    let due = runs && since > allowed;
+                    assert_eq!(heap.collection_due(), due, "after {since} bytes");
+                }
+                true
+            });
+    }
+
     #[test]
     fn a_candidate_entry_takes_no_more_than_its_charge() {
         assert!(size_of::<Collectable>() as u64 <= CANDIDATE_CHARGE);
@@ -1671,10 +1856,7 @@ mod tests {
 
     #[test]
     fn an_object_prints_its_kind_slot_and_generation() {
-        let handle = Handle {
-            index: 3,
-            generation: 1,
-        };
+        let handle = Handle::new(3, 1);
         let texts = [
             Collectable::Table(handle),
             Collectable::List(handle),
@@ -1703,10 +1885,7 @@ mod tests {
 
     #[test]
     fn a_collection_prints_as_one_line() {
-        let handle = Handle {
-            index: 12,
-            generation: 0,
-        };
+        let handle = Handle::new(12, 0);
         let mut collection = Collection {
             instruction: 152,
             before: 9400,

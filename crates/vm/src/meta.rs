@@ -164,7 +164,7 @@ pub(crate) const SHARED_METATABLES: usize = 9;
 /// Returns the position of the metatable that `value`'s type shares, for a value that isn't a
 /// table or a userdata: `nil`, booleans, numbers, strings, functions, lists, tuples, sets, then
 /// threads. [`Value::Unassigned`] has none.
-const fn type_index(value: Value) -> Option<usize> {
+pub(crate) const fn type_index(value: Value) -> Option<usize> {
     match value {
         Value::Nil => Some(0),
         Value::Boolean(_) => Some(1),

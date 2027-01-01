@@ -4758,7 +4758,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
   - Verify: `cargo test --workspace --locked`;
     `cargo test --release -p lunite -p lunite-stdlib --locked`; the platform jobs of a CI run pass
 
-- [ ] **M6.7 — vm: find where the interpreter's time goes**
+- [x] **M6.7 — vm: find where the interpreter's time goes**
   - Note: 2026-12-25, ADR-0097 lists the five programs and their times. Checks after each
     instruction aren't the main cost: running the ones for hooks, collections, and finalizers once
     in 256 instructions saved about 5%, and link-time optimization saved nothing.
@@ -4780,6 +4780,92 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     `loop` 15.0%, `fib` 10.7%, and `sieve` 9.0%. The other two changed by less than 1%. What the
     loop calls must stay out of its frame, with `#[inline(never)]`, or 200 nested calls don't fit in
     1 MB of stack anymore (ADR-0110), and `crates/lunite/tests/nested_calls.rs` fails.
+  - Note: 2026-12-31, the owner chose the target for this task and M6.9: 2.5 times PUC-Rio's time,
+    by geometric mean over the 15 programs in `benches/lua/`. They took 6.9 times as long before the
+    first fix, and take 2.3 times as long now.
+  - Note: 2026-12-31, the share of each program's processor cycles that each function took before
+    the first fix, in percent, from `perf record -e cycles:u -F 4000`. A dash stands for less than
+    half a percent, and a function that took less than 4% of every program is one of the others.
+    Reading, counting, and checking each instruction took 66% of `loop` and 52% of `sieve`, mostly
+    in `Vm::execute` and `Vm::fetch`, and calls and returns 57% of `fib`.
+
+    | Function | `loop` | `fib` | `sieve` | `words` | `objects` |
+    | :- | -: | -: | -: | -: | -: |
+    | `Vm::execute` | 38 | 12 | 38 | 12 | 12 |
+    | `Vm::fetch` | 27 | 9 | 8 | 6 | 5 |
+    | `Stack::truncate` | — | 22 | — | 4 | 5 |
+    | `Vm::binary_op` for arithmetic | 11 | 7 | — | 3 | 1 |
+    | `Table::get` | — | — | 14 | 2 | 5 |
+    | `Heap::table_set` | — | — | 11 | 2 | 2 |
+    | `Heap::free_dying` | — | 1 | 3 | 2 | 7 |
+    | `Heap::with_room` in `Vm::enter` and `Vm::invoke` | — | 9 | — | 1 | 1 |
+    | `Vm::compare` | 6 | 3 | — | — | — |
+    | `Vm::leave` | — | 7 | — | — | 1 |
+    | `Vm::place_results` | — | 6 | — | 2 | 1 |
+    | `Part::find` | — | — | — | 3 | 4 |
+    | `Vm::store_loop` | — | — | 5 | 1 | — |
+    | `Vm::order` | 4 | 2 | — | — | — |
+    | `Table::set` | — | — | 4 | 1 | — |
+    | `Interned::probe` | — | — | — | 5 | — |
+    | `Vm::invoke` | — | 4 | — | 1 | 1 |
+    | All others | 12 | 19 | 16 | 55 | 54 |
+
+  - Note: 2027-01-01, the fixes, in the order of the next table's columns. ADR-0111 (a quick loop
+    beside the general code) describes the design behind most of them.
+
+    1. **Code at hand.** A running frame holds its function's code and constants, and no longer
+       finds them in the arena for each instruction. The kind of a value fills a whole 8-byte word,
+       and a handle is one word too, so the processor copies each in one step.
+    2. **The quick loop,** for instructions that only use registers and constants. The limit is
+       checked for all the code up to the end of a function at once.
+    3. Tables, lists, upvalues, and the lookup of a method's function, in the quick loop.
+    4. Calls and returns in the quick loop, and a register stack whose slots past its end always
+       hold `nil`.
+    5. Results of native functions without a check for each, one number that says when the next loop
+       collection is due, tables that are made where they stay, and one walk over a table's
+       references when it is freed.
+    6. Plain loops in place of chains of iterators, where strings are looked up and where the loop
+       collector follows references.
+    7. Native functions called straight from `Vm::execute`.
+    8. New tables, tail calls, and the steps of `for` loops, in the quick loop.
+
+  - Note: 2027-01-01, each program's time after each fix, as a multiple of PUC-Rio's: the least
+    processor cycles of five runs (`perf stat -e cycles:u`), with hash seed 1, on the development
+    machine, an Intel Core i7-11800H with Linux. The second column gives PUC-Rio's own time.
+
+    | Program | PUC-Rio | Before | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 |
+    | :- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+    | `loop` | 62 ms | 9.06 | 8.93 | 1.23 | 1.47 | 1.45 | 1.45 | 1.30 | 1.39 | 1.29 |
+    | `fib` | 51 ms | 13.38 | 13.01 | 10.53 | 10.44 | 2.49 | 2.48 | 2.54 | 2.45 | 2.42 |
+    | `sieve` | 75 ms | 17.12 | 12.50 | 9.46 | 2.87 | 2.69 | 2.33 | 2.29 | 2.28 | 2.27 |
+    | `words` | 109 ms | 4.77 | 4.54 | 4.07 | 3.09 | 2.83 | 2.78 | 2.69 | 2.36 | 2.40 |
+    | `objects` | 192 ms | 10.15 | 8.68 | 9.69 | 6.80 | 5.10 | 4.45 | 4.32 | 4.28 | 3.52 |
+    | `closures` | 69 ms | 12.27 | 11.80 | 11.49 | 8.17 | 2.83 | 2.79 | 2.82 | 2.75 | 2.83 |
+    | `matrix` | 25 ms | 12.58 | 10.16 | 8.18 | 2.27 | 2.22 | 2.16 | 2.14 | 1.99 | 2.03 |
+    | `planets` | 83 ms | 12.31 | 11.53 | 9.21 | 3.07 | 2.58 | 2.48 | 2.44 | 2.39 | 2.05 |
+    | `trees` | 100 ms | 7.67 | 6.82 | 6.55 | 5.45 | 4.08 | 3.49 | 3.36 | 3.27 | 2.32 |
+    | `sort` | 268 ms | 1.84 | 1.57 | 1.57 | 1.38 | 1.32 | 1.13 | 1.11 | 1.08 | 0.98 |
+    | `rows` | 173 ms | 3.44 | 3.33 | 3.30 | 3.03 | 2.97 | 2.92 | 2.82 | 2.79 | 2.84 |
+    | `logs` | 193 ms | 3.44 | 3.37 | 2.96 | 2.80 | 2.41 | 2.39 | 2.32 | 2.21 | 2.25 |
+    | `files` | 122 ms | 6.00 | 5.22 | 5.06 | 5.33 | 4.19 | 4.01 | 3.93 | 3.66 | 3.32 |
+    | `errors` | 109 ms | 4.62 | 4.43 | 3.82 | 3.77 | 3.01 | 2.87 | 2.79 | 2.59 | 2.60 |
+    | `compile` | 57 ms | 4.07 | 4.05 | 4.13 | 4.04 | 4.03 | 4.03 | 3.97 | 3.98 | 3.97 |
+    | Geometric mean of the first five | | 10.01 | 8.94 | 5.46 | 3.92 | 2.69 | 2.53 | 2.45 | 2.39 | 2.27 |
+    | Geometric mean of all 15 | | 6.87 | 6.26 | 5.03 | 3.65 | 2.77 | 2.63 | 2.57 | 2.48 | 2.34 |
+
+  - Note: 2027-01-01, the agent also timed the 271 scripts with which M6.4 looked for work that no
+    limit counted, most of them a loop of one kind of operation. They take 30% fewer processor
+    cycles than before the first fix, by geometric mean. 222 of them take at least 3% fewer, and
+    seven over 3% more: six of these take 4% to 6% more, most of which make closures or tuples, and
+    one, which declares 190 local variables at once, 26% more. The quick loop leaves those
+    instructions to the general code.
+  - Note: 2027-01-01, no fix changed what a script does or counts. The agent ran 600,000 generated
+    scripts on the code before the first fix and after the last, each in five ways: under three sets
+    of limits, as a task that pauses after every 100 to 160 instructions, and with the loop
+    collector's pause at 0, so that it runs as often as it can. It compared their output, errors,
+    tracebacks, instructions, work units, and bytes. It also ran more than 1.6 million generated
+    programs of bytecode in the quick loop and in the general code. This found one fault, in the
+    quick step of a `for` loop, which has a test now.
   - Depends: M3.21
   - Do:
     - Profile each of the five programs, and record the functions that take the most time. Show the
@@ -4835,6 +4921,18 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     cost the most: 418 ns from the host to a script's function, against 34 ns in PUC-Rio and 47 ns in
     Python, and 436 ns from a script to a function of the host's, against 18 ns and 14 ns. A state
     costs 53 µs and 48 KB, against 22 µs and 24 KB in PUC-Rio.
+  - Note (from M6.7): 2027-01-01, the interpreter is faster now, so the rate in the note from M3.22
+    is out of date. The same loop of 80 million instructions takes 0.17 s on the development
+    machine, about 473 million instructions a second, so the default limit of 1,000,000,000 is about
+    2.1 s of one call there. A hook that never runs, as `debug.sethook(function() end, '', 1 << 62)`
+    sets it, makes the general code run every instruction (ADR-0111: a quick loop beside the general
+    code), so a benchmark can time both ways to run one.
+  - Note (from M6.7): 2027-01-01, `benches/compare.py` timed the seven languages again for the
+    website. Lunite took 2.4 times as long as PUC-Rio by geometric mean, 1.3 times as long as
+    Python, 1.1 times as long as Ruby, and 0.9 times as long as Perl. These are whole processes,
+    timed by the clock. M6.7's own table counts the processor cycles of a program's own code, and
+    gives 2.34 times PUC-Rio's. A call from the host to a script's function takes 354 ns now, and
+    one from a script to a function of the host's 246 ns. A state still costs 53 µs and 48 KB.
   - Depends: M3.21
   - Do:
     - Add benchmark scripts to `benches/lua/` for what its five programs don't measure, such as loop
@@ -4864,6 +4962,20 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     write the generic forms.
   - Note: 2026-12-26, M6.7 records the target time, as a multiple of PUC-Rio's, at which it and
     this task stop.
+  - Note (from M6.7): 2027-01-01, the owner's target is 2.5 times PUC-Rio's time, by geometric mean
+    over the 15 programs in `benches/lua/`. M6.7 reached 2.34 times without this task, so whether to
+    do it is the owner's choice. ADR-0031 would have the JIT read the specialized opcodes as its
+    record of types, and ADR-0102 (the JIT's records stay proposed) has the owner decide the JIT
+    once this task has measured the interpreter.
+  - Note (from M6.7): 2027-01-01, the code of a prototype is in `Body`, in
+    `crates/vm/src/function.rs`. A running frame shares it through an `Rc`, and the quick loop reads
+    its words as a slice. To rewrite an opcode in place, the words have to be `Cell<u32>`, or
+    something like it.
+  - Note (from M6.7): 2027-01-01, what the quick loop still leaves to the general code most often,
+    counted in the 15 programs: the parts of f-strings (800,000 times in `rows`, 750,000 in `logs`),
+    `+` of two strings (500,000 in `words`), the steps of a `for` loop over a native iterator
+    (400,000 in `files`), `/` of two integers (200,000 in `rows`), and `#` of a list (180,000 in
+    `planets`).
   - Depends: M6.7, M6.8
   - Do:
     - Build specialized forms of the instructions M6.8's benchmarks spend the most time in, with the
@@ -5206,6 +5318,9 @@ On 2026-12-26 the owner approved a new order, in three parts:
     generated programs the test reads with that in mind.
   - Note: 2026-12-26, this task now waits for M8.6, the owner's choice, so that the parser reads
     type annotations from the start.
+  - Note (from M6.7): 2027-01-01, the interpreter is faster now, so the rate in the note from M3.22
+    is out of date: a test build runs a plain loop at about 50 million instructions a second on the
+    development machine.
   - Depends: M7.5, M8.6
   - Do:
     - Write a lexer and a parser of the dense syntax in Lunite, in `tests/programs/parser/`, as
@@ -6223,6 +6338,9 @@ scripts (ADR-0102).
     interpreter returns from `Vm::execute` to `Vm::run_loop` before a native function runs, so that
     no large frame waits on the stack. The frame of compiled code must be gone by then too, or be
     small.
+  - Note (from M6.7): 2027-01-01, `Vm::execute` now has a small frame and calls native functions
+    itself. The functions that run the instructions, `Vm::run_quickly` and `Vm::step`, have the
+    large frames, and have returned by then.
   - Depends: M17.4
   - Do:
     - Compile calls, returns, varargs, and tail calls, and enter hot loops through on-stack

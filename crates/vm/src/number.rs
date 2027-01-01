@@ -521,10 +521,7 @@ mod tests {
 
     use crate::Handle;
 
-    const HANDLE: Handle = Handle {
-        index: 0,
-        generation: 0,
-    };
+    const HANDLE: Handle = Handle::new(0, 0);
 
     fn int(value: i64) -> Value {
         Value::Integer(value)

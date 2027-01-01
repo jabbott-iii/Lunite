@@ -139,8 +139,10 @@ limit, with `Heap::reserve`, `NativeCall::holding`, and their like, with which a
 does the same, and an error wherever the system refuses memory whose size a script decides, after a
 loop collection and a second try, and `Heap::spend_units` and `NativeCall::spend_units`, which count
 whole, on every target, a number of units that a script chooses (M6.5), and a loop, `Vm::run_loop`,
-whose instructions run in `Vm::execute`, a function that returns before a native function runs, so
-that its large frame doesn't wait on the stack (M6.6); `lunite-stdlib`, which holds
+none of whose large frames waits on the stack while a native function runs (M6.6), and two ways to
+run an instruction, the general code, with every check around it, and a quick loop,
+`Vm::run_quickly`, which finishes most of the usual instructions without those checks and gives the
+same results, errors, counts, and loop collections (M6.7); `lunite-stdlib`, which holds
 the base library: every base function of Lua 5.5 but `dofile`
 and `loadfile`, which M3.16 built with `io`, with PUC-Rio's results and argument errors, `select`
 and `ipairs` counting from 0, and no argument converted between strings and numbers (M2.17), and
@@ -375,7 +377,7 @@ tables of how often each was right and what it cost. M6.3 ran it in both syntaxe
 in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs also
 show it in LuaJIT, JavaScript, Ruby, and Perl. M6.6, which makes 200 nested calls fit in
 the stack that the documents promise, is built, and its box waits for a CI run on every target. The
-next task is M6.7, which finds where the interpreter's time goes.
+next task is M6.8, which builds the benchmark runner.
 
 ## Read before working
 

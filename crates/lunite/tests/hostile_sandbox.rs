@@ -834,8 +834,8 @@ fn values(limits: Limits) -> (Option<u64>, Option<u64>, u32) {
 /// A chunk that counts 999,948,288 work units, a little under a default state's instruction limit,
 /// before the code after it runs: `string.rep` counts a unit for each byte it makes, and makes
 /// them as copies of a 64 KB piece, which takes about 0.7 s in a test build. A test build runs
-/// about 2.7 million instructions a second on x86-64 Linux, so `while true do end` alone would
-/// take about 6 minutes to reach 1,000,000,000 (ADR-0075).
+/// about 50 million instructions a second on x86-64 Linux, so `while true do end` alone would take
+/// about 20 s to reach 1,000,000,000 (ADR-0075).
 const MOST_OF_THE_BUDGET: &str = "local piece = string.rep('x', 1 << 16)\n\
                                   for _ = 0, 59 do local _ = string.rep(piece, 1 << 8) end\n\
                                   local _ = string.rep(piece, 153)\n";

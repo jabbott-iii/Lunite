@@ -357,7 +357,11 @@ impl NativeCall<'_> {
     /// [`Error::MemoryLimit`] when its growth would pass the memory limit, and
     /// [`Error::OutOfMemory`] when the system refuses it. The call releases `value` then.
     pub fn push(&mut self, value: Value) -> Result<(), Error> {
-        let settled = self.settle();
+        let settled = if self.failed.is_some() {
+            self.settle()
+        } else {
+            Ok(())
+        };
         let pushed = self.vm.stack.push(value, &mut self.vm.heap);
         settled.and(pushed)
     }

@@ -4,7 +4,7 @@
 //! a precompiled chunk before it runs.
 
 use lunite_bytecode::{Constant, I24, Instruction, Prototype, U24, UpvalueDesc};
-use lunite_vm::{Arenas, Error, Value, Vm};
+use lunite_vm::{Arenas, Error, Limits, Value, Vm};
 
 /// Returns a prototype with `code`, `constants`, and a frame of `registers` registers.
 fn prototype(code: &[Instruction], constants: Vec<Constant>, registers: u8) -> Prototype {
@@ -20,10 +20,18 @@ fn prototype(code: &[Instruction], constants: Vec<Constant>, registers: u8) -> P
 
 /// Loads `prototype` in a new state, calls it, and returns its results, or the kind of the error it
 /// raised, without the position the interpreter adds (ADR-0051).
+///
+/// It calls the function twice, which has to give the same. A new state's first loop collection is
+/// due at once, so the general code runs the first instruction of the first call. The collection
+/// between the calls leaves that of the second to the quick loop.
 fn run(prototype: Prototype) -> Result<Vec<Value>, Error> {
     let mut vm = Vm::with_seed(0).expect("a state");
     let function = vm.load(prototype).expect("the prototype loads");
-    vm.call(function, &[]).map_err(|error| error.kind().clone())
+    let call = |vm: &mut Vm| vm.call(function, &[]).map_err(|error| error.kind().clone());
+    let first = call(&mut vm);
+    vm.collect().expect("a collection");
+    assert_eq!(call(&mut vm), first);
+    first
 }
 
 #[test]
@@ -212,6 +220,55 @@ fn a_numeric_loop_whose_state_was_overwritten_is_invalid() {
         run(prototype(&code, Vec::new(), 3)),
         Err(Error::InvalidCode)
     );
+}
+
+#[test]
+fn a_numeric_loop_whose_registers_are_past_the_frame_has_no_numbers_to_start_from() {
+    let code = [
+        Instruction::ForPrep { base: 5, skip: 0 },
+        Instruction::ForLoop { base: 5, back: 1 },
+        Instruction::Return0,
+    ];
+    assert_eq!(
+        run(prototype(&code, Vec::new(), 1)),
+        Err(Error::ForNotNumber {
+            what: "limit",
+            got: "nil"
+        })
+    );
+}
+
+#[test]
+fn a_loop_over_a_list_whose_position_was_overwritten_ends_below_0() {
+    // The compiler gives no name to the register of the position, so a script can't write it.
+    let code = [
+        Instruction::NewList {
+            dst: 0,
+            capacity: 1,
+        },
+        Instruction::LoadI { dst: 1, value: 7 },
+        Instruction::Append { list: 0, count: 1 },
+        Instruction::LoadNil { first: 1, count: 3 },
+        Instruction::TForPrep { base: 0, skip: 2 },
+        Instruction::AddI {
+            dst: 4,
+            lhs: 3,
+            value: 1,
+        },
+        Instruction::LoadI { dst: 1, value: -1 },
+        Instruction::TForCall {
+            base: 0,
+            results: 1,
+        },
+        Instruction::TForLoop { base: 0, back: 4 },
+        Instruction::Return1 { src: 4 },
+    ];
+    let mut vm = Vm::with_seed(0).expect("a state");
+    let function = vm
+        .load(prototype(&code, Vec::new(), 5))
+        .expect("the prototype loads");
+    vm.heap_mut().set_limits(Limits::none().instructions(100));
+    assert_eq!(vm.call(function, &[]), Ok(vec![Value::Integer(8)]));
 }
 
 #[test]
@@ -504,4 +561,124 @@ fn a_tuple_of_a_list_another_register_holds_copies_its_values() {
     for value in results {
         heap.release(value).expect("a release");
     }
+}
+
+#[test]
+fn a_test_that_no_jump_follows_runs_or_skips_the_instruction_after_it() {
+    for (jump_if, expected) in [(true, 5), (false, 1)] {
+        let code = [
+            Instruction::LoadI { dst: 0, value: 1 },
+            Instruction::LtI {
+                lhs: 0,
+                value: 2,
+                jump_if,
+            },
+            Instruction::LoadI { dst: 0, value: 5 },
+            Instruction::Return1 { src: 0 },
+        ];
+        assert_eq!(
+            run(prototype(&code, Vec::new(), 1)),
+            Ok(vec![Value::Integer(expected)])
+        );
+    }
+}
+
+#[test]
+fn a_method_whose_name_is_not_a_string_is_the_element_of_that_key() {
+    let code = [
+        Instruction::NewTable {
+            dst: 0,
+            array: 0,
+            hash: 0,
+        },
+        Instruction::LoadI { dst: 2, value: 9 },
+        Instruction::SetI {
+            table: 0,
+            index: 3,
+            src: 2,
+        },
+        Instruction::Method {
+            dst: 1,
+            object: 0,
+            key: 0,
+        },
+        Instruction::Return1 { src: 1 },
+    ];
+    assert_eq!(
+        run(prototype(&code, vec![Constant::Integer(3)], 3)),
+        Ok(vec![Value::Integer(9)])
+    );
+}
+
+#[test]
+fn a_call_in_a_register_past_the_frame_gives_its_result_there() {
+    // `VARARG` puts two arguments past the function's only register.
+    let code = [
+        Instruction::Vararg { dst: 0, results: 0 },
+        Instruction::Call {
+            func: 2,
+            args: 1,
+            results: 2,
+        },
+        Instruction::Move { dst: 0, src: 2 },
+        Instruction::Return1 { src: 0 },
+    ];
+    let mut main = prototype(&code, Vec::new(), 1);
+    main.is_vararg = true;
+    let seven = [
+        Instruction::LoadI { dst: 0, value: 7 },
+        Instruction::Return1 { src: 0 },
+    ];
+    let mut vm = Vm::with_seed(0).expect("a state");
+    let main = vm.load(main).expect("the prototype loads");
+    let lua = vm
+        .load(prototype(&seven, Vec::new(), 1))
+        .expect("the prototype loads");
+    let native = vm
+        .heap_mut()
+        .create_native(|call| call.push(Value::Integer(7)))
+        .expect("a native function");
+    // The general code runs the first instructions of a state's first call.
+    for callee in [lua, lua, native] {
+        let arguments = [Value::Nil, Value::Nil, callee];
+        assert_eq!(vm.call(main, &arguments), Ok(vec![Value::Integer(7)]));
+    }
+}
+
+#[test]
+fn an_upvalue_of_a_register_that_a_call_took_over_is_the_register_of_the_callee() {
+    // The compiler keeps a local that a function captured below the registers of every call.
+    let mut child = prototype(
+        &[
+            Instruction::LoadI { dst: 1, value: 7 },
+            Instruction::GetUpval { dst: 0, upvalue: 0 },
+            Instruction::LoadI { dst: 2, value: 8 },
+            Instruction::SetUpval { src: 2, upvalue: 0 },
+            Instruction::Return {
+                first: 0,
+                values: 3,
+            },
+        ],
+        Vec::new(),
+        3,
+    );
+    child.upvalues = vec![UpvalueDesc::Register(2)];
+    let mut main = prototype(
+        &[
+            Instruction::Closure { dst: 0, child: 0 },
+            Instruction::Call {
+                func: 0,
+                args: 1,
+                results: 3,
+            },
+            Instruction::Return {
+                first: 0,
+                values: 3,
+            },
+        ],
+        Vec::new(),
+        3,
+    );
+    main.children = vec![child];
+    assert_eq!(run(main), Ok(vec![Value::Integer(7), Value::Integer(8)]));
 }

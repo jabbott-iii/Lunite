@@ -683,12 +683,12 @@ fn runs_a_script_of_16_mb_and_refuses_one_a_byte_longer() {
 
 #[test]
 fn shows_each_line_as_the_script_prints_it() {
-    // The script prints a line, then counts for about 10 s in a debug build before it prints the
+    // The script prints a line, then counts for about 12 s in a debug build before it prints the
     // next. The first line arrives alone, while the script still counts, only if the binary writes
     // each line as `print` ends it, as `lua` does; output held until the end arrives all at once.
     let folder = script(
         "line-at-a-time",
-        "print('first')\nfor i = 0, 20000000 do end\nprint('last')\n",
+        "print('first')\nfor i = 0, 200000000 do end\nprint('last')\n",
     );
     let mut child = spawn(
         lunite(&folder, &[OsStr::new("run"), OsStr::new("script.lit")])

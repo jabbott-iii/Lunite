@@ -6906,7 +6906,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 
 ## ADR-0110 — Fit 200 nested calls in 1 MB of stack, with no large frame waiting while a native function runs
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0111 has `Vm::execute` call native functions
 - **Date:** 2026-12-31
 - **Context:**
   - Some native functions, the ones written in Rust, call a function of the script, as `table.sort`
@@ -6994,3 +6994,79 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     code or a third-party package.
 - **Revisit when:** the test of nested calls fails on a target or with a new release of the
   compiler, or M17's JIT adds frames of its own to each level.
+
+## ADR-0111 — Run the usual instructions in a quick loop beside the general code
+
+- **Status:** Accepted
+- **Date:** 2027-01-01
+- **Context:**
+  - Nobody knew why the interpreter was slow, so ADR-0097 asked for a profile first. On 2026-12-31
+    the agent made it, for M6.7. The 15 programs in `benches/lua/` took 6.9 times as long as their
+    Lua 5.5 twins on PUC-Rio Lua 5.5.1, by geometric mean. The five that ADR-0097 timed took 10
+    times as long.
+  - Much of the time went to work around each instruction, not to the instruction. Before each one,
+    the interpreter found the function's code in its arena again, counted the instruction against
+    the limit, and looked whether a hook is on. After each one, it looked whether a loop collection
+    or a finalizer has to run. All of that took 66% of the time in a loop that only adds, 52% in a
+    sieve of primes, and 17% to 21% in the three others.
+  - The checks have to stay exact. A limit stops a script at one instruction, always the same one,
+    and a task pauses at one. A loop collection runs at a point that the program fixes (ADR-0018:
+    a deterministic loop collector). But almost no instruction needs any of the checks: a limit is
+    reached at most once in a call, and few scripts have a hook.
+  - On 2026-12-31 the owner set a target for M6.7 and M6.9: 2.5 times PUC-Rio's time, by geometric
+    mean over the 15 programs.
+- **Decision** (the owner chose the target on 2026-12-31, and accepted the agent's proposal on
+  2027-01-01):
+  - **The VM has two ways to run an instruction.** The general code runs any instruction, with every
+    check around it, as before. A quick loop runs the usual ones, such as an addition of two
+    integers or a read of a table's field, without those checks.
+  - **The quick loop does all of an instruction, or none of it.** When a value asks for more, such
+    as a metamethod, an error, or a table that has to grow, the loop has changed nothing yet. It
+    stops, and the general code runs the instruction from its start.
+  - **Both ways give the same.** A script gets the same results, errors, and loop collections, and
+    takes the same instructions, work units, and bytes, whichever way runs it.
+  - **The quick loop checks the instruction limit only at calls, returns, and jumps, and before it
+    takes work units.** It makes sure there that everything up to the end of the function's code
+    fits in what is left. When that doesn't fit, the general code runs the instructions one at a
+    time, so a limit still stops a script at the same instruction.
+  - **A hook turns the quick loop off** for its thread, because a hook may ask to run before any
+    instruction.
+  - **A native function is called from `Vm::execute`.** ADR-0110 has `Vm::run_loop` call it, so that
+    `execute`'s frame, the largest, is gone by then. The largest frames are now those of the
+    functions that run the instructions. They have returned before the call, as `execute` had, and
+    `execute` keeps a small frame. What ADR-0110 promises stays: 200 nested calls fit in 1 MB of
+    stack, or 4 MB in a debug build.
+  - **Tests run each program both ways and compare.** One runs 600 generated programs of bytecode,
+    and compares everything in the state at each pause and at the end. Another runs 35 conformance
+    and extension scripts. A hook that never gets its turn makes the general code run everything.
+- **Consequences:**
+  - Good: the 15 programs take 2.3 times as long as on PUC-Rio instead of 6.9 times, by geometric
+    mean, on the development machine, an Intel Core i7-11800H with Linux. The note on M6.7 in the
+    [roadmap](roadmap.md) gives each program's time after each step.
+  - Good: the quick loop is safe Rust, with no `unsafe` code and nothing for one kind of processor.
+    So every target gets it, and iOS and the web need it most, because they never get a JIT.
+  - Bad: each usual instruction has two versions, and a change to one has to change the other. The
+    quick loop is about 1,560 lines of code, in `crates/vm/src/vm/quick.rs` and
+    `crates/vm/src/quick_paths.rs`. The tests that compare the two ways are there to catch a
+    version that was forgotten.
+  - Bad: a script with a hook, such as one that a debugger runs, doesn't get the quick loop. With a
+    hook that never runs, the 15 programs take 5.8 times as long as on PUC-Rio without one. Before
+    this change, they took 7.1 times as long.
+  - Bad: an instruction that the quick loop leaves to the general code gains nothing, because the
+    loop has to stop before it and start again after it. A loop that only makes closures or tuples
+    takes 4% to 6% more processor cycles than before.
+  - Bad: 200 nested calls take more stack than ADR-0110 measured, because one more function waits at
+    each level: up to 772 KB in a release build and 2,708 KB in a debug build, against 726 KB and
+    2,579 KB, on x86-64 Linux.
+- **Alternatives considered:**
+  - **One loop, with a quick way inside each instruction's code.** Each instruction would stay in
+    one place. But the loop would hold the variables of both ways in one large frame, and the
+    checks between two instructions would stay. The agent didn't build it.
+  - **Specialized instructions first (M6.9).** ADR-0031 rewrites an instruction into a form for the
+    kinds of values it sees. That saves looking at the kinds, but not the work around each
+    instruction, which took up to two thirds of the time. M6.9 can still add them to the quick loop.
+  - **`unsafe` code,** to leave out checks of bounds and handles. ADR-0011 keeps the heap in safe
+    Rust, so that a fault in it can never read freed memory, and the target is met without it.
+  - **The JIT sooner:** it does nothing for iOS and the web, as ADR-0097 says.
+- **Revisit when:** the two ways give different results in a program that isn't a test, or M6.9 or
+  M17's JIT changes how an instruction runs.

@@ -13,8 +13,9 @@ handles). It doesn't depend on the JIT: it defines a trait that a compiled tier 
 The interpreter is the reference for every JIT tier, and the tier that runs everything the JIT
 doesn't compile. Writing it in safe Rust means a bug in it can produce a wrong result or an
 internal error, but can't corrupt memory. The cost is bounds and generation checks that a C
-interpreter wouldn't make. The interpreter keeps them cheap by checking a frame's register range
-once on entry.
+interpreter wouldn't make. [The quick loop](#the-quick-loop) keeps them cheap: it finds a function's
+code and the registers of its frame once, when the frame starts, and then compares each index with
+one length.
 
 ## Strings
 
@@ -306,7 +307,7 @@ open:
 
 ## The interpreter
 
-The interpreter is a loop that decodes one instruction and runs it, with a `match` on the opcode.
+The interpreter is a loop that runs one instruction after another, with a `match` on the opcode.
 A call pushes a frame with a base register and a return address; a tail call reuses the frame, so
 proper tail calls use no stack. Native functions, the ones written in Rust, are called with a view
 of their argument registers and return values the same way.
@@ -335,15 +336,22 @@ settled what the design left open:
   `LUAI_MAXSTACK`, raises `stack overflow`, as PUC-Rio's does.
 - **No large frame waits while a native function runs.** A native function may run a loop of the
   interpreter inside it, up to 200 deep ([Coroutines](#coroutines)), so whatever waits on the
-  thread's stack below it is there up to 200 times. Since M6.6, `Vm::run_loop` is the loop, and it
-  has a small frame. It calls `Vm::execute`, which runs instructions until the script needs
-  something else, and then returns a `Flow` that says what: a native function to call, an f-string's
-  field to write, a task to pause, or the end of a call. So the frame of `execute`, the largest, is
-  gone by the time the loop does that. The compiler would otherwise copy what the loop calls into
-  the loop, and give its frame room for the variables of all of it, so each of those functions has
-  the attribute `#[inline(never)]`. `Vm::run_native` calls the native function, and does what comes
-  before and after in two functions of their own, whose frames are gone while it runs (ADR-0110: 200
-  nested calls in 1 MB of stack).
+  thread's stack below it is there up to 200 times (ADR-0110: 200 nested calls in 1 MB of stack).
+  Three functions wait there, each with a small frame:
+  - `Vm::run_loop` is the loop. It does what comes between two instructions, such as a loop
+    collection or a finalizer.
+  - `Vm::execute` goes from one instruction to the next. When the script needs something else, it
+    returns a `Flow` that says what: an f-string's field to write, a task to pause, or the end of a
+    call.
+  - `Vm::call_native` calls the native function, since M6.7 from `execute` (ADR-0111: a quick loop
+    beside the general code). `Vm::run_native` does it for a call that needs more, such as one
+    with a hook on.
+
+  The functions with the largest frames run the instructions: `Vm::run_quickly` and `Vm::step`
+  ([The quick loop](#the-quick-loop)). They have returned before a native function runs, and so has
+  what comes before the call. The compiler would otherwise copy such a function into the one that
+  calls it, whose frame would then have room for the variables of both, so each has the attribute
+  `#[inline(never)]`.
 - **Results go to the function's slot.** A return moves its results down to the slot of the
   function it returns from, keeps as many as the caller asked for, with `nil` for each one missing,
   and releases every value above them. A call that keeps every result sets the top after the last.
@@ -480,6 +488,54 @@ for them, such as an integer add, and rewrites it back when they change (ADR-003
 specialized in place). Both forms give the same results and count the same work units, so limits
 stop a script at the same point, and specialized opcodes never leave the state: `string.dump`
 writes the generic ones (M6.9).
+
+### The quick loop
+
+Most instructions of a script take a few steps: they add two integers, or read a table's field.
+Around each, though, the interpreter has to look whether the instruction limit is reached, a hook is
+on, or a loop collection is due. In the profile of M6.7, that and fetching the instruction took up
+to two thirds of a program's time. So the VM has two ways to run an instruction (ADR-0111: a quick
+loop beside the general code):
+
+- **The general code** runs any instruction, with every check around it. It is `Vm::step`, in
+  `crates/vm/src/vm/interpreter.rs`.
+- **The quick loop** runs the usual instructions, one after another, and looks at what the checks
+  are about only where it can have changed. It is `Vm::run_quickly`, in `crates/vm/src/vm/quick.rs`.
+
+`Vm::execute` starts the quick loop, and runs the instruction at which it stops with the general
+code. Then it starts the quick loop again. Built in M6.7, with these rules:
+
+- **Both ways give the same.** A script gets the same results, errors, and loop collections, and
+  takes the same instructions, work units, and bytes, whichever way runs it. So a fault in the quick
+  loop shows as a difference, which the tests look for (invariant 24).
+- **All of an instruction, or none of it.** When the quick loop can't finish an instruction, it has
+  changed nothing, and the general code runs the instruction from its start. That is where each
+  metamethod is called and each error is raised.
+- **What it runs.** It copies values between registers, constants, and upvalues. It adds, subtracts,
+  multiplies, and compares two integers or two floats, divides two floats, and takes the remainder
+  of two integers. It tests and jumps. It reads and writes the fields and elements of tables and
+  lists, and finds a field or a method through up to 16 `__index` tables. It makes tables, runs
+  `for` loops over integers, lists, and tuples, and calls and returns from Lua functions. It leaves
+  each of these to the general code when the values ask for more, such as an integer with a float, a
+  weak table, or a table that has to grow. The code says exactly when: the operations on the heap
+  are in `crates/vm/src/quick_paths.rs`.
+- **The instruction limit.** The quick loop doesn't count each instruction. It knows how much of the
+  limit is left, and checks at each call, return, and backward jump that every instruction up to the
+  end of the function's code fits in that. It then works out how many ran from the place where it
+  stops. When they don't fit, the general code runs them one at a time. So a limit stops a script,
+  and a task pauses, at the same instruction either way.
+- **When it doesn't run.** The general code runs every instruction while the thread has a hook, and
+  the next one after a metamethod that a comparison of collections waited for. It also runs all of a
+  function whose code holds a word that is no instruction, which only a host's own bytecode can.
+- **Dropping a reference.** Most references that an instruction drops aren't an object's last, and
+  the quick loop takes one from the count. When more is left to do, such as freeing the object, the
+  heap does it, and the quick loop stops if a finalizer then waits.
+
+The quick loop reads the code through an `Rc` that it shares with the prototype, whose words and
+constants are in one allocation apart from the rest, `Body`. So it finds the prototype in its arena
+once for each call, not for each instruction. Loading a prototype also checks, once, whether each of
+its words is an instruction. The register stack keeps `nil` in every slot past its end, so a call
+gets empty registers without writing them.
 
 ### Operators
 
@@ -659,11 +715,12 @@ since M3.22 (ADR-0030: finite limits by default; ADR-0075: every heap starts at 
   unit. `Vm::call`, `Vm::collect`, `Vm::resume_coroutine`, `Vm::close_coroutine`, and dropping the
   state each start a budget at what the heap has counted, and the interpreter refuses an instruction
   with `Error::InstructionLimit` once the instructions and units since the start reach the limit, so
-  a script that needs `n` runs under a limit of `n` and stops under `n - 1`. Since M3.14, a
-  coroutine that the host resumed with `OnLimit::Pause` pauses before that instruction instead,
-  where [Coroutines](#coroutines) says a pause can fall. A native function calls Lua through
-  `NativeCall::call` or a protected call, never through `Vm::call`, so the budget restarts only when
-  the host calls.
+  a script that needs `n` runs under a limit of `n` and stops under `n - 1`. Since M6.7, most
+  instructions aren't counted one by one, and [The quick loop](#the-quick-loop) says how the limit
+  stays exact. Since M3.14, a coroutine that the host resumed with `OnLimit::Pause` pauses before
+  that instruction instead, where [Coroutines](#coroutines) says a pause can fall. A native function
+  calls Lua through `NativeCall::call` or a protected call, never through `Vm::call`, so the budget
+  restarts only when the host calls.
 - **The work units.** [`sandbox.md`](sandbox.md#work-units) lists what each operation counts, and
   `crates/vm/src/work.rs` holds the rates: 64 bytes, four values, or 16 instructions of a function's
   code are one unit (ADR-0107). An operation counts in one of three ways:
@@ -1146,13 +1203,13 @@ thread's object, and `wrap`'s resumes). The code settled what the design left op
   inside the native's call, with the Lua function that called the native waiting below it, so
   positions inside reach it. It counts as a nested call, and the 201st raises `C stack overflow`.
   Each level takes a part of the thread's stack, so the thread needs 1 MB in a release build and
-  4 MB in a debug build. On x86-64 Linux, 200 levels through any function of the library take at
-  most 726 KB and 2,579 KB of it (ADR-0110). An error that no protected call inside it catches
-  leaves its frames on the register stack for the protected call that catches the error once the
-  native returns it, which closes their `<close>` variables with the error; a native function that
-  drops the error has those frames left without their `__close` calls before it pushes, calls, or
-  asks again, or when it returns. A message handler that runs then doesn't see the Lua function in
-  which the error was raised among its levels, though it sees those that called it. PUC-Rio Lua
+  4 MB in a debug build (ADR-0110). On x86-64 Linux, 200 levels through any function of the library
+  take at most 772 KB and 2,708 KB of it since M6.7. An error that no protected call inside it
+  catches leaves its frames on the register stack for the protected call that catches the error once
+  the native returns it, which closes their `<close>` variables with the error; a native function
+  that drops the error has those frames left without their `__close` calls before it pushes, calls,
+  or asks again, or when it returns. A message handler that runs then doesn't see the Lua function
+  in which the error was raised among its levels, though it sees those that called it. PUC-Rio Lua
   5.5.1 shows both.
 - **The host's resumes.** Built in M3.14, with the choices of ADR-0066 (tasks run only from the
   host, and a pause holds a task's whole chain of coroutines), in `crates/vm/src/vm/task.rs`.
@@ -1304,6 +1361,8 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
 23. On a thread with a stack of 1 MB in a release build, or 4 MB in a debug build, 200 nested calls
     succeed through each native function of the library, whatever it calls, and one more raises
     `C stack overflow`, which `pcall` catches.
+24. A script gives the same output, errors, and loop collections, and takes the same instructions,
+    work units, and bytes, whether the quick loop runs its instructions or the general code does.
 
 ## Tests
 
@@ -1519,6 +1578,26 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `crates/stdlib/tests/debug.rs`, and those of modules that require each other, in
   `crates/stdlib/tests/package.rs`, `crates/lunite/tests/modules.rs`, and
   `crates/lunite/tests/packages.rs`.
+- Invariant 24, and the rest of [The quick loop](#the-quick-loop), since M6.7. These tests run each
+  program twice: in the quick loop, and with a hook that never gets its turn, so that the general
+  code runs every instruction. The two runs must end alike, and with the same instructions, work
+  units, bytes, and loop collections:
+  - `crates/stdlib/tests/quick_loop.rs` runs 35 scripts, every conformance and extension script but
+    the two that set hooks themselves.
+  - A property test in `crates/vm/src/vm/quick.rs` runs 600 generated programs of bytecode, some of
+    which break the compiler's rules. Each runs under a memory limit and an instruction limit, and
+    some as a task that pauses. The test compares the whole state at each pause and at the end: each
+    object, each count, and the list of candidates for the loop collector.
+  - Two tests beside it run scripts written for what a generated program seldom does, such as
+    dropping the last reference to an object with a finalizer. One of them runs each script under
+    every instruction limit up to the one that it needs, as a call and as a task, and under memory
+    limits 16 bytes apart.
+
+  Each step that the quick loop takes on the heap has a property test of its own, which compares it
+  with what the general code does: in `crates/vm/src/quick_paths.rs`, `table.rs`, `stack.rs`,
+  `arena.rs`, and `string.rs`. `crates/vm/tests/hostile_code.rs` runs each prototype that breaks a
+  rule twice, and `crates/vm/tests/stale_values.rs` checks each instruction that copies or drops a
+  value whose object is gone, which only a bug of the host leaves behind.
 - [Debug hooks](#debug-hooks), since M3.19: `tests/conformance/debug.lit` prints the levels,
   names, locals, upvalues, and hook events of the running thread and of coroutines against
   PUC-Rio's output, and `tests/extensions/debug.lit` where they differ on purpose, as

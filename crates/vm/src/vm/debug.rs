@@ -300,7 +300,18 @@ impl StackLevels {
 impl Vm {
     /// Records the call of the native function of `level` as in progress, until its results are
     /// placed or an error leaves it (ADR-0072).
+    #[inline]
     pub(super) fn begin_native(&mut self, level: NativeLevel) -> Result<(), Error> {
+        if self.natives.len() < self.natives.capacity() {
+            self.natives.push(level);
+            return Ok(());
+        }
+        self.begin_deeper_native(level)
+    }
+
+    /// Records the call as [`Vm::begin_native`] does, once it has made room for it.
+    #[inline(never)]
+    fn begin_deeper_native(&mut self, level: NativeLevel) -> Result<(), Error> {
         let len = self.natives.len() + 1;
         self.heap
             .with_room(|heap| {
@@ -317,6 +328,7 @@ impl Vm {
 
     /// Ends the calls in progress of the native functions in slot `func` and above. The list is in
     /// the order of their slots, since each call starts above every call in progress.
+    #[inline]
     pub(super) fn drop_natives(&mut self, func: usize) {
         while self.natives.last().is_some_and(|level| level.slot >= func) {
             self.natives.pop();
@@ -897,6 +909,7 @@ impl Vm {
     /// PUC-Rio Lua 5.5.1's `luaD_hookcall` does: `tail call` for a frame a tail call made, with its
     /// parameters as the values passed. The line hook then sees the first instruction as a new
     /// line.
+    #[inline]
     pub(super) fn hook_lua_call(&mut self, frame: &Frame) -> Result<(), Error> {
         if self.hook.mask == 0 {
             return Ok(());
@@ -926,6 +939,7 @@ impl Vm {
 
     /// Runs the return hook, if it is on, for the Lua function whose frame, `callee`, returns the
     /// `count` values from slot `first`, as PUC-Rio Lua 5.5.1's `rethook` does.
+    #[inline]
     pub(super) fn hook_return(
         &mut self,
         callee: &Frame,
@@ -999,7 +1013,7 @@ impl Vm {
             .get(frame.proto)
             .map_or((false, None), |proto| {
                 let lines = &proto.debug.lines;
-                let old = if self.hook.old_pc < proto.code.len() {
+                let old = if self.hook.old_pc < proto.body.words.len() {
                     self.hook.old_pc
                 } else {
                     0

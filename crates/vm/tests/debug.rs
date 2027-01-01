@@ -4,6 +4,9 @@
 //! The `debug` library in `lunite-stdlib` is built on this interface, and its tests cover the
 //! rest.
 
+use std::cell::Cell;
+use std::rc::Rc;
+
 use lunite_bytecode::{Instruction, Prototype, UpvalueDesc};
 use lunite_vm::{Arenas, Error, Handle, HookSpec, NativeCall, NativeFunction, Value, Vm};
 
@@ -133,6 +136,43 @@ fn a_hook_or_a_local_set_to_a_value_that_was_freed_is_refused() {
         run(set_a_freed_local, &[Value::Integer(1)]),
         Ok(vec![Value::Boolean(true)])
     );
+}
+
+#[test]
+fn a_hook_on_returns_sees_the_function_that_set_it_return() {
+    // A native function returns to the chunk that calls it, in a tail call too, as in PUC-Rio Lua.
+    // The first call of one makes room in the state for those to come.
+    for source in [
+        "local set, nothing = ... nothing() set() return 1",
+        "local set, nothing = ... nothing() return set()",
+    ] {
+        let returns = Rc::new(Cell::new(0));
+        let seen = Rc::clone(&returns);
+        let mut vm = Vm::with_seed(0).expect("a state");
+        let heap = vm.heap_mut();
+        let nothing = heap.create_native(|_| Ok(())).expect("a function");
+        let count = heap
+            .create_native_closure(move |_| {
+                seen.set(seen.get() + 1);
+                Ok(())
+            })
+            .expect("a function");
+        let set = heap
+            .create_native_closure(move |call| {
+                let hook = HookSpec {
+                    function: count,
+                    on_return: true,
+                    ..HookSpec::default()
+                };
+                call.set_hook(None, hook)
+            })
+            .expect("a function");
+        let chunk = vm
+            .load_text(source.as_bytes(), b"=hook", None)
+            .expect("the source compiles");
+        vm.call(chunk, &[set, nothing]).expect("no error");
+        assert_eq!(returns.get(), 2, "{source}");
+    }
 }
 
 /// Returns whether level 0, past the last level, and the host's level have local 0 and local -1;

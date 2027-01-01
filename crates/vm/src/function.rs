@@ -22,7 +22,7 @@ use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::slice;
 
-use lunite_bytecode::{Constant, DebugInfo, Prototype, UpvalueDesc};
+use lunite_bytecode::{Constant, DebugInfo, Instruction, Prototype, UpvalueDesc};
 
 use crate::meter::charge;
 use crate::string::{ENTRY_CHARGE, string_charge};
@@ -72,14 +72,12 @@ pub struct Owner(pub NonZeroU32);
 /// and whose children are prototypes in the heap.
 #[derive(Debug)]
 pub(crate) struct Proto {
-    /// The instructions, one word each.
-    pub(crate) code: Vec<u32>,
-    /// The constants, each a counted reference.
-    pub(crate) constants: Vec<Value>,
+    /// The instructions and the constants, which the interpreter shares while it runs them.
+    pub(crate) body: Rc<Body>,
     /// The prototypes of the functions defined in this one, each a counted reference.
-    pub(crate) children: Vec<Handle>,
+    pub(crate) children: Box<[Handle]>,
     /// Where each upvalue of a closure of this prototype comes from.
-    pub(crate) upvalues: Vec<UpvalueDesc>,
+    pub(crate) upvalues: Box<[UpvalueDesc]>,
     /// The number of fixed parameters.
     pub(crate) params: u8,
     /// Whether the function takes extra arguments with `...`.
@@ -92,10 +90,39 @@ pub(crate) struct Proto {
     pub(crate) owner: Option<Owner>,
 }
 
+/// What the interpreter reads of a prototype at each instruction: the words of its code, and its
+/// constants.
+///
+/// The interpreter holds the body of the function it runs through an `Rc`, so that it reads the
+/// next word without finding the prototype in its arena first, and while it changes the heap. A
+/// running function's closure is in a slot of the stack, and holds the prototype, so the constants
+/// stay alive for as long as the function runs.
+#[derive(Debug, Default)]
+pub(crate) struct Body {
+    /// The instructions, one word each.
+    pub(crate) words: Box<[u32]>,
+    /// The constants, each a counted reference that the prototype holds.
+    pub(crate) constants: Box<[Value]>,
+    /// Whether every word is an instruction. The VM runs a host's code without verifying it, and
+    /// reads the operands of a word that may not be one only after decoding it.
+    pub(crate) decodes: bool,
+}
+
+impl Body {
+    /// Returns the body of a prototype with the instructions `words` and the constants `constants`.
+    fn new(words: Vec<u32>, constants: Vec<Value>) -> Self {
+        Self {
+            decodes: words.iter().all(|&word| Instruction::decode(word).is_ok()),
+            words: words.into_boxed_slice(),
+            constants: constants.into_boxed_slice(),
+        }
+    }
+}
+
 impl Object for Proto {
-    /// The slot that holds a prototype takes 256 bytes on a 64-bit target, and fewer on a 32-bit
-    /// one. Its code, constants, children, upvalue descriptions, and debug information count on top
-    /// of this.
+    /// The slot that holds a prototype and the box of its [`Body`] take 256 bytes together on a
+    /// 64-bit target, and fewer on a 32-bit one. Its code, constants, children, upvalue
+    /// descriptions, and debug information count on top of this.
     const CHARGE: u64 = 256;
 }
 
@@ -118,8 +145,8 @@ impl Proto {
                 .saturating_add(charge(name.len(), 1))
         });
         [
-            charge(self.code.len(), WORD_CHARGE),
-            charge(self.constants.len(), CONSTANT_CHARGE),
+            charge(self.body.words.len(), WORD_CHARGE),
+            charge(self.body.constants.len(), CONSTANT_CHARGE),
             charge(self.children.len(), CHILD_CHARGE),
             charge(self.upvalues.len(), UPVALUE_CHARGE),
             charge(debug.source.len(), 1),
@@ -396,22 +423,21 @@ impl Heap {
             debug,
             ..
         } = prototype;
-        let mut proto = Proto {
-            code,
-            // Collecting the constants could reuse their buffer, whose elements are larger.
-            constants: Vec::with_capacity(constants.len()),
-            children,
-            upvalues,
+        // Collecting the constants could reuse their buffer, whose elements are larger.
+        let mut values = Vec::with_capacity(constants.len());
+        let filled = constants
+            .into_iter()
+            .try_for_each(|constant| self.constant(constant).map(|value| values.push(value)));
+        let proto = Proto {
+            body: Rc::new(Body::new(code, values)),
+            children: children.into_boxed_slice(),
+            upvalues: upvalues.into_boxed_slice(),
             params,
             is_vararg,
             max_registers,
             debug,
             owner: None,
         };
-        let filled = constants.into_iter().try_for_each(|constant| {
-            self.constant(constant)
-                .map(|value| proto.constants.push(value))
-        });
         let charge = proto.parts_charge();
         match filled.and_then(|()| self.make_room_for(|heap| &heap.prototypes, charge)) {
             Ok(()) => self
@@ -419,7 +445,10 @@ impl Heap {
                 .insert(proto, &mut self.meter)
                 .inspect(|_| self.meter.charge(charge)),
             Err(error) => self
-                .let_go_of_code(proto.constants.into_iter(), proto.children.into_iter())
+                .let_go_of_code(
+                    proto.body.constants.iter().copied(),
+                    proto.children.into_iter(),
+                )
                 .and(Err(error)),
         }
     }
@@ -765,6 +794,32 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_pointer_width = "64")]
+    fn a_prototype_s_charge_covers_its_slot_and_the_box_of_its_body() {
+        // A slot holds four numbers of 4 bytes beside its object, and a box that `Rc` shares two
+        // counts of 8.
+        let slot = 4 * 4 + size_of::<Option<Proto>>();
+        let shared = 2 * 8 + size_of::<Body>();
+        assert_eq!((slot, shared), (200, 56));
+        assert_eq!(Proto::CHARGE, 256);
+    }
+
+    #[test]
+    fn a_body_says_whether_every_word_is_an_instruction() {
+        let word = Instruction::Return0.encode();
+        // No instruction reads the operands of this one, so a word that sets one isn't one.
+        let wrong = word | 1 << 31;
+        for (words, decodes) in [
+            (vec![], true),
+            (vec![word, word], true),
+            (vec![word, wrong], false),
+            (vec![u32::MAX, word], false),
+        ] {
+            assert_eq!(Body::new(words, Vec::new()).decodes, decodes);
+        }
+    }
+
+    #[test]
     fn a_prototype_counts_each_of_its_parts() {
         let mut debug = DebugInfo::default();
         debug.source = Arc::from(&b"=test"[..]);
@@ -778,10 +833,9 @@ mod tests {
         }];
         debug.upvalue_names = vec![Box::from("_ENV")];
         let proto = Proto {
-            code: vec![0, 0],
-            constants: vec![Value::Nil; 3],
-            children: Vec::new(),
-            upvalues: vec![UpvalueDesc::Register(0)],
+            body: Rc::new(Body::new(vec![0, 0], vec![Value::Nil; 3])),
+            children: Box::default(),
+            upvalues: Box::new([UpvalueDesc::Register(0)]),
             params: 0,
             is_vararg: false,
             max_registers: 1,

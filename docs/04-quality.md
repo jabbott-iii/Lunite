@@ -15,7 +15,7 @@ forbids weakening a test to make it pass and sets coverage at 100% of lines and 
 | Integration tests | Each crate's `tests/` | The crate through its public API only |
 | Conformance scripts | `tests/conformance/` | Behavior Lunite keeps from Lua 5.5, against the output PUC-Rio Lua 5.5.1 printed for each script's Lua 5.5 twin, interpreted and with the JIT forced on |
 | Extension scripts | `tests/extensions/` | Behavior with no Lua 5.5 counterpart: Python's operators, indexes, ranges, f-strings, scoping, collections, and truth, the language extensions, and the intended differences, against output written from the spec |
-| Differential tests | `crates/lunite/tests/` and a fuzz target | The interpreter and the JIT print the same output, raise the same errors, and give the same collection log |
+| Differential tests | `crates/vm/src/vm/quick.rs` and `crates/stdlib/tests/quick_loop.rs`, and from M17 on, `crates/lunite/tests/` and a fuzz target | The interpreter's two ways to run an instruction print the same output, raise the same errors, take the same instructions, work units, and bytes, and give the same collection log ([`specs/vm.md`](specs/vm.md#the-quick-loop)). From M17 on, so do the interpreter and the JIT |
 | Determinism tests | `crates/lunite/tests/` | Two runs with a fixed hash seed give the same collection log, which matches the log stored for the script, on every target ([`specs/memory.md`](specs/memory.md#determinism)) |
 | Property tests | Beside the code, using `lunite-testkit` | Laws that hold for every input, such as "formatting doesn't change the bytecode" |
 | Hostile-input tests | `tests/hostile_*.rs` in each crate that reads outside data | Empty, oversized, malformed, truncated, and deeply nested input, and each limit one past its value |
@@ -379,7 +379,7 @@ against their own memory limit:
   all work that grows with its data counts (ADR-0107: a work unit for each 64 bytes that an operator
   copies or compares, and counts for compiling, collections, and caught errors). In a debug build on
   an Intel Core i7-11800H, the slowest of 271 scripts, most of them a loop of one kind of operation,
-  took 0.28 s for its two calls, about a quarter of the time limit.
+  took 0.26 s for its two calls, about a quarter of the time limit.
 - `chunk` reads the input as a precompiled chunk, as `load` reads one in binary mode, with no
   budget but the reader's own of 64 bytes for each byte of the chunk, which runs the verifier. For a
   chunk it reads, it checks that the prototype written with all its debug information reads back

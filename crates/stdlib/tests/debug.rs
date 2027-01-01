@@ -313,6 +313,21 @@ fn a_message_handler_sees_each_call_once_and_the_innermost_first_when_plain_call
 }
 
 #[test]
+fn a_line_hook_runs_once_for_a_line_whose_calls_return_to_it() {
+    // PUC-Rio Lua 5.5.1's hook gets the same lines.
+    let source = "local lines = ''\n\
+                  local function one() local a, b, c, d, e = 1, 2, 3, 4, 5 return a end\n\
+                  local function two()\n\
+                    local a = 1\n\
+                    local b = one() + one()\n\
+                    return a + b end\n\
+                  debug.sethook(function(_, line) nonlocal lines lines = f'{lines}{line} ' end, 'l')\n\
+                  two()\n\
+                  debug.sethook() print(lines)";
+    assert_eq!(State::new().run(source), Ok("8 4 5 2 2 6 9 \n".into()));
+}
+
+#[test]
 fn an_error_in_a_count_hook_or_a_line_hook_leaves_the_function_it_runs_for() {
     // The line hook runs at the function's next line.
     for mask in ["'', 1", "'l'"] {
@@ -326,6 +341,42 @@ fn an_error_in_a_count_hook_or_a_line_hook_leaves_the_function_it_runs_for() {
         );
         assert_eq!(state.run(&source), Ok("false\thooked\n".into()), "{mask}");
     }
+}
+
+#[test]
+fn an_error_in_a_call_hook_leaves_the_function_that_makes_the_call() {
+    for (call, expected) in [
+        ("local x = g() return x", "false\thooked call\n"),
+        ("return g()", "false\thooked tail call\n"),
+    ] {
+        let mut state = State::new();
+        let source = format!(
+            "local function g() return 1 end\n\
+             local function f() {call} end\n\
+             local ok, message = pcall(function()\n\
+               debug.sethook(function(event)\n\
+                 if debug.getinfo(2, 'f').func == g then error(f'hooked {{event}}', 0) end\n\
+               end, 'c')\n\
+               f() end)\n\
+             debug.sethook() print(ok, message)"
+        );
+        assert_eq!(state.run(&source), Ok(expected.into()), "{call}");
+    }
+}
+
+#[test]
+fn getinfo_counts_the_arguments_that_call_metamethods_add_in_a_tail_call_too() {
+    // PUC-Rio Lua 5.5.1 gives 0 for a Lua function that a tail call reaches.
+    assert_eq!(
+        State::new().run(
+            "local function extra() return debug.getinfo(1, 't').extraargs end \
+             local once = setmetatable({}, {__call = extra}) \
+             local twice = setmetatable({}, {__call = once}) \
+             local function tail(f) return f(1) end \
+             print(once(1), tail(once), twice(1), tail(twice))"
+        ),
+        Ok("1\t1\t2\t2\n".into())
+    );
 }
 
 #[test]

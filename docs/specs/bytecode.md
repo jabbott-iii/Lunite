@@ -38,9 +38,11 @@ into its word and whose `decode` unpacks one:
 - An instruction that needs a wider operand is followed by an `EXTRA` word: `LOADKX` and `SETLIST`
   always are, and no other instruction is.
 - Every operand that an opcode doesn't use is 0, and a flag `k` is 0 or 1, so each instruction has
-  exactly one word. `decode` refuses every other word with an error. The interpreter decodes each
-  instruction it runs, so the check is one `AND`, against a table of the bits that each opcode may
-  set, which Rust's compiler builds from `encode`.
+  exactly one word. `decode` refuses every other word with an error. The check is one `AND`, against
+  a table of the bits that each opcode may set, which Rust's compiler builds from `encode`. The
+  interpreter checks every word of a function when it loads the function, since M6.7. Its quick loop
+  then reads the operands from the words themselves ([`vm.md`](vm.md#the-quick-loop)), and its
+  general code decodes each instruction that it runs.
 - The opcodes take the bytes 0 to 92, in the order of the tables below. Bytes 93 to 127 are free
   for opcodes that later tasks add. Bytes 128 to 255 are kept for the specialized forms of
   ADR-0031 (instructions specialized in place), which exist only inside a state (M6.9), so no

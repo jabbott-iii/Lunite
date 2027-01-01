@@ -221,6 +221,7 @@ mod limits;
 mod meta;
 mod meter;
 mod number;
+mod quick_paths;
 mod stack;
 mod string;
 mod table;

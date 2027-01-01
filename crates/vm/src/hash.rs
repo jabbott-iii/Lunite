@@ -56,8 +56,8 @@ impl Key {
     /// in a fixed order, and never on an address (ADR-0020: reference keys hashed by handle).
     pub(crate) fn hash_handle(self, handle: Handle) -> u64 {
         let mut bytes = [0; 8];
-        bytes[..4].copy_from_slice(&handle.index.to_le_bytes());
-        bytes[4..].copy_from_slice(&handle.generation.to_le_bytes());
+        bytes[..4].copy_from_slice(&handle.index().to_le_bytes());
+        bytes[4..].copy_from_slice(&handle.generation().to_le_bytes());
         self.hash(&bytes)
     }
 }
@@ -424,15 +424,9 @@ mod tests {
     #[test]
     fn a_handle_hashes_as_its_index_and_generation_in_little_endian_bytes() {
         let key = Key::from_seed(9);
-        let handle = Handle {
-            index: 0x0403_0201,
-            generation: 0x0807_0605,
-        };
+        let handle = Handle::new(0x0403_0201, 0x0807_0605);
         assert_eq!(key.hash_handle(handle), key.hash(&[1, 2, 3, 4, 5, 6, 7, 8]));
-        let next = Handle {
-            generation: 0x0807_0606,
-            ..handle
-        };
+        let next = Handle::new(0x0403_0201, 0x0807_0606);
         assert_ne!(key.hash_handle(next), key.hash_handle(handle));
     }
 

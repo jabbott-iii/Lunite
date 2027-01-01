@@ -25,6 +25,13 @@ use crate::number;
 /// [`Heap::strings_equal`]: crate::Heap::strings_equal
 /// [`Arenas::release`]: crate::Arenas::release
 /// [memory spec]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/memory.md
+//
+// The tag takes 8 bytes instead of the 1 that the compiler would give it, so that a value is two
+// words, each written and read whole. With a tag of 1 byte, a copy of a value that was just made
+// reads 16 bytes that were written in pieces, and the processor has to wait until all of them are
+// in its cache: the tag of 8 bytes took 31% off the cycles of a loop that only adds (M6.7). The
+// variants that name an object come last, so that one comparison tells them from the others.
+#[repr(u64)]
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 #[non_exhaustive]
 pub enum Value {
@@ -37,6 +44,15 @@ pub enum Value {
     Integer(i64),
     /// A 64-bit floating-point number.
     Float(f64),
+    /// The mark that `UNASSIGN` puts in the register of a function-wide local that no assignment
+    /// has reached yet, which differs from `nil` because assigning `nil` counts as assigning it.
+    ///
+    /// No script sees it: the compiler checks each read that may come before an assignment with
+    /// `CHECKASSIGNED`, which raises [`Error::ReadBeforeAssignment`] for it. Only code that breaks
+    /// the bytecode's rules can copy it anywhere else.
+    ///
+    /// [`Error::ReadBeforeAssignment`]: crate::Error::ReadBeforeAssignment
+    Unassigned,
     /// An immutable byte string in the heap.
     String(Handle),
     /// A table in the heap.
@@ -59,18 +75,19 @@ pub enum Value {
     /// A thread: a coroutine, with its own stack and frames, which `resume` runs and `yield`
     /// suspends (ADR-0053).
     Thread(Handle),
-    /// The mark that `UNASSIGN` puts in the register of a function-wide local that no assignment
-    /// has reached yet, which differs from `nil` because assigning `nil` counts as assigning it.
-    ///
-    /// No script sees it: the compiler checks each read that may come before an assignment with
-    /// `CHECKASSIGNED`, which raises [`Error::ReadBeforeAssignment`] for it. Only code that breaks
-    /// the bytecode's rules can copy it anywhere else.
-    ///
-    /// [`Error::ReadBeforeAssignment`]: crate::Error::ReadBeforeAssignment
-    Unassigned,
 }
 
 impl Value {
+    /// Returns whether the value names an object in the heap, so that whoever holds it holds a
+    /// counted reference.
+    #[inline(always)]
+    pub(crate) const fn is_object(self) -> bool {
+        !matches!(
+            self,
+            Self::Nil | Self::Boolean(_) | Self::Integer(_) | Self::Float(_) | Self::Unassigned
+        )
+    }
+
     /// Returns the name of the value's type, as `type` gives it and as error messages such as
     /// `attempt to call a nil value` show it: `"nil"`, `"boolean"`, `"number"`, `"string"`,
     /// `"table"`, `"list"`, `"tuple"`, `"set"`, `"function"`, which names Lua and native functions
@@ -169,17 +186,15 @@ mod tests {
         assert_eq!(Value::default(), Value::Nil);
     }
 
-    #[test]
-    fn each_kind_of_value_names_its_type() {
-        let handle = Handle {
-            index: 0,
-            generation: 0,
-        };
-        let names = [
+    /// A value of each kind, in the order of the variants.
+    fn one_of_each() -> [Value; 14] {
+        let handle = Handle::new(0, 0);
+        [
             Value::Nil,
             Value::Boolean(false),
             Value::Integer(1),
             Value::Float(1.0),
+            Value::Unassigned,
             Value::String(handle),
             Value::Table(handle),
             Value::List(handle),
@@ -189,15 +204,23 @@ mod tests {
             Value::Native(handle),
             Value::Userdata(handle),
             Value::Thread(handle),
-            Value::Unassigned,
         ]
-        .map(Value::type_name);
+    }
+
+    #[test]
+    fn each_kind_of_value_names_its_type() {
         assert_eq!(
-            names,
+            one_of_each().map(Value::type_name),
             [
-                "nil", "boolean", "number", "number", "string", "table", "list", "tuple", "set",
-                "function", "function", "userdata", "thread", "no value"
+                "nil", "boolean", "number", "number", "no value", "string", "table", "list",
+                "tuple", "set", "function", "function", "userdata", "thread"
             ]
         );
+    }
+
+    #[test]
+    fn the_last_nine_kinds_of_value_name_an_object() {
+        let objects = one_of_each().map(Value::is_object);
+        assert_eq!(objects, [[false; 5].as_slice(), &[true; 9]].concat()[..]);
     }
 }

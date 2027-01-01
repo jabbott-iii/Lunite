@@ -1,6 +1,7 @@
-//! The interpreter's loop: it fetches each instruction of the running frame, decodes it, and runs
-//! it. It is a module of its own because it holds a function for each kind of instruction, which
-//! the rest of the state's code doesn't need to see.
+//! The interpreter's loop: it runs each instruction of the running frame, most of them in the quick
+//! loop of the module `quick`, and the rest here, in the general code, which runs any instruction.
+//! It is a module of its own because it holds a function for each kind of instruction, which the
+//! rest of the state's code doesn't need to see.
 //!
 //! Every handler reads its registers through the stack's checked accessors, so code that breaks
 //! the bytecode's rules reads `nil` or raises [`Error::InvalidCode`] instead of panicking.
@@ -12,17 +13,14 @@ use lunite_bytecode::{Instruction, UpvalueDesc};
 use super::metamethods::{Callee, Then, is_number};
 use super::names::Name;
 use super::native::Request;
+use super::quick::Exit;
 use super::text::TextOp;
 use super::thread::Purpose;
-use super::{
-    FRAME_CHARGE, Flow, Frame, Kind, NativeLevel, Results, Thread, Vm, for_loop, operators,
-};
+use super::{Flow, Frame, Kind, NativeLevel, Results, Thread, Vm, for_loop, operators};
 use crate::collection;
 use crate::function::{Cell, cells_charge};
 use crate::meta::Event;
-use crate::meter;
 use crate::number::{self, Arithmetic, Bitwise};
-use crate::stack::MAX_SLOTS;
 use crate::work::value_units;
 use crate::{Arenas, Error, Handle, Value};
 
@@ -102,39 +100,77 @@ fn back(pc: usize, count: u16) -> usize {
 }
 
 impl Vm {
-    /// Runs the instructions of `frame`, and of the Lua functions it calls and returns to, until
-    /// one asks for more than the running frame, such as a call of a native function, or until a
+    /// Runs the instructions of `frame`, and of the functions it calls and returns to, until one
+    /// asks for more than the running frame, such as the text of an f-string's field, or until a
     /// loop collection or a finalizer has to come before the next, and returns how to go on, which
     /// [`Vm::run_loop`] does. When the instruction budget runs out before an instruction of a task
     /// that may pause, the task is to pause there.
     ///
-    /// It isn't inlined, so that its frame, which takes the most of the native stack, is gone from
-    /// there whenever another loop of the interpreter may start (ADR-0110).
+    /// The quick loop runs the instructions that it can, and the general code, one at a time, those
+    /// where it stops, and every one while the quick loop's conditions don't hold (ADR-0111: a quick
+    /// loop beside the general code). The functions that do both, [`Vm::run_quickly`] and
+    /// [`Vm::step`], take the most of the native stack, and have returned whenever a native function
+    /// runs, which may start another loop of the interpreter. This function waits there then, so it
+    /// keeps little on the stack itself, and isn't inlined into the loop that calls it (ADR-0110:
+    /// 200 nested calls in 1 MB of stack).
     ///
     /// # Errors
     ///
     /// Returns the error that an instruction raised, or the instruction limit's.
     #[inline(never)]
     pub(super) fn execute(&mut self, frame: &mut Frame) -> Result<Flow, Error> {
+        let mut dropped = Ok(());
         loop {
-            if let Err(limit) = self.heap.count_instruction() {
-                // The budget ran out between two instructions, where a task resumed with
-                // `OnLimit::Pause` may pause instead of stopping.
-                return self
-                    .pausing()
-                    .map_or(Err(limit), |task| Ok(Flow::Pause(task)));
-            }
-            let ran = self.trace(frame).and_then(|()| self.step(frame));
+            // The quick loop looks at none of these before an instruction.
+            let careful =
+                self.hook.mask != 0 || self.resumes_next(frame) || self.heap.safe_point_due();
+            let exit = if careful {
+                Exit::Careful
+            } else {
+                self.run_quickly(frame, &mut dropped)
+            };
+            let ran = match exit {
+                Exit::Call(word) => self.run_call(frame, word),
+                Exit::Return(word) => self.run_return(frame, word),
+                Exit::TailCall(word) => self.run_tail_call(frame, word),
+                Exit::Slow(word) => self.run_word(frame, word),
+                Exit::Careful => self.run_next(frame),
+                Exit::Done => mem::replace(&mut dropped, Ok(())).map(running),
+            };
             if !matches!(ran, Ok(Flow::Run)) || self.heap.safe_point_due() {
                 return ran;
             }
         }
     }
 
-    /// Runs the running frame's next instruction, which the instruction budget has counted, and
-    /// returns how to go on.
-    fn step(&mut self, frame: &mut Frame) -> Result<Flow, Error> {
-        let instruction = self.fetch(frame)?;
+    /// Runs the running frame's next instruction with every check before it, and returns how to go
+    /// on.
+    #[inline(never)]
+    fn run_next(&mut self, frame: &mut Frame) -> Result<Flow, Error> {
+        if let Err(limit) = self.heap.count_instruction() {
+            // The budget ran out between two instructions, where a task resumed with
+            // `OnLimit::Pause` may pause instead of stopping.
+            return self
+                .pausing()
+                .map_or(Err(limit), |task| Ok(Flow::Pause(task)));
+        }
+        self.trace(frame)?;
+        let word = self.fetch(frame)?;
+        self.run_word(frame, word)
+    }
+
+    /// Runs the instruction in `word`, which the instruction budget has counted, and which the
+    /// running frame is past, and returns how to go on.
+    fn run_word(&mut self, frame: &mut Frame, word: u32) -> Result<Flow, Error> {
+        match Instruction::decode(word) {
+            Ok(instruction) => self.step(frame, instruction),
+            Err(error) => Err(error.into()),
+        }
+    }
+
+    /// Runs `instruction`, as [`Vm::run_word`] does.
+    #[inline(never)]
+    fn step(&mut self, frame: &mut Frame, instruction: Instruction) -> Result<Flow, Error> {
         match instruction {
             Instruction::Move { dst, src } => self
                 .copy_to(slot(frame, dst), self.register(frame, src))
@@ -269,7 +305,11 @@ impl Vm {
                 let count = self.count(at + 1, args);
                 self.invoke(frame, at, count, Kind::Lua(results.checked_sub(1)))
             }
-            Instruction::TailCall { func, args } => self.tail_call(frame, func, args),
+            Instruction::TailCall { func, args } => {
+                let at = slot(frame, func);
+                let count = self.count(at + 1, args);
+                self.tail_call(frame, at, count)
+            }
             Instruction::Return { first, values } => {
                 let start = slot(frame, first);
                 let count = self.count(start, values);
@@ -582,26 +622,21 @@ impl Vm {
         }
     }
 
-    /// Returns the running frame's next instruction, and moves past it.
-    fn fetch(&self, frame: &mut Frame) -> Result<Instruction, Error> {
+    /// Returns the word of the running frame's next instruction, and moves past it.
+    fn fetch(&self, frame: &mut Frame) -> Result<u32, Error> {
         let word = self
             .heap
             .prototypes
-            .get(frame.proto)
-            .ok()
-            .and_then(|proto| proto.code.get(frame.pc).copied());
+            .find(frame.proto)
+            .and_then(|proto| proto.body.words.get(frame.pc).copied());
         frame.pc = frame.pc.saturating_add(1);
-        // The error is made only when it is returned, because dropping an unused one on every
-        // instruction takes time.
-        match word {
-            Some(word) => Instruction::decode(word).map_err(Error::from),
-            None => Err(Error::InvalidCode),
-        }
+        word.ok_or(Error::InvalidCode)
     }
 
     /// Returns the operand of the `EXTRA` word that must come next, and moves past it.
     fn extra(&self, frame: &mut Frame) -> Result<usize, Error> {
         self.fetch(frame)
+            .and_then(|word| Instruction::decode(word).map_err(Error::from))
             .and_then(|instruction| extra_operand(instruction).ok_or(Error::InvalidCode))
     }
 
@@ -617,13 +652,14 @@ impl Vm {
             .prototypes
             .get(frame.proto)
             .ok()
-            .and_then(|proto| proto.constants.get(index).copied())
+            .and_then(|proto| proto.body.constants.get(index).copied())
             .unwrap_or(Value::Nil)
     }
 
     /// Returns the number of values from `start` that an operand of `B` or `C` names: one fewer
     /// than the operand, or every value up to the top for 0.
-    fn count(&self, start: usize, operand: u8) -> usize {
+    #[inline]
+    pub(super) fn count(&self, start: usize, operand: u8) -> usize {
         match operand {
             0 => self.top.saturating_sub(start),
             operand => usize::from(operand) - 1,
@@ -823,6 +859,7 @@ impl Vm {
     /// metamethods, for a return that does what `kind` says. A Lua function's frame becomes the
     /// running one, and `frame` waits for it to return, unless it is of no function; a native
     /// function's call is left to [`Vm::run_loop`], as the flow this returns says.
+    #[inline(never)]
     pub(super) fn invoke(
         &mut self,
         frame: &mut Frame,
@@ -830,42 +867,28 @@ impl Vm {
         count: usize,
         kind: Kind,
     ) -> Result<Flow, Error> {
-        let suspends = frame.kind != Kind::Base;
-        let frames = self.frames.len() + 1;
         let asked = count;
-        self.callable(func, count)
-            .and_then(|(callee, count)| match callee {
-                Callee::Lua(closure) => {
-                    let reserved = if suspends {
-                        self.heap.with_room(|heap| {
-                            meter::reserve(
-                                &mut self.frames,
-                                frames,
-                                MAX_SLOTS,
-                                FRAME_CHARGE,
-                                &mut heap.meter,
-                            )
-                        })
-                    } else {
-                        Ok(())
-                    };
-                    reserved
-                        .and_then(|()| self.enter(closure, func, count, kind))
-                        .and_then(|mut callee| {
-                            callee.extra = added(asked, count);
-                            if suspends {
-                                self.frames.push(*frame);
-                            }
-                            *frame = callee;
-                            self.hook_lua_call(frame).map(|()| Flow::Run)
-                        })
+        let (callee, count) = self.callable(func, count)?;
+        match callee {
+            Callee::Lua(closure) => {
+                let caller = *frame;
+                if caller.kind != Kind::Base && self.frames.len() == self.frames.capacity() {
+                    self.room_for_frame(&caller)?;
                 }
-                Callee::Native(native) => Ok(Flow::Native {
-                    level: NativeLevel::new(func, native, kind, added(asked, count)),
-                    count,
-                    results: Results::Placed,
-                }),
-            })
+                self.enter(frame, closure, func, count, kind)?;
+                frame.extra = added(asked, count);
+                if caller.kind != Kind::Base {
+                    self.frames.push(caller);
+                }
+                self.hook_lua_call(frame)?;
+                Ok(Flow::Run)
+            }
+            Callee::Native(native) => Ok(Flow::Native {
+                level: NativeLevel::new(func, native, kind, added(asked, count)),
+                count,
+                results: Results::Placed,
+            }),
+        }
     }
 
     /// Goes on with `request`, which the native function in slot `func`, called by the running
@@ -896,57 +919,63 @@ impl Vm {
         .map_err(|error| if lua { error.raised_by_native() } else { error })
     }
 
-    /// Runs `TAILCALL`: closes the running frame's cells, then calls the value in `func`, through
-    /// `__call` metamethods, in the running frame's place, so its results go to the running frame's
-    /// caller. The compiler emits no `TAILCALL` where a `<close>` variable is open.
-    fn tail_call(&mut self, frame: &mut Frame, func: u8, args: u8) -> Result<Flow, Error> {
-        let at = slot(frame, func);
-        let count = self.count(at + 1, args);
+    /// Runs `TAILCALL`: closes the running frame's cells, then calls the value in slot `at` with the
+    /// `count` arguments after it, through `__call` metamethods, in the running frame's place, so
+    /// its results go to the running frame's caller. The compiler emits no `TAILCALL` where a
+    /// `<close>` variable is open.
+    #[inline(never)]
+    pub(super) fn tail_call(
+        &mut self,
+        frame: &mut Frame,
+        at: usize,
+        count: usize,
+    ) -> Result<Flow, Error> {
         if self.to_close.last().is_some_and(|&open| open >= frame.base) {
             return Err(Error::InvalidCode);
         }
         self.heap.work.add(value_units(count));
         let (target, kind, asked) = (frame.func, frame.kind, count);
-        self.close(frame.base)
-            .and_then(|()| self.callable(at, count))
-            .and_then(|(callee, count)| match callee {
-                Callee::Lua(closure) => (0..=count)
-                    .try_for_each(|index| {
-                        let value = self.stack.take(at + index);
-                        self.put(target + index, value)
-                    })
-                    .and_then(|()| self.enter(closure, target, count, kind))
-                    .and_then(|mut callee| {
-                        callee.tail = true;
-                        callee.extra = added(asked, count);
-                        *frame = callee;
-                        self.hook_lua_call(frame).map(|()| Flow::Run)
-                    }),
-                // A native function a tail call reaches is called by the instruction, as PUC-Rio
-                // calls a C function there, so its level is no tail call's.
-                Callee::Native(native) => Ok(Flow::Native {
-                    level: NativeLevel::new(at, native, Kind::Lua(None), added(asked, count)),
-                    count,
-                    results: Results::Returned,
-                }),
-            })
+        self.close(frame.base)?;
+        let (callee, count) = self.callable(at, count)?;
+        match callee {
+            Callee::Lua(closure) => {
+                for index in 0..=count {
+                    let value = self.stack.take(at + index);
+                    self.put(target + index, value)?;
+                }
+                self.enter(frame, closure, target, count, kind)?;
+                frame.tail = true;
+                frame.extra = added(asked, count);
+                self.hook_lua_call(frame)?;
+                Ok(Flow::Run)
+            }
+            // A native function a tail call reaches is called by the instruction, as PUC-Rio
+            // calls a C function there, so its level is no tail call's.
+            Callee::Native(native) => Ok(Flow::Native {
+                level: NativeLevel::new(at, native, Kind::Lua(None), added(asked, count)),
+                count,
+                results: Results::Returned,
+            }),
+        }
     }
 
     /// Runs a return of the `count` values from slot `first`: closes the frame's `<close>`
     /// variables one at a time, running the return again after each, then leaves the frame.
-    fn finish_return(
+    #[inline(never)]
+    pub(super) fn finish_return(
         &mut self,
         frame: &mut Frame,
         first: usize,
         count: usize,
     ) -> Result<Flow, Error> {
         let base = frame.base;
-        self.close(base)
-            .and_then(|()| self.close_variable(frame, base, first + count))
-            .and_then(|closed| match closed {
-                Some(flow) => Ok(flow),
-                None => self.leave(frame, first, count),
-            })
+        self.close(base)?;
+        if self.to_close.last().is_some_and(|&slot| slot >= base)
+            && let Some(flow) = self.close_variable(frame, base, first + count)?
+        {
+            return Ok(flow);
+        }
+        self.leave(frame, first, count)
     }
 
     /// Makes room for the values an instruction with open results writes from `start` when
@@ -1226,8 +1255,7 @@ impl Vm {
                 for cell in cells {
                     released = released.and(self.heap.decrement_cell(cell, true));
                 }
-                // Releasing `nil` frees every object that reached a count of 0.
-                released.and(self.heap.release(Value::Nil)).and(Err(error))
+                released.and(self.heap.free_pending()).and(Err(error))
             }
         }
     }

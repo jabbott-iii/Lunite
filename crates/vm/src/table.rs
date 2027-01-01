@@ -327,32 +327,35 @@ impl Sizes {
 
     /// Allocates the parts, the array part's slots and the hash part's nodes all free.
     fn parts(self) -> Result<(Part, Vec<Value>), Error> {
-        Part::with_nodes(self.nodes).and_then(|part| slots(self.array).map(|slots| (part, slots)))
+        let mut table = Table::default();
+        table.allocate(self).map(|()| (table.hash, table.array))
     }
 }
 
 impl Part {
-    /// Returns a part of `size` free nodes, a power of two or 0.
-    fn with_nodes(size: usize) -> Result<Self, Error> {
-        if size == 0 {
-            return Ok(Self::default());
-        }
-        let mut nodes = Vec::new();
-        nodes
-            .try_reserve_exact(size)
-            .map_err(Error::from)
-            .map(|()| {
-                nodes.resize(size, FREE);
-                Self {
-                    nodes,
-                    last_free: size,
-                }
-            })
+    /// Gives this part, an empty one, `size` free nodes, a power of two or 0.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::OutOfMemory`] when the system refuses the nodes their memory.
+    #[inline]
+    fn allocate(&mut self, size: usize) -> Result<(), Error> {
+        self.nodes.try_reserve_exact(size)?;
+        self.nodes.resize(size, FREE);
+        self.last_free = size;
+        Ok(())
     }
 
     /// Returns the index of the node that holds `key`, walking the chain from the key's main
     /// position, as PUC-Rio's `getgeneric` does. Each link it follows counts one work unit.
     fn find(&self, key: Value, cx: &mut Context<'_>) -> Option<usize> {
+        if let Value::String(handle) = key
+            && let Some(hash) = cx.strings.short_hash(handle)
+        {
+            let (index, links) = self.find_short(handle, hash);
+            cx.work.add(links);
+            return index;
+        }
         if self.nodes.is_empty() {
             return None;
         }
@@ -365,6 +368,25 @@ impl Part {
             index = index_of(node.next?);
             cx.work.step();
         }
+    }
+
+    /// Returns the index of the node that holds the short string `key`, whose hash is `hash`, as
+    /// [`Part::find`] finds it, and the number of links it followed, which the caller counts. Two
+    /// short strings are equal only when they are the same one, so it compares handles alone.
+    #[inline(always)]
+    fn find_short(&self, key: Handle, hash: u64) -> (Option<usize>, usize) {
+        // A part without nodes has none at any index.
+        let mut index = low_bits(hash, self.nodes.len().wrapping_sub(1));
+        let mut links = 0;
+        while let Some(node) = self.nodes.get(index) {
+            if matches!(node.key, Value::String(held) if held == key) {
+                return (Some(index), links);
+            }
+            let Some(next) = node.next else { break };
+            index = index_of(next);
+            links += 1;
+        }
+        (None, links)
     }
 
     /// Returns the value of `key`, `nil` when the part doesn't hold it.
@@ -490,16 +512,20 @@ impl Counts {
 }
 
 impl Table {
-    /// Returns a table with parts of `sizes`, as PUC-Rio's `luaH_new` and `luaH_resize` make it
-    /// for a constructor.
-    pub(crate) fn new(sizes: Sizes) -> Result<Self, Error> {
-        sizes.parts().map(|(part, slots)| Self {
-            hint: slots.len() / 2,
-            array: slots,
-            hash: part,
-            entries: 0,
-            meta: None,
-        })
+    /// Gives this table, an empty one without parts, parts of `sizes`, as PUC-Rio's `luaH_resize`
+    /// does for a constructor. The table stays where it is, so that making one moves its 80 bytes
+    /// only once, into its slot.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::OutOfMemory`] when the system refuses either part.
+    #[inline]
+    pub(crate) fn allocate(&mut self, sizes: Sizes) -> Result<(), Error> {
+        self.hash.allocate(sizes.nodes)?;
+        self.array.try_reserve_exact(sizes.array)?;
+        self.array.resize(sizes.array, Value::Nil);
+        self.hint = sizes.array / 2;
+        Ok(())
     }
 
     /// Returns the metatable and the weak mode it gave the table, if the table has a metatable.
@@ -674,58 +700,54 @@ impl Table {
         self.array.len() + self.hash.nodes.len()
     }
 
-    /// Returns the values the table holds counted references to: its metatable, and the key and
-    /// the value of every entry that isn't deleted, apart from the weak ones.
-    pub(crate) fn into_references(self) -> impl Iterator<Item = Value> {
+    /// Calls `visit` with each value the table holds a counted reference to: its metatable, the
+    /// values of its array part, `nil` included, then the key and the value of every node that
+    /// isn't deleted, apart from the weak ones.
+    #[inline]
+    pub(crate) fn visit_references(&self, visit: impl FnMut(Value)) {
         let mode = self.mode();
-        let metatable = self.meta.map(|meta| Value::Table(meta.table));
-        let nodes = self
-            .hash
-            .nodes
-            .into_iter()
-            .filter(|node| node.value != Value::Nil)
-            .flat_map(move |node| {
-                [
-                    (node.key, mode.counts_key(node.key)),
-                    (node.value, mode.counts_value(node.value)),
-                ]
-            });
-        let array = self
-            .array
-            .into_iter()
-            .map(move |value| (value, mode.counts_value(value)));
-        metatable.into_iter().chain(
-            array
-                .chain(nodes)
-                .filter_map(|(part, counted)| counted.then_some(part)),
-        )
+        self.visit_counted(|node| mode.counts_value(node.value), visit);
     }
 
-    /// Returns the references the table holds counted, as the loop collector sees them: its
-    /// metatable, and the key and the value of every entry that isn't deleted, apart from the weak
-    /// ones. A table with weak keys and strong values is an ephemeron table, whose value of an
-    /// object key the collector takes as referenced by the key instead (see
-    /// [`Table::ephemerons`]), so those values are left out here.
-    pub(crate) fn edges(&self) -> impl Iterator<Item = Value> + '_ {
+    /// Calls `visit` with each reference the table holds counted, as the loop collector sees them:
+    /// those that [`Table::visit_references`] gives, but for some of an ephemeron table, which is
+    /// one with weak keys and strong values. The collector takes its value of an object key as
+    /// referenced by the key instead (see [`Table::ephemerons`]), so those values are left out.
+    #[inline]
+    pub(crate) fn visit_edges(&self, visit: impl FnMut(Value)) {
         let mode = self.mode();
-        let metatable = self.meta.map(|meta| Value::Table(meta.table));
-        let array = self
-            .array
-            .iter()
-            .copied()
-            .filter(move |&value| mode.counts_value(value));
-        let nodes = self
-            .hash
-            .nodes
-            .iter()
-            .filter(|node| node.value != Value::Nil)
-            .flat_map(move |node| {
-                let by_key = mode == Mode::Keys && collectable(node.key);
-                let value = mode.counts_value(node.value) && !by_key;
-                [(node.key, mode.counts_key(node.key)), (node.value, value)]
-            })
-            .filter_map(|(part, counted)| counted.then_some(part));
-        metatable.into_iter().chain(array).chain(nodes)
+        let counts = |node: &Node| {
+            let by_key = mode == Mode::Keys && collectable(node.key);
+            mode.counts_value(node.value) && !by_key
+        };
+        self.visit_counted(counts, visit);
+    }
+
+    /// Calls `visit` as [`Table::visit_references`] does, but with the value of only those nodes
+    /// for which `counts` returns true. Plain loops do it, because a chain of iterators over the
+    /// three parts of a table took twice as long.
+    #[inline(always)]
+    fn visit_counted(&self, counts: impl Fn(&Node) -> bool, mut visit: impl FnMut(Value)) {
+        let mode = self.mode();
+        if let Some(meta) = self.meta {
+            visit(Value::Table(meta.table));
+        }
+        for &value in &self.array {
+            if mode.counts_value(value) {
+                visit(value);
+            }
+        }
+        for node in &self.hash.nodes {
+            if matches!(node.value, Value::Nil) {
+                continue;
+            }
+            if mode.counts_key(node.key) {
+                visit(node.key);
+            }
+            if counts(node) {
+                visit(node.value);
+            }
+        }
     }
 
     /// Returns the entries of an ephemeron table whose key is an object, as pairs of the key and
@@ -782,6 +804,111 @@ impl Table {
         } else {
             value
         }
+    }
+
+    /// Returns whether an index gives `value`, which the table's parts hold for its key, without
+    /// more to ask: not for a weak table, whose entry may be dead, nor for `nil` in a table with a
+    /// metatable, whose `__index` may give something else.
+    #[inline(always)]
+    fn gives(&self, value: Value) -> bool {
+        match self.meta {
+            None => true,
+            Some(meta) => meta.mode == Mode::Strong && value != Value::Nil,
+        }
+    }
+
+    /// Returns the value of the integer `key`, when the array part has a slot for it and an index
+    /// gives it without more to ask, as [`Table::gives`] says.
+    #[inline(always)]
+    pub(crate) fn quick_index(&self, key: i64) -> Option<Value> {
+        let slot = usize::try_from(key).unwrap_or(usize::MAX);
+        self.array
+            .get(slot)
+            .copied()
+            .filter(|&value| self.gives(value))
+    }
+
+    /// Returns the value of the short string `key`, whose hash is `hash`, `nil` when the table has
+    /// none, and the number of links that looking for it followed, which the caller counts. It
+    /// returns `None` for a weak table, whose entry may be dead.
+    #[inline(always)]
+    pub(crate) fn strong_field(&self, key: Handle, hash: u64) -> Option<(Value, usize)> {
+        if self.mode() != Mode::Strong {
+            return None;
+        }
+        let (index, links) = self.hash.find_short(key, hash);
+        let value = index.map_or(Value::Nil, |index| self.hash.nodes[index].value);
+        Some((value, links))
+    }
+
+    /// Returns what [`Table::strong_field`] does, when an index gives the value without more to
+    /// ask, as [`Table::gives`] says.
+    #[inline(always)]
+    pub(crate) fn quick_field(&self, key: Handle, hash: u64) -> Option<(Value, usize)> {
+        self.strong_field(key, hash)
+            .filter(|&(value, _)| self.gives(value))
+    }
+
+    /// Stores `value`, which isn't `nil`, for the integer `key`, and returns the value it
+    /// replaces, when the array part has a slot for the key and no metamethod may have a say: the
+    /// slot holds a value, in a table that isn't weak, or the table has no metatable. Otherwise it
+    /// changes nothing.
+    #[inline(always)]
+    pub(crate) fn quick_store(&mut self, key: i64, value: Value) -> Option<Value> {
+        let slot = usize::try_from(key).unwrap_or(usize::MAX);
+        let old = self.quick_index(key)?;
+        self.array[slot] = value;
+        self.entries += usize::from(old == Value::Nil);
+        Some(old)
+    }
+
+    /// Stores `value`, which isn't `nil`, over the value that a strong table holds for the short
+    /// string `key`, whose hash is `hash`, and returns the value it replaces and the number of
+    /// links that finding the key followed. It changes nothing when the table holds none, or when
+    /// it followed more than `most` links.
+    #[inline(always)]
+    pub(crate) fn quick_store_field(
+        &mut self,
+        key: Handle,
+        hash: u64,
+        value: Value,
+        most: usize,
+    ) -> Option<(Value, usize)> {
+        let weak = self.mode() != Mode::Strong;
+        let (index, links) = self.hash.find_short(key, hash);
+        let place = &mut self.hash.nodes[index?].value;
+        if weak || links > most || *place == Value::Nil {
+            return None;
+        }
+        Some((mem::replace(place, value), links))
+    }
+
+    /// Adds the short string `key`, whose hash is `hash`, with `value`, which isn't `nil`, to a
+    /// table without a metatable, and returns the number of links that looking for the key
+    /// followed. It changes nothing when the table holds the key already, deleted or not, when the
+    /// node of its main position holds an entry, so that the key needs another, or when it
+    /// followed more than `most` links. The caller counts the references to both.
+    #[inline(always)]
+    pub(crate) fn quick_add(
+        &mut self,
+        key: Handle,
+        hash: u64,
+        value: Value,
+        most: usize,
+    ) -> Option<usize> {
+        let (None, links) = self.hash.find_short(key, hash) else {
+            return None;
+        };
+        let bare = self.meta.is_none();
+        let position = low_bits(hash, self.hash.nodes.len().wrapping_sub(1));
+        let node = self.hash.nodes.get_mut(position)?;
+        if !bare || links > most || node.value != Value::Nil {
+            return None;
+        }
+        node.key = Value::String(key);
+        node.value = value;
+        self.entries += 1;
+        Some(links)
     }
 
     /// Sets the value of `key`, which [`key`] has checked, to `value`, as PUC-Rio's `luaH_set` and
@@ -1261,19 +1388,6 @@ const fn worth(size: usize, used: usize) -> bool {
     size <= used.saturating_mul(3)
 }
 
-/// Returns an array part of `len` slots, all `nil`.
-///
-/// # Errors
-///
-/// Returns [`Error::OutOfMemory`] when the system refuses the allocation.
-fn slots(len: usize) -> Result<Vec<Value>, Error> {
-    let mut slots = Vec::new();
-    slots.try_reserve_exact(len).map_err(Error::from).map(|()| {
-        slots.resize(len, Value::Nil);
-        slots
-    })
-}
-
 /// Returns the bytes `len` elements count at `each` bytes apiece.
 fn charge(len: usize, each: u64) -> u64 {
     u64::try_from(len).map_or(u64::MAX, |len| len.saturating_mul(each))
@@ -1353,12 +1467,17 @@ fn index_of(link: NonZeroU32) -> usize {
 mod tests {
     use std::mem::size_of;
 
+    use lunite_testkit::{Config, Source};
+
     use super::*;
 
     /// Returns a table with an array part of `array` slots and a hash part with room for `hash`
     /// keys.
     fn sized(array: usize, hash: usize) -> Result<Table, Error> {
-        Sizes::new(array, hash).and_then(Table::new)
+        let mut table = Table::default();
+        Sizes::new(array, hash)
+            .and_then(|sizes| table.allocate(sizes))
+            .map(|()| table)
     }
 
     /// What a test's tables need from a heap: its strings, its meter, its count of work units, and
@@ -1509,7 +1628,8 @@ mod tests {
     #[test]
     fn a_key_takes_over_its_main_position_from_another_chains_key() {
         let mut parts = Parts::new(0);
-        let mut part = Part::with_nodes(8).unwrap();
+        let mut part = Part::default();
+        part.allocate(8).unwrap();
         let mut cx = parts.cx();
         // The Lua indices 1, 8, and 15 share the main position 1 among 8 nodes. 8 and 15 go to
         // the free nodes 7 and 6, each second in the chain.
@@ -1542,7 +1662,8 @@ mod tests {
     #[test]
     fn moving_a_key_follows_its_chain_to_the_node_before_it() {
         let mut parts = Parts::new(0);
-        let mut part = Part::with_nodes(8).unwrap();
+        let mut part = Part::default();
+        part.allocate(8).unwrap();
         let mut cx = parts.cx();
         // 1, 8, 15, and 22 share node 1: 22 goes to node 5, so the chain runs 1, 5, 6, 7.
         for index in [1, 8, 15, 22] {
@@ -1571,7 +1692,8 @@ mod tests {
     fn a_full_part_refuses_a_key_whose_main_position_is_taken() {
         let mut parts = Parts::new(0);
         let mut cx = parts.cx();
-        let mut part = Part::with_nodes(1).unwrap();
+        let mut part = Part::default();
+        part.allocate(1).unwrap();
         assert!(part.insert(lua(1), Value::Boolean(true), &mut cx));
         assert!(!part.insert(lua(2), Value::Boolean(true), &mut cx));
         assert_eq!(layout(&part), [1]);
@@ -1729,7 +1851,8 @@ mod tests {
         parts.set(&mut table, Value::Boolean(true), Value::Integer(20));
         parts.set(&mut table, Value::Float(1.5), Value::Integer(30));
         parts.set(&mut table, Value::Float(1.5), Value::Nil);
-        let references: Vec<Value> = table.into_references().collect();
+        let mut references = Vec::new();
+        table.visit_references(|value| references.push(value));
         assert_eq!(
             references,
             [
@@ -1739,6 +1862,51 @@ mod tests {
                 Value::Integer(20)
             ]
         );
+    }
+
+    #[test]
+    fn a_table_gives_the_references_and_the_edges_that_its_mode_counts() {
+        let [key, other, value] = [1, 2, 3].map(|index| Value::Table(Handle::new(index, 0)));
+        let meta = Value::Table(Handle::new(4, 0));
+        let mut parts = Parts::new(0);
+        let mut table = sized(2, 8).unwrap();
+        for (at, held) in [
+            (Value::Integer(0), value),
+            (key, value),
+            (other, Value::Integer(1)),
+            (Value::Boolean(true), value),
+            (Value::Boolean(false), Value::Integer(2)),
+            (Value::Float(1.5), Value::Integer(3)),
+            (Value::Float(1.5), Value::Nil),
+        ] {
+            parts.set(&mut table, at, held);
+        }
+        // How many of `given` there are, and how many of them are each of the four objects.
+        let counts = |given: &[Value]| {
+            let of = |object| given.iter().filter(|&&value| value == object).count();
+            (given.len(), [meta, key, other, value].map(of))
+        };
+        // The last key's value went, so the key isn't one of them. A slot without a value is. Of an
+        // ephemeron table, the collector takes the value of an object key as the key's own.
+        for (mode, references, edges) in [
+            (Mode::Strong, (11, [1, 1, 1, 3]), (11, [1, 1, 1, 3])),
+            (Mode::Keys, (9, [1, 0, 0, 3]), (7, [1, 0, 0, 2])),
+            (Mode::Values, (8, [1, 1, 1, 0]), (8, [1, 1, 1, 0])),
+            (Mode::Both, (6, [1, 0, 0, 0]), (6, [1, 0, 0, 0])),
+        ] {
+            table.meta = Some(Meta {
+                table: Handle::new(4, 0),
+                mode,
+            });
+            let mut given = [Vec::new(), Vec::new()];
+            table.visit_references(|value| given[0].push(value));
+            table.visit_edges(|value| given[1].push(value));
+            assert_eq!(
+                given.map(|given| counts(&given)),
+                [references, edges],
+                "{mode:?}"
+            );
+        }
     }
 
     #[test]
@@ -1777,5 +1945,239 @@ mod tests {
         meter.set_limit(128);
         table.grow_array(8, &mut parts.cx(), &mut meter).unwrap();
         assert_eq!((table.array.len(), meter.bytes()), (8, 128));
+    }
+
+    /// A table that a test builds, as often as it needs one: the room in its parts, the stores that
+    /// fill it, each a key of [`Plan::key`] and a value, 0 for `nil`, and the metatable and mode it
+    /// gets after them.
+    #[derive(Clone, Debug)]
+    struct Plan {
+        array: usize,
+        hash: usize,
+        stores: Vec<(u64, i64)>,
+        meta: Option<Mode>,
+    }
+
+    impl Plan {
+        /// The keys a plan uses: integers below this one, and strings from it on.
+        const STRINGS: u64 = 6;
+
+        /// Returns a plan that `source` chooses.
+        fn generate(source: &mut Source) -> Self {
+            let small = |source: &mut Source, bound| usize::try_from(source.below(bound)).unwrap();
+            Self {
+                array: small(source, 5),
+                hash: small(source, 9),
+                stores: (0..source.below(14))
+                    .map(|_| (Self::any_key(source), source.below(4).cast_signed()))
+                    .collect(),
+                meta: [
+                    None,
+                    Some(Mode::Strong),
+                    Some(Mode::Keys),
+                    Some(Mode::Values),
+                ][small(source, 4)],
+            }
+        }
+
+        /// Returns the number of a key that `source` chooses.
+        fn any_key(source: &mut Source) -> u64 {
+            source.below(Self::STRINGS + 10)
+        }
+
+        /// Returns the key that `number` names: an integer, from -1 on, or a short string.
+        fn key(parts: &mut Parts, number: u64) -> PlanKey {
+            match number.checked_sub(Self::STRINGS) {
+                None => PlanKey::Integer(number.cast_signed() - 1),
+                Some(string) => {
+                    let (key, hash) = parts.short(&format!("key {string}"));
+                    PlanKey::Field(key, hash)
+                }
+            }
+        }
+
+        /// Returns the table and the parts it was built with, the same each time.
+        fn build(&self) -> (Table, Parts) {
+            let mut parts = Parts::new(0);
+            let mut table = sized(self.array, self.hash).unwrap();
+            for &(number, value) in &self.stores {
+                let key = Self::key(&mut parts, number).value();
+                let value = if value == 0 {
+                    Value::Nil
+                } else {
+                    Value::Integer(value)
+                };
+                parts.set(&mut table, key, value);
+            }
+            table.meta = self.meta.map(|mode| Meta {
+                table: Handle::new(0, 0),
+                mode,
+            });
+            parts.units();
+            (table, parts)
+        }
+    }
+
+    /// A key of a [`Plan`].
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    enum PlanKey {
+        /// An integer.
+        Integer(i64),
+        /// A short string, and its hash.
+        Field(Handle, u64),
+    }
+
+    impl PlanKey {
+        /// Returns the key as a value.
+        fn value(self) -> Value {
+            match self {
+                Self::Integer(integer) => Value::Integer(integer),
+                Self::Field(key, _) => Value::String(key),
+            }
+        }
+    }
+
+    impl Parts {
+        /// Returns the short string with the bytes of `text`, and its hash.
+        fn short(&mut self, text: &str) -> (Handle, u64) {
+            let key = Key::from_seed(1);
+            let handle = self
+                .strings
+                .create(text.as_bytes(), key, &mut self.meter, &mut Work::new())
+                .unwrap();
+            (handle, self.strings.short_hash(handle).unwrap())
+        }
+    }
+
+    #[test]
+    fn a_table_whose_parts_the_system_refuses_is_an_error() {
+        for (array, nodes) in [(0, usize::MAX), (usize::MAX, 0)] {
+            let mut table = Table::default();
+            let refused = table.allocate(Sizes { array, nodes });
+            assert_eq!(refused, Err(Error::OutOfMemory));
+        }
+    }
+
+    /// Returns the text of every field of `table`, by which a test compares two.
+    fn fields(table: &Table) -> String {
+        format!("{table:?}")
+    }
+
+    #[test]
+    fn a_quick_read_gives_what_the_general_one_does_for_as_many_units() {
+        Config::default().with_cases(2_000).assert(
+            |source| (Plan::generate(source), Plan::any_key(source)),
+            |(plan, number)| {
+                let (table, mut parts) = plan.build();
+                let key = Plan::key(&mut parts, *number);
+                let value = table.get(key.value(), &mut parts.cx());
+                let units = parts.units();
+                // A weak table's entry may be dead, and `nil` in a table with a metatable asks it.
+                let gives = match plan.meta {
+                    None => true,
+                    Some(mode) => mode == Mode::Strong && value != Value::Nil,
+                };
+                match key {
+                    PlanKey::Integer(integer) => {
+                        let held = table.array_slot(integer).is_some();
+                        let expected = (held && gives).then_some(value);
+                        assert_eq!(table.quick_index(integer), expected);
+                    }
+                    PlanKey::Field(key, hash) => {
+                        let found = (value, usize::try_from(units).unwrap());
+                        let strong = table.mode() == Mode::Strong;
+                        assert_eq!(table.strong_field(key, hash), strong.then_some(found));
+                        assert_eq!(table.quick_field(key, hash), gives.then_some(found));
+                    }
+                }
+                true
+            },
+        );
+    }
+
+    #[test]
+    fn a_quick_store_changes_a_table_as_the_general_one_does_or_not_at_all() {
+        Config::default().with_cases(4_000).assert(
+            |source| {
+                let most = usize::try_from(source.below(3)).unwrap();
+                (Plan::generate(source), Plan::any_key(source), most)
+            },
+            |(plan, number, most)| {
+                let (mut quick, mut parts) = plan.build();
+                let (mut general, mut others) = plan.build();
+                let key = Plan::key(&mut parts, *number);
+                assert_eq!(Plan::key(&mut others, *number), key);
+                let value = Value::Integer(9);
+                let before = general.get(key.value(), &mut others.cx());
+                let links = usize::try_from(others.units()).unwrap();
+                let strong = general.mode() == Mode::Strong;
+                let stored = match key {
+                    PlanKey::Integer(integer) => {
+                        let stored = quick.quick_store(integer, value);
+                        let held = general.array_slot(integer).is_some();
+                        let alone = plan.meta.is_none() || (strong && before != Value::Nil);
+                        assert_eq!(stored, (held && alone).then_some(before));
+                        stored
+                    }
+                    PlanKey::Field(key, hash) => {
+                        let replaced = quick.quick_store_field(key, hash, value, *most);
+                        let replaces = strong && before != Value::Nil && links <= *most;
+                        assert_eq!(replaced, replaces.then_some((before, links)));
+                        // The quick path that adds a key is for one that the table doesn't hold.
+                        let added = quick.quick_add(key, hash, value, *most);
+                        assert!(added.is_none_or(|followed| followed == links));
+                        replaced.map(|(old, _)| old).or(added.map(|_| Value::Nil))
+                    }
+                };
+                if let Some(old) = stored {
+                    assert_eq!(others.set(&mut general, key.value(), value).old, old);
+                }
+                fields(&quick) == fields(&general)
+            },
+        );
+    }
+
+    #[test]
+    fn a_quick_store_adds_a_key_only_at_a_free_main_position() {
+        // Nine keys in eight nodes, whose main positions are the low three bits of their hashes.
+        let (_, mut parts) = Plan {
+            array: 0,
+            hash: 0,
+            stores: Vec::new(),
+            meta: None,
+        }
+        .build();
+        let keys: Vec<(Handle, u64)> = (0..9).map(|n| parts.short(&format!("key {n}"))).collect();
+        let position = |hash: u64| low_bits(hash, 7);
+        let (first, hash) = keys[0];
+        let (second, same) = *keys[1..]
+            .iter()
+            .find(|(_, other)| position(*other) == position(hash))
+            .expect("two of nine keys share one of eight positions");
+        let mut table = sized(0, 8).unwrap();
+        let value = Value::Integer(1);
+        assert_eq!(table.quick_add(first, hash, value, 0), Some(0));
+        assert_eq!(table.strong_field(first, hash), Some((value, 0)));
+        assert_eq!(table.entries(), 1);
+        // The table holds the first key already, and the second needs a node of its own.
+        assert_eq!(table.quick_add(first, hash, value, 0), None);
+        assert_eq!(table.quick_add(second, same, value, 0), None);
+        // A key that was deleted keeps its node, where the general code finds it.
+        parts.set(&mut table, Value::String(first), Value::Nil);
+        assert_eq!(table.quick_add(first, hash, value, 0), None);
+        assert_eq!(table.quick_store_field(first, hash, value, 0), None);
+        // The second takes the node now, unless a metatable has a say, or there is no node at all.
+        table.meta = Some(Meta {
+            table: first,
+            mode: Mode::Strong,
+        });
+        assert_eq!(table.quick_add(second, same, value, 0), None);
+        table.meta = None;
+        assert_eq!(table.quick_add(second, same, value, 0), Some(0));
+        assert_eq!(table.strong_field(second, same), Some((value, 0)));
+        let mut bare = Table::default();
+        assert_eq!(bare.quick_add(first, hash, value, 0), None);
+        assert_eq!(bare.quick_store_field(first, hash, value, 0), None);
+        assert_eq!(bare.strong_field(first, hash), Some((Value::Nil, 0)));
     }
 }
