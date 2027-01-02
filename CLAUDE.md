@@ -332,7 +332,9 @@ edits change only what they should (M4.1), and the `json` target, which checks t
 reads writes on one line and reads back as the same value (M12.9), and the `metadata` target, which
 makes the module graph of each input read as the output of `cargo metadata`, and checks what names
 mean in it (M4.5); and `xtask`, which holds `cargo xtask coverage` (M0.3), `cargo xtask fuzz`
-(M0.4), `cargo xtask record` (M0.5), and `cargo xtask test --target <triple>`, which runs the tests
+(M0.4), `cargo xtask record` (M0.5), `cargo xtask bench`, which measures the time and memory of the
+scripts in `benches/lua/` against their twins on PUC-Rio Lua, and what counting references and loop
+collections take (M6.8), and `cargo xtask test --target <triple>`, which runs the tests
 natively, on Android through `adb`, in the iOS simulator through `xcrun simctl spawn`, and in a
 headless browser through `lunite-webtest`, the web harness's module, which runs the conformance and
 extension scripts but the three that open files, the saved fuzz inputs, the stored collection logs,
@@ -375,8 +377,8 @@ script, a package outside the workspace whose tests CI doesn't run (M6.2). `expe
 holds the test on AI models: eight tasks with hidden checks, every answer of seven models, and
 tables of how often each was right and what it cost. M6.3 ran it in both syntaxes, in Python, and
 in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs also
-show it in LuaJIT, JavaScript, Ruby, and Perl. The next task is M6.8, which builds the benchmark
-runner.
+show it in LuaJIT, JavaScript, Ruby, and Perl. The next task is M6.9, which specializes instructions
+in place, if the owner still wants it: M6.7 reached the target for both tasks without it.
 
 ## Read before working
 

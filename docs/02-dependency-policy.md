@@ -84,7 +84,7 @@ Each row is something Lunite needs, and how it gets it without a third-party pac
 | Code coverage | rustc's `-C instrument-coverage`, with `llvm-profdata` and `llvm-cov` from `llvm-tools` | `cargo xtask coverage` (M0.3) |
 | Fuzzing | A fuzzer of Lunite's own, generating and mutating inputs from a fixed seed | `lunite-fuzz` (M0.4) |
 | Property tests and seeded random numbers in tests | A generator and test runner of Lunite's own | `lunite-testkit` (M0.2) |
-| Benchmarks | Timing with `std::time::Instant` | `cargo xtask bench` (M6.8) |
+| Benchmarks | Timing with `std::time::Instant`, and `perf`, the profiler that is part of Linux's source, for the shares of the time | `cargo xtask bench` (M6.8) |
 | Lint and format checks for Rust | Clippy and rustfmt from the toolchain | Check commands in `.claude/rules/rust.md` |
 | Lint and format checks for Lua | Lunite's own linter and formatter | `lunite-lint` and `lunite-fmt` (M13) |
 | Catching breaking API changes | Comparing each release's public items by hand | Release checklist (M10.3) |

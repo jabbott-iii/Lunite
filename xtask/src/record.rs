@@ -56,8 +56,8 @@ const REFERENCE: &str = "tests/conformance/reference";
 /// scripts' folder can't be read or holds no script ([`Error::Read`] or [`Error::NoScripts`]),
 /// when `script` isn't one of the scripts ([`Error::Read`] or [`Error::NotReference`]), when Lua
 /// can't start or isn't Lua 5.5.1 ([`Error::NoLua`] or [`Error::WrongLua`]), or when Lua fails on
-/// a script ([`Error::LuaFailed`]). Returns [`Error::Save`] when a `.out` file can't be saved, after
-/// saving the ones before it.
+/// a script ([`Error::ScriptFailed`]). Returns [`Error::Save`] when a `.out` file can't be saved,
+/// after saving the ones before it.
 pub(crate) fn run(script: Option<&Path>) -> Result<String, Error> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo"));
     let lua = env::var_os("LUNITE_PUC_LUA").unwrap_or_else(|| OsString::from("lua"));
@@ -81,10 +81,7 @@ pub(crate) fn run(script: Option<&Path>) -> Result<String, Error> {
 /// The file names of the scripts to record, from `folder`: every script, or only `script` when the
 /// command line names one.
 fn select(folder: &Path, script: Option<&Path>) -> Result<Vec<OsString>, Error> {
-    let mut names = scripts_in(folder).map_err(|source| Error::Read {
-        path: folder.to_owned(),
-        source,
-    })?;
+    let mut names = scripts_in(folder, "lua")?;
     match script {
         Some(script) => {
             let wanted = fs::canonicalize(script).map_err(|source| Error::Read {
@@ -104,25 +101,43 @@ fn select(folder: &Path, script: Option<&Path>) -> Result<Vec<OsString>, Error> 
         }
         None if names.is_empty() => Err(Error::NoScripts {
             folder: folder.to_owned(),
+            extension: "lua",
         }),
         None => Ok(names),
     }
 }
 
-/// The file names of the `.lua` files in `folder`, sorted by name.
-fn scripts_in(folder: &Path) -> io::Result<Vec<OsString>> {
-    fs::read_dir(folder)?
-        .map(|entry| entry.map(|entry| entry.file_name()))
-        .collect::<io::Result<Vec<_>>>()
+/// The file names of the files in `folder` whose extension is `extension`, sorted by name.
+///
+/// # Errors
+///
+/// Returns [`Error::Read`] when the folder can't be read.
+pub(crate) fn scripts_in(folder: &Path, extension: &str) -> Result<Vec<OsString>, Error> {
+    fs::read_dir(folder)
+        .and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|entry| entry.file_name()))
+                .collect::<io::Result<Vec<_>>>()
+        })
         .map(|mut names| {
-            names.retain(|name| Path::new(name).extension() == Some(OsStr::new("lua")));
+            names.retain(|name| Path::new(name).extension() == Some(OsStr::new(extension)));
             names.sort();
             names
         })
+        .map_err(|source| Error::Read {
+            path: folder.to_owned(),
+            source,
+        })
 }
 
-/// Checks that `lua` is Lua 5.5.1, from the first line that `lua -E -v` prints.
-fn check_version(lua: &OsStr, folder: &Path) -> Result<(), Error> {
+/// Checks that `lua` is Lua 5.5.1, from the first line that `lua -E -v` prints when it runs in
+/// `folder`.
+///
+/// # Errors
+///
+/// Returns [`Error::NoLua`] when `lua` can't start, and [`Error::WrongLua`] when it isn't Lua
+/// 5.5.1.
+pub(crate) fn check_version(lua: &OsStr, folder: &Path) -> Result<(), Error> {
     let output = run_lua(lua, OsStr::new("-v"), folder)?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let reported = stdout.lines().next().unwrap_or("");
@@ -149,8 +164,8 @@ fn record(lua: &OsStr, folder: &Path, name: &OsStr) -> Result<Vec<u8>, Error> {
         if output.status.success() {
             Ok(output.stdout)
         } else {
-            Err(Error::LuaFailed {
-                lua: PathBuf::from(lua),
+            Err(Error::ScriptFailed {
+                interpreter: PathBuf::from(lua),
                 script: folder.join(name),
                 status: output.status,
             })

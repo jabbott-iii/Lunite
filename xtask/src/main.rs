@@ -6,6 +6,10 @@
 //!
 //! - `apps`: builds the WebAssembly module that runs the website's web apps inside its front page,
 //!   and puts it in `site/apps/`. The [`apps`] module describes it.
+//! - `bench`: runs each benchmark script in `benches/lua/` on `lunite`, and its Lua 5.5 twin on
+//!   PUC-Rio Lua 5.5.1, and prints the time and the memory that each takes, and what reference
+//!   counting and loop collections take of `lunite`'s time. The [`bench`](mod@bench) module
+//!   describes how.
 //! - `coverage`: builds the tests with coverage instrumentation, runs them, and prints the lines
 //!   and regions of each crate that they ran. It exits with status 1 unless they ran all of them.
 //!   The [`coverage`] module describes how.
@@ -20,8 +24,6 @@
 //!   document: natively, on Android through `adb`, in the iOS simulator, or in a headless browser.
 //!   It exits with status 1 unless every test passes. The [`test`](mod@test) module describes how.
 //!
-//! The task that a later roadmap task adds is `bench` (M6.8), as the [roadmap] lists.
-//!
 //! # Output
 //!
 //! A task writes its report to standard output, and the output of the programs it runs, such as
@@ -31,9 +33,9 @@
 //! errors, and `cargo xtask` exits with the fuzzer's status.
 //!
 //! [quality document]: https://github.com/jabbott-iii/Lunite/blob/main/docs/04-quality.md#xtask
-//! [roadmap]: https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md
 
 mod apps;
+mod bench;
 mod cargo;
 mod coverage;
 mod device;
@@ -43,6 +45,7 @@ mod http;
 mod json;
 mod llvm;
 mod process;
+mod profile;
 mod record;
 mod report;
 mod site;
@@ -63,6 +66,8 @@ usage: cargo xtask <task>
 tasks:
   apps      build the WebAssembly module that runs the website's web apps in its front page, and
             put it in site/apps/, where Git ignores it
+  bench     run the scripts in benches/lua/ on Lunite and their twins on PUC-Rio Lua 5.5.1, and
+            print the time and memory of each; it needs Linux, `perf`, and a quiet machine
   coverage  run the tests with coverage instrumentation, and fail unless they run every line
             and region
   fuzz      run the fuzzer with the arguments after `fuzz`, which `cargo xtask fuzz` alone
@@ -129,6 +134,7 @@ fn run(args: &[OsString]) -> Outcome {
         [task, script] if task == "record" => written(record::run(Some(Path::new(script)))),
         [task] if task == "site" => written(site::run()),
         [task] if task == "apps" => written(apps::run()),
+        [task] if task == "bench" => written(bench::run()),
         _ => Outcome {
             stdout: String::new(),
             stderr: USAGE.to_owned(),
@@ -153,7 +159,7 @@ fn tested(result: Result<test::Tested, Error>) -> Outcome {
     }
 }
 
-/// The outcome of a task that writes files: its report, or its error.
+/// The outcome of a task that passes unless it stops: its report, or its error.
 fn written(result: Result<String, Error>) -> Outcome {
     match result {
         Ok(report) => Outcome {
@@ -195,10 +201,12 @@ mod tests {
 
     #[test]
     fn prints_usage_for_a_task_with_arguments() {
-        assert_eq!(
-            run(&[OsString::from("coverage"), OsString::from("--all")]),
-            usage()
-        );
+        for task in ["coverage", "bench"] {
+            assert_eq!(
+                run(&[OsString::from(task), OsString::from("--all")]),
+                usage()
+            );
+        }
     }
 
     #[test]

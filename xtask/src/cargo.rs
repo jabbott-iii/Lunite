@@ -1,6 +1,7 @@
 //! What the tasks ask Cargo: where the workspace and its crates are, which test programs a build
-//! with coverage instrumentation makes, which test programs a build for a target makes, and the
-//! WebAssembly modules that a browser runs.
+//! with coverage instrumentation makes, which test programs a build for a target makes, the
+//! WebAssembly modules that a browser runs, and the builds of the `lunite` command that the
+//! benchmarks run.
 
 use std::ffi::OsStr;
 use std::fs;
@@ -310,15 +311,67 @@ pub(crate) fn web_module(cargo: &OsStr, program: Module) -> Result<Vec<u8>, Erro
 /// Reads the path of the module that Cargo built from its JSON messages: the executable whose name
 /// ends in `.wasm`.
 fn module(messages: &[u8]) -> Result<PathBuf, Error> {
+    executable(messages, "`.wasm` module", |path| path.ends_with(".wasm"))
+}
+
+/// Reads the path of the first executable that `wanted` accepts from Cargo's JSON messages. `what`
+/// names it in the error when Cargo built none.
+fn executable(
+    messages: &[u8],
+    what: &str,
+    wanted: impl Fn(&str) -> bool,
+) -> Result<PathBuf, Error> {
     artifacts("cargo build", messages)?
         .iter()
         .filter_map(|message| message.get("executable").and_then(Value::as_str))
-        .find(|executable| executable.ends_with(".wasm"))
+        .find(|path| wanted(path))
         .map(PathBuf::from)
         .ok_or_else(|| Error::Output {
             program: "cargo build",
-            problem: "no `.wasm` module among the artifacts".to_owned(),
+            problem: format!("no {what} among the artifacts"),
         })
+}
+
+/// The two builds of the `lunite` command that the benchmarks run.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Lunite {
+    /// The program in the release profile, as users get it.
+    pub(crate) release: PathBuf,
+    /// The same with line tables and frame pointers, from which `perf` tells which functions were
+    /// running, those that the compiler copied into their callers among them.
+    pub(crate) profiled: PathBuf,
+}
+
+impl Lunite {
+    /// Builds both. The second goes into a target folder of its own, `bench/` in the workspace's
+    /// target folder, so that it doesn't replace the first. Cargo's own messages go to standard
+    /// error.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when Cargo can't start or fails, and when its output isn't the JSON
+    /// messages this function reads or names no program.
+    pub(crate) fn build(cargo: &OsStr, workspace: &Workspace) -> Result<Lunite, Error> {
+        let build = |command: &mut Command| {
+            command
+                .args(["build", "--release", "--locked", "--package", "lunite-cli"])
+                .arg("--message-format=json-render-diagnostics")
+                .stderr(Stdio::inherit());
+            process::capture("cargo build", command)
+                .and_then(|messages| executable(&messages, "program", |_| true))
+        };
+        build(&mut Command::new(cargo)).and_then(|release| {
+            let mut command = Command::new(cargo);
+            command
+                .env("CARGO_TARGET_DIR", workspace.target.join("bench"))
+                .env("CARGO_PROFILE_RELEASE_DEBUG", "line-tables-only")
+                // Cargo reads `CARGO_ENCODED_RUSTFLAGS` before `RUSTFLAGS`, so a value set outside
+                // would win.
+                .env_remove("CARGO_ENCODED_RUSTFLAGS")
+                .env("RUSTFLAGS", "-C force-frame-pointers=yes");
+            build(&mut command).map(|profiled| Lunite { release, profiled })
+        })
+    }
 }
 
 /// Reads Cargo's JSON messages, one on each line, from `program`, and returns those that describe
@@ -374,7 +427,9 @@ fn remove_folder(folder: &Path) -> Result<(), Error> {
 mod tests {
     use std::path::PathBuf;
 
-    use super::{Binary, Crate, Program, TestBuild, TestRun, Workspace, module, test_build};
+    use super::{
+        Binary, Crate, Program, TestBuild, TestRun, Workspace, executable, module, test_build,
+    };
     use crate::error::Error;
 
     #[test]
@@ -573,6 +628,24 @@ mod tests {
         assert_eq!(
             module(b"{\n").unwrap_err().to_string(),
             "unexpected output from `cargo build`: expected a member name at byte 1"
+        );
+    }
+
+    #[test]
+    fn finds_the_first_executable_that_is_wanted() {
+        let messages = br#"{"reason":"compiler-artifact","executable":null}
+{"reason":"compiler-artifact","executable":"/w/target/release/lunite"}
+{"reason":"compiler-artifact","executable":"/w/target/release/other"}
+"#;
+        assert_eq!(
+            executable(messages, "program", |_| true).unwrap(),
+            PathBuf::from("/w/target/release/lunite")
+        );
+        assert_eq!(
+            executable(messages, "program", |_| false)
+                .unwrap_err()
+                .to_string(),
+            "unexpected output from `cargo build`: no program among the artifacts"
         );
     }
 

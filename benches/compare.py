@@ -9,16 +9,16 @@ It prints what it measured as JSON, and writes the rows of the table in site/ind
 
 It measures three things:
 
-- The 15 programs of benches/lua/, and an empty script. Each time is that of a whole process, its
-  start included.
+- 15 of the programs of benches/lua/, those that benches/ has in the other languages too, and an
+  empty script. Each time is that of a whole process, its start included.
 - What a program that embeds a language pays for it. `cargo bench -p lunite --bench embed` times
   Lunite in a Rust program, and the programs in benches/embed/ time other languages in C.
 - The tokens in the code of the 15 programs, in OpenAI's o200k_base vocabulary.
 
 The languages take turns, so that a hot machine slows them all alike, and each time is the median of
 the rounds. A run that other programs disturbed is done again, so the script takes about ten minutes
-on a quiet machine, and longer on one that is busy now and then. `cargo xtask bench` (M6.8) will
-check Lunite against its budgets; this script only compares languages.
+on a quiet machine, and longer on one that is busy now and then. This script only compares
+languages; `cargo xtask bench` measures what docs/00-overview.md sets budgets for.
 
 It needs Linux, GNU time at /usr/bin/time, a C compiler, python3, ruby, perl, and node on the PATH,
 and what a C program needs to embed Python and Perl. Three environment variables name the rest:

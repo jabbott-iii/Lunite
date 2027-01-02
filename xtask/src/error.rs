@@ -60,10 +60,10 @@ pub(crate) enum Error {
         /// The first line it printed, which is empty when it printed nothing.
         reported: String,
     },
-    /// The Lua interpreter exited with a failure status on a reference script.
-    LuaFailed {
-        /// The interpreter.
-        lua: PathBuf,
+    /// An interpreter, or the program that runs it, exited with a failure status on a script.
+    ScriptFailed {
+        /// The program.
+        interpreter: PathBuf,
         /// The script.
         script: PathBuf,
         /// The status it exited with.
@@ -76,9 +76,9 @@ pub(crate) enum Error {
         /// Why it couldn't be read.
         source: io::Error,
     },
-    /// A `.out` file couldn't be read or written.
+    /// A file that a task writes, or the folder that holds it, couldn't be read or written.
     Save {
-        /// The file.
+        /// The file or folder.
         path: PathBuf,
         /// Why it couldn't be saved.
         source: io::Error,
@@ -88,10 +88,19 @@ pub(crate) enum Error {
         /// The script, as the command line named it.
         path: PathBuf,
     },
-    /// The folder of the reference scripts holds none.
+    /// A folder that should hold scripts holds none.
     NoScripts {
         /// The folder.
         folder: PathBuf,
+        /// The extension that the scripts would have.
+        extension: &'static str,
+    },
+    /// A script and its Lua 5.5 twin printed different output.
+    OutputDiffers {
+        /// The script.
+        script: PathBuf,
+        /// Its twin.
+        twin: PathBuf,
     },
     /// `cargo xtask test` was given a target that isn't in the table of targets.
     UnknownTarget {
@@ -181,14 +190,14 @@ impl fmt::Display for Error {
                 "`{}` reports `{reported}` as its version, not Lua 5.5.1: {INSTALL_LUA}",
                 lua.display()
             ),
-            Error::LuaFailed {
-                lua,
+            Error::ScriptFailed {
+                interpreter,
                 script,
                 status,
             } => write!(
                 f,
                 "`{}` failed on `{}`: {status}",
-                lua.display(),
+                interpreter.display(),
                 script.display()
             ),
             Error::Read { path, source } => {
@@ -202,9 +211,15 @@ impl fmt::Display for Error {
                 "`{}` isn't a reference script: name a `.lua` file in `tests/conformance/reference/`",
                 path.display()
             ),
-            Error::NoScripts { folder } => {
-                write!(f, "`{}` holds no `.lua` scripts", folder.display())
+            Error::NoScripts { folder, extension } => {
+                write!(f, "`{}` holds no `.{extension}` scripts", folder.display())
             }
+            Error::OutputDiffers { script, twin } => write!(
+                f,
+                "`{}` and its twin `{}` print different output",
+                script.display(),
+                twin.display()
+            ),
             Error::UnknownTarget { triple } => write!(
                 f,
                 "`{}` isn't a target of `cargo xtask test`: name one of {}",
@@ -378,14 +393,14 @@ mod tests {
     }
 
     #[test]
-    fn says_which_script_lua_failed_on_and_its_status() {
+    fn says_which_script_an_interpreter_failed_on_and_its_status() {
         let status = Command::new("rustc")
             .arg("--no-such-option")
             .output()
             .unwrap()
             .status;
-        let error = Error::LuaFailed {
-            lua: PathBuf::from("lua"),
+        let error = Error::ScriptFailed {
+            interpreter: PathBuf::from("lua"),
             script: PathBuf::from("reference/goto.lua"),
             status,
         };
@@ -435,10 +450,24 @@ mod tests {
     fn says_which_folder_holds_no_scripts() {
         let error = Error::NoScripts {
             folder: PathBuf::from("tests/conformance/reference"),
+            extension: "lua",
         };
         assert_eq!(
             error.to_string(),
             "`tests/conformance/reference` holds no `.lua` scripts"
+        );
+    }
+
+    #[test]
+    fn says_which_script_and_twin_print_different_output() {
+        let error = Error::OutputDiffers {
+            script: PathBuf::from("benches/lua/fib.lit"),
+            twin: PathBuf::from("benches/lua/reference/fib.lua"),
+        };
+        assert_eq!(
+            error.to_string(),
+            "`benches/lua/fib.lit` and its twin `benches/lua/reference/fib.lua` print different \
+             output"
         );
     }
 

@@ -99,23 +99,27 @@ host allows, within limits the VM enforces (ADR-0014).
 
 ## Budgets
 
-These targets are proposed and not yet agreed. The owner sets each one. The hardware isn't chosen
-yet: M6.8 builds the benchmark runner and records the machine the budgets are measured on. M11.1
-makes each agreed budget for the interpreter a check that fails the build, and M15.6, M17.8, and
-M19.5 add those for the language server, the baseline JIT, and the optimizing JIT. PUC-Rio Lua 5.5.1
-runs each benchmark's Lua 5.5 twin in `benches/lua/reference/`. For reference, this development
-machine has an Intel Core i7-11800H (x86-64, 16 threads) and 15 GB of memory, running Linux.
+These targets are proposed and not yet agreed. The owner sets each one. M11.1 makes each agreed
+budget for the interpreter a check that fails the build, and M15.6, M17.8, and M19.5 add those for
+the language server, the baseline JIT, and the optimizing JIT.
 
-| Budget | Target (proposed) |
-| :- | :- |
-| Interpreter run time, geometric mean over `benches/lua/` | At most 1.25 times PUC-Rio Lua 5.5.1's time on the same machine |
-| Baseline JIT run time, geometric mean over `benches/lua/` | At most 0.75 times PUC-Rio Lua 5.5.1's time |
-| Optimizing JIT run time, geometric mean over `benches/lua/` | At most 0.33 times PUC-Rio Lua 5.5.1's time |
-| Peak memory over `benches/lua/` | At most 1.25 times PUC-Rio Lua 5.5.1's peak resident memory |
-| Longest loop collection over `benches/lua/` | At most 2 ms |
-| Creating a state with the full standard library | At most 100 µs |
-| `lunite check` and `lunite lint` on 100,000 lines of Lua | At most 2 s, from a cold start |
-| Language server completion on a 5,000-line file | At most 50 ms for 95% of requests |
+The benchmark machine, on which the budgets are measured, is the development machine: a laptop with
+an Intel Core i7-11800H (x86-64, 16 threads) and 15 GB of memory, running Linux. There,
+[`cargo xtask bench`](04-quality.md#xtask) runs the 18 scripts in `benches/lua/` on Lunite, and each
+one's Lua 5.5 twin in `benches/lua/reference/` on PUC-Rio Lua 5.5.1.
+
+| Budget | Target (proposed) | Measured on 2027-01-01 |
+| :- | :- | :- |
+| Interpreter run time, geometric mean over `benches/lua/` | At most 1.25 times PUC-Rio Lua 5.5.1's time on the same machine | 2.7 times |
+| Baseline JIT run time, geometric mean over `benches/lua/` | At most 0.75 times PUC-Rio Lua 5.5.1's time | Not built yet |
+| Optimizing JIT run time, geometric mean over `benches/lua/` | At most 0.33 times PUC-Rio Lua 5.5.1's time | Not built yet |
+| Peak memory over `benches/lua/` | At most 1.25 times PUC-Rio Lua 5.5.1's peak resident memory | 1.95 times, by geometric mean |
+| Longest loop collection over `benches/lua/` | At most 2 ms | 13 ms in `sort`, 3 ms in `trees`, and less in the others |
+| Creating a state with the full standard library | At most 100 µs | 74 µs |
+| `lunite check` and `lunite lint` on 100,000 lines of Lua | At most 2 s, from a cold start | Not built yet |
+| Language server completion on a 5,000-line file | At most 50 ms for 95% of requests | Not built yet |
+
+The notes on M6.8 in the [roadmap](roadmap.md) give the numbers of each script.
 
 ## Assumptions
 
@@ -178,12 +182,12 @@ weeks, L is one to three months, and XL is more than three months.
 
 | Risk | Mitigation |
 | :- | :- |
-| A loop collection pauses a script longer than its host accepts (ADR-0018) | Self-recursion and classes make no loops; strings and prototypes are never visited; the linter flags loop patterns (M13.2); hosts can turn off collections by allocation count and collect between frames; a proposed budget caps the pause; the backlog holds an incremental collector |
+| A loop collection pauses a script longer than its host accepts (ADR-0018) | Self-recursion and classes make no loops; strings and prototypes are never visited; the linter flags loop patterns (M13.2); hosts can turn off collections by allocation count and collect between frames; a proposed budget caps the pause at 2 ms, which one benchmark exceeded by far on 2027-01-01, with 13 ms; the backlog holds an incremental collector |
 | Something makes collections happen at different points between runs, between targets, or between the interpreter and the JIT | Only Lua heap bytes count toward the threshold, by fixed charges that no target or allocator changes (ADR-0021); nothing orders by address or hash; the conformance runner compares each script's collection log with the one stored for it, and a fuzz target compares the interpreter's with the JIT's (M17.7) |
 | A bug in generated code breaks memory safety | `unsafe` stays in two modules under seven invariants (ADR-0013); every conformance script also runs with the JIT forced on; a fuzz target compares the interpreter with the JIT (M17.7) |
 | Lunite's output differs from PUC-Rio's in details, such as float printing, `string.format`, or error messages | Conformance scripts compare with PUC-Rio's exact output for their Lua 5.5 twins; Lunite ports PUC-Rio's behavior, never its code; differences are fixed or recorded in a decision |
 | The interpreter is too slow for its users: on 2027-01-01, 15 small programs took about 2.4 times as long as on PUC-Rio Lua, and 1.3 times as long as in Python | A profile found the causes, and M6.7 fixed the largest, which made those programs about three times as fast; specialized instructions can follow before the first release (M6.9), and the JIT after it |
-| Counting references makes the interpreter slower than PUC-Rio's | Benchmarks from M6.8 measure the cost; the optimizing JIT removes redundant counts (M19.2); ADR-0018 names the threshold that reopens the decision |
+| Counting references makes the interpreter slower than PUC-Rio's | `cargo xtask bench` measures the cost: on 2027-01-01, 5% of the time on average and 12% at most, far below the third at which ADR-0018 reopens the decision; the optimizing JIT removes redundant counts (M19.2) |
 | A platform behaves differently: math results, a NaN's sign, stack sizes, or executable memory | `lunite-math` gives the same bits everywhere; every NaN prints as `nan`; the parser's nesting tests run on a 256 KB stack, and nested calls on the 1 MB that hosts are told to give (ADR-0110); the JIT falls back to the interpreter when a system refuses executable memory (ADR-0028); CI runs every target from M3.26 on |
 | The plan is large for its team | Milestones deliver usable parts in order: a parser, an interpreter, embedding, script crates, and the rest of the language, then a first release, then the tools, and the optional JIT last (ADR-0091: release once the language is complete) |
 | Models spend more on a task in Lunite than in Python, because they think longer and make more mistakes in a language that they haven't seen. M6.3's test found this for each of its seven models, at a median of 1.77 times the price in the dense syntax | Every construct comes from a widely used language (ADR-0094); the reference stays within 4,200 bytes, about 1,500 tokens (ADR-0095); each mistake that the test recorded gets an error that says what to write instead (M7.7); M7.10 repeats the test before the first release, and a median above 1.77 reopens ADR-0106, in which the owner kept the dense syntax |

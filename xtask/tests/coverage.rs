@@ -407,6 +407,8 @@ usage: cargo xtask <task>
 tasks:
   apps      build the WebAssembly module that runs the website's web apps in its front page, and
             put it in site/apps/, where Git ignores it
+  bench     run the scripts in benches/lua/ on Lunite and their twins on PUC-Rio Lua 5.5.1, and
+            print the time and memory of each; it needs Linux, `perf`, and a quiet machine
   coverage  run the tests with coverage instrumentation, and fail unless they run every line
             and region
   fuzz      run the fuzzer with the arguments after `fuzz`, which `cargo xtask fuzz` alone

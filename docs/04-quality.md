@@ -21,7 +21,7 @@ forbids weakening a test to make it pass and sets coverage at 100% of lines and 
 | Hostile-input tests | `tests/hostile_*.rs` in each crate that reads outside data | Empty, oversized, malformed, truncated, and deeply nested input, and each limit one past its value |
 | Memory tests | `crates/lunite/tests/process_memory.rs` and `memory_limits.rs` | The most memory a hostile script takes from the system, a script that goes on when the system refuses memory, and an operation that a limit stops anywhere and that leaves nothing behind ([Memory tests](#memory-tests)) |
 | Fuzzing | `fuzz/`, with crashes saved in `fuzz/regressions/` | Every parser and loader of outside data, and the interpreter, for crashes and hangs |
-| Benchmarks | `benches/` in each crate, and `benches/lua/` | Run time and memory against the budgets in [`00-overview.md`](00-overview.md) |
+| Benchmarks | `benches/` in each crate, and `benches/lua/`, which [`cargo xtask bench`](#xtask) runs | Run time, memory, and loop collections, next to the budgets in [`00-overview.md`](00-overview.md#budgets) |
 | Doc tests | The examples in doc comments | Every example in the API reference compiles and runs |
 
 `cargo test --workspace --locked` runs every layer except fuzzing and benchmarks. It does replay
@@ -605,8 +605,33 @@ Build tasks run with `cargo xtask`, written with the standard library alone:
     out, and the counts of cases passed, failed, and skipped. The run fails when a case fails, when
     the module traps, when the browser exits before the page posts the end, and when the browser
     sends nothing for 60 s, the time limit that stops a script that never ends.
-- `cargo xtask bench` (M6.8): runs each script in `benches/lua/` on Lunite, and its Lua 5.5
-  twin in `benches/lua/reference/` on PUC-Rio Lua 5.5.1, and reports the median of several runs.
+- `cargo xtask bench` (M6.8): runs each script in `benches/lua/` on Lunite, and its Lua 5.5 twin in
+  `benches/lua/reference/` on PUC-Rio Lua 5.5.1, and prints a table with a row for each script and a
+  last row for all of them. Once it has built `lunite`, it takes about two minutes, on a machine
+  that does nothing else meanwhile. It needs Linux and two programs: PUC-Rio Lua, which it finds as
+  `record` does, and `perf`, Linux's profiler, which notes 4,000 times a second which functions a
+  program is in. Linux lets you profile your own programs when
+  `/proc/sys/kernel/perf_event_paranoid` holds 2 or less. What the table holds:
+  - **Time:** the median of 11 runs of the whole process, and Lunite's as a multiple of PUC-Rio's.
+    The two take turns, so that a change in the machine's speed meets both. A script and its twin
+    have to print the same, or the task stops. Each of a script's 11 runs in Lunite has a hash seed
+    of its own, from 0 to 10, because the seed decides where a table keeps its fields. When two
+    fields share a place, finding one of them takes a step more, so `links`, `objects`, and `trees`
+    take 21% to 27% longer with some seeds than with others.
+  - **Memory:** the most that each process had at once, as Linux counts it.
+  - **Counting:** the share of Lunite's time in which it updates reference counts or records
+    candidates for the loop collector. ADR-0018 (the loop collector on top of reference counting)
+    asks to look at that decision again if this share is above a third.
+  - **Collecting:** the share of loop collections, and the longest of them, to about 0.25 ms, the
+    time between two samples. Two collections with no sample between them count as one.
+
+  Both shares leave out the time in the system's kernel. Under the table, the task names each script
+  that the default limits of a state stop, and the limit (ADR-0030: finite limits unless the host
+  asks for others), because then the limit is too low or the script takes more than it should. Every
+  other run has no limits.
+
+  To add a benchmark, write a script that takes Lunite between 50 ms and 1 s, and a twin that prints
+  the same, and start both with a comment that says what they measure.
 
 ## The website
 
@@ -653,8 +678,9 @@ The domain and the Pages source, "GitHub Actions", are in the repository's setti
   script needs the other languages on the machine, so no check runs it. After a run, run
   `cargo xtask site`, and compare each text that quotes the numbers with them: on the front page, in
   `README.md`, in `site/faq/index.md`, and in `site/llms.txt`. The script measures:
-  - the time and the memory of the 15 programs of `benches/lua/`, and of an empty script, in Lunite
-    and in six other languages. It stops when two languages give different answers;
+  - the time and the memory of 15 of the programs of `benches/lua/`, those that `benches/` has in
+    the other languages too, and of an empty script, in Lunite and in six other languages. It stops
+    when two languages give different answers;
   - what a host pays for a state and for a call. `cargo bench -p lunite --bench embed` measures
     Lunite in a Rust program, and the C programs in `benches/embed/` measure Lua, LuaJIT, Python,
     and Perl;

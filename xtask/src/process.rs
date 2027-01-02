@@ -1,7 +1,8 @@
 //! Runs the programs that the tasks drive, such as Cargo and the LLVM tools, and turns a program
 //! that couldn't start, or that failed, into an [`Error`].
 
-use std::process::Command;
+use std::io;
+use std::process::{Child, Command, ExitStatus};
 
 use crate::error::Error;
 
@@ -43,13 +44,40 @@ pub(crate) fn succeeds(program: &'static str, command: &mut Command) -> Result<b
         .map_err(|source| Error::Start { program, source })
 }
 
+/// Runs `commands` at the same time, with their output where the caller sent it, and waits for them
+/// all. `program` names them in an error.
+///
+/// # Errors
+///
+/// Returns [`Error::Start`] when one of them can't start, and [`Error::Failed`] when one exits with
+/// a status other than success.
+pub(crate) fn run_together(program: &'static str, commands: &mut [Command]) -> Result<(), Error> {
+    commands
+        .iter_mut()
+        .map(Command::spawn)
+        .collect::<io::Result<Vec<Child>>>()
+        .and_then(|children| {
+            children
+                .into_iter()
+                .map(|mut child| child.wait())
+                .collect::<io::Result<Vec<ExitStatus>>>()
+        })
+        .map_err(|source| Error::Start { program, source })
+        .and_then(
+            |statuses| match statuses.into_iter().find(|status| !status.success()) {
+                Some(status) => Err(Error::Failed { program, status }),
+                None => Ok(()),
+            },
+        )
+}
+
 #[cfg(test)]
 mod tests {
     use std::env;
     use std::io;
     use std::process::{Command, Stdio};
 
-    use super::{capture, succeeds};
+    use super::{capture, run_together, succeeds};
     use crate::error::Error;
 
     #[test]
@@ -98,6 +126,32 @@ mod tests {
         assert!(matches!(
             error,
             Error::Start { program: "missing", source } if source.kind() == io::ErrorKind::NotFound
+        ));
+    }
+
+    #[test]
+    fn runs_programs_together_and_fails_when_one_fails_or_cannot_start() {
+        let quiet = |argument: &str| {
+            let mut command = Command::new("rustc");
+            command
+                .arg(argument)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null());
+            command
+        };
+        let mut good = [quiet("--version"), quiet("--version")];
+        assert!(run_together("rustc", &mut good).is_ok());
+        let mut one_fails = [quiet("--version"), quiet("--no-such-option")];
+        assert!(matches!(
+            run_together("rustc", &mut one_fails),
+            Err(Error::Failed { program: "rustc", status }) if status.code() == Some(1)
+        ));
+        let missing = env::temp_dir().join("lunite-xtask-no-such-program");
+        let mut one_is_missing = [quiet("--version"), Command::new(missing)];
+        assert!(matches!(
+            run_together("missing", &mut one_is_missing),
+            Err(Error::Start { program: "missing", source })
+                if source.kind() == io::ErrorKind::NotFound
         ));
     }
 }

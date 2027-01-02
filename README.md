@@ -9,8 +9,9 @@ each script may reach and how much it may use.
 them. A new, shorter syntax will replace today's before that release. In December 2026, seven AI
 models did eight tasks in it and in Python, and [each one cost less in
 Python](experiments/tasks/README.md). The project's owner chose to go on with the new syntax all the
-same. The newest change in the [roadmap](docs/roadmap.md), its task M6.7, makes scripts run about
-three times as fast. The next step is M6.8: a command that times Lunite on a set of benchmarks.
+same. The newest change in the [roadmap](docs/roadmap.md), its task M6.8, is a command that measures
+Lunite against PUC-Rio Lua, the standard Lua interpreter, with 18 small programs. The next step is
+M6.9: instructions that adapt to the values they meet, so that scripts run faster.
 
 ## What it looks like
 

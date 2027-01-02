@@ -35,6 +35,16 @@ workspace. [`README.md`](README.md) says what works today,
    set `LUNITE_PUC_LUA` to the interpreter's path to run another one. With no script named, it
    records every twin.
 
+3. To time Lunite against PUC-Rio Lua 5.5.1, use a machine that runs Linux, install `perf`, Linux's
+   profiler, from your distribution, and run the benchmarks while the machine does nothing else:
+
+   ```bash
+   cargo xtask bench
+   ```
+
+   It builds `lunite` twice, runs for about two minutes, and prints the time and the memory that
+   each script in `benches/lua/` takes, as [`04-quality.md`](docs/04-quality.md#xtask) describes.
+
 There is nothing else to install. Lunite uses no third-party code, including test, lint, and
 format tools, as [`dependencies.md`](.claude/rules/dependencies.md) describes.
 

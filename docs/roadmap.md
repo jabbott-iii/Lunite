@@ -4880,7 +4880,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     - Every conformance script prints its recorded output and its stored collection log.
   - Verify: `cargo test --workspace --locked`
 
-- [ ] **M6.8 — xtask: benchmarks and the benchmark machine**
+- [x] **M6.8 — xtask: benchmarks and the benchmark machine**
   - Note: 2026-12-25, moved from M11 to M6, ahead of the dense syntax, the owner's choice
     (ADR-0097).
   - Note: 2026-12-22, moved from M17 to M11, after the first release, the owner's choice (ADR-0091).
@@ -4933,6 +4933,68 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     timed by the clock. M6.7's own table counts the processor cycles of a program's own code, and
     gives 2.34 times PUC-Rio's. A call from the host to a script's function takes 354 ns now, and
     one from a script to a function of the host's 246 ns. A state still costs 53 µs and 48 KB.
+  - Note: 2027-01-01, the benchmark machine is the development machine: a laptop with an Intel Core
+    i7-11800H (8 cores, 16 threads, turbo on, the `performance` governor) and 15 GB of memory, with
+    Linux 7.2.15 and `perf` 7.3.9. Any other machine with Linux, PUC-Rio Lua, and `perf` can run
+    the task too, but the numbers below hold for this one.
+  - Note: 2027-01-01, `benches/lua/` holds 18 programs now. The new ones are `links`, whose objects
+    only loop collections can free, `fog`, which spends its time in the functions of `math`, and
+    `yields`, which passes numbers through coroutines. The website still compares languages by the
+    15 older programs, because the new ones have no versions in the other languages.
+  - Note: 2027-01-01, the first measurements on that machine, with little else running. In two runs
+    of the task, Lunite took 2.64 and 2.70 times as long as PUC-Rio by geometric mean, and 1.95
+    times the memory in both. The 15 older programs alone took 2.41 and 2.47 times as long, and the
+    three new ones 4.2 times. The proposed budgets are 1.25 times for the time and for the memory,
+    and 2 ms for the longest loop collection. The table holds the second run.
+
+    | Program | Lunite | PUC-Rio | Times as long | Memory | Times as much | Counting | Collecting | Longest collection |
+    | :- | -: | -: | -: | -: | -: | -: | -: | -: |
+    | `closures` | 187 ms | 61 ms | 3.05 | 4.4 MB | 2.00 | 5.4% | 0.0% | 0.0 ms |
+    | `compile` | 261 ms | 55 ms | 4.72 | 92.5 MB | 4.47 | 0.6% | 0.0% | 0.0 ms |
+    | `errors` | 272 ms | 91 ms | 2.98 | 4.5 MB | 2.00 | 2.1% | 1.4% | 0.4 ms |
+    | `fib` | 116 ms | 44 ms | 2.64 | 4.4 MB | 1.98 | 6.4% | 0.0% | 0.0 ms |
+    | `files` | 380 ms | 106 ms | 3.60 | 4.4 MB | 1.93 | 5.7% | 0.3% | 0.3 ms |
+    | `fog` | 224 ms | 52 ms | 4.35 | 4.4 MB | 1.71 | 3.5% | 0.0% | 0.0 ms |
+    | `links` | 163 ms | 52 ms | 3.12 | 6.3 MB | 1.55 | 5.4% | 37.9% | 1.3 ms |
+    | `logs` | 410 ms | 172 ms | 2.39 | 4.4 MB | 1.92 | 4.3% | 0.2% | 0.3 ms |
+    | `loop` | 84 ms | 57 ms | 1.46 | 4.4 MB | 1.95 | 0.3% | 0.0% | 0.0 ms |
+    | `matrix` | 44 ms | 22 ms | 1.98 | 5.0 MB | 1.96 | 7.9% | 0.0% | 0.0 ms |
+    | `objects` | 630 ms | 165 ms | 3.82 | 4.4 MB | 1.98 | 10.0% | 6.5% | 0.7 ms |
+    | `planets` | 152 ms | 75 ms | 2.03 | 4.6 MB | 1.91 | 4.7% | 0.0% | 0.0 ms |
+    | `rows` | 445 ms | 153 ms | 2.91 | 43.2 MB | 1.80 | 3.1% | 0.3% | 0.5 ms |
+    | `sieve` | 133 ms | 63 ms | 2.11 | 52.5 MB | 2.63 | 0.2% | 0.0% | 0.0 ms |
+    | `sort` | 254 ms | 236 ms | 1.08 | 55.9 MB | 1.97 | 8.2% | 11.4% | 12.8 ms |
+    | `trees` | 218 ms | 92 ms | 2.35 | 10.9 MB | 0.93 | 11.9% | 23.8% | 3.2 ms |
+    | `words` | 217 ms | 96 ms | 2.27 | 4.7 MB | 1.98 | 4.1% | 0.0% | 0.0 ms |
+    | `yields` | 532 ms | 97 ms | 5.50 | 4.5 MB | 2.02 | 4.9% | 2.9% | 0.4 ms |
+    | All | | | 2.70 | | 1.95 | 4.9% | 4.7% | 12.8 ms |
+
+  - Note: 2027-01-01, what the decision records asked this task to measure:
+    - ADR-0003 and ADR-0018 (reference counting and the loop collector) ask for another look when
+      counting and recording candidates take more than a third of the time. They take 5% on average,
+      and 12.4% at most, in `trees`.
+    - ADR-0030 (finite limits by default) asks whether a benchmark reaches a default limit. Only
+      `compile` does, as the next note says. Counting instructions costs 3.5% of the processor
+      cycles on average, and 9% at most, in `loop`. The agent measured it with a build whose quick
+      loop doesn't count.
+    - ADR-0043 (SipHash-1-3 for strings) asks for another look when hashing is among the costs that
+      keep a budget out of reach. It takes 2.9% of the time at most, in `compile`.
+    - ADR-0053 (coroutines in the one loop) asks the same of the exchange of fields on `resume` and
+      `yield`. It takes 1.9% of `yields`.
+    - Not measured on their own: ADR-0020 (a bound on probe steps), ADR-0034 (the check of a host's
+      handle), ADR-0045 (joins of long constants), ADR-0058 (a state for each thread), and ADR-0086
+      (strict checks, which M8 builds).
+  - Note: 2027-01-01, `compile` stops at the default limit of 256 MB, though its process never holds
+    more than 92.5 MB. It passes a text of 1.5 MB with 30,001 functions to `load` without a name, so
+    the text itself is the chunk's name. The state counts the bytes of that name for each function,
+    about 45 GB in all, although the functions share one copy (ADR-0073 kept the count when it made
+    them share it). So `load` stops at the default limit for a text of 145 KB with 3,000 functions,
+    unless the script gives it a name, and a file of 243 KB with 5,000 functions runs. The agent
+    recommends counting the name once for each chunk. That needs a new decision record, because it
+    changes what `collectgarbage("count")` gives.
+  - Note: 2027-01-01, a state with every library, made with `Options::trusted()`, took 74 µs to
+    create and free, and one with the default libraries 50 µs. The proposed budget is 100 µs. The
+    agent timed them in a program outside the repository.
   - Depends: M3.21
   - Do:
     - Add benchmark scripts to `benches/lua/` for what its five programs don't measure, such as loop
@@ -4976,6 +5038,16 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     `+` of two strings (500,000 in `words`), the steps of a `for` loop over a native iterator
     (400,000 in `files`), `/` of two integers (200,000 in `rows`), and `#` of a list (180,000 in
     `planets`).
+  - Note (from M6.8): 2027-01-01, the three slowest benchmarks spend most of their time outside the
+    instructions that this task could specialize. `yields` takes 5.50 times as long as on PUC-Rio,
+    and 60% of its time is in calls of native functions, which the general code makes. `compile`
+    takes 4.72 times as long, and 84% of its time is in the parser and the compiler. `fog` takes
+    4.35 times as long, and 49% of its time is in calls of native functions, 22% in `lunite-math`
+    alone.
+  - Note (from M6.8): 2027-01-01, `links`, `objects`, and `trees` take 21% to 27% longer with some
+    hash seeds than with others, in processor cycles, because two fields of a table can share a
+    place, and finding the second takes a step more. One of ADR-0031's forms, a table read that
+    remembers where it found its key, would save the time of those steps.
   - Depends: M6.7, M6.8
   - Do:
     - Build specialized forms of the instructions M6.8's benchmarks spend the most time in, with the
@@ -5321,6 +5393,9 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Note (from M6.7): 2027-01-01, the interpreter is faster now, so the rate in the note from M3.22
     is out of date: a test build runs a plain loop at about 50 million instructions a second on the
     development machine.
+  - Note (from M6.8): 2027-01-01, `cargo xtask bench` runs each script of `benches/lua/` beside its
+    twin, and stops when the twin is missing. To time a program without one, the task needs a second
+    kind of benchmark, in `xtask/src/bench.rs`.
   - Depends: M7.5, M8.6
   - Do:
     - Write a lexer and a parser of the dense syntax in Lunite, in `tests/programs/parser/`, as
@@ -5767,6 +5842,20 @@ sits before the tools, because the language server's budget check (M15.6) builds
     It comes before the JIT now, so it no longer depends on M17.7 and checks the interpreter's
     budgets. M15.6 adds the language server's, M17.8 the baseline JIT's, and M19.5 the optimizing
     JIT's.
+  - Note (from M6.8): 2027-01-01, the longest loop collection of two benchmarks is above the
+    proposed 2 ms: 11 to 15 ms in `sort`, which keeps 200,000 records in a list, and 3 to 4 ms in
+    `trees`. A collection walks each record that has lost a reference since the last one, and all
+    that they reach, so its time grows with what the program keeps. Either the budget is higher, or
+    the collector works in steps, which the [backlog](#backlog-each-needs-a-trigger-or-a-decision)
+    holds.
+  - Note (from M6.8): 2027-01-01, two runs of `cargo xtask bench` on the benchmark machine, with
+    little else running, gave mean times 2% apart, and single programs up to 8% apart. A check needs
+    at least that much room above a budget.
+  - Note (from M6.8): 2027-01-01, `files` writes a file to the disk. In a run while other programs
+    kept the disk busy, it took 6.9 s in Lunite instead of 0.38 s, and 0.25 s in PUC-Rio instead of
+    0.11 s. A likely cause is that Lunite writes in twice as many calls: when its buffer of 4,096
+    bytes is full, it writes what the buffer holds, and then the next bytes in a call of their own,
+    to a page that the system may be saving (`Stream::buffer` in `crates/stdlib/src/stream.rs`).
   - Depends: M6.8
   - Decide first: the owner agrees the budgets in [`00-overview.md`](00-overview.md#budgets).
   - Do:
