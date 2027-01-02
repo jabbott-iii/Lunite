@@ -10,9 +10,7 @@ them. A new, shorter syntax will replace today's before that release. In Decembe
 models did eight tasks in it and in Python, and [each one cost less in
 Python](experiments/tasks/README.md). The project's owner chose to go on with the new syntax all the
 same. The newest change in the [roadmap](docs/roadmap.md), its task M6.7, makes scripts run about
-three times as fast. The task before it, M6.6, makes deeply nested calls fit in the stack (the
-memory of calls in progress) that the documents promise, and waits for its tests to run on every
-platform. The next step is M6.8: a command that times Lunite on a set of benchmarks.
+three times as fast. The next step is M6.8: a command that times Lunite on a set of benchmarks.
 
 ## What it looks like
 
@@ -58,7 +56,7 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
 - **For code you want to keep: not yet.** The syntax will change before the first release, and
   scripts in today's syntax will then stop running.
 - **For scripts you don't trust: not yet.** The sandbox stops an endless loop or a growing table,
-  but its limits don't cover all use of the stack yet, and its security review is still to come.
+  but its security review is still to come.
 - **Where speed matters: not yet.** In January 2027, 15 small programs took about 2.4 times as long
   as in PUC-Rio Lua 5.5.1, the standard Lua interpreter, and about 1.3 times as long as in Python
   3.12, on an x86-64 Linux laptop. [The website](https://lunite-lang.org/#benchmarks) shows every

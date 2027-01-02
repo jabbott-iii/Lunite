@@ -375,9 +375,8 @@ script, a package outside the workspace whose tests CI doesn't run (M6.2). `expe
 holds the test on AI models: eight tasks with hidden checks, every answer of seven models, and
 tables of how often each was right and what it cost. M6.3 ran it in both syntaxes, in Python, and
 in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs also
-show it in LuaJIT, JavaScript, Ruby, and Perl. M6.6, which makes 200 nested calls fit in
-the stack that the documents promise, is built, and its box waits for a CI run on every target. The
-next task is M6.8, which builds the benchmark runner.
+show it in LuaJIT, JavaScript, Ruby, and Perl. The next task is M6.8, which builds the benchmark
+runner.
 
 ## Read before working
 

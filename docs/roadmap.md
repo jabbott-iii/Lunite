@@ -4716,7 +4716,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
       `not enough memory`, which `pcall` catches, and the process goes on.
   - Verify: `cargo test -p lunite -p lunite-vm -p lunite-stdlib --locked`
 
-- [ ] **M6.6 — vm: fit 200 nested calls into the stack that the documents promise**
+- [x] **M6.6 — vm: fit 200 nested calls into the stack that the documents promise**
   - Note: added on 2026-12-26, the owner's choice. A native function's plain calls nest in Rust, up
     to 200 levels (ADR-0053), and the documents say that a thread needs about 600 KB of stack for
     them in a release build. That figure was measured before the standard library existed. The agent
@@ -4736,10 +4736,10 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     call itself anymore.
   - Note: 2026-12-31, the test passed on x86-64 Linux, and on Android on x86-64 and AArch64 in an
     emulator, in both builds, and the web harness passed in Chrome and Firefox.
-  - ⏳ needs GitHub Actions: observe that a CI run passes on every target, with the step "Check that
-    200 nested calls fit in the stack that a release build promises" in the Test job and the five
-    native jobs. Then tick the box, and take the gap in the use of the stack out of `README.md`,
-    `site/index.html`, and `site/faq/index.md`
+  - Note: 2027-01-01, CI run 53181997170, on the push of `c53c1e9` to `main`, passed all 18 jobs.
+    Its logs show the test of nested calls passing in a debug build on every target that runs the
+    tests, in a release build in the Test job and the five native jobs, and in headless Chrome for
+    the web. That commit holds M6.7 too, whose quick loop takes a little more stack for each level.
   - Depends: M3.26
   - Do:
     - Measure the stack that 200 levels take through each kind of native function, in a release and

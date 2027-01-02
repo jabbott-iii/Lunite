@@ -45,8 +45,7 @@ crates.io only reserve their names, so take Lunite from its repository.
 ## Can Lunite run code that I don't trust?
 
 Not yet. An embedded script gets no files and no shell until its host grants them, and it has limits
-on its memory, its instructions, and its source. But the limits don't cover all use of the stack
-(the memory of calls in progress) yet, and the security review is still to come.
+on its memory, its instructions, and its source. But the security review is still to come.
 
 ## How fast is Lunite?
 
