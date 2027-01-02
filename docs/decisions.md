@@ -6,8 +6,8 @@ order they were made, and an accepted record's decision is never edited: a new r
 it. A record is `Accepted` only when the project's owner made or approved the decision; until then
 it is `Proposed`, and no code may depend on it.
 
-The records cite the milestones and tasks of the [roadmap](roadmap.md) by the numbers they got on
-2026-12-30. Its table of [old task numbers](roadmap.md#old-task-numbers) gives the older ones.
+The records cite the milestones and tasks of the [roadmap](roadmap.md) by the numbers they have now.
+Its table of [old task numbers](roadmap.md#old-task-numbers) gives the older ones.
 
 ## ADR-0001 — Branch from Lua 5.5
 
@@ -349,7 +349,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 
 ## ADR-0012 — Build a method JIT for x86-64 and AArch64 with assemblers of Lunite's own
 
-- **Status:** Proposed; ADR-0102 has the owner decide it after M6.9 measures the interpreter
+- **Status:** Proposed; ADR-0114 has the owner decide it from M6.8's measurements of the interpreter
 - **Date:** 2026-11-24
 - **Context:** A just-in-time (JIT) compiler turns hot bytecode into machine code while the program
   runs. There are two common designs:
@@ -384,7 +384,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 
 ## ADR-0013 — Allow `unsafe` only in the JIT's memory and entry modules
 
-- **Status:** Proposed; ADR-0102 has the owner decide it after M6.9 measures the interpreter
+- **Status:** Proposed; ADR-0114 has the owner decide it from M6.8's measurements of the interpreter
 - **Date:** 2026-11-24
 - **Context:** The unsafe policy in `.claude/rules/rust.md` forbids `unsafe` in every crate until an
   accepted record names the crate, its modules, and the invariants its `unsafe` code relies on.
@@ -421,7 +421,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 - **Consequences:**
   - Good: one crate, two modules, and seven invariants hold all of Lunite's `unsafe` code.
   - Bad: generated code itself can't be checked by the Rust compiler. Differential tests, which run
-    each script interpreted and with the JIT forced on, and fuzzing stand in (M17.7).
+    each script interpreted and with the JIT forced on, and fuzzing stand in (M17.8).
   - Follow-up: `lunite-jit` repeats the workspace lints with `unsafe_code` at `deny`, and each
     `unsafe` block allows it locally, with its `// SAFETY:` comment.
 - **Alternatives considered:**
@@ -570,7 +570,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     observes `__gc` or weak tables without calling `collectgarbage()` can differ; those scripts go
     in `tests/extensions/`.
   - Follow-up: M2.12 builds the collector; M3.1 adds `Lua::collect` and the collector's options;
-    M3.5 runs a collection before a memory limit stops a script; M17.7 checks that the JIT
+    M3.5 runs a collection before a memory limit stops a script; M17.8 checks that the JIT
     collects at the same points as the interpreter.
 - **Alternatives considered:**
   - A tracing collector with no reference counting, like PUC-Rio's, scheduled by allocation count:
@@ -829,8 +829,8 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     compiles.
   - Bad: `lunite` has two builds to lint, test, and cover, and its code that plugs the JIT in
     sits behind `#[cfg(feature = "jit")]`.
-  - Follow-up: M17.3 adds the feature, `JitMode` in both builds, and the checks of both builds;
-    M17.4 to M17.6 run their forced-mode checks with it on; M17.7 turns the feature on in
+  - Follow-up: M17.4 adds the feature, `JitMode` in both builds, and the checks of both builds;
+    M17.5 to M17.7 run their forced-mode checks with it on; M17.8 turns the feature on in
     `lunite-cli` and the fuzzer.
 - **Alternatives considered:**
   - Keep the dependency, and let hosts turn the JIT off with `JitMode::Off`: every host still links
@@ -1469,7 +1469,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 
 ## ADR-0031 — Specialize instructions in place in the interpreter
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0114 has M17.3 build it only once the owner accepts the JIT
 - **Date:** 2026-11-24
 - **Context:**
   - iOS and the web run only the interpreter (ADR-0027), and everywhere else so does every function
@@ -1504,7 +1504,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - Bad: many more opcodes, each specialized form tested against its generic one.
   - Bad: a prototype's code changes as it runs, so sharing compiled prototypes between states, which
     the backlog holds, needs a copy of the code in each state.
-  - Follow-up: M6.9 builds it and measures it with M6.8's benchmarks; the differential tests also
+  - Follow-up: M17.3 builds it and measures it with M6.8's benchmarks; the differential tests also
     compare a run that specializes with one that doesn't.
 - **Alternatives considered:**
   - A fast generic interpreter only: simpler, but every check runs every time.
@@ -1512,7 +1512,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     annotations, and the VM never trusts them (ADR-0006).
   - A side table of caches without rewriting the opcode: the code stays fixed, but each
     instruction pays an extra lookup to find its cache.
-- **Revisit when:** M6.9 measures the interpreted benchmarks less than 10% faster, or a bug traces
+- **Revisit when:** M17.3 measures the interpreted benchmarks less than 10% faster, or a bug traces
   to a specialized form that disagrees with its generic one.
 
 ## ADR-0032 — Grow strings and lists in place when only one place holds them
@@ -1549,7 +1549,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - Bad: the interpreter and the JIT must agree on the rule exactly, which the differential tests
     check.
   - Follow-up: M8.1 builds it in the VM, with a benchmark in `benches/lua/` that checks the time
-    grows linearly; M17.4 and M18.3 apply it in compiled code.
+    grows linearly; M17.5 and M18.3 apply it in compiled code.
 - **Alternatives considered:**
   - Ropes, strings kept as trees of pieces: fast joins in every case, but every other string
     operation gets slower and more complex.
@@ -1777,7 +1777,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - Bad: a paused script may stop between any two instructions, so state it shares with other
     scripts can be half updated; a host turns pausing on only for tasks that can bear it.
   - Bad: a task the host never resumes or drops holds its memory, until the state is dropped.
-  - Follow-up: M3.14 builds yielding host functions, tasks, and pausing in the interpreter; M17.6
+  - Follow-up: M3.14 builds yielding host functions, tasks, and pausing in the interpreter; M17.7
     and M18.3 pause compiled code at the same instruction.
 - **Alternatives considered:**
   - Rust `async` functions as host functions: idiomatic Rust, but they need an executor, which
@@ -4153,7 +4153,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     such as `Table::raw_get`, and their errors are lost.
   - Bad: a generator that a paused task resumed loses its `<close>` variables when the task is
     dropped before it goes on.
-  - Follow-up: M17.6 and M18.3 pause compiled code at the same instruction, as ADR-0037 says.
+  - Follow-up: M17.7 and M18.3 pause compiled code at the same instruction, as ADR-0037 says.
 - **Alternatives considered:**
   - `Task::resume` taking any `State`: a Rust function could run a task, but its resume would run
     inside the call's budget, so a pause would stop the host's whole call; refused.
@@ -4663,7 +4663,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - Bad: the intended differences above: no `_HOOKKEY`, a number as `traceback`'s message, and
     counts of instructions where Lunite's code differs.
   - Follow-up: M3.21 moves `Options::debug` into `Libraries`; M3.20's chunk format carries the two
-    new line fields; M17.6 runs a function with hooks interpreted; M16.1 builds its debugger on the
+    new line fields; M17.7 runs a function with hooks interpreted; M16.1 builds its debugger on the
     hooks.
 - **Alternatives considered:**
   - Hooks in a task of their own: a smaller change now, but §6.10 would stay incomplete.
@@ -5760,7 +5760,8 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 
 ## ADR-0091 — Release once the language is complete, then build the analysis tools, and the JIT last
 
-- **Status:** Accepted; ADR-0097 moves M6.8 and M6.9 ahead of the dense syntax
+- **Status:** Accepted; ADR-0097 moves M6.8 and M17.3 ahead of the dense syntax, and ADR-0114 moves
+  M17.3 back to the JIT
 - **Date:** 2026-12-22
 - **Context:**
   - The roadmap put the first release (M10) at its end, after the type checker, the linter, the
@@ -5776,7 +5777,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     libraries and the limits a host sets. M8 still changes the language: its strict checks
     (ADR-0086) refuse some scripts that run today.
   - Three tasks that were in M17 need no JIT: the benchmarks against PUC-Rio Lua (M6.8), the
-    specialized instructions (M6.9), and the budget checks (M11.1), which the language server's
+    specialized instructions (M17.3), and the budget checks (M11.1), which the language server's
     budget check (M15.6) builds on.
   - On 2026-12-22 the owner asked to move the JIT to the end of the roadmap, because it is optional,
     and for an initial release once the interpreter works, before all of the tools are built. The
@@ -5793,8 +5794,8 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - **The JIT comes last:** M17, M18, and then M19.
   - This changes the order in ADR-0027. Its six platforms, and its JIT on each one that allows it,
     stay in the plan, but the first release has no JIT.
-  - The agent chose the rest. M11.1 checks the interpreter's budgets, and a new task, M17.8, adds
-    the baseline JIT's. The check that a breakpoint stops with the JIT on moves from M16.1 to M17.6.
+  - The agent chose the rest. M11.1 checks the interpreter's budgets, and a new task, M17.9, adds
+    the baseline JIT's. The check that a breakpoint stops with the JIT on moves from M16.1 to M17.7.
     The user guide (M10.4) covers what the release holds, and later tasks add to it.
 - **Consequences:**
   - Good: users can embed Lunite, and report what they need, before the tools and the JIT are built.
@@ -5809,7 +5810,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     and a record (ADR-0052), while the tools and the JIT still add to those crates.
   - Bad: eight crates will hold no code in the first release, and crates.io's policy forbids a
     package that only reserves a name (ADR-0081).
-  - Bad: fuzzing that compares the interpreter with the JIT (M17.7) starts late, so until then only
+  - Bad: fuzzing that compares the interpreter with the JIT (M17.8) starts late, so until then only
     the conformance scripts, their twins, and the other tests can show a wrong result.
   - Follow-up: M10.3 asks the owner whether to publish the eight empty crates, and corrects the
     descriptions that name a JIT; M10.4 adds the guide to the update map in `CONTRIBUTING.md`.
@@ -5823,7 +5824,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - The benchmarks at the end, with the JIT: M17 stays whole, but nothing would measure the
     interpreter until then, and M15.6 would have to move too.
 - **Revisit when:** a host reports that it can't use Lunite without the JIT's speed, or M6.8 and
-  M6.9 leave the interpreter over its run-time budget in
+  M17.3 leave the interpreter over its run-time budget in
   [`00-overview.md`](00-overview.md#budgets).
 
 ## ADR-0092 — End the names of Lunite's files in `.lit`, and of precompiled chunks in `.litc`
@@ -6072,7 +6073,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 
 ## ADR-0097 — Speed up the interpreter before the language changes
 
-- **Status:** Accepted
+- **Status:** Accepted; ADR-0114 moves M17.3 on to M17, with the JIT
 - **Date:** 2026-12-25
 - **Context:**
   - ADR-0091 put the interpreter's benchmarks and specialized instructions right after the first
@@ -6096,7 +6097,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     nothing. The machine has no profiler.
 - **Decision** (the owner accepted the agent's proposal on 2026-12-25):
   - **A profile comes first.** M6.7 finds where the time goes, and fixes what it finds.
-  - **M6.8 (benchmarks) and M6.9 (specialized instructions) move ahead of the dense syntax,** to
+  - **M6.8 (benchmarks) and M17.3 (specialized instructions) move ahead of the dense syntax,** to
     M6. This changes their place in ADR-0091.
   - **M11.1, the check of the agreed budgets, stays in M11,** after the first release. The proposal
     didn't name it, and the owner hasn't agreed the budgets.
@@ -6107,7 +6108,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     away.
   - Bad: the dense syntax starts later, unless both are worked on at the same time. Neither depends
     on the other.
-  - Bad: M6.8 needs PUC-Rio Lua 5.5.1, which the development machine doesn't have, and M6.9 waits
+  - Bad: M6.8 needs PUC-Rio Lua 5.5.1, which the development machine doesn't have, and M17.3 waits
     for M6.8.
 - **Alternatives considered:**
   - Keeping ADR-0091's order: the language comes sooner, but the first release would be several
@@ -6155,7 +6156,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     host gives the state a clock.
   - Bad: this is one more difference from Lua 5.5. No conformance script replaces a library function
     today, but `hostile_sandbox.rs` does, to show that states share nothing.
-  - Follow-up: M6.10 builds it. M7 designs the dense syntax with it.
+  - Follow-up: M6.9 builds it. M7 designs the dense syntax with it.
 - **Alternatives considered:**
   - A copy of the library for each script crate: a crate could change its own, but each copy costs
     memory and time, and the compiler could still rely on nothing.
@@ -6188,7 +6189,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     its user for that flag alone.
   - `--sandbox` stays, and changes nothing that the default doesn't already do.
   - What a script gets without any flag beyond this, such as the modules in its own folder, is
-    settled with the owner before M6.12 starts.
+    settled with the owner before M6.11 starts.
 - **Consequences:**
   - Good: the shortest command is the safe one, for a person and for an agent.
   - Good: a user sees in the command line what a script can reach.
@@ -6197,7 +6198,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - Bad: a script that runs past the default limit stops, and its user raises the limit with
     `--instructions` or `--memory`.
   - Bad: `lunite run` no longer grants what PUC-Rio's `lua` grants.
-  - Follow-up: M6.12 builds it. `Options::trusted()` and `Options::default()` stay as they are.
+  - Follow-up: M6.11 builds it. `Options::trusted()` and `Options::default()` stay as they are.
 - **Alternatives considered:**
   - Keeping full access, with `--sandbox` for careful users: an agent types the shortest command, so
     the careful one is the one it leaves out.
@@ -6242,7 +6243,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - Bad: the closure runs between instructions, so a library call that is running ends first. The
     instruction limit bounds how much work one call can do.
   - Bad: a script stopped by the clock stops at a different place on each run.
-  - Follow-up: M6.11 builds both. The owner agrees the default number of bytes first.
+  - Follow-up: M6.10 builds both. The owner agrees the default number of bytes first.
 - **Alternatives considered:**
   - Counting a work unit for each byte printed: no new limit, but 1,000,000,000 bytes is still far
     too much output.
@@ -6295,7 +6296,8 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 
 ## ADR-0102 — Turn the JIT on only in a state whose host trusts its scripts
 
-- **Status:** Accepted; how the JIT is built still waits for ADR-0012 and ADR-0013, both proposed
+- **Status:** Accepted; how the JIT is built still waits for ADR-0012 and ADR-0013, both proposed,
+  and ADR-0114 has the owner decide on them from M6.8's measurements, without waiting for M17.3
 - **Date:** 2026-12-25
 - **Context:**
   - Every line of Lunite is safe Rust today. The JIT would hold its only `unsafe` code (ADR-0013),
@@ -6309,13 +6311,13 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - **`Options::trusted()` turns the JIT on** where the feature is on and the target has one. A host
     can set `Options::jit` in either kind of state.
   - **The owner decides on ADR-0012 and ADR-0013 with the interpreter's speed measured,** after
-    M6.9, so M17.2 waits for it.
+    M17.3, so M17.2 waits for it.
 - **Consequences:**
   - Good: a host that sets nothing runs code it doesn't trust with no `unsafe` code of Lunite's.
   - Good: if the interpreter gets fast enough, the JIT may not be worth its risk, and the owner
     decides that with numbers.
   - Bad: a script that isn't trusted runs at the interpreter's speed.
-  - Follow-up: M17.3 and M18.5 set the defaults, and M17.7 gives `lunite run` the JIT with `--trust`
+  - Follow-up: M17.4 and M18.5 set the defaults, and M17.8 gives `lunite run` the JIT with `--trust`
     or `--jit`.
 - **Alternatives considered:**
   - The JIT on everywhere: faster for every script, but its risk falls on the scripts most likely to
@@ -7014,7 +7016,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     and a task pauses at one. A loop collection runs at a point that the program fixes (ADR-0018:
     a deterministic loop collector). But almost no instruction needs any of the checks: a limit is
     reached at most once in a call, and few scripts have a hook.
-  - On 2026-12-31 the owner set a target for M6.7 and M6.9: 2.5 times PUC-Rio's time, by geometric
+  - On 2026-12-31 the owner set a target for M6.7 and M17.3: 2.5 times PUC-Rio's time, by geometric
     mean over the 15 programs.
 - **Decision** (the owner chose the target on 2026-12-31, and accepted the agent's proposal on
   2027-01-01):
@@ -7063,13 +7065,14 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - **One loop, with a quick way inside each instruction's code.** Each instruction would stay in
     one place. But the loop would hold the variables of both ways in one large frame, and the
     checks between two instructions would stay. The agent didn't build it.
-  - **Specialized instructions first (M6.9).** ADR-0031 rewrites an instruction into a form for the
+  - **Specialized instructions first (M17.3).** ADR-0031 rewrites an instruction into a form for the
     kinds of values it sees. That saves looking at the kinds, but not the work around each
-    instruction, which took up to two thirds of the time. M6.9 can still add them to the quick loop.
+    instruction, which took up to two thirds of the time. M17.3 can still add them to the quick
+    loop.
   - **`unsafe` code,** to leave out checks of bounds and handles. ADR-0011 keeps the heap in safe
     Rust, so that a fault in it can never read freed memory, and the target is met without it.
   - **The JIT sooner:** it does nothing for iOS and the web, as ADR-0097 says.
-- **Revisit when:** the two ways give different results in a program that isn't a test, or M6.9 or
+- **Revisit when:** the two ways give different results in a program that isn't a test, or M17.3 or
   M17's JIT changes how an instruction runs.
 
 ## ADR-0112 — Count a chunk's name once, however many functions share it
@@ -7197,3 +7200,52 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     Rust project pays for the language: the crates in its build, and the time of each call.
 - **Revisit when:** one of the three has a new major version, or Lunite has its first release, after
   which the numbers should come from released versions of all four.
+
+## ADR-0114 — Build specialized instructions only with the JIT
+
+- **Status:** Accepted
+- **Date:** 2027-01-01
+- **Context:**
+  - ADR-0031 (instructions specialized in place) has the interpreter rewrite an instruction that
+    keeps seeing the same kinds of operands into a faster form for them. ADR-0097 (speed up the
+    interpreter before the language changes) put that work ahead of the first release, and ADR-0102
+    (the JIT runs only in a state whose host trusts its scripts) has the owner decide on the
+    just-in-time (JIT) compiler after it.
+  - The owner's target for the interpreter is 2.5 times the time of PUC-Rio Lua 5.5.1, by geometric
+    mean over 15 programs. ADR-0111 (a quick loop) reached 2.34 times without that work.
+  - On 2027-01-01 the agent counted the samples that `cargo xtask bench` takes of its 18 programs,
+    on the benchmark machine. Each row gives the time that the programs would save if the work in
+    the first column took none:
+
+    | Work | Geometric mean of the 18 programs | The program that would save the most |
+    | :- | -: | :- |
+    | Finding a field in a table | 4.2% | `planets`, 25.9% |
+    | Arithmetic and tests | 4.0% | `loop`, 15.3% |
+    | Both | 8.3% | `planets`, 38.0% |
+    | Both, and the rest of each read, write, and method lookup | 16.2% | `matrix`, 49.6% |
+
+    A specialized form saves only a part of that. It still checks its assumption, reads or stores
+    the value, and counts its reference.
+  - ADR-0031 asks to be revisited when the gain is less than 10%.
+- **Decision** (the owner chose the first point from three options on 2027-01-01, as the agent
+  recommended, and the other two with it):
+  - **Specialized instructions move to M17, as M17.3,** right after the owner's decision on the JIT
+    in M17.2. They are built only if the owner accepts the JIT, which would read them as its record
+    of the types that each instruction saw. Their design in ADR-0031 stays as it is.
+  - **The owner decides on ADR-0012 and ADR-0013 from the measurements of M6.8.** This replaces the
+    third point of ADR-0102.
+  - **The first release doesn't wait for them.**
+- **Consequences:**
+  - Good: the first release comes sooner, and with fewer instructions, each of which needs tests
+    against its generic form.
+  - Good: if the JIT comes, its record of types has a design already.
+  - Bad: iOS and the web never get a JIT, and would have gained from these forms. Without the JIT,
+    they get neither.
+  - Bad: `links`, `objects`, and `trees` still take 21% to 27% longer with some hash seeds than with
+    others. A read that remembers where it found its key would save that time.
+- **Alternatives considered:**
+  - **Build them now.** They would add many opcodes, for a gain that is small in most programs.
+  - **Keep them in M6, for later.** The first release and the decision on the JIT would both wait
+    for work that the speed target doesn't need.
+- **Revisit when:** a host's script spends more than a quarter of its time looking up fields, or the
+  owner rejects the JIT.

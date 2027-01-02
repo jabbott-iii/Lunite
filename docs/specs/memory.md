@@ -856,7 +856,7 @@ and the rest don't run; the arenas still free every object.
   `crates/vm/src/meter.rs`, the three numbers together.
 - Invariant 8: the conformance runner records the collection log of each script twice with a fixed
   seed, and once with the JIT forced on, and compares them; the `differential` fuzz target does the
-  same on generated programs (M17.7). Built in M2.18 without the JIT's run, which M17 adds:
+  same on generated programs (M17.8). Built in M2.18 without the JIT's run, which M17 adds:
   `crates/lunite/tests/conformance.rs` runs every script twice with seed 0 and compares the two
   logs, which it reads through `Lua::collections` (ADR-0055).
 - Invariant 9: `tests/extensions/gc/` covers resurrection, re-marking, errors in finalizers, the

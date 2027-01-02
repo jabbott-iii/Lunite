@@ -4356,7 +4356,7 @@ is one file in `tests/`, and the pages are part of the binary).
     current folder, wherever the test's file is.
   - Note: `lunite run` still runs a script by its path as a loose script, in `tests/` and
     `examples/` too. To find the crate, it would start Cargo in the project's folder, whose settings
-    can name a program to run, even with `--sandbox`. M6.12 settles that folder.
+    can name a program to run, even with `--sandbox`. M6.11 settles that folder.
   - Note: a test that calls `os.exit` passes with status 0 and fails with any other. A report shows
     the last 16 KB of what a failed test wrote. Both are this task's choices.
   - Note (from M5.8): `skills/lunite/SKILL.md` says that there is no test command yet. Name
@@ -4376,9 +4376,9 @@ is one file in `tests/`, and the pages are part of the binary).
     object of the error that stopped a run, as a line for standard error. What a script writes there
     goes through `run::Output`, which can keep a test's output until the test ends.
   - Note: 2026-12-25, `lunite run` will give a script no files and no shell without a flag
-    (ADR-0099, M6.12). M6.12 asks whether tests get the same default, so this task gives them what
-    `run` gives today, in one place that M6.12 can change.
-  - Note: 2026-12-26, M6.12 also asks in which folder Cargo starts when `lunite run` runs a script
+    (ADR-0099, M6.11). M6.11 asks whether tests get the same default, so this task gives them what
+    `run` gives today, in one place that M6.11 can change.
+  - Note: 2026-12-26, M6.11 also asks in which folder Cargo starts when `lunite run` runs a script
     crate. `lunite test` finds its crate the same way, so keep that in one place too.
   - Depends: M4.6, M5.3, M5.5
   - Do:
@@ -4407,11 +4407,12 @@ code.
 
 The milestone was added on 2026-12-25, when the owner approved eight changes that the agent proposed
 after testing the current build. It holds five of them (ADR-0097 through ADR-0100, and the nightly
-fuzz run). M8.4, M9, and M17 hold the other three. M6.8 and M6.9 moved here from M11.
+fuzz run). M8.4, M9, and M17 hold the other three. M6.8 and M17.3 moved here from M11, and on
+2027-01-01 M17.3 went on to M17 (ADR-0114: build specialized instructions only with the JIT).
 
 On 2026-12-26 the owner approved a new order and three more tasks: M6.4, M6.5, and M6.6, which make
 the limits cover the work, the memory, and the stack that they miss today. They come before the
-tasks from M6.7 on, because the default that M6.12 builds is only as safe as those limits.
+tasks from M6.7 on, because the default that M6.11 builds is only as safe as those limits.
 
 M6.1, M6.2, and M6.3 moved here from M7. They tested the dense syntax on real models, and come first
 because their answer decided whether M7 goes on. On 2026-12-27 the owner decided that it does
@@ -4435,7 +4436,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     syntax, in the dense one with today's library, in the dense one with a denser library, and in
     Python. Nothing has parsed the dense forms. The folder's `README.md` lists the mistakes found so
     far.
-  - Note: 2026-12-25, the standard library will be read-only from M6.10 on (ADR-0098), so the
+  - Note: 2026-12-25, the standard library will be read-only from M6.9 on (ADR-0098), so the
     grammar needs no way to add a method to a type of the library's, and M6.2's library script adds
     none. A call such as `string.upper(s)` will always mean the library's function unless a local
     has the name.
@@ -4787,7 +4788,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     `loop` 15.0%, `fib` 10.7%, and `sieve` 9.0%. The other two changed by less than 1%. What the
     loop calls must stay out of its frame, with `#[inline(never)]`, or 200 nested calls don't fit in
     1 MB of stack anymore (ADR-0110), and `crates/lunite/tests/nested_calls.rs` fails.
-  - Note: 2026-12-31, the owner chose the target for this task and M6.9: 2.5 times PUC-Rio's time,
+  - Note: 2026-12-31, the owner chose the target for this task and M17.3: 2.5 times PUC-Rio's time,
     by geometric mean over the 15 programs in `benches/lua/`. They took 6.9 times as long before the
     first fix, and take 2.3 times as long now.
   - Note: 2026-12-31, the share of each program's processor cycles that each function took before
@@ -4877,7 +4878,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
   - Do:
     - Profile each of the five programs, and record the functions that take the most time. Show the
       owner the profile before the first fix, and record the target the owner chooses: the time, as
-      a multiple of PUC-Rio's, at which this task and M6.9 stop. The target isn't one of the
+      a multiple of PUC-Rio's, at which this task and M17.3 stop. The target isn't one of the
       budgets in [`00-overview.md`](00-overview.md#budgets).
     - Fix the largest causes in safe Rust, one at a time, and keep each fix that makes the programs
       faster.
@@ -5029,59 +5030,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
       loop collection, for ADR-0018's thresholds.
   - Verify: `cargo xtask bench`
 
-- [ ] **M6.9 — vm: specialize instructions in place**
-  - Note: 2026-12-25, moved from M11 to M6, ahead of the dense syntax, the owner's choice
-    (ADR-0097).
-  - Note: 2026-12-22, moved from M17 to M11, after the first release, the owner's choice (ADR-0091).
-  - Note: added on 2026-11-24, when the owner asked for five improvements to draft (ADR-0031). It
-    is listed where it is to be done, after M6.8, whose benchmarks measure it.
-  - Note: 2026-11-24, the owner accepted ADR-0031 (instructions specialized in place).
-  - Note (from M2.1): Bytes 128 to 255 are kept for the specialized opcodes, and
-    `Instruction::decode` refuses them, so a loaded chunk can't hold one.
-  - Note (from M3.20): the verifier already refuses a specialized opcode as `Rule::Specialized`,
-    which `crates/bytecode/tests/verifier.rs` checks. `Vm::dump` copies a function's code from the
-    state as it is, in `crates/vm/src/vm/load.rs`, so once code specializes in place it must
-    write the generic forms.
-  - Note: 2026-12-26, M6.7 records the target time, as a multiple of PUC-Rio's, at which it and
-    this task stop.
-  - Note (from M6.7): 2027-01-01, the owner's target is 2.5 times PUC-Rio's time, by geometric mean
-    over the 15 programs in `benches/lua/`. M6.7 reached 2.34 times without this task, so whether to
-    do it is the owner's choice. ADR-0031 would have the JIT read the specialized opcodes as its
-    record of types, and ADR-0102 (the JIT's records stay proposed) has the owner decide the JIT
-    once this task has measured the interpreter.
-  - Note (from M6.7): 2027-01-01, the code of a prototype is in `Body`, in
-    `crates/vm/src/function.rs`. A running frame shares it through an `Rc`, and the quick loop reads
-    its words as a slice. To rewrite an opcode in place, the words have to be `Cell<u32>`, or
-    something like it.
-  - Note (from M6.7): 2027-01-01, what the quick loop still leaves to the general code most often,
-    counted in the 15 programs: the parts of f-strings (800,000 times in `rows`, 750,000 in `logs`),
-    `+` of two strings (500,000 in `words`), the steps of a `for` loop over a native iterator
-    (400,000 in `files`), `/` of two integers (200,000 in `rows`), and `#` of a list (180,000 in
-    `planets`).
-  - Note (from M6.8): 2027-01-01, the three slowest benchmarks spend most of their time outside the
-    instructions that this task could specialize. `yields` takes 5.50 times as long as on PUC-Rio,
-    and 60% of its time is in calls of native functions, which the general code makes. `compile`
-    takes 4.72 times as long, and 84% of its time is in the parser and the compiler. `fog` takes
-    4.35 times as long, and 49% of its time is in calls of native functions, 22% in `lunite-math`
-    alone.
-  - Note (from M6.8): 2027-01-01, `links`, `objects`, and `trees` take 21% to 27% longer with some
-    hash seeds than with others, in processor cycles, because two fields of a table can share a
-    place, and finding the second takes a step more. One of ADR-0031's forms, a table read that
-    remembers where it found its key, would save the time of those steps.
-  - Depends: M6.7, M6.8
-  - Do:
-    - Build specialized forms of the instructions M6.8's benchmarks spend the most time in, with the
-      rewriting and rewriting back of ADR-0031, the verifier's rule against specialized opcodes,
-      and `string.dump` writing the generic forms.
-  - Accept:
-    - Every conformance script prints its recorded output and its stored collection log with
-      specialization on and off.
-    - A function dumped after it specialized loads in another state, and the verifier rejects a
-      chunk that holds a specialized opcode.
-    - The interpreted benchmarks run faster, by an amount a note on this task records.
-  - Verify: `cargo test -p lunite --test conformance --locked`; `cargo xtask bench`
-
-- [ ] **M6.10 — vm: a standard library that no script can change**
+- [ ] **M6.9 — vm: a standard library that no script can change**
   - Note: 2026-12-25, a search of `tests/` found writes only to fields of `package`, which stay
     writable, and none to a library function. `crates/lunite/tests/hostile_sandbox.rs` replaces
     `string.upper`, `math.pi`, and `table.insert` to show that states share nothing.
@@ -5100,7 +5049,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     - One script crate can't change what another one's call of `string.upper` does.
   - Verify: `cargo test -p lunite -p lunite-vm -p lunite-stdlib --locked`
 
-- [ ] **M6.11 — vm: a limit on output, and a host's check on a running script**
+- [ ] **M6.10 — vm: a limit on output, and a host's check on a running script**
   - Note (from M5.9): `lunite test` takes the seed and the limits of `lunite run`, so give it
     `--output` and `--timeout` too. It holds only the end of what a test writes, whatever the limit.
   - Note: 2026-12-26, ADR-0100 counts every byte that leaves the state through a library, and lists
@@ -5125,7 +5074,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     - `lunite run --timeout 1` ends an endless loop with an error that names the flag.
   - Verify: `cargo test -p lunite -p lunite-cli --locked`
 
-- [ ] **M6.12 — cli: `lunite run` without files or a shell by default**
+- [ ] **M6.11 — cli: `lunite run` without files or a shell by default**
   - Note (from M5.9): a test gets the state that `test_command` in `crates/cli/src/args.rs` asks
     for, today `StateOptions::default()`, which grants everything. `project::synced` finds the crate
     for `run` and `test`, and `Project::find` picks the folder that Cargo starts in. Once that is
@@ -5134,7 +5083,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     script goes without. Change both here.
   - Note: 2026-12-25, with `--sandbox` as M3.23 built it, `require("util")` doesn't find `util.lit`
     beside the script, `io.read` and `os.exit` don't exist, and no flag adds them.
-  - Depends: M5.5, M6.5, M6.6, M6.11
+  - Depends: M5.5, M6.5, M6.6, M6.10
   - Decide first:
     - Whether `require` finds modules in the script's own folder without a flag. The agent
       recommends yes, for modules only, because otherwise most programs of two files need a flag.
@@ -5163,7 +5112,7 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     - A script crate whose Cargo settings name a program runs it only as the owner settled above.
   - Verify: `cargo test -p lunite-cli --locked`
 
-- [ ] **M6.13 — ci: fuzz with new seeds every night**
+- [ ] **M6.12 — ci: fuzz with new seeds every night**
   - Note: 2026-12-25, CI fuzzes each target for 60 s from seed 0 on every change, so it makes nearly
     the same inputs each time.
   - Depends: M3.6
@@ -5274,7 +5223,7 @@ On 2026-12-26 the owner approved a new order, in three parts:
   - Note (from M6.1): `lunite-json` holds every number as an `f64`, so it needs a value for
     integers before `json.parse` can keep those above 2^53. The functions of `table` read a table's
     length with `#`, so check each of them if `#` counts a map's keys.
-  - Depends: M6.10, M7.2
+  - Depends: M6.9, M7.2
   - Do:
     - Build the functions that M6.3 settled: `sum`, `tally`, `sort` by a key, slices, `enum`, and
       JSON, each counting its work against the instruction limit.
@@ -5375,7 +5324,7 @@ On 2026-12-26 the owner approved a new order, in three parts:
     result with `isError`, which the model sees, and not a protocol error.
   - Note (from M8.4): 2026-12-26, M8.4 now comes first and reports every wrong name of a chunk in
     one run. The `check` tool reports the same errors, so test it here.
-  - Depends: M6.12, M7.6, M7.7
+  - Depends: M6.11, M7.6, M7.7
   - Decide first:
     - Which revisions of the protocol the server speaks. The agent recommends the newest one when
       the task starts, and also those with `initialize`, if clients that people use still send it.
@@ -5602,7 +5551,7 @@ M7.6 to M7.10 wait for this milestone, the owner's choice.
     those of a syntax error and, from M8.3 on, of an undeclared name. Before starting, ask the owner
     whether this task fills in the three fields. The agent recommends it, so that an error in a
     module has a place wherever the same error in the main script has one.
-  - Depends: M6.10, M8.3
+  - Depends: M6.9, M8.3
   - Do:
     - Report every undeclared name of a chunk, and every syntax error of one that doesn't parse, up
       to a fixed number, from `lunite run` and `Lua::load`, in both formats. `load` still returns
@@ -5683,9 +5632,9 @@ release, because it adds a key to the `Cargo.toml` of a script crate, and change
 published without that key may do.
 
 - [ ] **M9.1 — package: the permissions that a script crate declares**
-  - Depends: M4.5, M6.10, M6.12
+  - Depends: M4.5, M6.9, M6.11
   - Decide first:
-    - The permissions and their names. The agent recommends the four things M6.12 withholds: reading
+    - The permissions and their names. The agent recommends the four things M6.11 withholds: reading
       files, writing files, starting programs, and reading the environment.
     - How the VM enforces them. The agent recommends giving a crate without a permission a library
       in which the function always refuses, and also checking the crate that makes each call,
@@ -5750,10 +5699,12 @@ JIT come after it, and reach users in later releases, which follow the same step
     profiles and the release checklist.
   - Note: 2026-12-25, the release holds the faster interpreter, the safe defaults, and the
     permissions of script crates, so this task depends on the last tasks of M6 and M9 too.
+  - Note: 2027-01-01, the faster interpreter is what M6.7 built and M6.8 measured. Specialized
+    instructions come after the release, with the JIT (ADR-0114).
   - Note: 2026-12-26, M10.2 reviews the security of the first release only, and no task repeats that
     review. Before starting, ask the owner whether the checklist asks for one before each later
     release, of what changed since the last. The agent recommends it.
-  - Depends: M4.7, M5.6, M5.7, M5.9, M6.9, M6.12, M6.13, M7.10, M8.1, M8.6, M9.2
+  - Depends: M4.7, M5.6, M5.7, M5.9, M6.8, M6.11, M6.12, M7.10, M8.1, M8.6, M9.2
   - Do:
     - Write `docs/05-release.md`: build profiles, versioning, the publishing order of the crates,
       and the release checklist, which includes running the Android and iOS tests on a device
@@ -5838,7 +5789,7 @@ JIT come after it, and reach users in later releases, which follow the same step
     environment, where this task planned dry runs without a token. `cargo publish --workspace`
     packages and builds every crate before it uploads any, which is the dry run planned here.
     This task adds the checks of M10.1's checklist that can run in CI to that workflow.
-  - Note (from M6.13): ask the owner again whether the public log of the nightly fuzz run may show a
+  - Note (from M6.12): ask the owner again whether the public log of the nightly fuzz run may show a
     failing seed, now that others depend on Lunite.
   - Depends: M10.3
   - Do:
@@ -5859,13 +5810,13 @@ following the guide, on any of the six platforms.
 The milestone was added on 2026-12-22, when the owner moved the JIT to the end of the roadmap and
 chose to keep three of its tasks, which need no JIT, right after the first release (ADR-0091). It
 sits before the tools, because the language server's budget check (M15.6) builds on M11.1. On
-2026-12-25 the owner moved the other two, M6.8 and M6.9, to M6, ahead of the dense syntax
-(ADR-0097), so this milestone holds M11.1 alone.
+2026-12-25 the owner moved the other two, M6.8 and M17.3, to M6, ahead of the dense syntax
+(ADR-0097), so this milestone holds M11.1 alone. M17.3 went on to M17 on 2027-01-01 (ADR-0114).
 
 - [ ] **M11.1 — xtask: budget checks**
   - Note: 2026-12-22, moved from M17 to M11, after the first release, the owner's choice (ADR-0091).
-    It comes before the JIT now, so it no longer depends on M17.7 and checks the interpreter's
-    budgets. M15.6 adds the language server's, M17.8 the baseline JIT's, and M19.5 the optimizing
+    It comes before the JIT now, so it no longer depends on M17.8 and checks the interpreter's
+    budgets. M15.6 adds the language server's, M17.9 the baseline JIT's, and M19.5 the optimizing
     JIT's.
   - Note (from M6.8): 2027-01-01, the longest loop collection of two benchmarks is above the
     proposed 2 ms: 11 to 15 ms in `sort`, which keeps 200,000 records in a list, and 3 to 4 ms in
@@ -6308,7 +6259,7 @@ launched by `lunite dap` or running inside a host.
 
 - [ ] **M16.1 — vm: the debugger interface**
   - Note: 2026-12-22, the owner's choice: the JIT comes after the debugger (ADR-0091), so this task
-    no longer depends on M17.6, which now checks that breakpoints stop with the JIT on.
+    no longer depends on M17.7, which now checks that breakpoints stop with the JIT on.
   - Note (from M3.19): the hooks exist for each thread, as `debug.sethook` sets them, with a
     hook's function run as a plain call that can't yield, and no hook inside a hook of the same
     thread (ADR-0072). `NativeCall::stack_levels`, `level_info`, `local`, and `set_local` read and
@@ -6374,10 +6325,11 @@ output with the JIT on or forced, and the baseline JIT's agreed budget is checke
 
 On 2026-12-22 the owner moved the JIT to the end of the roadmap, because it is optional: this
 milestone, M18, and M19 now come after the first release (M10) and the tools (ADR-0091: release once
-the language is complete, then build the analysis tools, and the JIT last). M6.8, M6.9, and M11.1,
-which measure and speed up the interpreter, moved to M11. On 2026-12-25 M6.8 and M6.9 moved on to
+the language is complete, then build the analysis tools, and the JIT last). M6.8, M17.3, and M11.1,
+which measure and speed up the interpreter, moved to M11. On 2026-12-25 M6.8 and M17.3 moved on to
 M6 (ADR-0097), and the owner decided that the JIT stays off in a state whose host doesn't trust its
-scripts (ADR-0102).
+scripts (ADR-0102). On 2027-01-01 the owner moved M17.3 back here, because the interpreter had
+reached its target without it (ADR-0114: build specialized instructions only with the JIT).
 
 - [ ] **M17.1 — jit: the x86-64 encoder**
   - Depends: M0.1
@@ -6389,8 +6341,10 @@ scripts (ADR-0102).
 
 - [ ] **M17.2 — jit: executable memory**
   - Note: 2026-12-25, the owner decides on both records with the interpreter's speed measured
-    (ADR-0102), so this task depends on M6.9.
-  - Depends: M6.9, M17.1
+    (ADR-0102).
+  - Note: 2027-01-01, the owner decides from the measurements of M6.8 (ADR-0114), so this task
+    depends on M6.8. It no longer waits for specialized instructions, which are M17.3 now.
+  - Depends: M6.8, M17.1
   - Decide first: the owner accepts ADR-0012 (a method JIT) and ADR-0013 (`unsafe` only in the
     JIT's memory and entry modules).
   - Do:
@@ -6399,9 +6353,66 @@ scripts (ADR-0102).
     - A test that reads `/proc/self/maps` while code exists finds no mapping with both `w` and `x`.
   - Verify: `cargo test -p lunite-jit --locked`
 
-- [ ] **M17.3 — jit: entry, exits, and the `Tier` trait**
+- [ ] **M17.3 — vm: specialize instructions in place**
+  - Note: 2027-01-01, moved from M6, where its number was 6.9, to M17, after the decision on the
+    JIT, the owner's choice (ADR-0114). M6.7 reached the speed that the owner wanted without it.
+  - Note: 2027-01-01, the most that this task could save, from the samples that `cargo xtask bench`
+    takes of its 18 benchmarks. If the search for a table's field took no time, they would take 4.2%
+    less, by geometric mean. If arithmetic and tests took none, they would take 4.0% less, and with
+    both 8.3%, but 38% in `planets`. A specialized form still does a part of that work.
+  - Note: 2027-01-01, M17.5's templates read the specialized opcodes as their record of types, as
+    [`specs/jit.md`](specs/jit.md#baseline-tier) describes.
+  - Note: 2026-12-25, moved from M11 to M6, ahead of the dense syntax, the owner's choice
+    (ADR-0097).
+  - Note: 2026-12-22, moved from M17 to M11, after the first release, the owner's choice (ADR-0091).
+  - Note: added on 2026-11-24, when the owner asked for five improvements to draft (ADR-0031). The
+    benchmarks of M6.8 measure it.
+  - Note: 2026-11-24, the owner accepted ADR-0031 (instructions specialized in place).
+  - Note (from M2.1): Bytes 128 to 255 are kept for the specialized opcodes, and
+    `Instruction::decode` refuses them, so a loaded chunk can't hold one.
+  - Note (from M3.20): the verifier already refuses a specialized opcode as `Rule::Specialized`,
+    which `crates/bytecode/tests/verifier.rs` checks. `Vm::dump` copies a function's code from the
+    state as it is, in `crates/vm/src/vm/load.rs`, so once code specializes in place it must
+    write the generic forms.
+  - Note: 2026-12-26, M6.7 records the target time, as a multiple of PUC-Rio's, at which it and
+    this task stop.
+  - Note (from M6.7): 2027-01-01, the owner's target is 2.5 times PUC-Rio's time, by geometric mean
+    over the 15 programs in `benches/lua/`. M6.7 reached 2.34 times without this task.
+  - Note (from M6.7): 2027-01-01, the code of a prototype is in `Body`, in
+    `crates/vm/src/function.rs`. A running frame shares it through an `Rc`, and the quick loop reads
+    its words as a slice. To rewrite an opcode in place, the words have to be `Cell<u32>`, or
+    something like it.
+  - Note (from M6.7): 2027-01-01, what the quick loop still leaves to the general code most often,
+    counted in the 15 programs: the parts of f-strings (800,000 times in `rows`, 750,000 in `logs`),
+    `+` of two strings (500,000 in `words`), the steps of a `for` loop over a native iterator
+    (400,000 in `files`), `/` of two integers (200,000 in `rows`), and `#` of a list (180,000 in
+    `planets`).
+  - Note (from M6.8): 2027-01-01, the three slowest benchmarks spend most of their time outside the
+    instructions that this task could specialize. `yields` takes 5.50 times as long as on PUC-Rio,
+    and 60% of its time is in calls of native functions, which the general code makes. `compile`
+    takes 4.72 times as long, and 84% of its time is in the parser and the compiler. `fog` takes
+    4.35 times as long, and 49% of its time is in calls of native functions, 22% in `lunite-math`
+    alone.
+  - Note (from M6.8): 2027-01-01, `links`, `objects`, and `trees` take 21% to 27% longer with some
+    hash seeds than with others, in processor cycles, because two fields of a table can share a
+    place, and finding the second takes a step more. One of ADR-0031's forms, a table read that
+    remembers where it found its key, would save the time of those steps.
+  - Depends: M6.7, M6.8, M17.2
+  - Do:
+    - Build specialized forms of the instructions M6.8's benchmarks spend the most time in, with the
+      rewriting and rewriting back of ADR-0031, the verifier's rule against specialized opcodes,
+      and `string.dump` writing the generic forms.
+  - Accept:
+    - Every conformance script prints its recorded output and its stored collection log with
+      specialization on and off.
+    - A function dumped after it specialized loads in another state, and the verifier rejects a
+      chunk that holds a specialized opcode.
+    - The interpreted benchmarks run faster, by an amount a note on this task records.
+  - Verify: `cargo test -p lunite --test conformance --locked`; `cargo xtask bench`
+
+- [ ] **M17.4 — jit: entry, exits, and the `Tier` trait**
   - Note: 2026-11-24, the owner's choice: `JitMode` and the conformance runner's forced pass moved
-    here from M17.7, because M17.4 to M17.6 check their work in `JitMode::Forced`.
+    here from M17.8, because M17.5 to M17.7 check their work in `JitMode::Forced`.
   - Note (from M0.3): `cargo xtask coverage` takes no options. It runs `cargo test --workspace` with
     each crate's default features, so covering `lunite` with the `jit` feature off, as well as
     on, needs an option for it, such as `-p lunite`.
@@ -6431,14 +6442,14 @@ scripts (ADR-0102).
     `cargo test -p lunite --locked`;
     `cargo test -p lunite --features jit --locked`
 
-- [ ] **M17.4 — jit: baseline tier for arithmetic, tables, and control flow**
+- [ ] **M17.5 — jit: baseline tier for arithmetic, tables, and control flow**
   - Note (from M3.20): the verifier checks the code's structure, not what a register holds when the
     code runs: that `APPEND` and `TUPLE` find a list, `SETLIST` a table, and `FORMAT` a string
     spec, that a numeric loop's registers keep what its `FORPREP` put there, and that no
     `TAILCALL` leaves a `<close>` variable open. A verified chunk can break those rules, and the VM
     refuses such code with `InvalidCode` as it runs (ADR-0073), so the templates must guard them
     too.
-  - Depends: M17.3
+  - Depends: M17.3, M17.4
   - Do:
     - Emit templates with type guards for every instruction outside calls, as
       [`specs/jit.md`](specs/jit.md#baseline-tier) describes.
@@ -6446,7 +6457,7 @@ scripts (ADR-0102).
     - Conformance scripts without calls print their output in `JitMode::Forced`.
   - Verify: `cargo test -p lunite --features jit --test conformance --locked`
 
-- [ ] **M17.5 — jit: calls, returns, and on-stack replacement**
+- [ ] **M17.6 — jit: calls, returns, and on-stack replacement**
   - Note (from M6.6): 2026-12-31, 200 nested calls must fit in 1 MB of stack in a release build and
     4 MB in a debug build (ADR-0110), and `crates/lunite/tests/nested_calls.rs` checks that. The
     interpreter returns from `Vm::execute` to `Vm::run_loop` before a native function runs, so that
@@ -6455,7 +6466,7 @@ scripts (ADR-0102).
   - Note (from M6.7): 2027-01-01, `Vm::execute` now has a small frame and calls native functions
     itself. The functions that run the instructions, `Vm::run_quickly` and `Vm::step`, have the
     large frames, and have returned by then.
-  - Depends: M17.4
+  - Depends: M17.5
   - Do:
     - Compile calls, returns, varargs, and tail calls, and enter hot loops through on-stack
       replacement.
@@ -6463,7 +6474,7 @@ scripts (ADR-0102).
     - Every conformance script prints its output in `JitMode::Forced`.
   - Verify: `cargo test -p lunite --features jit --test conformance --locked`
 
-- [ ] **M17.6 — jit: limits and debug hooks in compiled code**
+- [ ] **M17.7 — jit: limits and debug hooks in compiled code**
   - Note: 2026-12-22, the owner's choice: the debugger (M16) is built before the JIT (ADR-0091), so
     this task depends on M16.1, and the check that a breakpoint stops with the JIT on moved here
     from it.
@@ -6484,7 +6495,7 @@ scripts (ADR-0102).
     return places its results (ADR-0072). A thread's hook mask, `Hook::mask`, is 0 when no hook is
     on, so compiled code can check one byte to know whether it must hand a function to the
     interpreter.
-  - Depends: M16.1, M17.5
+  - Depends: M16.1, M17.6
   - Do:
     - Count instructions and check memory in compiled code, and run functions with breakpoints or
       hooks interpreted.
@@ -6494,10 +6505,10 @@ scripts (ADR-0102).
     - A breakpoint stops before the line's first instruction every time it runs, with the JIT on.
   - Verify: `cargo test -p lunite --features jit --locked`
 
-- [ ] **M17.7 — lunite: JIT modes and differential fuzzing**
+- [ ] **M17.8 — lunite: JIT modes and differential fuzzing**
   - Note: 2026-11-24, the owner's choice: `JitMode` and the conformance runner's forced pass moved
-    to M17.3, because M17.4 to M17.6 check their work in `JitMode::Forced`.
-  - Depends: M17.6
+    to M17.4, because M17.5 to M17.7 check their work in `JitMode::Forced`.
+  - Depends: M17.7
   - Do:
     - Turn the `jit` feature on in `lunite-cli` and the fuzzer (ADR-0022).
     - Add `--jit` to `lunite run`, and the `differential` fuzz target, which compares the output
@@ -6507,10 +6518,10 @@ scripts (ADR-0102).
       between the interpreter and the JIT.
   - Verify: `cargo xtask fuzz differential --seed 0 --runs 1000000`
 
-- [ ] **M17.8 — xtask: the baseline JIT budget**
+- [ ] **M17.9 — xtask: the baseline JIT budget**
   - Note: added on 2026-12-22, when the owner moved M11.1's budget checks ahead of the JIT
     (ADR-0091).
-  - Depends: M11.1, M17.7
+  - Depends: M11.1, M17.8
   - Do:
     - Add the baseline tier's budget to `cargo xtask bench --check`, measured with the JIT on.
   - Accept:
@@ -6555,7 +6566,7 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
     [`03-platforms.md`](03-platforms.md#targets)
 
 - [ ] **M18.3 — jit: the baseline tier on AArch64**
-  - Depends: M17.6, M18.1, M18.2
+  - Depends: M17.7, M18.1, M18.2
   - Do:
     - Emit the baseline tier's templates, calls, returns, on-stack replacement, limits, and debug
       hooks for AArch64, with the procedure call standard and Apple's and Microsoft's variants of
@@ -6567,7 +6578,7 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
     AArch64 JIT target
 
 - [ ] **M18.4 — jit: Windows on x86-64**
-  - Depends: M17.6, M18.2
+  - Depends: M17.7, M18.2
   - Do:
     - Emit the Windows x64 calling convention, and register unwind tables for generated code.
   - Accept:
@@ -6579,7 +6590,7 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
 
 - [ ] **M18.5 — lunite: JIT modes on every target**
   - Note: 2026-12-25, only a trusted state turns the JIT on by default (ADR-0102).
-  - Depends: M17.3, M18.2
+  - Depends: M17.4, M18.2
   - Do:
     - Make `JitMode::On` the default of `Options::trusted()` where a backend exists, compile
       `lunite-jit` to nothing on iOS and the web, and fall back to the interpreter when the
@@ -6596,7 +6607,7 @@ milestone was added on 2026-11-24, when the owner chose all six platforms by the
   - Note (from M3.26): CI builds the `aarch64-linux-android` tests without running them, and the
     owner runs them on a device before each release (ADR-0077), because GitHub's AArch64 runners
     give an emulator no KVM. This task decides how the JIT's forced pass reaches that target.
-  - Depends: M17.7, M18.3, M18.4, M18.5
+  - Depends: M17.8, M18.3, M18.4, M18.5
   - Do:
     - Run the forced conformance pass and a differential fuzz run of 60 s on each JIT target in CI.
   - Accept:
@@ -6616,7 +6627,7 @@ hints from annotations, within the optimizing JIT budget.
 - [ ] **M19.1 — jit: SSA form and type feedback**
   - Note: 2026-11-24, the owner's choice (ADR-0027): the optimizing tier emits code for both
     backends, x86-64 and AArch64.
-  - Depends: M17.7, M18.6
+  - Depends: M17.8, M18.6
   - Do:
     - Build the SSA form of [`specs/jit.md`](specs/jit.md#optimizing-tier) from bytecode and the
       types the baseline tier recorded.
@@ -6670,6 +6681,11 @@ Older commits and version 0.1.0 of the crates use the old numbers. The table lea
 an old task number, so a search for a task finds only its new one. To look up 18.7, for example,
 read the row of the old milestone M18: that task is now M6.5.
 
+On 2027-01-01 the owner moved one task from M6 to M17 (ADR-0114), which changed the numbers after
+its old place and after its new one: 6.9 became M17.3, 6.10 to 6.13 became M6.9 to M6.12, and 17.3
+to 17.8 became M17.4 to M17.9. The table gives the numbers since that day. No commit message names
+one of the numbers that this changed, but the files of the commits since 2026-12-30 do.
+
 | Old milestone | New milestone | Old task → new task |
 | :- | :- | :- |
 | M0 | M0 | no change |
@@ -6677,7 +6693,7 @@ read the row of the old milestone M18: that task is now M6.5.
 | M2 | M2 | 2.1 to 2.5: no change; 2.6 to 2.10 → M2.7 to M2.11; 2.11 → M2.14; 2.12 to 2.15 → M2.16 to M2.19; 2.16 → M2.21; 2.17 → M2.12; 2.18 → M2.13; 2.19 → M2.6; 2.20 → M2.15; 2.21 → M2.20 |
 | M3 | M3 | 3.1: no change; 3.2 → M3.5; 3.3 to 3.6 → M3.7 to M3.10; 3.7 → M3.12; 3.8 → M3.13; 3.9 → M3.16; 3.10 → M3.17; 3.11 to 3.13 → M3.19 to M3.21; 3.14 → M3.23; 3.15 → M3.11; 3.16 → M3.15; 3.17 → M3.25; 3.18 → M3.26; 3.19 → M3.24; 3.20 → M3.22; 3.21 → M3.3; 3.22 → M3.14; 3.23 → M3.18; 3.24 → M3.4; 3.25 → M3.6; 3.26 → M3.2 |
 | M4 | M8 | 4.3 → M8.2; 4.6 → M8.3; 4.7 → M8.5; 4.8 → M8.6; 4.9 → M8.1; 4.10 → M8.4 |
-| M5 | M17 | 5.1 → M6.8; 5.2 to 5.8 → M17.1 to M17.7; 5.9 → M11.1; 5.10 → M6.9; 5.11 → M17.8 |
+| M5 | M17 | 5.1 → M6.8; 5.2 and 5.3 → M17.1 and M17.2; 5.4 to 5.8 → M17.4 to M17.8; 5.9 → M11.1; 5.10 → M17.3; 5.11 → M17.9 |
 | M6 | M12 | 6.1 to 6.6 → M12.1 to M12.6; 6.8 to 6.11 → M12.8 to M12.11; 6.12 → M12.7 |
 | M7 | M13 | 7.1 to 7.7 → M13.1 to M13.7 |
 | M8 | M14 | 8.1 to 8.6 → M14.1 to M14.6 |
@@ -6690,7 +6706,7 @@ read the row of the old milestone M18: that task is now M6.5.
 | M15 | M5 | 15.1 to 15.7 → M5.1 to M5.7; 15.8 → M5.9; 15.9 → M5.8 |
 | M16 | M11 | no task had its number |
 | M17 | M7 | 17.1 to 17.3 → M6.1 to M6.3; 17.4 to 17.10 → M7.1 to M7.7; 17.11 → M7.10; 17.12 → M7.9; 17.13 → M7.8 |
-| M18 | M6 | 18.1 → M6.7; 18.2 to 18.5 → M6.10 to M6.13; 18.6 to 18.8 → M6.4 to M6.6 |
+| M18 | M6 | 18.1 → M6.7; 18.2 to 18.5 → M6.9 to M6.12; 18.6 to 18.8 → M6.4 to M6.6 |
 | M19 | M9 | 19.1 → M9.1; 19.2 → M9.2 |
 
 Nine old numbers have no new one, because their tasks were dropped before anyone started them:

@@ -45,7 +45,7 @@ into its word and whose `decode` unpacks one:
   general code decodes each instruction that it runs.
 - The opcodes take the bytes 0 to 92, in the order of the tables below. Bytes 93 to 127 are free
   for opcodes that later tasks add. Bytes 128 to 255 are kept for the specialized forms of
-  ADR-0031 (instructions specialized in place), which exist only inside a state (M6.9), so no
+  ADR-0031 (instructions specialized in place), which exist only inside a state (M17.3), so no
   chunk can hold one.
 
 The tables give each opcode's operands and its effect in this notation:

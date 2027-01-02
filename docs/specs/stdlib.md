@@ -29,7 +29,7 @@ it does, and its conformance scripts then prove the Rust version does the same.
 
 ## A library that no script changes (ADR-0098)
 
-Today a script can replace a library function for all code in its state. M6.10 makes the library
+Today a script can replace a library function for all code in its state. M6.9 makes the library
 read-only (ADR-0098): a write to a library's table, to the metatable that gives a type its methods,
 or to a global that names the library raises an error. In `package`, `path`, `preload`, `searchers`,
 and `loaded` stay writable, except the entries of `loaded` that hold the library. The host can still

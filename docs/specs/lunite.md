@@ -491,7 +491,7 @@ let options = Options::default()
     .limits(Limits::default().memory(64 << 20).instructions(10_000_000))
     .libraries(Libraries::SAFE | Libraries::IO)  // the libraries scripts reach
     .file_access(FileAccess::ReadOnly("assets".into())); // the files they reach
-// Planned, a field of `Options`: the JIT mode (M17.3).
+// Planned, a field of `Options`: the JIT mode (M17.4).
 let mut lua = Lua::new(options)?;
 
 let greet = lua.create_function(|_cx, name: String| Ok(format!("hello, {name}")))?;
@@ -657,7 +657,7 @@ assert_eq!(result, "hello, world");
   as built in M3.5, and `Error::Exit`, with the status of `os.exit` and whether to close the
   state, as built in M3.16, and `Error::Stopped`, when the output sink stops the script, as built
   in M3.26; then a JIT mode asked for without the `jit` feature or on a target
-  without a JIT (M17.3).
+  without a JIT (M17.4).
 
 A host function that makes a script wait, and the task that runs it, look like this:
 
@@ -818,4 +818,4 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
 - Invariant 3: the `api` fuzz target calls API functions with generated values and scripts.
 - Invariant 4: the `cargo tree` check in [`../04-quality.md`](../04-quality.md#automated-checks).
 - Invariant 5: `cargo tree -p lunite --edges normal --prefix none` lists no `lunite-jit`, a
-  check that M17.3 adds to the automated checks.
+  check that M17.4 adds to the automated checks.

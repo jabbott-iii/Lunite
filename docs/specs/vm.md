@@ -488,11 +488,12 @@ settled what the design left open:
   `Error::InvalidCode`, an internal error, and a register, constant, or upvalue past the last reads
   `nil`. No prototype panics the interpreter.
 
-The interpreter rewrites an instruction that keeps seeing the same kinds of operands into a form
-for them, such as an integer add, and rewrites it back when they change (ADR-0031: instructions
-specialized in place). Both forms give the same results and count the same work units, so limits
-stop a script at the same point, and specialized opcodes never leave the state: `string.dump`
-writes the generic ones (M6.9).
+M17.3 will have the interpreter rewrite an instruction that keeps seeing the same kinds of operands
+into a form for them, such as an integer add, and rewrite it back when they change (ADR-0031:
+instructions specialized in place). It comes only if the owner accepts the JIT, which would read
+those forms as its record of types (ADR-0114). Both forms will give the same results and count the
+same work units, so limits will stop a script at the same point. Specialized opcodes will never
+leave the state: `string.dump` will write the generic ones.
 
 ### The quick loop
 
@@ -1399,8 +1400,8 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   calls and checks that no frame waits, and
   `ten_million_tail_calls_in_a_loop_use_the_stack_of_one` in `crates/vm/tests/interpreter.rs`
   checks that a loop of 10,000,000 tail calls ends with the bytes of a loop of one.
-- Invariant 6: the conformance runner runs every script with specialization on and off and
-  compares both outputs and logs (M6.9).
+- Invariant 6: from M17.3 on, the conformance runner will run every script with specialization on
+  and off, and compare both outputs and logs.
 - Invariant 7: a property test builds strings and lists by `+` with and without other holders and
   compares each result with a copy (M8.1).
 - Invariant 8: `tests/conformance/errors.lit` prints each caught message, which stays its recorded

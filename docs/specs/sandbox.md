@@ -183,7 +183,7 @@ metamethod, and finalizer as `Error::Exit` does (ADR-0079: an output sink may st
 | Call depth | Nested calls, Lua and native | PUC-Rio Lua 5.5.1's fixed limits: 1,000,000 stack slots, and 200 nested calls of native functions, metamethods, and finalizers |
 | String size | Bytes in one string | `2^63 - 1`, limited by memory in practice |
 | Source size | Bytes of one chunk passed to `load` | 16 MB, 16,777,216 bytes |
-| Output, from M6.11 on | Bytes that one call from the host writes to the output and error sinks and to files (ADR-0100) | Not agreed yet |
+| Output, from M6.10 on | Bytes that one call from the host writes to the output and error sinks and to files (ADR-0100) | Not agreed yet |
 | Nesting depth | Nested blocks and expressions in the parser | 197 levels, PUC-Rio Lua 5.5.1's limit for `load` called from a script, which no host can raise |
 
 These defaults come from ADR-0030 (finite limits by default), so a host that sets no limits still
@@ -216,7 +216,7 @@ instruction limit too, in work units, so no script runs long on few instructions
 [Work units](#work-units) says what each operation counts. Since M6.5, the memory limit covers the
 buffers of such work too.
 
-From M6.11 on, a host can also give a state a closure that the VM calls between instructions, at
+From M6.10 on, a host can also give a state a closure that the VM calls between instructions, at
 points that the count of instructions fixes. The closure returns a `ControlFlow`, and breaking stops
 the script with `Error::Stopped`, so a host can end a script after a set time or from another thread
 (ADR-0100: a limit on output, and a host's check on a running script). No time limit is on by
@@ -449,7 +449,7 @@ After a limit error, the host may call into the state again, with the same limit
 `lunite mcp`, which M7.8 builds, will run each script it is sent in a state of its own, with no
 files unless the person who starts it grants a folder (ADR-0104).
 
-From M6.10 on, no script will change the standard library, not even in its own state: a write to a
+From M6.9 on, no script will change the standard library, not even in its own state: a write to a
 library's table, to the metatable of a type, or to a global that names the library raises an error
 (ADR-0098: a read-only standard library). From M9.2 on, a script crate will reach files, programs,
 and the environment only with a permission that it declares and its host approves (ADR-0101).

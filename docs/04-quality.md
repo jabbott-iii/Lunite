@@ -308,7 +308,7 @@ counters while a program runs. It makes up for that in three ways:
   valid input
   reaches, such as the compact tree that the compiler reads, and an edited one reaches the parser's
   recovery from each error, or each refusal of the chunk reader and the verifier.
-- **Differential checks:** from M17.7, it will run each program interpreted and with the JIT forced
+- **Differential checks:** from M17.8, it will run each program interpreted and with the JIT forced
   on, and report any difference.
 
 A target fails an input when it panics, crashes the process, or runs longer than the time limit,
@@ -861,7 +861,7 @@ a release build (M6.6):
 cargo test --release --package lunite --test nested_calls --locked
 ```
 
-The Fuzz job starts from seed 0 each time, so it makes nearly the same inputs on every run. M6.13
+The Fuzz job starts from seed 0 each time, so it makes nearly the same inputs on every run. M6.12
 adds a workflow that fuzzes each target every night from a new seed. GitHub turns off a scheduled
 workflow in a public repository after 60 days without activity there, so the owner turns it on again
 after a long break.

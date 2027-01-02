@@ -22,7 +22,7 @@ the logic lives.
 | Command | Does | Lands in |
 | :- | :- | :- |
 | `lunite parse <file>` | Reports syntax errors; `--tree` prints the lossless tree, and `--format json` reports the errors as JSON | M1.10, M5.5 |
-| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, `--seed`, `--memory`, `--instructions`, `--format json`, and `--jit`. With no script, inside a script crate, runs its `src/main.lit`. From M6.12 on, a script gets files and the shell only from a flag | M2.19, M3.23, M4.6, M5.3, M5.5, M6.12 |
+| `lunite run [options] <script> [args...]` | Runs a Lunite script with every library, like PUC-Rio's `lua`, with `arg` set the same way; `-W`, `-e`, `-l`, `--sandbox`, `--seed`, `--memory`, `--instructions`, `--format json`, and `--jit`. With no script, inside a script crate, runs its `src/main.lit`. From M6.11 on, a script gets files and the shell only from a flag | M2.19, M3.23, M4.6, M5.3, M5.5, M6.11 |
 | `lunite test [options] [paths...]` | Runs each script directly in `tests/`, or each path given, as a test, in a state of its own; `--seed`, `--memory`, `--instructions`, and `--format json` | M5.9 |
 | `lunite check [paths...]` | Type checks files and reports `P`, `C`, and `T` diagnostics | M12.10 |
 | `lunite lint [paths...]` | Runs the lint rules; `--fix` applies certain fixes | M13.6 |
@@ -503,8 +503,8 @@ Built in M3.24 as described here, in `crates/cli/src/prompt.rs`:
 
 ## A run that grants nothing by default (ADR-0099)
 
-Today `lunite run` gives a script every file, the shell, and the environment. M6.12 makes the safe
-run the default (ADR-0099: no files and no shell unless a flag grants them), and M6.11 adds the two
+Today `lunite run` gives a script every file, the shell, and the environment. M6.11 makes the safe
+run the default (ADR-0099: no files and no shell unless a flag grants them), and M6.10 adds the two
 limits (ADR-0100):
 
 | Flag | Grants or sets |
@@ -519,7 +519,7 @@ limits (ADR-0100):
   and no environment variables.
 - An error that a missing grant causes will name the flag that grants it.
 - `--sandbox` stays, and changes nothing that the default doesn't do.
-- Five points are open, and the owner settles them before M6.12 starts: whether `require` finds the
+- Five points are open, and the owner settles them before M6.11 starts: whether `require` finds the
   modules in the script's own folder; whether the standard streams and `os.exit` work; whether the
   same default holds for the prompt, `-e`, standard input, and `lunite test`; what `--trust` is
   called; and in which folder Cargo starts for a script crate
@@ -557,7 +557,7 @@ each test:
   a limit ends with the message, and the prompt goes on with the next chunk.
 - A seed fixes nothing outside the state. A script that reads the time, a file, or a program's
   output can still differ between two runs with one seed.
-- Until M6.12, use `--sandbox` to run code that nobody has read: the limits alone leave the script
+- Until M6.11, use `--sandbox` to run code that nobody has read: the limits alone leave the script
   every file and every command. Its instruction limit also bounds the work of a script written to
   make table keys collide under a seed its author knows.
 
@@ -634,7 +634,7 @@ score: 30
 - **Status.** The command exits with 0 when every test passes, with 1 when one fails, and with 2
   when it finds none, so a wrong folder can't look like success.
 
-`lunite test` has no `--sandbox`. M6.12 asks the owner whether a test gets the safe default that
+`lunite test` has no `--sandbox`. M6.11 asks the owner whether a test gets the safe default that
 `lunite run` will have.
 
 ## `lunite explain` and `lunite primer` (ADR-0085)

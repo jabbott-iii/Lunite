@@ -11,7 +11,7 @@ models did eight tasks in it and in Python, and [each one cost less in
 Python](experiments/tasks/README.md). The project's owner chose to go on with the new syntax all the
 same. The newest change in the [roadmap](docs/roadmap.md), its task M6.8, is a command that measures
 Lunite against PUC-Rio Lua, the standard Lua interpreter, with 18 small programs. The next step is
-M6.9: instructions that adapt to the values they meet, so that scripts run faster.
+M6.9: a standard library that no script can change.
 
 ## What it looks like
 

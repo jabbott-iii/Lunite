@@ -92,7 +92,7 @@ game/
   there. Since M5.9, `lunite test` runs each `.lit` file directly in `tests/` as a test
   ([`cli.md`](cli.md#lunite-test-adr-0085)) with that view, and a subfolder of `tests/` holds the
   helpers they share. `lunite run` runs an example as a loose script, which can't require the crate.
-  M6.12, which settles where `run` starts Cargo, can change that.
+  M6.11, which settles where `run` starts Cargo, can change that.
 - A script in none of the folders above, and a script outside every script crate, is a loose
   script, which finds modules through `package.path`.
 
@@ -296,7 +296,7 @@ ADR-0082 adds the rules that keep a hostile project from running a program or re
   Cargo in its home folder with `--manifest-path`, so neither file of the project applies. M4.6
   built this with the rest, and M12.10 adds the first command that uses it. `run`, `sync`, and since
   M5.9 `test` start Cargo in the crate's folder, because their user already trusts the project
-  enough to run it, and its Cargo settings, such as a vendored source, should apply. M6.12, after
+  enough to run it, and its Cargo settings, such as a vendored source, should apply. M6.11, after
   which `run` gives a script no files and no shell by default (ADR-0099), asks the owner whether
   `run` still starts Cargo in the crate's folder.
 - **Modules stay in the crate's folder.** `lunite` reads only regular files under a crate's `src/`.

@@ -381,8 +381,8 @@ holds the test on AI models: eight tasks with hidden checks, every answer of sev
 tables of how often each was right and what it cost. M6.3 ran it in both syntaxes, in Python, and
 in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs show it
 in today's syntax, in the dense one, and in Monty, Rhai, and mlua, which runs Lua 5.5. The next task
-is M6.9, which specializes instructions in place, if the owner still wants it: M6.7 reached the
-target for both tasks without it.
+is M6.9, a standard library that no script can change. Instructions specialized in place, which
+M6.7's target didn't need, wait for the decision on the JIT (ADR-0114).
 
 ## Read before working
 
