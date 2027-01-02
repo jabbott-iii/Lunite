@@ -83,10 +83,11 @@ fn nothing_that_a_test_changes_reaches_the_next() {
                 "\
 global leaked
 leaked = 1
-string.shout = string.upper
+debug.setmetatable(string, {__index = {shout = string.upper}})
+assert(string.shout('a') == 'A')
 package.loaded.shared = 'a'
 package.path = ''
-getmetatable('').__index = nil
+debug.setmetatable('', nil)
 debug.getregistry().shared = 'a'
 warn('@on')
 ",

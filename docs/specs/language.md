@@ -73,6 +73,12 @@ Lunite implements all of Lua 5.5 that this spec doesn't change, including what i
 - `table.create`, the `lax` argument to `utf8.codes`, `utf8.codepoint`, and `utf8.len`, and the end
   position that `utf8.offset` also returns.
 
+Unlike a Lua 5.5 script, no Lunite script changes the standard library (ADR-0098: a read-only
+standard library). A write such as `string.upper = f`, `getmetatable("").__index = {}`, or
+`_G.print = nil` raises an error, so a library function does the same in every part of a program. A
+script can still give a local the name of a library function.
+[`stdlib.md`](stdlib.md#a-library-that-no-script-changes-adr-0098) says what is read-only.
+
 ## Tokens and keywords
 
 | Token | Meaning |
@@ -729,8 +735,8 @@ writes `true`, `false`, or `nil`.
 
 M8.4 will report every undeclared name of a chunk in one run, and not only the first (ADR-0103). It
 will also report a call of a library function that doesn't exist, as in `string.upcase(s)`, which
-the compiler can tell once the library is read-only (ADR-0098). Reading such a field without calling
-it stays allowed, so `if string.upcase then` compiles.
+the compiler can tell because no script changes the library (ADR-0098). Reading such a field without
+calling it stays allowed, so `if string.upcase then` compiles.
 
 The names a state defines are the ones that the chunk's environment holds when the chunk is
 compiled, with any value but `nil` (ADR-0088: a name counts as declared when the environment holds

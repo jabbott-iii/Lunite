@@ -19,6 +19,10 @@
 //! count on the objects of its weak keys or values, so an entry whose weak object was freed is
 //! *dead*: every operation treats it as absent, and a rehash removes it, as PUC-Rio's collector
 //! clears it.
+//!
+//! A table of the standard library, and the entries that hold the library elsewhere, have a mark
+//! that says that no script may change them, which [`read_only`](crate::read_only) checks. The
+//! marks are here because they have to follow an entry when its node moves.
 
 use std::mem;
 use std::num::NonZeroU32;
@@ -58,6 +62,7 @@ const FREE: Node = Node {
     key: Value::Nil,
     value: Value::Nil,
     next: None,
+    read_only: false,
 };
 
 /// A table: an array part for the integer keys 0 to n − 1 and a hash part for the rest.
@@ -74,12 +79,28 @@ pub(crate) struct Table {
     entries: usize,
     /// The metatable, a counted reference, and the weak mode it gave the table.
     meta: Option<Meta>,
+    /// What no script may change in it.
+    read_only: ReadOnly,
 }
 
 impl Object for Table {
     /// The slot that holds a table takes 104 bytes on a 64-bit target, and fewer on a 32-bit one.
     /// Its array part and hash part count on top of this.
     const CHARGE: u64 = 104;
+}
+
+/// What no script may change in a table (ADR-0098: a read-only standard library). The host and the
+/// libraries change every table.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ReadOnly {
+    /// Nothing is read-only, as in every table that a script makes.
+    #[default]
+    Nothing,
+    /// The entries whose nodes say so, as the globals that name the library.
+    Entries,
+    /// The whole table, as a library's, but for the entries that the heap's list of read-only
+    /// tables excepts.
+    Table,
 }
 
 /// A table's metatable, and the weak mode its `__mode` gave the table when `setmetatable` set it.
@@ -270,12 +291,23 @@ impl Context<'_> {
 /// A node is free while its key is `nil`. Once it holds a key, it keeps one until the part is
 /// rebuilt. Setting a value to `nil` deletes the entry but leaves its key, so that `next` can go on
 /// from it, and an insertion whose main position is the node takes it over. A deleted entry's key
-/// holds no counted reference.
+/// holds no counted reference, and the entry is no longer read-only.
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Node {
     key: Value,
     value: Value,
     next: Option<NonZeroU32>,
+    /// Whether no script may change the entry.
+    read_only: bool,
+}
+
+impl Node {
+    /// Sets the entry's value, and returns the one it had. An entry that this deletes is no longer
+    /// read-only.
+    fn replace(&mut self, value: Value) -> Value {
+        self.read_only &= value != Value::Nil;
+        mem::replace(&mut self.value, value)
+    }
 }
 
 /// A hash part: its nodes, a power of two of them or none, and where the search for a free node
@@ -395,18 +427,24 @@ impl Part {
             .map_or(Value::Nil, |index| self.nodes[index].value)
     }
 
-    /// Puts `key` and `value` in the part, which doesn't hold `key`, as PUC-Rio's `insertkey`
-    /// does. Returns `false`, changing no node, when the key's main position holds an entry and
-    /// no node is free.
+    /// Puts `key` and `value` in the part, which doesn't hold `key`, as [`Part::insert_entry`]
+    /// does.
+    fn insert(&mut self, key: Value, value: Value, cx: &mut Context<'_>) -> bool {
+        self.insert_entry(Node { key, value, ..FREE }, cx)
+    }
+
+    /// Puts the entry of `node` in the part, which doesn't hold its key, as PUC-Rio's `insertkey`
+    /// does, in a node that the part chooses. Returns `false`, changing no node, when the key's
+    /// main position holds an entry and no node is free.
     ///
     /// Each node the search for a free node examines counts one work unit, and so does each link
     /// followed to the node before a moved one.
-    fn insert(&mut self, key: Value, value: Value, cx: &mut Context<'_>) -> bool {
+    fn insert_entry(&mut self, node: Node, cx: &mut Context<'_>) -> bool {
         if self.nodes.is_empty() {
             return false;
         }
         let size = self.nodes.len();
-        let mut position = cx.main_position(key, size);
+        let mut position = cx.main_position(node.key, size);
         if self.nodes[position].value != Value::Nil {
             let Some(free) = self.free_node(cx.work) else {
                 return false;
@@ -431,8 +469,8 @@ impl Part {
                 self.nodes[position].next = None;
             }
         }
-        self.nodes[position].key = key;
-        self.nodes[position].value = value;
+        let next = self.nodes[position].next;
+        self.nodes[position] = Node { next, ..node };
         true
     }
 
@@ -550,6 +588,38 @@ impl Table {
         mem::replace(&mut self.meta, meta)
     }
 
+    /// Returns what no script may change in the table.
+    #[inline(always)]
+    pub(crate) const fn read_only(&self) -> ReadOnly {
+        self.read_only
+    }
+
+    /// Makes the whole table read-only for scripts.
+    pub(crate) const fn make_read_only(&mut self) {
+        self.read_only = ReadOnly::Table;
+    }
+
+    /// Makes the entry of the short string `key`, whose hash is `hash`, read-only for scripts, if
+    /// the table holds it.
+    pub(crate) fn make_entry_read_only(&mut self, key: Handle, hash: u64) {
+        let (index, _) = self.hash.find_short(key, hash);
+        if let Some(node) = index.map(|index| &mut self.hash.nodes[index])
+            && node.value != Value::Nil
+        {
+            node.read_only = true;
+            if self.read_only == ReadOnly::Nothing {
+                self.read_only = ReadOnly::Entries;
+            }
+        }
+    }
+
+    /// Returns whether the entry of the short string `key`, whose hash is `hash`, is read-only for
+    /// scripts, as [`Table::make_entry_read_only`] makes it.
+    pub(crate) fn is_entry_read_only(&self, key: Handle, hash: u64) -> bool {
+        let (index, _) = self.hash.find_short(key, hash);
+        index.is_some_and(|index| self.hash.nodes[index].read_only)
+    }
+
     /// Returns whether the entry of `key` and `value` is dead: a weak key or a weak value of it
     /// names an object that `live` says has been freed. Without `live`, no entry is dead.
     pub(crate) fn is_dead(&self, key: Value, value: Value, live: Option<&Live<'_>>) -> bool {
@@ -637,7 +707,9 @@ impl Table {
                 dropped.extend(self.held_by(key, value));
                 match position.checked_sub(self.array.len()) {
                     None => self.array[position] = Value::Nil,
-                    Some(index) => self.hash.nodes[index].value = Value::Nil,
+                    Some(index) => {
+                        self.hash.nodes[index].replace(Value::Nil);
+                    }
                 }
                 self.entries -= 1;
             }
@@ -852,11 +924,14 @@ impl Table {
     /// Stores `value`, which isn't `nil`, for the integer `key`, and returns the value it
     /// replaces, when the array part has a slot for the key and no metamethod may have a say: the
     /// slot holds a value, in a table that isn't weak, or the table has no metatable. Otherwise it
-    /// changes nothing.
+    /// changes nothing, as in a table that is read-only for scripts.
     #[inline(always)]
     pub(crate) fn quick_store(&mut self, key: i64, value: Value) -> Option<Value> {
         let slot = usize::try_from(key).unwrap_or(usize::MAX);
         let old = self.quick_index(key)?;
+        if self.read_only == ReadOnly::Table {
+            return None;
+        }
         self.array[slot] = value;
         self.entries += usize::from(old == Value::Nil);
         Some(old)
@@ -864,8 +939,8 @@ impl Table {
 
     /// Stores `value`, which isn't `nil`, over the value that a strong table holds for the short
     /// string `key`, whose hash is `hash`, and returns the value it replaces and the number of
-    /// links that finding the key followed. It changes nothing when the table holds none, or when
-    /// it followed more than `most` links.
+    /// links that finding the key followed. It changes nothing when the table holds none, when the
+    /// entry or the table is read-only for scripts, or when it followed more than `most` links.
     #[inline(always)]
     pub(crate) fn quick_store_field(
         &mut self,
@@ -876,18 +951,20 @@ impl Table {
     ) -> Option<(Value, usize)> {
         let weak = self.mode() != Mode::Strong;
         let (index, links) = self.hash.find_short(key, hash);
-        let place = &mut self.hash.nodes[index?].value;
-        if weak || links > most || *place == Value::Nil {
+        let node = &mut self.hash.nodes[index?];
+        let read_only = self.read_only == ReadOnly::Table || node.read_only;
+        if weak || links > most || node.value == Value::Nil || read_only {
             return None;
         }
-        Some((mem::replace(place, value), links))
+        Some((mem::replace(&mut node.value, value), links))
     }
 
     /// Adds the short string `key`, whose hash is `hash`, with `value`, which isn't `nil`, to a
     /// table without a metatable, and returns the number of links that looking for the key
-    /// followed. It changes nothing when the table holds the key already, deleted or not, when the
-    /// node of its main position holds an entry, so that the key needs another, or when it
-    /// followed more than `most` links. The caller counts the references to both.
+    /// followed. It changes nothing in a table that is read-only for scripts, when the table holds
+    /// the key already, deleted or not, when the node of its main position holds an entry, so that
+    /// the key needs another, or when it followed more than `most` links. The caller counts the
+    /// references to both.
     #[inline(always)]
     pub(crate) fn quick_add(
         &mut self,
@@ -899,7 +976,7 @@ impl Table {
         let (None, links) = self.hash.find_short(key, hash) else {
             return None;
         };
-        let bare = self.meta.is_none();
+        let bare = self.meta.is_none() && self.read_only != ReadOnly::Table;
         let position = low_bits(hash, self.hash.nodes.len().wrapping_sub(1));
         let node = self.hash.nodes.get_mut(position)?;
         if !bare || links > most || node.value != Value::Nil {
@@ -941,7 +1018,7 @@ impl Table {
         }
         if let Some(index) = self.hash.find(key, cx) {
             let node = &mut self.hash.nodes[index];
-            let old = mem::replace(&mut node.value, value);
+            let old = node.replace(value);
             let change = match (old == Value::Nil, value == Value::Nil) {
                 (true, false) => KeyChange::Added,
                 (false, true) => KeyChange::Dropped(node.key),
@@ -960,11 +1037,12 @@ impl Table {
                 ..stored
             });
         }
-        let inserted = if self.hash.insert(key, value, cx) {
+        let node = Node { key, value, ..FREE };
+        let inserted = if self.hash.insert_entry(node, cx) {
             Ok(())
         } else {
             self.rehash(key, cx, meter)
-                .map(|()| self.insert_rehashed(key, value, cx))
+                .map(|()| self.insert_rehashed(node, cx))
         };
         inserted.map(|()| {
             self.entries += 1;
@@ -1185,23 +1263,25 @@ impl Table {
         }
         for node in old.nodes {
             if node.value != Value::Nil {
-                self.insert_rehashed(node.key, node.value, cx);
+                self.insert_rehashed(node, cx);
             }
         }
         meter.charge(self.parts_charge());
         cx.work.add_charge(self.parts_charge());
     }
 
-    /// Puts an entry in the table after a rehash made room for it, as PUC-Rio's `newcheckedkey`
-    /// does: in the array part if it holds the key, and in the hash part otherwise.
-    fn insert_rehashed(&mut self, key: Value, value: Value, cx: &mut Context<'_>) {
-        if let Value::Integer(integer) = key
+    /// Puts the entry of `node` in the table after a rehash made room for it, as PUC-Rio's
+    /// `newcheckedkey` does: in the array part if it holds the key, and in the hash part otherwise.
+    /// A slot of the array part has no mark, and needs none, since only the entry of a name is
+    /// read-only by itself.
+    fn insert_rehashed(&mut self, node: Node, cx: &mut Context<'_>) {
+        if let Value::Integer(integer) = node.key
             && let Some(slot) = self.array_slot(integer)
         {
-            self.array[slot] = value;
+            self.array[slot] = node.value;
         } else {
             // The part has room for every key a rehash puts in it, so this finds a node.
-            self.hash.insert(key, value, cx);
+            self.hash.insert_entry(node, cx);
         }
     }
 

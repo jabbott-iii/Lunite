@@ -8,6 +8,10 @@
 //! `loadfile` come in M3.16 (ADR-0054). `list`, `tuple`, and `set` are libraries of their own,
 //! which a call of builds a collection (ADR-0063).
 //!
+//! The module also holds what every library is opened with: [`open_library`] puts one in a state,
+//! and [`put_global`] a global function, each read-only for scripts (ADR-0098: no script changes
+//! the standard library).
+//!
 //! A function that copies or reads a whole string counts a work unit for each of its bytes first:
 //! `print` each byte it writes, `error` and `assert` a message they put a place before, `warn` its
 //! message, `tonumber` its string, and `load` its source, name, and mode. The others do a fixed
@@ -162,7 +166,7 @@ pub fn open_base(vm: &mut Vm) -> Result<(), Error> {
             .iter()
             .try_for_each(|&(name, function)| {
                 heap.create_native(function).and_then(|native| {
-                    let set = set(heap, globals, name, native).and_then(|()| {
+                    let set = set_global(heap, globals, name, native).and_then(|()| {
                         if name == b"next" {
                             set(heap, registry, NEXT, native)
                         } else {
@@ -178,18 +182,12 @@ pub fn open_base(vm: &mut Vm) -> Result<(), Error> {
                     heap.release(native).and(set)
                 })
             })
-            .and_then(|()| set(heap, globals, b"_G", globals))
+            .and_then(|()| set_global(heap, globals, b"_G", globals))
             .and_then(|()| {
-                heap.create_string(b"Lua 5.5").and_then(|version| {
-                    let set = set(heap, globals, b"_VERSION", version);
-                    heap.release(version).and(set)
-                })
+                let version = heap.create_string(b"Lua 5.5");
+                put_global(heap, globals, b"_VERSION", version)
             })
-            .and_then(|()| loaded(heap, registry))
-            .and_then(|loaded| {
-                let set = set(heap, loaded, b"_G", globals);
-                heap.release(loaded).and(set)
-            })
+            .and_then(|()| set_loaded(heap, registry, b"_G", globals))
     })
 }
 
@@ -214,10 +212,12 @@ pub(crate) fn subtable(heap: &mut Heap, table: Value, name: &[u8]) -> Result<Val
 
 /// Puts a library in `vm` as PUC-Rio's `luaL_newlib` and `luaL_requiref` leave one: a table with
 /// room for `fields` keys, holding a new native function for each of `functions`, by name, and the
-/// fields `more` sets, which is `name` in the table of globals and in the registry's `_LOADED`.
+/// fields `more` sets, which is `name` in the table of globals and in the registry's `_LOADED`. No
+/// script may change it but for the fields that `settings` names, as [`publish`] says.
 pub(crate) fn open_library(
     vm: &mut Vm,
-    name: &[u8],
+    name: &'static str,
+    settings: &'static [&'static str],
     functions: &[(&[u8], NativeFunction)],
     fields: usize,
     more: impl FnOnce(&mut Heap, Value) -> Result<(), Error>,
@@ -235,14 +235,84 @@ pub(crate) fn open_library(
                     })
                 })
                 .and_then(|()| more(heap, library))
-                .and_then(|()| set(heap, globals, name, library))
-                .and_then(|()| loaded(heap, registry))
-                .and_then(|loaded| {
-                    let set = set(heap, loaded, name, library);
-                    heap.release(loaded).and(set)
-                });
+                .and_then(|()| publish(heap, [globals, registry], library, name, settings));
             heap.release(library).and(opened)
         })
+    })
+}
+
+/// Puts the table `library` in the table of globals and in the registry's `_LOADED`, both given in
+/// that order, as `name`, and makes it and both entries read-only for scripts, but for the fields
+/// that `settings` names (ADR-0098: no script changes the standard library).
+pub(crate) fn publish(
+    heap: &mut Heap,
+    [globals, registry]: [Value; 2],
+    library: Value,
+    name: &'static str,
+    settings: &'static [&'static str],
+) -> Result<(), Error> {
+    set_global(heap, globals, name.as_bytes(), library)
+        .and_then(|()| set_loaded(heap, registry, name.as_bytes(), library))
+        .and_then(|()| make_read_only(heap, library, name, settings))
+}
+
+/// Sets `name` in the registry's `_LOADED`, which `package.loaded` is, to `library`, and makes the
+/// entry read-only for scripts, so that `require` gives every script the same library.
+fn set_loaded(heap: &mut Heap, registry: Value, name: &[u8], library: Value) -> Result<(), Error> {
+    loaded(heap, registry).and_then(|loaded| {
+        let set = set_read_only(heap, loaded, "package.loaded", name, library);
+        heap.release(loaded).and(set)
+    })
+}
+
+/// Sets the global `name` to `value`, and makes it read-only for scripts, as each global that names
+/// a part of the library is.
+fn set_global(heap: &mut Heap, globals: Value, name: &[u8], value: Value) -> Result<(), Error> {
+    set_read_only(heap, globals, "_G", name, value)
+}
+
+/// Sets the global `name`, as [`set_global`] does, to `made`, a new value that the caller owns,
+/// which it then releases.
+pub(crate) fn put_global(
+    heap: &mut Heap,
+    globals: Value,
+    name: &[u8],
+    made: Result<Value, Error>,
+) -> Result<(), Error> {
+    made.and_then(|value| {
+        let set = set_global(heap, globals, name, value);
+        heap.release(value).and(set)
+    })
+}
+
+/// Sets the field `name` of `table`, which errors call `shown`, to `value`, as [`set`] does, and
+/// makes it read-only for scripts, as [`Heap::make_entry_read_only`] does.
+fn set_read_only(
+    heap: &mut Heap,
+    table: Value,
+    shown: &'static str,
+    name: &[u8],
+    value: Value,
+) -> Result<(), Error> {
+    heap.create_string(name).and_then(|key| {
+        let set = table_handle(table).map_or(Ok(()), |handle| {
+            heap.table_set(handle, key, value)
+                .and_then(|()| heap.make_entry_read_only(handle, key, shown))
+        });
+        heap.release(key).and(set)
+    })
+}
+
+/// Makes `table`, which errors call `shown`, read-only for scripts but for the fields that
+/// `settings` names, as [`Heap::make_read_only`] does; does nothing when `table` isn't a table.
+pub(crate) fn make_read_only(
+    heap: &mut Heap,
+    table: Value,
+    shown: &'static str,
+    settings: &'static [&'static str],
+) -> Result<(), Error> {
+    table_handle(table).map_or(Ok(()), |handle| {
+        heap.make_read_only(handle, shown, settings)
     })
 }
 
@@ -734,8 +804,7 @@ fn rawset(call: &mut NativeCall<'_>) -> Result<(), Error> {
     let table = check_table(call, 1)?;
     let key = check_any(call, 2)?;
     let value = check_any(call, 3)?;
-    call.heap()
-        .table_set(table, key, value)
+    call.raw_set(table, key, value)
         .and_then(|()| push_copy(call, Value::Table(table)))
 }
 
@@ -766,7 +835,8 @@ fn select(call: &mut NativeCall<'_>) -> Result<(), Error> {
 /// and returns `table`; raises `cannot change a protected metatable` when its metatable has
 /// `__metatable`.
 fn setmetatable(call: &mut NativeCall<'_>) -> Result<(), Error> {
-    let table = Value::Table(check_table(call, 1)?);
+    let handle = check_table(call, 1)?;
+    let table = Value::Table(handle);
     let metatable = match argument(call, 2) {
         Some(Value::Nil) => None,
         Some(Value::Table(metatable)) => Some(metatable),
@@ -776,8 +846,7 @@ fn setmetatable(call: &mut NativeCall<'_>) -> Result<(), Error> {
         .metamethod(table, Event::Metatable)
         .and_then(|protected| {
             if protected == Value::Nil {
-                call.heap()
-                    .set_metatable(table, metatable)
+                call.set_metatable(handle, metatable)
                     .and_then(|()| push_copy(call, table))
             } else {
                 Err(raise(call, b"cannot change a protected metatable"))

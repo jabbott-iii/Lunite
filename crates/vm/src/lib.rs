@@ -49,7 +49,9 @@
 //!   tuples, which index from 0 with an exact length, and sets, which keep their members as a table
 //!   keeps its keys; a tuple used as a key is found by its values. A list grows, shrinks, and
 //!   reverses in place, and lends its values to a sort with [`Heap::list_take`], and
-//!   [`Heap::set_operation`] gives a [`SetOp`] of two sets. It holds functions: the
+//!   [`Heap::set_operation`] gives a [`SetOp`] of two sets. [`Heap::make_read_only`] and
+//!   [`Heap::make_entry_read_only`] keep scripts from changing a table, or one entry of it, as they
+//!   keep them from changing the standard library (ADR-0098). It holds functions: the
 //!   prototypes of compiled code, Lua closures of them, and native functions. It holds userdata, a
 //!   host's Rust values that [`Heap::create_userdata`] makes, with their user values. It holds
 //!   threads, the coroutines [`Heap::create_thread`] makes. It gives values metatables with
@@ -70,7 +72,9 @@
 //!   or close, or with the resume that a function of `coroutine.wrap` makes
 //!   ([`NativeCall::resume_wrapped`]), the positions of the Lua functions that called it, and what
 //!   the standard library needs: a value's text, its text by a format spec, an index and a test of
-//!   truth through metamethods, the name its call gives it, and loading text.
+//!   truth through metamethods, the stores of `rawset` and `setmetatable`
+//!   ([`NativeCall::raw_set`], [`NativeCall::set_metatable`]), the name its call gives it, and
+//!   loading text.
 //! - [`Owner`] is a number of the host's that [`Heap::set_owner`] gives the functions of a chunk,
 //!   and [`NativeCall::caller_owner`] gives a native function that of the code that called it, so
 //!   that `require` can tell one script crate's code from another's (ADR-0081).
@@ -153,6 +157,8 @@
 //!   entry's key, and drops them when the entry is deleted or the table freed, apart from a weak
 //!   table's weak keys or values, which it doesn't count.
 //! - Dropping an arena drops every object it holds, whatever their counts.
+//! - No store of a script changes what the host or a library made read-only, and each store of the
+//!   host's does, with [`Heap::table_set`] and [`Heap::set_metatable`].
 //! - A loop collection frees every object that only loops keep alive, and none that a register,
 //!   the host, or the heap's own references reach, following references with lists of its own
 //!   instead of recursion. It frees the same objects in the same order on every target, given the
@@ -222,6 +228,7 @@ mod meta;
 mod meter;
 mod number;
 mod quick_paths;
+mod read_only;
 mod stack;
 mod string;
 mod table;

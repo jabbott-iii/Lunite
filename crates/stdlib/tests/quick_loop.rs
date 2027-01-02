@@ -180,7 +180,7 @@ fn every_script_runs_in_the_quick_loop_as_it_does_in_the_general_code() {
         })
         .collect();
     scripts.sort();
-    assert_eq!(scripts.len(), 35);
+    assert_eq!(scripts.len(), 36);
     for script in scripts {
         let quick = run(&script, Loop::Quick).expect("the script loads");
         let general = run(&script, Loop::General).expect("the script loads");

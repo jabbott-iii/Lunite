@@ -525,6 +525,10 @@ left open:
 - **Changing the mode.** A `setmetatable` that changes a table's mode first deletes its dead
   entries, then counts the parts that become strong and stops counting those that become weak, so
   an object that only the table held is freed at once.
+- **What a script can't make weak.** A table with a read-only entry, such as the table of globals,
+  takes no metatable from a script whose `__mode` makes its values weak. A collection could delete
+  the entry, and no script changes the standard library (ADR-0098;
+  [Read-only tables](vm.md#read-only-tables)). Built in M6.9.
 - **What counts as weak.** Tables, lists, sets, functions, Lua and native, userdata, and threads are
   weak in a weak part, and every later kind of object will be. A tuple isn't: a table finds a tuple
   key by its value, so a node must read its key's hash for as long as it holds it, and a freed

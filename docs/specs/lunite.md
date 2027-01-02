@@ -514,6 +514,12 @@ assert_eq!(result, "hello, world");
   list's `xs[i]`, since both count from 0, and a `HashMap` to and from a table (ADR-0025: lists,
   tuples, and sets beside tables; ADR-0026). `FromLua` also reads a `Vec` from a table's
   keys 0 to `#t - 1`. None converts between strings and numbers.
+- Built in M6.9 (ADR-0098: a read-only standard library): no script changes the standard library,
+  and the host changes it as it changes any table, with `Table::raw_set` or `Lua::install`, before,
+  between, or during its calls. What it puts there is read-only for scripts too. A Rust function
+  stores as the host, so one that stores in a table that a script passes it could be given `string`.
+  One that untrusted scripts call returns a table of its own instead
+  ([`stdlib.md`](stdlib.md#a-library-that-no-script-changes-adr-0098)).
 - Built in M3.2: `UserData` lets a Rust type become userdata with methods, fields, and
   metamethods, as [Userdata as M3.2 built it](#userdata-as-m32-built-it) describes.
 - Built in M3.3: an `Api` builder describes the functions, constants, modules, and userdata
@@ -735,14 +741,15 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
 - The host's API, built in M3.3: `crates/lunite/tests/install.rs` checks that an `Api` with a
   function, a constant, a module, and a userdata type installs bindings that scripts use; the
   argument errors and raised errors of installed functions; that a userdata type's metatable is
-  built once for each state; that one `Api` installs in several states, which share its
-  functions' closures and convert its constants anew; that a failed install returns its error and
-  keeps the items before it; nested modules; replaced globals and replaced items; `doc` and
-  `params`; and each item's kind, types, and `Debug` form. `crates/lunite/tests/type_info.rs`
-  checks the `Type` of every type in [the table of types](#types-from-rust-signatures), the
-  `Types` of a call's values for tuples of every size, `()`, and `Variadic`, and that each type
-  admits the value its conversion makes, which converts back unchanged. A unit test in
-  `crates/lunite/src/userdata.rs` checks that a method's types start with its userdata type.
+  built once for each state; that one `Api` installs in several states, which share its functions'
+  closures and convert its constants anew; that a failed install returns its error and keeps the
+  items before it; nested modules; replaced globals, a library function among them since M6.9, and
+  replaced items; `doc` and `params`; and each item's kind, types, and `Debug` form.
+  `crates/lunite/tests/type_info.rs` checks the `Type` of every type in [the table of
+  types](#types-from-rust-signatures), the `Types` of a call's values for tuples of every size,
+  `()`, and `Variadic`, and that each type admits the value its conversion makes, which converts
+  back unchanged. A unit test in `crates/lunite/src/userdata.rs` checks that a method's types start
+  with its userdata type.
 - Tasks, built in M3.14: `crates/lunite/tests/tasks.rs` checks a script that calls a host
   `wait()` three times, which yields three times and runs to its end; a task made with
   `pause_on_limit` that runs a slice of 25 instructions at a time, through loops, a generator, and
@@ -781,7 +788,8 @@ assert_eq!(task.resume(&mut lua, ())?, Poll::Done(Value::String(b"later".to_vec(
   default, that no two flags overlap, that `SAFE` and `ALL` hold the flags the sandbox spec lists,
   and how sets combine, come apart, contain each other, and print.
   `crates/lunite/tests/hostile_sandbox.rs` checks the names each set gives a state, as
-  [`sandbox.md`](sandbox.md#tests) describes for its invariant 1.
+  [`sandbox.md`](sandbox.md#tests) describes for its invariant 1, and since M6.9 that no script
+  changes any of them and that the host does, as it describes for its invariant 15.
 - The host's modules, built in M3.18: `crates/lunite/tests/modules.rs` checks that `require`
   returns a module the host added, in a state without `package` and before `package.preload`,
   `package.loaded`, and files in one with it; that a source module runs once, gets its name and

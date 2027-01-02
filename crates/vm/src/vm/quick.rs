@@ -1678,8 +1678,8 @@ mod tests {
     /// The script whose results are the values that a program starts with: numbers, tables, lists and
     /// tuples, functions, and the rest.
     const SCRIPT: &[u8] = b"
-        local userdata, set, thread, setmeta, echo, pair, nothing, fail, protect, cycle, plain,
-            step = ...
+        local userdata, set, thread, closed, partly, setmeta, echo, pair, nothing, fail, protect,
+            cycle, plain, step = ...
         local base = {10, 20, 30, a = 1, b = 'two', call = plain}
         local heir = setmeta({b = 4}, {__index = base})
         local distant = setmeta({}, {__index = setmeta({}, {__index = heir})})
@@ -1703,20 +1703,24 @@ mod tests {
         local odd
         local function even(n) if n < 1 then return n end return odd(n - 1) end
         odd = function(n) if n < 1 then return n end return even(n - 1) end
+        closed[0], closed[1], closed[2] = 10, 20, 30
+        closed.a, closed.b, closed.call = 1, 'two', plain
+        partly[0], partly.a, partly.b, partly.call = 10, 1, 'two', plain
         return 0, 1, 3, -1, 9223372036854775807, 0.5, 2.0, -0.0, 1e308 * 10, 2,
-            base, heir, distant, {}, computed, weak, finalized, {1, 2, a = {}},
+            base, heir, distant, {}, computed, weak, finalized, {1, 2, a = {}}, closed, partly,
             [1, 'two', base], [3, 4, 5], [base, heir, weak], (1, 'two', computed),
             count, vary, store, capture, capture(base), even, echo, pair, nothing, cycle, plain,
             step, setmeta, fail, protect, nil, false, true, thread, 'call', userdata, set, '', [],
             'a string of more than the 40 bytes of a short one'";
 
     /// The positions of each kind of value in the list that [`values`] returns.
-    const KINDS: [Range<usize>; 4] = [0..10, 10..18, 18..22, 22..37];
+    const KINDS: [Range<usize>; 4] = [0..10, 10..20, 20..24, 24..39];
 
     /// The number of values in that list.
-    const VALUES: usize = 47;
+    const VALUES: usize = 49;
 
-    /// Returns the values of [`SCRIPT`], of each of which the caller has a reference.
+    /// Returns the values of [`SCRIPT`], of each of which the caller has a reference. No script may
+    /// change its table `closed`, but for the `b`, or the `a` and the `call` of its table `partly`.
     fn values(vm: &mut Vm) -> Vec<Value> {
         let natives: [NativeFunction; 9] = [
             set_metatable,
@@ -1735,14 +1739,24 @@ mod tests {
         let set = heap.sets.insert(Table::default(), &mut heap.meter).unwrap();
         heap.set_add(set, Value::Integer(3)).unwrap();
         let thread = heap.create_thread(natives[1]).unwrap();
+        let [closed, partly] = [3, 1].map(|elements| heap.new_table(elements, 3).unwrap());
+        let tables = [closed, partly].map(Value::Table);
         let arguments: Vec<Value> = [userdata, Value::Set(set), thread]
             .into_iter()
+            .chain(tables)
             .chain(natives)
             .collect();
         let script = vm.load_text(SCRIPT, b"=values", None).unwrap();
         let values = vm.call(script, &arguments).unwrap();
+        let heap = &mut vm.heap;
         for value in arguments.into_iter().chain([script]) {
-            vm.heap.release(value).unwrap();
+            heap.release(value).unwrap();
+        }
+        heap.make_read_only(closed, "closed", &["b"]).unwrap();
+        for name in [&b"a"[..], b"call"] {
+            let name = heap.create_string(name).unwrap();
+            heap.make_entry_read_only(partly, name, "partly").unwrap();
+            heap.release(name).unwrap();
         }
         values
     }

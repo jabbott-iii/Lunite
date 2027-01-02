@@ -288,6 +288,50 @@ fn setlist_on_a_register_without_a_table_is_invalid() {
 }
 
 #[test]
+fn setlist_on_a_table_that_no_script_changes_stores_nothing() {
+    let mut code = prototype(
+        &[
+            Instruction::GetTabUp {
+                dst: 0,
+                upvalue: 0,
+                key: 0,
+            },
+            Instruction::LoadI { dst: 1, value: 7 },
+            Instruction::SetList { table: 0, count: 1 },
+            Instruction::Extra {
+                value: U24::new(3).expect("a 24-bit operand"),
+            },
+            Instruction::Return0,
+        ],
+        vec![Constant::String(Box::from(&b"library"[..]))],
+        2,
+    );
+    code.upvalues = vec![UpvalueDesc::Upvalue(0)];
+    let mut vm = Vm::with_seed(0).expect("a state");
+    let (globals, heap) = (vm.globals(), vm.heap_mut());
+    let name = heap.create_string(b"library").expect("a string");
+    let (Value::Table(globals), Ok(Value::Table(library))) = (globals, heap.create_table(0, 0))
+    else {
+        panic!("no tables");
+    };
+    heap.table_set(globals, name, Value::Table(library))
+        .expect("a store");
+    let function = vm.load(code).expect("the prototype loads");
+    let call = |vm: &mut Vm| vm.call(function, &[]).map_err(|error| error.kind().clone());
+    assert_eq!(call(&mut vm), Ok(Vec::new()));
+
+    let (fourth, heap) = (Value::Integer(3), vm.heap_mut());
+    assert_eq!(heap.table_get(library, fourth), Ok(Value::Integer(7)));
+    heap.table_set(library, fourth, Value::Nil)
+        .expect("a store");
+    heap.make_read_only(library, "library", &[])
+        .expect("a live table");
+    let refused = Error::ReadOnly(Box::from("'library[3]'"));
+    assert_eq!(call(&mut vm), Err(refused));
+    assert_eq!(vm.heap_mut().table_get(library, fourth), Ok(Value::Nil));
+}
+
+#[test]
 fn reading_dots_from_a_register_without_a_table_raises_the_count_error() {
     let code = [
         Instruction::LoadNil { first: 0, count: 1 },

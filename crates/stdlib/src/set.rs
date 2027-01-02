@@ -9,7 +9,7 @@ use lunite_vm::{Arenas, Error, Handle, NativeCall, NativeFunction, SetOp, Value,
 
 use crate::arguments::{check_any, raise, value};
 use crate::collection::{
-    built, check_set, constructor_values, open_collection, set_handle, set_of, source_values,
+    Names, built, check_set, constructor_values, open_collection, set_handle, set_of, source_values,
 };
 
 /// The set functions, by name.
@@ -28,6 +28,13 @@ const FUNCTIONS: [(&[u8], NativeFunction); 13] = [
     (b"issuperset", issuperset),
     (b"isdisjoint", isdisjoint),
 ];
+
+/// The names that errors give the library's tables.
+const NAMES: Names = Names {
+    library: "set",
+    callable: "getmetatable(set)",
+    shared: "getmetatable(set())",
+};
 
 /// Puts the set library in `vm`: the table `set`, with `add`, `remove`, `discard`, `pop`, `clear`,
 /// `copy`, `union`, `intersection`, `difference`, `symmetric_difference`, `issubset`,
@@ -57,7 +64,7 @@ const FUNCTIONS: [(&[u8], NativeFunction); 13] = [
 /// # }
 /// ```
 pub fn open_set(vm: &mut Vm) -> Result<(), Error> {
-    open_collection(vm, b"set", &FUNCTIONS, make_set, |heap| heap.create_set(0))
+    open_collection(vm, NAMES, &FUNCTIONS, make_set, |heap| heap.create_set(0))
 }
 
 /// `set([c])`, the `__call` of the library: returns a new set of the values of `c`, or an empty one

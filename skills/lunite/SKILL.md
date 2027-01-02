@@ -91,6 +91,7 @@ With `s`, `t`, and `n` as above, and `xs = ["a", "b"]`:
 | `for v in t do print(v) end` | `for i, v in ipairs(t) do print(v) end` |
 | `ys = [v + "!" for v in xs]` | `ys = [] for v in xs do ys:append(v + "!") end` |
 | `def f(v): return v` | `function f(v) return v end` |
+| `function string.f(v) return v end` | `function f(v) return v end` |
 | `try: error("no")` | `ok, err = pcall(error, "no")` |
 
 There is no `class`, `continue`, `import`, default argument, or argument passed

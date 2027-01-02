@@ -24,6 +24,10 @@ use lunite_vm::{Error, Vm};
 /// adds the searchers that find the rest (ADR-0036: modules a host adds for `require`). No two
 /// flags grant the same function, so a state has exactly the functions of the flags it was given.
 ///
+/// No script changes a library that its state has, so every script and module in the state calls
+/// the same functions (ADR-0098: a read-only standard library). [`Libraries::DEBUG`] gets a script
+/// around that, and the host changes a library with [`Table::raw_set`](crate::Table::raw_set).
+///
 /// What `io`, `dofile`, `loadfile`, and the file functions of `os` reach is the
 /// [`Options::file_access`] policy, and what `package` loads is [`Options::loader`], or else that
 /// policy, so granting [`Libraries::IO`] or [`Libraries::PACKAGE`] alone reaches no file.

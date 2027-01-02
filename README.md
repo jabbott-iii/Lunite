@@ -9,9 +9,9 @@ each script may reach and how much it may use.
 them. A new, shorter syntax will replace today's before that release. In December 2026, seven AI
 models did eight tasks in it and in Python, and [each one cost less in
 Python](experiments/tasks/README.md). The project's owner chose to go on with the new syntax all the
-same. The newest change in the [roadmap](docs/roadmap.md), its task M6.8, is a command that measures
-Lunite against PUC-Rio Lua, the standard Lua interpreter, with 18 small programs. The next step is
-M6.9: a standard library that no script can change.
+same. The newest change in the [roadmap](docs/roadmap.md), its task M6.9, is a standard library that
+no script can change, so that one script can't alter what another one calls. The next step is M6.10:
+a limit on how much a script writes, and a check with which a host stops a running script.
 
 ## What it looks like
 

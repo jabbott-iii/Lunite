@@ -128,7 +128,7 @@ fn the_frames_are_those_of_debug_traceback_at_the_same_point() {
         // of a module, and a module's own function.
         "table.sort({3, 2, 1}, function(a, b) boom() end)",
         "function compare(a, b) boom() end\ntable.sort({3, 2, 1}, compare)",
-        "function string.zap() boom() end\n('x'):gsub('x', string.zap)",
+        "local m = {}\npackage.loaded.m = m\nfunction m.zap() boom() end\n('x'):gsub('x', m.zap)",
         "package.loaded.whole = function() boom() end\n('x'):gsub('x', package.loaded.whole)",
         "('x'):gsub('x', boom)",
         // Metamethods, a `__close`, and a hook.

@@ -143,7 +143,11 @@ none of whose large frames waits on the stack while a native function runs (M6.6
 run an instruction, the general code, with every check around it, and a quick loop,
 `Vm::run_quickly`, which finishes most of the usual instructions without those checks and gives the
 same results, errors, counts, and loop collections (M6.7), and a chunk's name whose bytes count once
-for all the functions that share it (ADR-0112); `lunite-stdlib`, which holds
+for all the functions that share it (ADR-0112), and read-only tables and entries of tables, which
+`Heap::make_read_only` and `Heap::make_entry_read_only` mark and only the host changes, with
+`Error::ReadOnly` for a script's write to one, and `NativeCall::raw_set` and
+`NativeCall::set_metatable`, with which a native function writes as a script does (M6.9);
+`lunite-stdlib`, which holds
 the base library: every base function of Lua 5.5 but `dofile`
 and `loadfile`, which M3.16 built with `io`, with PUC-Rio's results and argument errors, `select`
 and `ipairs` counting from 0, and no argument converted between strings and numbers (M2.17), and
@@ -190,7 +194,10 @@ of the code that calls it, `set_resolver`, a cache of those modules that no scri
 `host_modules`, the names of the modules a host added (M4.4), and a work unit for each byte in the
 functions that counted none, such as `print` and `error` (M6.4), and room under the memory limit
 for each of their buffers (M6.5), and functions that keep little on the stack while they call a
-script, so that 200 nested calls fit in 1 MB, or 4 MB in a debug build (M6.6); `lunite`, which
+script, so that 200 nested calls fit in 1 MB, or 4 MB in a debug build (M6.6), and a library that no
+script changes: each library's table, the metatables of its types, the globals that name it, and its
+entries of `package.loaded`, but not `path`, `preload`, `searchers`, and `loaded` of `package`
+(M6.9); `lunite`, which
 holds the embedding API: the minimal API, `Lua`, whose states have the base, string, table, `list`,
 `tuple`,
 `set`, `math`, `utf8`, and `coroutine` libraries and the time functions of `os`, its options, output
@@ -238,7 +245,9 @@ chunk belong to a crate, and `Error::Packages`, `Error::PackagesInstalled`, and
 one crate, whose scripts see the crate as a dependent does, with its dev-dependencies (M5.9), and
 work units for the strings and collections that a Rust function gets from the state (M6.4), and
 room under the memory limit for what the API copies out of a state: the values of a conversion until
-it ends, the arguments of a Rust function until it returns, and the parts of an error (M6.5);
+it ends, the arguments of a Rust function until it returns, and the parts of an error (M6.5), and
+the hostile tests of scripts, and of a script crate, that try to change the library, which the host
+still changes (M6.9);
 `lunite-compiler`, which holds name resolution: each name as a local, an upvalue, a global, a
 constant, or the running function, function-wide locals with the reads that must check them,
 `global` and `nonlocal` declarations, upvalues in PUC-Rio's order, and self-recursion without an
@@ -352,8 +361,9 @@ end in `.lua` (ADR-0092: Lunite's files end in `.lit`), with the twins' recorded
 copy of `require/`, and the stored collection logs of all 22 in `tests/conformance/logs/`, and
 `tests/extensions/` holds `operators.lit`, `truth.lit`, `metamethods.lit`, `collections.lit`,
 `object_ids.lit`, `positions.lit`, `format.lit`, `files.lit`, `package.lit`, `debug.lit`,
-`chunks.lit`, `gc/finalizers.lit`, `gc/weak.lit`, `gc/order.lit`, and `gc/resurrected.lit` with
-their written `.out` files. `.github/workflows/ci.yml` runs a CI job for each automated check and a
+`chunks.lit`, `read_only.lit`, `gc/finalizers.lit`, `gc/weak.lit`, `gc/order.lit`, and
+`gc/resurrected.lit` with their written `.out` files.
+`.github/workflows/ci.yml` runs a CI job for each automated check and a
 fuzz job on every pull request (M0.6), and, for each target of `docs/03-platforms.md` besides x86-64
 Linux, a job that runs the tests there with `cargo xtask test`, or for `aarch64-linux-android` only
 builds them (ADR-0077), and coverage jobs on Windows and macOS (M3.26); each of its 18 jobs must
@@ -381,8 +391,8 @@ holds the test on AI models: eight tasks with hidden checks, every answer of sev
 tables of how often each was right and what it cost. M6.3 ran it in both syntaxes, in Python, and
 in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs show it
 in today's syntax, in the dense one, and in Monty, Rhai, and mlua, which runs Lua 5.5. The next task
-is M6.9, a standard library that no script can change. Instructions specialized in place, which
-M6.7's target didn't need, wait for the decision on the JIT (ADR-0114).
+is M6.10, a limit on output and a host's check on a running script. Instructions specialized in
+place, which M6.7's target didn't need, wait for the decision on the JIT (ADR-0114).
 
 ## Read before working
 

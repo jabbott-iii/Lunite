@@ -768,6 +768,52 @@ mod tests {
         assert_eq!(heap.string_bytes(other), Err(Error::StaleHandle(other)));
     }
 
+    #[test]
+    fn a_quick_path_reads_a_read_only_table_and_stores_only_what_a_script_may() {
+        let mut heap = Heap::with_seed(0);
+        let [first, second, new] = ["first", "second", "new"].map(|name| named(&mut heap, name));
+        let (one, two) = (Value::Integer(1), Value::Integer(2));
+        let [closed, partly] = [(); 2].map(|()| {
+            let table = heap.new_table(1, 4).unwrap();
+            for key in [
+                Value::Integer(0),
+                Value::String(first),
+                Value::String(second),
+            ] {
+                heap.table_set(table, key, one).unwrap();
+            }
+            table
+        });
+        // The quick paths leave even a setting to the general code, which knows its name.
+        heap.make_read_only(closed, "closed", &["second"]).unwrap();
+        heap.make_entry_read_only(partly, Value::String(first), "partly")
+            .unwrap();
+        for (table, element, others) in [(closed, None, None), (partly, Some(one), Some(one))] {
+            assert_eq!(heap.quick_index(table, 0), Some(one));
+            assert_eq!(heap.quick_store(table, 0, two), element);
+            assert_eq!(
+                heap.quick_field(table, first).map(|(value, _)| value),
+                Some(one)
+            );
+            assert_eq!(heap.quick_store_field(table, first, two, 9), None);
+            let stored = heap.quick_store_field(table, second, two, 9);
+            assert_eq!(stored.map(|(value, _)| value), others);
+            assert_eq!(
+                heap.quick_add(table, new, &two, 9).is_some(),
+                others.is_some()
+            );
+            let left = [Value::Integer(0), Value::String(second), Value::String(new)]
+                .map(|key| heap.peek(table, key).unwrap());
+            let changed = if others.is_some() {
+                [two; 3]
+            } else {
+                [one, one, Value::Nil]
+            };
+            assert_eq!(left, changed);
+            assert_eq!(heap.peek(table, Value::String(first)), Ok(one));
+        }
+    }
+
     /// A table in a chain that a test looks fields up in: the fields it has, one for each bit, and
     /// what its metatable says. The two bits past those give the number of fields that its metatable
     /// has before `__index`, which may take the place of that one.

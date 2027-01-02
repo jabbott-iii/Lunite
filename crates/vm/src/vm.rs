@@ -51,6 +51,7 @@ use thread::State;
 use traceback::Traceback;
 
 pub use debug::{HookSpec, Info, StackLevels};
+pub(crate) use hints::is_name;
 pub use native::NativeCall;
 pub use text::{quote, quoted_len};
 pub(crate) use thread::Thread;

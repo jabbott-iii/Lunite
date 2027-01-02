@@ -863,7 +863,9 @@ a	1st
 Assigning to a name makes it a local of the whole function around it, or of the
 script outside every function, and so does `function name()`. To assign a
 variable of an enclosing function or of the script, declare it `nonlocal`, and
-to assign a global, `global`. `local` still makes a local of its block.
+to assign a global, `global`. `local` still makes a local of its block. No
+script changes the library: `function string.trim(s)` raises an error, so write
+`function trim(s)`.
 
 ```lua
 count = 0

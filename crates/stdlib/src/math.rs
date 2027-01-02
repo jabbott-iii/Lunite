@@ -111,7 +111,7 @@ const TWO_TO_MINUS_969: f64 = f64::from_bits(0x0360_0000_0000_0000);
 /// ```
 pub fn open_math(vm: &mut Vm) -> Result<(), Error> {
     let fields = FUNCTIONS.len() + OTHER_FIELDS;
-    open_library(vm, b"math", &FUNCTIONS, fields, |heap, library| {
+    open_library(vm, "math", &[], &FUNCTIONS, fields, |heap, library| {
         set(heap, library, b"pi", Value::Float(PI))
             .and_then(|()| set(heap, library, b"huge", Value::Float(f64::INFINITY)))
             .and_then(|()| set(heap, library, b"maxinteger", Value::Integer(i64::MAX)))

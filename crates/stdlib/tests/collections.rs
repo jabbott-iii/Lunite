@@ -470,11 +470,23 @@ fn unpack_refuses_more_results_than_the_stack_has_room_for() {
 }
 
 #[test]
-fn a_list_s_own_pairs_decides_how_pairs_walks_it() {
-    prints(
-        "getmetatable([]).__pairs = function(xs) return next, {a = #xs}, nil end \
-         for k, v in pairs([1, 2]) do print(k, v) end",
-        "a\t2\n",
+fn the_pairs_of_a_list_s_metatable_decides_how_pairs_walks_it() {
+    let mut state = State::new();
+    let values = state
+        .values("return getmetatable([]), '__pairs', function(xs) return next, {a = #xs}, nil end");
+    let [Value::Table(metatable), key, pairs] = values[..] else {
+        panic!("not a table, a string, and a function: {values:?}");
+    };
+    // The host sets it, since no script changes the metatable that lists share (ADR-0098).
+    state
+        .vm
+        .heap_mut()
+        .table_set(metatable, key, pairs)
+        .expect("a store");
+    state.release(&values);
+    assert_eq!(
+        state.run("for k, v in pairs([1, 2]) do print(k, v) end"),
+        Ok("a\t2\n".to_owned())
     );
 }
 

@@ -25,7 +25,7 @@ use crate::arguments::{
     argument_error, check_integer, check_string, opt_integer, opt_string, raise, spend_bytes,
     table_handle, type_error, value,
 };
-use crate::base::{first, loaded, push_copy, set};
+use crate::base::{first, make_read_only, publish, push_copy, set};
 use crate::collection::{release_all, source_values};
 use crate::format;
 use crate::pack;
@@ -106,12 +106,7 @@ pub fn open_string(vm: &mut Vm) -> Result<(), Error> {
                             heap.release(native).and(set)
                         })
                     })
-                    .and_then(|()| set(heap, globals, b"string", library))
-                    .and_then(|()| loaded(heap, registry))
-                    .and_then(|loaded| {
-                        let set = set(heap, loaded, b"string", library);
-                        heap.release(loaded).and(set)
-                    })
+                    .and_then(|()| publish(heap, [globals, registry], library, "string", &[]))
                     .and_then(|()| set_string_metatable(heap, library));
                 heap.release(library).and(opened)
             })
@@ -142,15 +137,18 @@ fn dump(call: &mut NativeCall<'_>) -> Result<(), Error> {
     }
 }
 
-/// Gives strings a metatable whose `__index` is `library`, as PUC-Rio's `createmetatable` does.
+/// Gives strings a metatable whose `__index` is `library`, as PUC-Rio's `createmetatable` does,
+/// which no script changes (ADR-0098).
 fn set_string_metatable(heap: &mut Heap, library: Value) -> Result<(), Error> {
     heap.create_table(0, 1).and_then(|metatable| {
-        let set = set(heap, metatable, b"__index", library).and_then(|()| {
-            heap.create_string(b"").and_then(|string| {
-                let set = heap.set_metatable(string, table_handle(metatable));
-                heap.release(string).and(set)
+        let set = set(heap, metatable, b"__index", library)
+            .and_then(|()| {
+                heap.create_string(b"").and_then(|string| {
+                    let set = heap.set_metatable(string, table_handle(metatable));
+                    heap.release(string).and(set)
+                })
             })
-        });
+            .and_then(|()| make_read_only(heap, metatable, "getmetatable(\"\")", &[]));
         heap.release(metatable).and(set)
     })
 }

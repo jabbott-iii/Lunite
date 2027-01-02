@@ -8,6 +8,8 @@ What this page doesn't say works as in Lua 5.5.
   the `table` functions it doesn't.
 - A function of `string`, `list`, `tuple`, or `set` is also a method of its
   first argument: `xs:append(v)` is `list.append(xs, v)`.
+- No script changes the library. `string.trim = f` raises an error, so give a
+  function of your own a name of its own, and call it as `trim(s)`.
 - With `lunite run --sandbox`, and in a Rust program's default state, there is
   no `io`, `debug`, `package`, `dofile`, `loadfile`, or `string.dump`, and `os`
   has only `clock`, `date`, `difftime`, and `time`.

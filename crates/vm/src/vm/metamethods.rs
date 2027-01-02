@@ -383,7 +383,7 @@ impl Vm {
         let mut object = object;
         for _ in 0..MAX_TAG_LOOP {
             match self.new_index_step(object, key)? {
-                Step::Done(Value::Table(table)) => return self.heap.table_set(table, key, value),
+                Step::Done(Value::Table(table)) => return self.heap.script_set(table, key, value),
                 Step::Done(Value::List(list)) => return self.heap.list_store(list, key, value),
                 Step::Call(handler) => {
                     let results = self.plain_call(caller, handler, &[object, key, value]);
@@ -452,8 +452,8 @@ impl Vm {
     ///
     /// Returns [`Error::NotIndexable`] for a value along the way that isn't a table and has no
     /// `__newindex`, a tuple or a set among them, [`Error::NewIndexChain`] after 2,000 `__newindex`
-    /// values that aren't functions, the errors of [`Heap::table_set`](crate::Heap::table_set), and,
-    /// for a list indexed by a number, [`Error::IndexOutOfRange`] or
+    /// values that aren't functions, the errors of `Heap::script_set`, [`Error::ReadOnly`] among
+    /// them, and, for a list indexed by a number, [`Error::IndexOutOfRange`] or
     /// [`Error::NoIntegerRepresentation`].
     pub(super) fn set_into(
         &mut self,
@@ -466,7 +466,7 @@ impl Vm {
         for step in 0..MAX_TAG_LOOP {
             match self.new_index_step(object, key) {
                 Ok(Step::Done(Value::Table(table))) => {
-                    return self.heap.table_set(table, key, value).map(running);
+                    return self.heap.script_set(table, key, value).map(running);
                 }
                 Ok(Step::Done(Value::List(list))) => {
                     return self.heap.list_store(list, key, value).map(running);

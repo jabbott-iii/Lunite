@@ -18,7 +18,7 @@ use lunite_vm::{Arenas, Error, Handle, NativeCall, NativeFunction, Value, Vm};
 use crate::arguments::{check_any, check_integer, opt_integer, raise, value};
 use crate::base::first;
 use crate::collection::{
-    VALUE_BYTES, built, check_list, constructor_values, length, list_of, open_collection,
+    Names, VALUE_BYTES, built, check_list, constructor_values, length, list_of, open_collection,
     release_all, source_values,
 };
 use crate::sequence::{self, Kind, copy_of, find};
@@ -40,6 +40,13 @@ const FUNCTIONS: [(&[u8], NativeFunction); 13] = [
     (b"slice", slice),
     (b"unpack", unpack),
 ];
+
+/// The names that errors give the library's tables.
+const NAMES: Names = Names {
+    library: "list",
+    callable: "getmetatable(list)",
+    shared: "getmetatable([])",
+};
 
 /// The bytes that a position in a list takes at most on any target.
 const POSITION_BYTES: u64 = 8;
@@ -78,9 +85,7 @@ const SORT_BYTES: u64 = 2 * POSITION_BYTES + 2 * VALUE_BYTES;
 /// # }
 /// ```
 pub fn open_list(vm: &mut Vm) -> Result<(), Error> {
-    open_collection(vm, b"list", &FUNCTIONS, make_list, |heap| {
-        heap.create_list(0)
-    })
+    open_collection(vm, NAMES, &FUNCTIONS, make_list, |heap| heap.create_list(0))
 }
 
 /// `list([c])`, the `__call` of the library: returns a new list of the values of `c`, or an empty

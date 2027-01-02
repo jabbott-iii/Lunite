@@ -73,7 +73,9 @@ const CLOSE_NORMAL: &[u8] = b"cannot close a normal coroutine";
 /// # }
 /// ```
 pub fn open_coroutine(vm: &mut Vm) -> Result<(), Error> {
-    open_library(vm, b"coroutine", &FUNCTIONS, FUNCTIONS.len(), |_, _| Ok(()))
+    open_library(vm, "coroutine", &[], &FUNCTIONS, FUNCTIONS.len(), |_, _| {
+        Ok(())
+    })
 }
 
 /// Returns the thread that `value` names, if it is one.

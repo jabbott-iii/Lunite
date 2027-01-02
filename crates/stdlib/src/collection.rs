@@ -14,7 +14,7 @@ use std::convert::identity;
 use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, Vm};
 
 use crate::arguments::{raise_of, table_handle, type_error, type_name, value};
-use crate::base::{loaded, set};
+use crate::base::{make_read_only, publish, set};
 use crate::string::{long_len, wide};
 
 /// What a function that reads another collection's values takes, as its argument errors name it.
@@ -24,13 +24,25 @@ pub(crate) const SOURCES: &str = "list, tuple, set, or table";
 /// makes room for under the memory limit (ADR-0109).
 pub(crate) const VALUE_BYTES: u64 = 16;
 
-/// Puts a collection library in `vm`: the table `name`, with each of `functions`, in the table of
-/// globals and in the registry's `_LOADED`, whose metatable's `__call` is `constructor`, so that
-/// `name(c)` builds a collection; and a metatable, shared by every value of the type of the value
-/// `sample` makes, whose `__index` is the table, so that `xs:append(v)` calls `list.append(xs, v)`.
+/// The names that errors give the tables of a collection library, each as a script writes it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Names {
+    /// The library's own table, such as `list`.
+    pub(crate) library: &'static str,
+    /// The metatable of that table, such as `getmetatable(list)`.
+    pub(crate) callable: &'static str,
+    /// The metatable that the values of the type share, such as `getmetatable([])`.
+    pub(crate) shared: &'static str,
+}
+
+/// Puts a collection library in `vm`: the table that `names` gives the library, with each of
+/// `functions`, in the table of globals and in the registry's `_LOADED`, whose metatable's `__call`
+/// is `constructor`, so that `list(c)` builds a collection; and a metatable, shared by every value
+/// of the type of the value `sample` makes, whose `__index` is the table, so that `xs:append(v)`
+/// calls `list.append(xs, v)`. No script changes any of the three tables (ADR-0098).
 pub(crate) fn open_collection(
     vm: &mut Vm,
-    name: &[u8],
+    names: Names,
     functions: &[(&[u8], NativeFunction)],
     constructor: NativeFunction,
     sample: fn(&mut Heap) -> Result<Value, Error>,
@@ -42,14 +54,9 @@ pub(crate) fn open_collection(
             let opened = functions
                 .iter()
                 .try_for_each(|&(name, function)| field(heap, library, name, function))
-                .and_then(|()| callable(heap, library, constructor))
-                .and_then(|()| type_metatable(heap, library, sample))
-                .and_then(|()| set(heap, globals, name, library))
-                .and_then(|()| loaded(heap, registry))
-                .and_then(|loaded| {
-                    let set = set(heap, loaded, name, library);
-                    heap.release(loaded).and(set)
-                });
+                .and_then(|()| callable(heap, library, constructor, names.callable))
+                .and_then(|()| type_metatable(heap, library, sample, names.shared))
+                .and_then(|()| publish(heap, [globals, registry], library, names.library, &[]));
             heap.release(library).and(opened)
         })
     })
@@ -68,29 +75,39 @@ fn field(
     })
 }
 
-/// Gives `library` a metatable whose `__call` is `constructor`.
-fn callable(heap: &mut Heap, library: Value, constructor: NativeFunction) -> Result<(), Error> {
+/// Gives `library` a read-only metatable whose `__call` is `constructor`, which errors call
+/// `shown`.
+fn callable(
+    heap: &mut Heap,
+    library: Value,
+    constructor: NativeFunction,
+    shown: &'static str,
+) -> Result<(), Error> {
     heap.create_table(0, 1).and_then(|metatable| {
         let set = field(heap, metatable, b"__call", constructor)
-            .and_then(|()| heap.set_metatable(library, table_handle(metatable)));
+            .and_then(|()| heap.set_metatable(library, table_handle(metatable)))
+            .and_then(|()| make_read_only(heap, metatable, shown, &[]));
         heap.release(metatable).and(set)
     })
 }
 
-/// Gives the type of the value `sample` makes a shared metatable whose `__index` is `library`, as
-/// the string library gives strings theirs.
+/// Gives the type of the value `sample` makes a read-only shared metatable whose `__index` is
+/// `library`, as the string library gives strings theirs, which errors call `shown`.
 fn type_metatable(
     heap: &mut Heap,
     library: Value,
     sample: fn(&mut Heap) -> Result<Value, Error>,
+    shown: &'static str,
 ) -> Result<(), Error> {
     heap.create_table(0, 1).and_then(|metatable| {
-        let set = set(heap, metatable, b"__index", library).and_then(|()| {
-            sample(heap).and_then(|value| {
-                let set = heap.set_metatable(value, table_handle(metatable));
-                heap.release(value).and(set)
+        let set = set(heap, metatable, b"__index", library)
+            .and_then(|()| {
+                sample(heap).and_then(|value| {
+                    let set = heap.set_metatable(value, table_handle(metatable));
+                    heap.release(value).and(set)
+                })
             })
-        });
+            .and_then(|()| make_read_only(heap, metatable, shown, &[]));
         heap.release(metatable).and(set)
     })
 }

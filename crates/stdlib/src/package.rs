@@ -42,7 +42,7 @@ use crate::arguments::{
     Fragment, LOADED, add, append, check_string, copied_name, get, joined, opt_string, raise,
     raise_of, room_for_copies, spend_bytes, table_handle, userdata_at,
 };
-use crate::base::{first, load_chunk, open_library, set, subtable};
+use crate::base::{first, load_chunk, open_library, put_global, set, subtable};
 use crate::collection::release_all;
 use crate::files::{Access, FileAccess};
 use crate::io::{cannot, skip_comment};
@@ -81,6 +81,10 @@ const NO_DYNAMIC_LIBRARIES: &[u8] = b"dynamic libraries not enabled; check your 
 
 /// The functions of `package` that need nothing but their arguments.
 const FUNCTIONS: [(&[u8], NativeFunction); 1] = [(b"loadlib", loadlib)];
+
+/// The fields of `package` that a script may set, as ADR-0098 lists them, since they say how
+/// `require` finds a module.
+const SETTINGS: [&str; 4] = ["path", "preload", "searchers", "loaded"];
 
 /// What opens the files a `package` library's Lua searcher and `package.searchpath` read: a folder
 /// under a [`FileAccess`] policy, or anything else the host keeps modules in, such as sources
@@ -197,7 +201,7 @@ pub fn open_require(vm: &mut Vm) -> Result<(), Error> {
     let globals = vm.globals();
     let heap = vm.heap_mut();
     let require = heap.create_native(require);
-    put(heap, globals, b"require", require)
+    put_global(heap, globals, b"require", require)
 }
 
 /// Adds `value` as the host's module `name`, which `require(name)` returns in every state, before
@@ -376,7 +380,7 @@ fn keys(heap: &mut Heap, table: Handle) -> Result<Vec<Vec<u8>>, Error> {
 pub fn open_package(vm: &mut Vm, loader: Rc<dyn Loader>) -> Result<(), Error> {
     let globals = vm.globals();
     vm.registry().and_then(|registry| {
-        open_library(vm, b"package", &FUNCTIONS, 8, |heap, library| {
+        open_library(vm, "package", &SETTINGS, &FUNCTIONS, 8, |heap, library| {
             heap.create_userdata(Rc::new(Modules(loader)), 0)
                 .and_then(|modules| {
                     let filled = fill(heap, registry, library, modules);
@@ -384,7 +388,7 @@ pub fn open_package(vm: &mut Vm, loader: Rc<dyn Loader>) -> Result<(), Error> {
                 })
                 .and_then(|()| {
                     let require = heap.create_native_with_upvalues(require, &[library]);
-                    put(heap, globals, b"require", require)
+                    put_global(heap, globals, b"require", require)
                 })
         })
     })

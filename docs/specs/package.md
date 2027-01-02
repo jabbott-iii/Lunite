@@ -368,10 +368,12 @@ Built in M4.4 as described here. The code settled what the design left open:
   state whose host grants precompiled chunks.
 - **Hints.** When a module isn't found, the hint names the host's closest module if one is close,
   and otherwise it is the graph's.
-- **What crates share.** Every crate uses the state's one table of globals, so a crate can replace a
-  global function, `require` included, for all of them, as any script can. A crate that keeps
-  `require` in a local before it runs others' code isn't affected. A script with the `debug` library
-  can change the cache, as it can break every other boundary ([`sandbox.md`](sandbox.md#libraries)).
+- **What crates share.** Every crate uses the state's one table of globals, so a crate can change a
+  global that the host or another crate set, for all of them, as any script can. None can change the
+  standard library, `require` included, since M6.9 (ADR-0098: a read-only standard library;
+  [`stdlib.md`](stdlib.md#a-library-that-no-script-changes-adr-0098)). A script with the `debug`
+  library can change the cache, as it can break every other boundary
+  ([`sandbox.md`](sandbox.md#libraries)).
 
 The analysis tools build the same graph from `cargo metadata`, so the type checker, the linter, and
 the language server resolve each `require` to the module the VM would load

@@ -201,6 +201,34 @@ with one other at most. What it remembers takes at most about as much as the par
 the moment that the comparison lasts, and comes on top of the memory limit
 ([`memory.md`](memory.md#what-the-memory-limit-counts)).
 
+### Read-only tables
+
+No script changes the standard library (ADR-0098: a read-only standard library).
+[`stdlib.md`](stdlib.md#a-library-that-no-script-changes-adr-0098) gives the rule as a script meets
+it. Built in M6.9, `crates/vm/src/read_only.rs` enforces it:
+
+- **Two marks.** `Heap::make_read_only` marks a whole table, such as `string`, and takes the names
+  of the fields that a script may set all the same, such as `path` in `package`.
+  `Heap::make_entry_read_only` marks one entry whose key is a name, such as `print` in the table of
+  globals. Both take the name that errors call the table.
+- **Where the marks are.** A table says whether nothing in it is read-only, some of its entries are,
+  or all of it is, and a node of the hash part says whether its entry is. Both fit in bytes that
+  were padding, so no table grew, and its charge is the same. A mark moves with its entry when the
+  entry moves to another node, and goes when the entry is deleted. The names are in a list of the
+  heap's, which only a write to a marked table reads.
+- **Whose writes are checked.** A script's stores go through `Heap::script_set`, and its
+  `setmetatable` through `Heap::script_set_metatable`. They cover an assignment, a `SETLIST` of a
+  precompiled chunk, which may name any table, and what a native function does for a script through
+  `NativeCall::set_index`, `NativeCall::raw_set`, and `NativeCall::set_metatable`. The host and the
+  libraries store with `Heap::table_set` and `Heap::set_metatable`, which check nothing.
+- **Weak values.** A table with a read-only entry takes no metatable whose `__mode` makes its values
+  weak. The table would then stop counting its reference to each value, and free those that nothing
+  else holds.
+- **What the check costs.** A store in a table without marks looks at one byte. The quick loop
+  leaves each store in a table that is read-only as a whole, and each store over a read-only entry,
+  to the general code. The check counts no work unit, because its work doesn't grow with a script's
+  data.
+
 ## Lists, tuples, and sets
 
 Lists, tuples, and sets are values of their own, with an arena each
@@ -523,8 +551,8 @@ code. Then it starts the quick loop again. Built in M6.7, with these rules:
   lists, and finds a field or a method through up to 16 `__index` tables. It makes tables, runs
   `for` loops over integers, lists, and tuples, and calls and returns from Lua functions. It leaves
   each of these to the general code when the values ask for more, such as an integer with a float, a
-  weak table, or a table that has to grow. The code says exactly when: the operations on the heap
-  are in `crates/vm/src/quick_paths.rs`.
+  weak table, a table that has to grow, or a store in the standard library. The code says exactly
+  when: the operations on the heap are in `crates/vm/src/quick_paths.rs`.
 - **The instruction limit.** The quick loop doesn't count each instruction. It knows how much of the
   limit is left, and checks at each call, return, and backward jump that every instruction up to the
   end of the function's code fits in that. It then works out how many ran from the place where it
@@ -893,7 +921,8 @@ instruction whose allocations call for it. The code settled what the design left
   otherwise the table's `__index`, or for any other value its type's, is called with the object and
   the key when it is a function, and indexed in turn when it is any other value. An assignment
   stores into a table that has the key, or has no `__newindex`, and otherwise follows `__newindex`
-  the same way, with the value as a third argument. After 2,000 metamethods that aren't functions,
+  the same way, with the value as a third argument. The table it ends at may be read-only for
+  scripts ([Read-only tables](#read-only-tables)). After 2,000 metamethods that aren't functions,
   PUC-Rio's `MAXTAGLOOP`, an index raises `'__index' chain too long; possible loop` and an
   assignment `'__newindex' chain too long; possible loop`. A value with no metamethod along the way
   raises `attempt to index a boolean value`, with its type.
@@ -1369,6 +1398,8 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
     `C stack overflow`, which `pcall` catches.
 24. A script gives the same output, errors, and loop collections, and takes the same instructions,
     work units, and bytes, whether the quick loop runs its instructions or the general code does.
+25. No store or `setmetatable` of a script changes what is marked read-only, whichever way runs it,
+    and each of the host's does.
 
 ## Tests
 
@@ -1589,7 +1620,7 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   program twice: in the quick loop, and with a hook that never gets its turn, so that the general
   code runs every instruction. The two runs must end alike, and with the same instructions, work
   units, bytes, and loop collections:
-  - `crates/stdlib/tests/quick_loop.rs` runs 35 scripts, every conformance and extension script but
+  - `crates/stdlib/tests/quick_loop.rs` runs 36 scripts, every conformance and extension script but
     the two that set hooks themselves.
   - A property test in `crates/vm/src/vm/quick.rs` runs 600 generated programs of bytecode, some of
     which break the compiler's rules. Each runs under a memory limit and an instruction limit, and
@@ -1605,6 +1636,16 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `arena.rs`, and `string.rs`. `crates/vm/tests/hostile_code.rs` runs each prototype that breaks a
   rule twice, and `crates/vm/tests/stale_values.rs` checks each instruction that copies or drops a
   value whose object is gone, which only a bug of the host leaves behind.
+- Invariant 25, and the rest of [Read-only tables](#read-only-tables), since M6.9: unit tests in
+  `crates/vm/src/read_only.rs`. A property test there makes random stores in one table, as a script
+  and as the host, while the host marks entries and then the whole table, and compares each result
+  and the table with a model. A script's stores try the quick loop's way first. The other tests
+  check the names in the errors, the metatables that a script may set, a table that is marked again,
+  one that is freed, and an entry that a collection deletes from a table with weak values.
+  `crates/vm/src/quick_paths.rs` checks each quick store on both kinds of read-only table, the
+  generated programs of invariant 24 write to one of each, and `crates/vm/tests/hostile_code.rs`
+  aims a `SETLIST` at one. The tests of the library and of the sandbox run scripts
+  ([`stdlib.md`](stdlib.md#tests), invariant 10; [`sandbox.md`](sandbox.md#tests), invariant 15).
 - [Debug hooks](#debug-hooks), since M3.19: `tests/conformance/debug.lit` prints the levels,
   names, locals, upvalues, and hook events of the running thread and of coroutines against
   PUC-Rio's output, and `tests/extensions/debug.lit` where they differ on purpose, as

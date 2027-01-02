@@ -11,7 +11,9 @@ use std::collections::BTreeMap;
 use std::io::{self, Cursor, ErrorKind, Read};
 use std::rc::Rc;
 
-use lunite_stdlib::{FileAccess, Loader, open_base, open_package, open_string, open_table};
+use lunite_stdlib::{
+    FileAccess, Loader, open_base, open_debug, open_package, open_string, open_table,
+};
 use lunite_testkit::on_documented_stack;
 use lunite_vm::{Arenas, Error, Limits, Vm};
 
@@ -235,6 +237,8 @@ fn the_searchers_check_their_arguments() {
 #[test]
 fn errors_of_the_metamethods_of_package_and_its_tables_reach_require() {
     let mut state = State::new(Bundled::default());
+    // Of these tables, only `package` takes `debug` to get a metatable from a script (ADR-0098).
+    open_debug(&mut state.vm).expect("the debug library opens");
     let failing = "local function fail(_, key) error('no ' + key, 0) end\n";
     assert_eq!(
         state.run(&format!(
@@ -245,7 +249,7 @@ fn errors_of_the_metamethods_of_package_and_its_tables_reach_require() {
              print(pcall(require, 'missing'))\n\
              setmetatable(package.preload, nil)\n\
              local searchers, path = package.searchers, package.path\n\
-             setmetatable(package, {{__index = fail}})\n\
+             debug.setmetatable(package, {{__index = fail}})\n\
              package.path = nil\n\
              print(pcall(require, 'missing'))\n\
              package.searchers, package.path = nil, path\n\

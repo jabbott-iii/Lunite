@@ -29,11 +29,42 @@ it does, and its conformance scripts then prove the Rust version does the same.
 
 ## A library that no script changes (ADR-0098)
 
-Today a script can replace a library function for all code in its state. M6.9 makes the library
-read-only (ADR-0098): a write to a library's table, to the metatable that gives a type its methods,
-or to a global that names the library raises an error. In `package`, `path`, `preload`, `searchers`,
-and `loaded` stay writable, except the entries of `loaded` that hold the library. The host can still
-change any of it from Rust.
+All the code in a state calls the same library: the script, the modules it requires, and the script
+crates those come from. If any of it could replace `string.upper`, it would change what the rest
+does. So no script changes the library (ADR-0098: a read-only standard library). Built in M6.9, each
+of these writes raises an error that names what it would have changed:
+
+| The write | The error, after the chunk and the line |
+| :- | :- |
+| A field of a library, set, added, or removed: `string.upper = f` | `cannot set 'string.upper': the standard library is read-only` |
+| The metatable of a library: `setmetatable(string, {})` | `cannot set the metatable of 'string': the standard library is read-only` |
+| A field of a metatable that a library gives a type: `getmetatable("").__index = {}` | `cannot set 'getmetatable("").__index': the standard library is read-only` |
+| A global that names a part of the library: `_G.string = nil`, or `print = f` where `print` is declared `global` | `cannot set 'string': the standard library is read-only` |
+| An entry of `package.loaded` that holds a library: `package.loaded.string = nil` | `cannot set 'package.loaded.string': the standard library is read-only` |
+| Weak values for the table of globals or for `package.loaded`: `setmetatable(_G, {__mode = "v"})` | `cannot set a metatable with weak values for '_G': the standard library is read-only` |
+
+- **However a script writes.** An assignment, `rawset`, a library function that stores in a table,
+  such as `table.insert`, a `__newindex` that leads to the library, and a chunk of `load` all raise
+  the error. So does a write that would leave the value as it is, such as `string.upper =
+  string.upper`.
+- **What is read-only.** The table of each library; the metatables of strings, lists, tuples, sets,
+  and file handles, with the table of a file handle's methods; and those of `list`, `tuple`, and
+  `set`, which make them callable. Among the globals, the name of each library, each base function,
+  `_G`, `_VERSION`, and `require`, and among the entries of `package.loaded`, `_G` and each library.
+- **Why weak values are refused.** A table with weak values holds no reference that keeps them. The
+  table of globals is the only one that holds `print`, so making its values weak would free it.
+- **What a script may still do.** It gives a local the name of a library, and it changes every table
+  of its own, every other global, and the metatable of the table of globals. In `package`, it sets
+  `path`, `preload`, `searchers`, and `loaded`, and any entry of `loaded` that holds no library.
+- **What gets around it.** `debug` does, as it gets around every other rule of the language:
+  `debug.setmetatable` gives strings another metatable, and `debug.setupvalue` gives a function
+  other globals. The host changes the library from Rust whenever it likes, and what it puts there is
+  read-only for scripts too ([`lunite.md`](lunite.md#the-api)).
+
+An entry of the globals or of `package.loaded` that the host sets to `nil` is a script's to set from
+then on. The modules and functions that a host adds aren't part of the library, so a script may
+change them as before. Each library marks its tables and entries when it is opened, and
+[`vm.md`](vm.md#read-only-tables) describes the marks and the check.
 
 ## Arguments and errors
 
@@ -1071,6 +1102,8 @@ The `#` keeps an ID from reading as a number or as an address.
    `s` or `z`.
 9. `list.sort` keeps elements whose keys neither is less than the other in the order they had,
    with or without `reverse`.
+10. Once a library is open, no script without `debug` changes its table, the metatables it gives its
+    types, or the entries that hold it in the globals and in `package.loaded`.
 
 ## Tests
 
@@ -1259,3 +1292,11 @@ The `#` keeps an ID from reading as a number or as an address.
   list it searches, a `key` or `__lt` that changes or reads the list it sorts, and that every
   function releases each value it counts, and `collections.lit` prints the results and errors of
   each function against output written from this spec.
+- Invariant 10, built in M6.9: `tests/extensions/read_only.lit` writes to a field of each library,
+  to each metatable, and to the globals in each way that a script can, and prints the errors, then
+  what a script may still change, and what `debug` gets around, against output written from this
+  spec. `crates/stdlib/tests/read_only.rs` checks each library that a host opens by itself, and
+  twice; a write that would change nothing; each library function that writes to a table; the
+  position of an error; the metatables that the table of globals may have; and what the host puts in
+  the library and takes out. The sandbox tests try every name of the library
+  ([`sandbox.md`](sandbox.md#tests), invariant 15).

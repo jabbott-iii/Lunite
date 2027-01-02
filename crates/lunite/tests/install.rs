@@ -231,14 +231,32 @@ fn a_module_holds_its_items_and_its_own_modules() {
 #[test]
 fn installing_replaces_a_global_of_the_same_name() {
     let mut lua = state();
-    lua.load("global print, VERSION print = 'mine' VERSION = 0")
+    lua.load("global NAME, VERSION NAME = 'mine' VERSION = 0")
         .exec()
         .expect("a run");
     lua.install(&Api::new().constant("VERSION", 2_i64))
         .expect("an install");
     assert_eq!(
-        outcome(&mut lua, "return f'{print} {VERSION}'"),
+        outcome(&mut lua, "return f'{NAME} {VERSION}'"),
         Ok("mine 2".to_owned())
+    );
+}
+
+#[test]
+fn installing_replaces_a_function_of_the_library_that_no_script_changes() {
+    let mut lua = state();
+    let api = Api::new()
+        .function("print", |_, ()| Ok("the host's"))
+        .constant("VERSION", 2_i64);
+    lua.install(&api).expect("an install");
+    // The library's name stays one that no script sets, and a new name is a script's to set.
+    assert_eq!(
+        outcome(&mut lua, "_G.print = nil"),
+        Err("s:1: cannot set 'print': the standard library is read-only".to_owned())
+    );
+    assert_eq!(
+        outcome(&mut lua, "_G.VERSION = 3 return f'{print()} {VERSION}'"),
+        Ok("the host's 3".to_owned())
     );
 }
 

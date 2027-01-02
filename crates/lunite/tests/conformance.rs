@@ -393,7 +393,7 @@ fn every_conformance_script_prints_what_puc_rio_printed_for_its_twin() {
 #[test]
 fn every_extension_script_prints_its_written_output() {
     let cases = extension_cases(&tests_folder().join("extensions")).expect("every script pairs");
-    assert_eq!(cases.len(), 15);
+    assert_eq!(cases.len(), 16);
     check_all(&cases);
 }
 

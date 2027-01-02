@@ -260,10 +260,11 @@ limits, as the next points say.
   the global `mod`, and `-l g=mod` stores it in `g`. Without `=`, a version after the name's first
   `-` is left out of the global's name, as Lua 5.5.1's `lua` leaves it out, so `-l json-2` stores
   `require("json-2")` in `json`. `run` calls `require` itself, as `lua` calls it from C, so an
-  error it raises names no place: `lunite: module 'x' not found:` and the paths it tried. It
-  reads `require` and sets the global with the global table's metamethods, as `lua_getglobal` and
-  `lua_setglobal` do, and a `require` that holds no function gives `attempt to call a nil value`,
-  or the type of what it holds.
+  error it raises names no place: `lunite: module 'x' not found:` and the paths it tried. It sets
+  the global with the global table's metamethods, as `lua_setglobal` does. Since M6.9 no code
+  changes `require` or a global that names a library (ADR-0098: a read-only standard library). So
+  `-l string`, whose global holds the library already, sets nothing, and `-l string=mod` gives
+  `cannot set 'string': the standard library is read-only`.
 - Built in M3.23 (ADR-0024: `run` reads `LUNITE_INIT`): the code of `LUNITE_INIT` runs after
   `arg` is set and before the options, in a chunk named `=LUNITE_INIT`, as text only. When the
   value is `@` and a file's name, `run` reads that file as it reads a script, a precompiled chunk
@@ -783,8 +784,9 @@ environment variable.
   command too long to start, on Unix and, since M3.26, on Windows. Since M3.26, it also checks a
   finalizer at the end whose output fails. Since M3.23, it checks `-e` and `-l` in the order given,
   with their argument in the option itself, `-e` without a script, `-l` with `g=mod` and with a
-  version, a module it can't find, a `require` that holds no function, and a global table whose
-  `__newindex` refuses the module; an error in `-e`; a script that `-e` writes, and one missing
+  version, a module it can't find, and a global table whose `__newindex` refuses the module, and
+  since M6.9 `-l` with a library's name, with a global that names a library, and after code that
+  tries to take `require` away; an error in `-e`; a script that `-e` writes, and one missing
   after `-e` printed; the arguments read back from `arg`, an `arg` that isn't a table, a length that
   isn't an integer or is past the limit, and the metamethods of the global table and of `arg`;
   warnings turned off before the options and on at `-W`; `LUNITE_INIT` as code, as a file, as a

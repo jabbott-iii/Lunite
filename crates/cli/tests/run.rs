@@ -1095,8 +1095,9 @@ fn reports_a_module_that_l_cannot_find_with_no_place_and_runs_no_script() {
 }
 
 #[test]
-fn reports_a_require_that_holds_no_function_as_lua_does() {
+fn no_code_before_l_takes_its_require_away() {
     let folder = script("l-no-require", "print('not run')\n");
+    fs::write(folder.join("mod.lit"), MODULE).expect("the module can be written");
     let output = run_in(
         &folder,
         &[
@@ -1109,7 +1110,38 @@ fn reports_a_require_that_holds_no_function_as_lua_does() {
     );
     assert_eq!(
         (stdout(&output), stderr(&output), output.status.code()),
-        ("", "lunite: attempt to call a nil value\n", Some(1))
+        (
+            "",
+            "lunite: (command line):1: cannot set 'require': the standard library is read-only\n",
+            Some(1)
+        )
+    );
+}
+
+#[test]
+fn l_takes_a_library_and_sets_no_global_that_names_one() {
+    let folder = script(
+        "l-library",
+        "print(string.upper('a'), s is string, _G is global_table)\n",
+    );
+    fs::write(folder.join("mod.lit"), MODULE).expect("the module can be written");
+    let args = ["-l", "string", "-l", "s=string", "-l", "_G"];
+    let output = run_in(
+        &folder,
+        &[&args[..], &["-l", "global_table=_G", "script.lit"]].concat(),
+    );
+    assert_eq!(
+        (stdout(&output), stderr(&output), output.status.code()),
+        ("A\ttrue\ttrue\n", "", Some(0))
+    );
+    let output = run_in(&folder, &["-l", "string=mod", "script.lit"]);
+    assert_eq!(
+        (stdout(&output), stderr(&output), output.status.code()),
+        (
+            "loading\tmod\t./mod.lit\n",
+            "lunite: (command line):1: cannot set 'string': the standard library is read-only\n",
+            Some(1)
+        )
     );
 }
 
@@ -1646,40 +1678,41 @@ fn reads_a_script_and_the_file_of_lunite_init_as_text_only_with_sandbox() {
     );
 }
 
+/// Code that makes the global table's `__index` raise an error for every name it doesn't hold.
+const FAILING_INDEX: &str =
+    "setmetatable(_G, {__index = function(_, k) error(f'no global {k}', 0) end})";
+
 #[test]
-fn reads_require_arg_and_the_length_of_arg_with_their_metamethods() {
-    // `lua` reads `require` and `arg` with `lua_getglobal` and the length of `arg` with
-    // `luaL_len`, each of which calls a metamethod, so an error it raises stops the run.
+fn reads_arg_and_the_length_of_arg_with_their_metamethods() {
+    // `lua` reads `arg` with `lua_getglobal` and its length with `luaL_len`, each of which calls a
+    // metamethod, so an error it raises stops the run.
     let folder = script("global-metamethods", "print('not run')\n");
-    let index = "setmetatable(_G, {__index = function(_, k) error(f'no global {k}', 0) end})";
-    for (args, message) in [
+    for (code, message) in [
         (
-            vec![
-                format!("global require; require = nil; {index}"),
-                String::from("-l"),
-                String::from("mod"),
-            ],
-            "no global require",
-        ),
-        (
-            vec![format!("global arg; arg = nil; {index}")],
+            &*format!("global arg; arg = nil; {FAILING_INDEX}"),
             "no global arg",
         ),
         (
-            vec![String::from(
-                "setmetatable(arg, {__len = function() error('no length', 0) end})",
-            )],
+            "setmetatable(arg, {__len = function() error('no length', 0) end})",
             "no length",
         ),
     ] {
-        let mut args: Vec<&str> = args.iter().map(String::as_str).collect();
-        args.insert(0, "-e");
-        args.push("script.lit");
-        let output = run_in(&folder, &args);
+        let output = run_in(&folder, &["-e", code, "script.lit"]);
         assert_eq!(
             (stdout(&output), stderr(&output), output.status.code()),
             ("", format!("lunite: {message}\n").as_str(), Some(1)),
-            "{args:?}"
+            "{code}"
         );
     }
+}
+
+#[test]
+fn l_calls_no_metamethod_to_read_a_global() {
+    let folder = script("l-index", "print(mod.name)\n");
+    fs::write(folder.join("mod.lit"), MODULE).expect("the module can be written");
+    let output = run_in(&folder, &["-e", FAILING_INDEX, "-l", "mod", "script.lit"]);
+    assert_eq!(
+        (stdout(&output), stderr(&output), output.status.code()),
+        ("loading\tmod\t./mod.lit\nmodule\n", "", Some(0))
+    );
 }

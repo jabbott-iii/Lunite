@@ -15,6 +15,7 @@ use crate::limits::Limits;
 use crate::meta::{EVENTS, Event, Marked, SHARED_METATABLES};
 use crate::meter::{self, Entries, ask_system};
 use crate::number;
+use crate::read_only::ReadOnlyTable;
 use crate::string::{SHORT_MAX, Strings};
 use crate::table::{self, Context, KeyChange, Mode, Sizes, Table};
 use crate::userdata::Userdata;
@@ -251,6 +252,10 @@ pub struct Heap {
     id_entries: Entries,
     /// The last ID given, 0 before the first.
     last_id: u64,
+    /// The tables of the standard library, and those that hold it in some of their entries, which
+    /// no script changes (ADR-0098), as the errors name them. The libraries add to it as a state
+    /// opens them, and no script does.
+    pub(crate) read_only: Vec<ReadOnlyTable>,
 }
 
 /// Which objects of a heap are live, for the operations on a weak table, which hold no count on
@@ -340,6 +345,7 @@ impl Heap {
             ids: HashMap::with_hasher(BuildHasherDefault::new()),
             id_entries: Entries::new(),
             last_id: 0,
+            read_only: Vec::new(),
         }
     }
 
@@ -1445,6 +1451,10 @@ impl Heap {
 
     /// Sets the value of `key` in the table `table` names to `value`, without metamethods. The
     /// table counts its own references to `key` and `value`, so the caller keeps its own.
+    ///
+    /// It is the host's store, which also sets what is read-only for scripts
+    /// ([`Heap::make_read_only`]); [`NativeCall::raw_set`](crate::NativeCall::raw_set) stores for a
+    /// script.
     ///
     /// A float with an integer value, such as `2.0`, is stored as the integer. Setting a value to
     /// `nil` deletes the entry and drops the table's references to its key and its value. Setting

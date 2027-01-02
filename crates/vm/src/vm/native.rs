@@ -623,20 +623,19 @@ impl NativeCall<'_> {
     /// [`Error::MemoryLimit`] when its bytes would pass a limit.
     pub fn tostring(&mut self, value: Value) -> Result<Value, Error> {
         self.calling(|vm, caller| vm.tostring(caller, value))
-            .map_err(|error| self.not_a_string(error))
+            .map_err(|error| self.at_caller(error))
     }
 
     /// Returns the error of a `__tostring` that returned another value than a string or a number,
-    /// with the position that [`NativeCall::tostring`] gives it, and any other error as it is.
+    /// or of a write to the standard library, with the position of the Lua function that called
+    /// this native function, as PUC-Rio's `luaL_error` gives it, and any other error as it is.
     #[cold]
     #[inline(never)]
-    fn not_a_string(&self, error: Error) -> Error {
+    fn at_caller(&self, error: Error) -> Error {
         match error {
-            Error::TostringNotString => Error::Runtime(Box::new(RuntimeError::new(
-                Error::TostringNotString,
-                self.position(1),
-                None,
-            ))),
+            kind @ (Error::TostringNotString | Error::ReadOnly(_)) => {
+                Error::Runtime(Box::new(RuntimeError::new(kind, self.position(1), None)))
+            }
             other => other,
         }
     }
@@ -708,11 +707,43 @@ impl NativeCall<'_> {
     ///
     /// Returns [`Error::NotIndexable`] for a value along the way that isn't a table and has no
     /// `__newindex`, [`Error::NewIndexChain`] after 2,000 `__newindex` values that aren't
-    /// functions, the error of a `__newindex` function's call, the errors of
-    /// [`Heap::table_set`], [`Error::IndexIsNil`] among them, and for a list indexed by a number,
-    /// [`Error::IndexOutOfRange`] or [`Error::NoIntegerRepresentation`].
+    /// functions, the error of a `__newindex` function's call, the errors of [`Heap::table_set`],
+    /// [`Error::IndexIsNil`] among them, [`Error::ReadOnly`] for an entry of the standard library,
+    /// with the position of the Lua function that called this native function, and for a list
+    /// indexed by a number, [`Error::IndexOutOfRange`] or [`Error::NoIntegerRepresentation`].
     pub fn set_index(&mut self, object: Value, key: Value, value: Value) -> Result<(), Error> {
         self.calling(|vm, caller| vm.set_plain(caller, object, key, value))
+            .map_err(|error| self.at_caller(error))
+    }
+
+    /// Sets the value of `key` in the table `table` names to `value` without metamethods, as
+    /// `rawset` does for a script: as [`Heap::table_set`] does, unless the entry is part of the
+    /// standard library, which no script changes ([`Heap::make_read_only`]).
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ReadOnly`] for such an entry, with the position of the Lua function that
+    /// called this native function, and the errors of [`Heap::table_set`].
+    pub fn raw_set(&mut self, table: Handle, key: Value, value: Value) -> Result<(), Error> {
+        self.heap()
+            .script_set(table, key, value)
+            .map_err(|error| self.at_caller(error))
+    }
+
+    /// Gives the table `table` names the metatable `metatable`, or none, as `setmetatable` does for
+    /// a script: as [`Heap::set_metatable`] does, unless that would change the standard library
+    /// ([`Heap::make_read_only`]). A library's table keeps the metatable it has, and a table that
+    /// holds the library in some of its entries, such as the table of globals, never gets one whose
+    /// `__mode` makes its values weak, which would free each function that nothing else holds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`Error::ReadOnly`] in those two cases, with the position of the Lua function that
+    /// called this native function, and the errors of [`Heap::set_metatable`].
+    pub fn set_metatable(&mut self, table: Handle, metatable: Option<Handle>) -> Result<(), Error> {
+        self.heap()
+            .script_set_metatable(table, metatable)
+            .map_err(|error| self.at_caller(error))
     }
 
     /// Returns `#value`, as a counted reference that the native function owns, as PUC-Rio Lua

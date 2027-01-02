@@ -190,8 +190,8 @@ mod tests {
             .filter(|line| line.starts_with("fail "))
             .collect();
         assert_eq!(failed, Vec::<&str>::new());
-        assert_eq!(count("run "), 43);
-        assert_eq!(count("pass "), 39);
+        assert_eq!(count("run "), 44);
+        assert_eq!(count("pass "), 40);
         let skipped: Vec<&str> = lines
             .iter()
             .copied()

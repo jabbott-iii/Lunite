@@ -449,22 +449,31 @@ After a limit error, the host may call into the state again, with the same limit
 `lunite mcp`, which M7.8 builds, will run each script it is sent in a state of its own, with no
 files unless the person who starts it grants a folder (ADR-0104).
 
-From M6.9 on, no script will change the standard library, not even in its own state: a write to a
-library's table, to the metatable of a type, or to a global that names the library raises an error
-(ADR-0098: a read-only standard library). From M9.2 on, a script crate will reach files, programs,
-and the environment only with a permission that it declares and its host approves (ADR-0101).
+No script changes the standard library, not even in its own state (ADR-0098: a read-only standard
+library, built in M6.9). A write to a library's table, to the metatable of a type, or to a global
+that names the library raises an error, so one script crate can't change what another one's call of
+`string.upper` does. [`stdlib.md`](stdlib.md#a-library-that-no-script-changes-adr-0098) says what
+stays writable. A host can let a script around the rule in two ways, so it does neither for a script
+that it doesn't trust:
+
+- It grants `debug`, which changes any metatable and any upvalue.
+- It gives scripts a Rust function that stores with `Table::raw_set` in a table that they pass it.
+  Such a store is the host's, and the host may change the library, so a script could pass `string`.
+
+From M9.2 on, a script crate will reach files, programs, and the environment only with a permission
+that it declares and its host approves (ADR-0101).
 
 States share nothing. Each has its own registry, globals, string metatable, loaded modules, and
-string hash seed, so one script changing `getmetatable("").__index` affects only its own state.
-By default the seed comes from the standard library's `RandomState`, so a script can't predict hash
-collisions to slow its table lookups. A host that fixes the seed with `Options::hash_seed` keeps
-that defense as long as it sets an instruction limit: each probe step past the first counts against
-it (ADR-0020), so no set of keys makes one table operation run long. On `wasm32-unknown-unknown`,
-where the standard library has no source of randomness, a state given no seed takes the fixed seed
-0, so a web host that runs scripts it didn't write passes one from the browser's
-`crypto.getRandomValues`, or relies on its instruction limit (ADR-0028, ADR-0067). No output reveals
-a memory address: objects print as IDs (ADR-0019), so a script learns nothing about where the host's
-memory is.
+string hash seed, so what a script may change, such as its globals or `package.path`, changes in its
+own state alone. By default the seed comes from the standard library's `RandomState`, so a script
+can't predict hash collisions to slow its table lookups. A host that fixes the seed with
+`Options::hash_seed` keeps that defense as long as it sets an instruction limit: each probe step
+past the first counts against it (ADR-0020), so no set of keys makes one table operation run long.
+On `wasm32-unknown-unknown`, where the standard library has no source of randomness, a state given
+no seed takes the fixed seed 0, so a web host that runs scripts it didn't write passes one from the
+browser's `crypto.getRandomValues`, or relies on its instruction limit (ADR-0028, ADR-0067). No
+output reveals a memory address: objects print as IDs (ADR-0019), so a script learns nothing about
+where the host's memory is.
 
 ## Invariants
 
@@ -490,6 +499,9 @@ memory is.
 14. On a thread with a stack of 1 MB in a release build, or 4 MB in a debug build, no script
     overflows the stack through Lunite's own functions: nested calls end with `C stack overflow`,
     and the process goes on.
+15. No script in a state without `debug` changes the standard library. Each write to a library's
+    table, to the metatable of a type, or to a global or an entry of `package.loaded` that holds the
+    library raises an error that names it, and the library then works as before.
 
 ## Tests
 
@@ -529,8 +541,10 @@ memory is.
 - Invariant 6: two states in one test, one changing shared names, the other checking them. Built
   in M3.18 for the host's modules: in `crates/lunite/tests/modules.rs`, a module one state adds
   and loads is not found in another. Built in M3.21 for the rest: one state changes globals, the
-  string library, the metatables of strings, lists, and the globals, `package.loaded`, and
-  `package.preload`, and another sees none of it.
+  metatable of the globals, `package.loaded`, `package.preload`, `package.path`, and
+  `package.searchers`, and another sees none of it. Until M6.9 the first state also changed the
+  string library and the metatables of strings and lists. Now it tries to, and gets the error of
+  each write.
 - Invariant 7: scripts pass every kind of object to `tostring`, `print`, `string.format` with
   `%p` and `%s`, `debug.upvalueid`, and error messages, and check that no result contains an
   address of the test process, read from `/proc/self/maps`. Built in M3.21 as described, with
@@ -586,6 +600,18 @@ memory is.
   invariant 23, runs each kind of nested call past the limit on a thread with exactly that stack.
   Threads of 256 KB hold the parser and the compiler at their nesting limits
   ([`syntax.md`](syntax.md#tests)).
+- Invariant 15, built in M6.9: `hostile_sandbox.rs` tries to change every name of the library, in a
+  state with each flag of `Libraries` beside `BASE` and in one with `ALL`. It sets each name to
+  `nil`, to a number, and to another function in six ways: by an assignment to the name, by an
+  index, with `rawset`, in a chunk of `load` as source text and as binary, and through the
+  `__newindex` of another table. It does the same to a new field of each library, and to the
+  metatables of the types. Each write must raise its exact error, every value must be the same
+  afterward, and a call of each library must work. The same file checks the settings of `package`
+  that a script may change; the host's changes before, between, and during its calls; that only
+  `debug` gets a script around the rule; and that a hostile script crate can't change what another
+  one's call of `string.upper` does. `tests/extensions/read_only.lit` prints each kind of error in a
+  script, and [`stdlib.md`](stdlib.md#tests) and [`vm.md`](vm.md#tests) list the tests of each
+  part.
 - Invariants 2 and 12, for each operation: `crates/lunite/tests/memory_limits.rs` runs the same
   364 on every target under many memory limits, from none left to just enough. Each run must end
   with its normal result or the limit's error, and leave the state as large as a run without a

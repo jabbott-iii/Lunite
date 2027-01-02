@@ -1,0 +1,101 @@
+-- The standard library, which no script changes (ADR-0098): an assignment, rawset, setmetatable, a
+-- library function that stores, and a chunk of load each raise an error that names what they would
+-- have changed in a library's table, in the metatable of a type, or among the globals that name a
+-- part of the library. A script may set four fields of package, give a local the name of a library,
+-- and change every table of its own, and debug gets around the rule. In Lua 5.5 a script may change
+-- all of it, so there is no twin to compare with. read_only.out holds the output written from the
+-- standard library spec, which the conformance runner compares with what this script prints.
+
+-- refused prints the error that f raises.
+local function refused(f) print(select(1, pcall(f))) end
+
+-- A field of each library, replaced or removed.
+refused(function() string.upper = string.lower end)
+refused(function() table.insert = nil end)
+refused(function() list.append = nil end)
+refused(function() tuple.count = nil end)
+refused(function() set.add = nil end)
+refused(function() math.pi = 3 end)
+refused(function() utf8.char = nil end)
+refused(function() coroutine.wrap = nil end)
+refused(function() os.time = function() return 0 end end)
+refused(function() io.write = nil end)
+refused(function() package.loadlib = nil end)
+refused(function() debug.traceback = nil end)
+
+-- A new field, and keys that are no names.
+refused(function() string.trim = function(s) return s end end)
+refused(function() math[0] = 1 end)
+refused(function() math[-1.5] = 1 end)
+refused(function() math["two words"] = 1 end)
+refused(function() math[true] = 1 end)
+
+-- The globals that name a part of the library, the base functions among them.
+refused(function() global string string = {} end)
+refused(function() global print print = nil end)
+refused(function() _G.print = nil end)
+refused(function() _ENV._G = {} end)
+refused(function() _G._VERSION = "Lunite" end)
+
+-- The metatables that give the types their methods, and those of the libraries that build values.
+refused(function() getmetatable("").__index = {} end)
+refused(function() getmetatable([]).__index = {} end)
+refused(function() getmetatable(()).__index = nil end)
+refused(function() getmetatable(set()).__len = nil end)
+refused(function() getmetatable(list).__call = nil end)
+refused(function() getmetatable(io.stdout).__index = nil end)
+refused(function() getmetatable(io.stdout).__index.write = nil end)
+
+-- rawset, and setmetatable, which would free the library if it made the values of _G weak.
+refused(function() rawset(string, "upper", nil) end)
+refused(function() rawset(_G, "print", nil) end)
+refused(function() setmetatable(string, {}) end)
+refused(function() setmetatable(getmetatable(""), nil) end)
+refused(function() setmetatable(_G, {__mode = "v"}) end)
+
+-- The library functions that store as an assignment does, and a __newindex that leads to a library.
+refused(function() table.insert(string, 1) end)
+refused(function() table.move({1}, 0, 1, 5, math) end)
+refused(function() setmetatable({}, {__newindex = string}).upper = nil end)
+
+-- A chunk of load, as text and precompiled.
+refused(load("string.upper = nil", "=text"))
+refused(load(string.dump(load("string.upper = nil", "=binary")), "=binary", "b"))
+
+-- Nothing has changed.
+print(string.upper("a"), ("a"):upper(), string.trim, math[0], ([3, 4]):count(3))
+print(_G.string == string, getmetatable("").__index == string, getmetatable(string))
+
+-- The entries of package.loaded that hold the library, and the fields of package but its settings.
+refused(function() package.loaded.string = nil end)
+refused(function() package.loaded._G = nil end)
+refused(function() setmetatable(package.loaded, {__mode = "kv"}) end)
+refused(function() package.config = nil end)
+
+-- The settings of package are the script's to set, and so is what it loads.
+package.loaded.own = "loaded"
+package.preload.planted = function(name) return name + "!" end
+print(require("own"), require("planted"), require("string") == string)
+local path, searchers = package.path, package.searchers
+package.path, package.searchers = "elsewhere/?.lit", {[0] = searchers[1]}
+print(select(1, pcall(require, "missing")))
+package.path, package.searchers = path, searchers
+
+-- A local may have the name of a library, and the globals of a script are its own, as is the
+-- metatable of the table of globals.
+do
+  local string = {upper = function() return "a local" end}
+  print(string.upper("a"))
+end
+global answer = 41
+answer = answer + 1
+setmetatable(_G, {__index = function(globals, name) return "no " + name end})
+print(answer, rawget(_G, "answer"), _G.missing)
+setmetatable(_G, nil)
+
+-- debug gives a type another metatable, a library one of its own, and a function other globals.
+local shout = load("return string.upper(...)")
+debug.setmetatable("", {__index = {upper = function() return "another metatable" end}})
+debug.setmetatable(string, {__index = {trim = "added"}})
+debug.setupvalue(shout, 0, {string = {upper = function() return "other globals" end}})
+print(("a"):upper(), string.trim, shout("a"), string.upper("a"))

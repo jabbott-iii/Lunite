@@ -37,7 +37,9 @@ use crate::arguments::{
     check_string, copied_name, get, has_integer_value, joined, opt_integer, opt_string, raise,
     raise_of, spend_bytes, system_name, table_handle, type_error, type_name, userdata_at, value,
 };
-use crate::base::{self, CHUNK_START, open_library, push_copy, push_loaded, set};
+use crate::base::{
+    self, CHUNK_START, make_read_only, open_library, push_copy, push_loaded, put_global, set,
+};
 use crate::collection::VALUE_BYTES;
 use crate::files::{Access, FileAccess, c_string, system_error};
 use crate::os::{add, exec_result, file_result, refused, shell, temporary, temporary_directory};
@@ -150,20 +152,18 @@ pub fn open_io(vm: &mut Vm, files: FileAccess) -> Result<(), Error> {
                 .map(|()| registry)
         })
         .and_then(|registry| {
-            open_library(vm, b"io", &FUNCTIONS, 14, |heap, library| {
+            open_library(vm, "io", &[], &FUNCTIONS, 14, |heap, library| {
                 fill_library(heap, registry, library, &library_files, library_stdin)
             })
         })
         .and_then(|()| {
             let heap = vm.heap_mut();
             let (dofile_files, dofile_stdin) = (Rc::clone(&files), Rc::clone(&stdin));
-            add(heap, globals, b"dofile", move |call| {
-                dofile(call, &dofile_files, &dofile_stdin)
-            })
-            .and_then(|()| {
-                add(heap, globals, b"loadfile", move |call| {
-                    loadfile(call, &files, &stdin)
-                })
+            let run =
+                heap.create_native_closure(move |call| dofile(call, &dofile_files, &dofile_stdin));
+            put_global(heap, globals, b"dofile", run).and_then(|()| {
+                let load = heap.create_native_closure(move |call| loadfile(call, &files, &stdin));
+                put_global(heap, globals, b"loadfile", load)
             })
         })
 }
@@ -235,14 +235,18 @@ fn set_functions(
 }
 
 /// Puts the metatable of file handles in the registry, as PUC-Rio's `createmeta` does: `__name`,
-/// `__index`, a table of the methods, and the metamethods.
+/// `__index`, a table of the methods, and the metamethods. No script changes either table
+/// (ADR-0098).
 fn create_metatable(heap: &mut Heap, registry: Value) -> Result<(), Error> {
     heap.create_table(0, 5).and_then(|metatable| {
         let made = heap
             .create_table(0, METHODS.len())
             .and_then(|methods| {
                 let filled = set_functions(heap, methods, &METHODS)
-                    .and_then(|()| set(heap, metatable, b"__index", methods));
+                    .and_then(|()| set(heap, metatable, b"__index", methods))
+                    .and_then(|()| {
+                        make_read_only(heap, methods, "getmetatable(io.stdout).__index", &[])
+                    });
                 heap.release(methods).and(filled)
             })
             .and_then(|()| set_functions(heap, metatable, &METAMETHODS))
@@ -252,7 +256,8 @@ fn create_metatable(heap: &mut Heap, registry: Value) -> Result<(), Error> {
                     heap.release(name).and(set)
                 })
             })
-            .and_then(|()| set(heap, registry, METATABLE, metatable));
+            .and_then(|()| set(heap, registry, METATABLE, metatable))
+            .and_then(|()| make_read_only(heap, metatable, "getmetatable(io.stdout)", &[]));
         heap.release(metatable).and(made)
     })
 }

@@ -24,7 +24,7 @@ use crate::arguments::{
     add, argument, argument_error, check_integer, opt_integer, opt_string, raise, table_handle,
     type_error, value,
 };
-use crate::base::{first, loaded, push_copy, set};
+use crate::base::{first, publish, push_copy, set};
 use crate::string::{integer, push_buffer};
 
 /// The table functions, by name, in the order of PUC-Rio Lua 5.5.1's `tab_funcs`.
@@ -83,12 +83,7 @@ pub fn open_table(vm: &mut Vm) -> Result<(), Error> {
                         heap.release(native).and(set)
                     })
                 })
-                .and_then(|()| set(heap, globals, b"table", library))
-                .and_then(|()| loaded(heap, registry))
-                .and_then(|loaded| {
-                    let set = set(heap, loaded, b"table", library);
-                    heap.release(loaded).and(set)
-                });
+                .and_then(|()| publish(heap, [globals, registry], library, "table", &[]));
             heap.release(library).and(opened)
         })
     })

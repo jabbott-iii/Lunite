@@ -34,12 +34,19 @@
 //! metatable, `load`, or a coroutine. A hostile script crate reaches the modules of its own names
 //! alone, whatever library function, coroutine, metamethod, or loaded chunk it calls `require`
 //! through, and it reads and replaces no module that another crate loaded (ADR-0038: packages and
-//! modules). A change to one state's globals, metatables, or modules
-//! leaves another state as it was, and nothing a script prints or computes, nor any error message,
-//! holds an address of the process.
+//! modules).
+//!
+//! No script changes the standard library (ADR-0098): in a state with each library, every way to
+//! write to one of its tables, to the metatable of a type, or to a global that names it raises an
+//! error with the name of what it would have changed, and the library works as before. A hostile
+//! crate can't change what another crate's call of a library function does. The host changes the
+//! library whenever it likes, and a script gets around the rule only with `debug`. What a script
+//! may still change in one state, its globals, metatables, and modules, leaves another state as it
+//! was, and nothing a script prints or computes, nor any error message, holds an address of the
+//! process.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::ops::ControlFlow;
 use std::path::{Path, PathBuf};
@@ -2040,26 +2047,31 @@ fn with(libraries: Libraries) -> Lua {
     Lua::new(Options::default().hash_seed(SEED).libraries(libraries)).expect("a state")
 }
 
-/// Returns every name a script in `lua` reaches without a metatable, sorted: each global, and each
-/// field of a global that holds a table other than `_G`, as `table.field`. The host's API reads
-/// them, so a state without the base library lists its names too.
-fn names(lua: &mut Lua) -> Vec<String> {
+/// Returns every name a script in `lua` reaches without a metatable, with its value, sorted: each
+/// global, and each field of a global that holds a table other than `_G`, as `table.field`. The
+/// host's API reads them, so a state without the base library lists its names too.
+fn entries(lua: &mut Lua) -> BTreeMap<String, Value> {
     let globals = lua.globals().expect("the globals");
     let globals = HashMap::<String, Value>::from_lua(Value::Table(globals), lua)
         .expect("the globals convert");
-    let mut names = Vec::new();
+    let mut entries = BTreeMap::new();
     for (name, value) in globals {
         match value {
             Value::Table(library) if name != "_G" => {
                 let fields = HashMap::<String, Value>::from_lua(Value::Table(library), lua)
                     .expect("a library's fields convert");
-                names.extend(fields.into_keys().map(|field| format!("{name}.{field}")));
+                let fields = fields.into_iter();
+                entries.extend(fields.map(|(field, value)| (format!("{name}.{field}"), value)));
             }
-            _ => names.push(name),
+            _ => drop(entries.insert(name, value)),
         }
     }
-    names.sort();
-    names
+    entries
+}
+
+/// Returns the names of [`entries`].
+fn names(lua: &mut Lua) -> Vec<String> {
+    entries(lua).into_keys().collect()
 }
 
 #[test]
@@ -2306,36 +2318,438 @@ fn a_hostile_crate_reaches_the_modules_of_its_own_names_alone() {
     }
 }
 
+/// The fields of `package` that a script may set, as its own settings.
+const SETTINGS: [&str; 4] = [
+    "package.loaded",
+    "package.path",
+    "package.preload",
+    "package.searchers",
+];
+
+/// The metatables that the library of each flag gives its types, as a script gets them and the
+/// errors name them.
+const METATABLES: [(Libraries, &[&str]); 5] = [
+    (Libraries::STRING, &["getmetatable(\"\")"]),
+    (Libraries::LIST, &["getmetatable(list)", "getmetatable([])"]),
+    (
+        Libraries::TUPLE,
+        &["getmetatable(tuple)", "getmetatable(())"],
+    ),
+    (
+        Libraries::SET,
+        &["getmetatable(set)", "getmetatable(set())"],
+    ),
+    (
+        Libraries::IO,
+        &["getmetatable(io.stdout)", "getmetatable(io.stdout).__index"],
+    ),
+];
+
+/// An expression that calls the library of each flag, and the text of its value.
+const CALLS: [(Libraries, &str, &str); 14] = [
+    (Libraries::BASE, "type(select(1, 1, 'b'))", "string"),
+    (Libraries::STRING, "string.upper('a') + ('b'):upper()", "AB"),
+    (Libraries::TABLE, "table.concat({'a', 'b'})", "ab"),
+    (
+        Libraries::LIST,
+        "list((1, 2)) + ([3, 3]):slice(1)",
+        "[1, 2, 3]",
+    ),
+    (
+        Libraries::TUPLE,
+        "tuple([1, 2]) + ((3, 3)):slice(1)",
+        "(1, 2, 3)",
+    ),
+    (
+        Libraries::SET,
+        "set([1]) == set([1, 2]):difference([2])",
+        "true",
+    ),
+    (Libraries::MATH, "math.floor(2.5)", "2"),
+    (Libraries::UTF8, "utf8.len('é')", "1"),
+    (
+        Libraries::COROUTINE,
+        "coroutine.wrap(function() return 'ran' end)()",
+        "ran",
+    ),
+    (Libraries::OS_TIME, "os.difftime(3, 1)", "2.0"),
+    (Libraries::OS_SYSTEM, "os.getenv('')", "nil"),
+    (Libraries::IO, "io.type(io.stdout)", "file"),
+    (Libraries::PACKAGE, "#package.searchers", "2"),
+    (Libraries::DEBUG, "debug.getinfo(1, 'l').currentline", "1"),
+];
+
+/// Returns the error that the first line of the chunk `write` raises when it would change `what` of
+/// the standard library.
+fn read_only(what: &str) -> String {
+    format!("write:1: cannot set {what}: the standard library is read-only")
+}
+
+/// Runs `source` in `lua` as the chunk `write`, and returns the text of the error that it raises.
+fn raised(lua: &mut Lua, source: &str) -> Option<String> {
+    let ran = lua.load(source).name("=write").exec();
+    ran.err().map(|error| error.to_string())
+}
+
+/// Returns each way for a script to set the entry `field` of `table`, which `assignment` sets, to
+/// `value` in a state with `libraries`: an assignment, `rawset`, a chunk of `load`, the
+/// `__newindex` of another table, and a precompiled chunk.
+fn writes(
+    table: &str,
+    field: &str,
+    assignment: &str,
+    value: &str,
+    libraries: Libraries,
+) -> Vec<String> {
+    let mut writes = vec![
+        format!("{assignment} = {value}"),
+        format!("{table}['{field}'] = {value}"),
+        format!("rawset({table}, '{field}', {value})"),
+        format!("load([[{assignment} = {value}]], '=write')()"),
+        format!("setmetatable({{}}, {{__newindex = {table}}}).{field} = {value}"),
+    ];
+    if libraries.contains(Libraries::STRING | Libraries::BINARY_CHUNKS) {
+        writes.push(format!(
+            "load(string.dump(load([[{assignment} = {value}]], '=write')), '=write', 'b')()"
+        ));
+    }
+    writes
+}
+
+/// Checks that each of `writes` raises the error that names `what` in `lua`.
+#[track_caller]
+fn check_refused(lua: &mut Lua, what: &str, writes: &[String]) {
+    for write in writes {
+        assert_eq!(raised(lua, write), Some(read_only(what)), "{write}");
+    }
+}
+
+#[test]
+fn a_script_changes_nothing_of_any_library_in_a_state_that_has_it() {
+    let states = GRANTED
+        .iter()
+        .map(|&(flag, _)| flag | Libraries::BASE)
+        .chain([Libraries::ALL]);
+    for libraries in states {
+        let mut lua = with(libraries);
+        let before = entries(&mut lua);
+        let names = expected(libraries);
+        for name in names
+            .iter()
+            .filter(|name| !SETTINGS.contains(&name.as_str()))
+        {
+            let (table, field, assignment) = match name.split_once('.') {
+                Some((table, field)) => (table, field, name.clone()),
+                None => ("_G", name.as_str(), format!("global {name} {name}")),
+            };
+            for value in ["nil", "1", "print"] {
+                let writes = writes(table, field, &assignment, value, libraries);
+                check_refused(&mut lua, &format!("'{name}'"), &writes);
+            }
+        }
+        // The global that holds each library, a new field of it, and its metatable.
+        let tables: BTreeSet<&str> = names
+            .iter()
+            .filter_map(|name| name.split_once('.'))
+            .map(|(table, _)| table)
+            .collect();
+        for table in tables {
+            let global = format!("global {table} {table}");
+            let held = writes("_G", table, &global, "{}", libraries);
+            check_refused(&mut lua, &format!("'{table}'"), &held);
+            let new = writes(table, "new", &format!("{table}.new"), "1", libraries);
+            check_refused(&mut lua, &format!("'{table}.new'"), &new);
+            let metatable = ["nil", "{}", "{__index = {}}"]
+                .map(|metatable| format!("setmetatable({table}, {metatable})"));
+            check_refused(&mut lua, &format!("the metatable of '{table}'"), &metatable);
+        }
+        for (flag, metatables) in METATABLES {
+            for metatable in metatables.iter().filter(|_| libraries.contains(flag)) {
+                for field in ["__index", "__len", "new"] {
+                    let assignment = format!("{metatable}.{field}");
+                    let writes = writes(metatable, field, &assignment, "{}", libraries);
+                    check_refused(&mut lua, &format!("'{assignment}'"), &writes);
+                }
+                let writes = [format!("setmetatable({metatable}, {{}})")];
+                check_refused(
+                    &mut lua,
+                    &format!("the metatable of '{metatable}'"),
+                    &writes,
+                );
+            }
+        }
+        assert_eq!(entries(&mut lua), before, "{libraries:?}");
+        for (flag, call, value) in CALLS {
+            if libraries.contains(flag) {
+                let call = format!("local value = {call} return f'{{value}}'");
+                assert_eq!(lua.load(&call).eval(), Ok(value.to_owned()), "{call}");
+            }
+        }
+    }
+    // `require` is in every state.
+    let mut bare = with(Libraries::NONE);
+    let write = ["global require require = nil".to_owned()];
+    check_refused(&mut bare, "'require'", &write);
+}
+
+#[test]
+fn a_script_sets_the_settings_of_package_and_what_it_loads() {
+    let mut lua = with(Libraries::SAFE | Libraries::PACKAGE);
+    let output = printed(&mut lua);
+    lua.load(
+        "package.path = 'mine/?.lit'
+         package.preload.planted = function(name) return f'the preloaded {name}' end
+         package.loaded.own = 'my own'
+         print(package.path, require('planted'), require('own'))
+         package.loaded.own = nil
+         rawset(package, 'searchers', {function(name) return function() return f'found {name}' end end})
+         rawset(package, 'preload', {})
+         print(require('own'), require('planted'))
+         package.loaded = {own = 'not read'}
+         print(require('own'), require('string') == string)",
+    )
+    .exec()
+    .expect("the settings are the script's");
+    assert_eq!(
+        String::from_utf8(output.borrow().clone()).expect("the output is UTF-8"),
+        "mine/?.lit\tthe preloaded planted\tmy own\n\
+         found own\tthe preloaded planted\n\
+         found own\ttrue\n"
+    );
+    // The library's entries stay, in the table that `require` reads too.
+    let mut lua = with(Libraries::SAFE | Libraries::PACKAGE);
+    for library in ["_G", "string", "table", "list", "set", "tuple", "package"] {
+        let writes = writes(
+            "package.loaded",
+            library,
+            &format!("package.loaded.{library}"),
+            "{}",
+            Libraries::SAFE,
+        );
+        check_refused(&mut lua, &format!("'package.loaded.{library}'"), &writes);
+    }
+    assert_eq!(
+        lua.load("return require('string') == string and package.loaded._G == _G")
+            .eval(),
+        Ok(true)
+    );
+}
+
+#[test]
+fn the_host_changes_the_library_before_between_and_during_calls() {
+    /// Returns a function of the host's that returns `text`.
+    fn says(lua: &mut Lua, text: &'static str) -> Value {
+        let function = lua.create_function(move |_, _: Value| Ok(text));
+        Value::Function(function.expect("a function"))
+    }
+    let mut lua = with(Libraries::SAFE);
+    let globals = lua.globals().expect("the globals");
+    let string: Table = globals.raw_get(&mut lua, "string").expect("the library");
+    for (field, text) in [("upper", "first"), ("trim", "added")] {
+        let function = says(&mut lua, text);
+        string.raw_set(&mut lua, field, function).expect("a store");
+    }
+    string
+        .raw_set(&mut lua, "lower", Value::Nil)
+        .expect("a store");
+    let print = says(&mut lua, "printed");
+    globals.raw_set(&mut lua, "print", print).expect("a store");
+    let check = "return f'{string.upper(\"a\")} {(\"a\"):upper()} {(\"a\"):trim()} {string.lower} \
+                 {print(1)}'";
+    assert_eq!(
+        lua.load(check).eval(),
+        Ok("first first added nil printed".to_owned())
+    );
+    // A script changes what the host set no more than what was there.
+    for name in ["string.upper", "string.trim", "string.lower", "_G.print"] {
+        let write = [format!("{name} = nil")];
+        let shown = name.trim_start_matches("_G.");
+        check_refused(&mut lua, &format!("'{shown}'"), &write);
+    }
+
+    // A function of the host's changes the library while a script runs.
+    let second = says(&mut lua, "second");
+    let swap = lua
+        .create_function(move |cx, ()| string.raw_set(cx, "upper", second.clone()))
+        .expect("a function");
+    globals.raw_set(&mut lua, "swap", swap).expect("a store");
+    assert_eq!(
+        lua.load("local before = ('a'):upper() swap() return f'{before} {(\"a\"):upper()}'")
+            .eval(),
+        Ok("first second".to_owned())
+    );
+
+    // A global that the host takes away is a script's from then on.
+    globals
+        .raw_set(&mut lua, "print", Value::Nil)
+        .expect("a store");
+    lua.load("global print = 5").exec().expect("a new global");
+    lua.load("global print print = print + 1")
+        .exec()
+        .expect("a change to it");
+    assert_eq!(lua.load("return print").eval(), Ok(6));
+}
+
+#[test]
+fn a_script_gets_around_the_read_only_library_with_debug_alone() {
+    let mut lua = with(Libraries::SAFE | Libraries::DEBUG);
+    // `debug` has no way to change a library's table or its entry in the globals.
+    for (write, what) in [
+        (
+            "debug.getregistry()._LOADED.string = nil",
+            "'package.loaded.string'",
+        ),
+        (
+            "debug.getmetatable('').__index = nil",
+            "'getmetatable(\"\").__index'",
+        ),
+        (
+            "rawset(debug.getmetatable(''), '__index', nil)",
+            "'getmetatable(\"\").__index'",
+        ),
+    ] {
+        check_refused(&mut lua, what, &[write.to_owned()]);
+    }
+    // It gives a type another metatable, a library one of its own, and a function other globals.
+    assert_eq!(
+        lua.load(
+            "local shout = load('return string.upper(...)')
+             local before = f'{shout(\"a\")} {(\"a\"):upper()} {string.trim}'
+             debug.setmetatable('', {__index = {upper = function() return 'mine' end}})
+             debug.setmetatable(string, {__index = {trim = 'added'}})
+             debug.setupvalue(shout, 0, {string = {upper = function() return 'other' end}})
+             return f'{before}, {shout(\"a\")} {(\"a\"):upper()} {string.trim}'"
+        )
+        .eval(),
+        Ok("A A nil, other mine added".to_owned())
+    );
+}
+
+/// A crate that calls the library in the usual ways.
+static SHOUTER: Package = Package::new(
+    "shouter",
+    "1.0.0",
+    &[Module::exported(
+        "",
+        b"return function(s) return f'{string.upper(s)} {s:upper()} {table.concat({s, s})}' end",
+    )],
+    &[],
+);
+
+#[test]
+fn a_hostile_crate_changes_no_library_function_that_another_crate_calls() {
+    for libraries in [Libraries::SAFE, Libraries::SAFE | Libraries::PACKAGE] {
+        let mut lua = with(libraries);
+        lua.add_packages(ModuleGraph::of(&[&HOSTILE, &SHOUTER]).expect("a graph"))
+            .expect("the crates are installed");
+        let [shout, attack] = ["shouter", "hostile"].map(|name| {
+            lua.load(&format!("return require('{name}')"))
+                .eval::<Function>()
+                .expect("the crate's module")
+        });
+        let shouts = Ok("ABC ABC abcabc".to_owned());
+        assert_eq!(shout.call(&mut lua, "abc"), shouts);
+        for (source, what) in [
+            ("string.upper = string.lower", "'string.upper'"),
+            ("rawset(string, 'upper', string.lower)", "'string.upper'"),
+            ("load('string.upper = nil', '=escape')()", "'string.upper'"),
+            (
+                "local thread = coroutine.create(function() string.upper = nil end)
+                 error(select(1, coroutine.resume(thread)), 0)",
+                "'string.upper'",
+            ),
+            (
+                "setmetatable({}, {__newindex = string}).upper = string.lower",
+                "'string.upper'",
+            ),
+            (
+                "getmetatable('').__index = {upper = string.lower}",
+                "'getmetatable(\"\").__index'",
+            ),
+            (
+                "setmetatable(getmetatable(''), {__index = string})",
+                "the metatable of 'getmetatable(\"\")'",
+            ),
+            ("setmetatable(string, {})", "the metatable of 'string'"),
+            ("global string string = {upper = string.lower}", "'string'"),
+            ("_ENV.table = {concat = string.lower}", "'table'"),
+            ("setmetatable({}, {__newindex = _G}).table = {}", "'table'"),
+            (
+                "setmetatable(_G, {__mode = 'v'})",
+                "a metatable with weak values for '_G'",
+            ),
+            ("table.insert(string, string.lower)", "'string[0]'"),
+        ] {
+            let error = attack
+                .call::<_, _, ()>(&mut lua, source)
+                .expect_err("the library is read-only");
+            let expected = read_only(what).replace("write:", "escape:");
+            assert_eq!(error.to_string(), expected, "{source}");
+            assert_eq!(shout.call(&mut lua, "abc"), shouts, "after {source}");
+        }
+        // What a script may do to the globals reaches no name of the library.
+        attack
+            .call::<_, _, ()>(
+                &mut lua,
+                "local function lower() return string.lower end
+                 setmetatable(_G, {__index = lower, __newindex = lower})",
+            )
+            .expect("the globals get a metatable");
+        assert_eq!(shout.call(&mut lua, "abc"), shouts);
+    }
+}
+
 #[test]
 fn a_change_to_one_states_globals_metatables_or_modules_is_invisible_to_another() {
     let libraries = Libraries::SAFE | Libraries::PACKAGE;
     let (mut changed, mut other) = (with(libraries), with(libraries));
-    let check = "return f'{x} {y} {rawget(_G, \"print\") != nil} {string.upper(\"a\")} \
-                 {(\"abc\"):len()} {([1]):count(1)} {math.pi} {table.insert != nil} \
-                 {getmetatable(_G)} {package.loaded.string == string} {package.preload.planted}'";
-    let unchanged = "nil nil true A 3 1 3.1415926535897931 true nil true nil";
-    assert_eq!(other.load(check).eval(), Ok(unchanged.to_owned()));
+    let check = "return f'{x} {y} {getmetatable(_G) != nil} {getmetatable(print) != nil} \
+                 {package.loaded.own} {package.preload.planted} {package.path} \
+                 {#package.searchers} {string.upper(\"a\")} {(\"abc\"):len()} {([1]):count(1)} \
+                 {math.pi} {table.insert != nil} {package.loaded.string == string} {print != nil}'";
+    let library = "A 3 1 3.1415926535897931 true true true";
+    let unchanged = format!("nil nil false false nil nil ./?.lit;./?/init.lit 2 {library}");
+    assert_eq!(other.load(check).eval(), Ok(unchanged.clone()));
     changed
         .load(
-            "global x, print
+            "global x
              x = 1
-             string.upper = function() return 'changed' end
-             getmetatable('').__index = {len = function() return -1 end}
-             getmetatable([]).__index = {count = function() return -1 end}
-             math.pi = 3
-             table.insert = nil
-             package.loaded.string = 'replaced'
-             package.preload.planted = 'planted'
              setmetatable(_G, {__index = function() return 'leaked' end})
-             print = nil",
+             package.loaded.own = 'own'
+             package.preload.planted = 'planted'
+             package.path = 'elsewhere'
+             package.searchers = {}",
         )
         .exec()
         .expect("the changes run");
+    // The library is the same in both, because no script changes it.
+    for (write, what) in [
+        ("string.upper = nil", "'string.upper'"),
+        (
+            "getmetatable('').__index = {}",
+            "'getmetatable(\"\").__index'",
+        ),
+        (
+            "getmetatable([]).__index = {}",
+            "'getmetatable([]).__index'",
+        ),
+        ("math.pi = 3", "'math.pi'"),
+        ("table.insert = nil", "'table.insert'"),
+        (
+            "package.loaded.string = 'replaced'",
+            "'package.loaded.string'",
+        ),
+        ("global print print = nil", "'print'"),
+    ] {
+        check_refused(&mut changed, what, &[write.to_owned()]);
+    }
     assert_eq!(
         changed.load(check).eval(),
-        Ok("1 leaked false changed -1 -1 3 false table: #1 false planted".to_owned())
+        Ok(format!(
+            "1 leaked true false own planted elsewhere 0 {library}"
+        ))
     );
-    assert_eq!(other.load(check).eval(), Ok(unchanged.to_owned()));
+    assert_eq!(other.load(check).eval(), Ok(unchanged));
 }
 
 /// Returns the ranges of addresses the test process has mapped, each from its start up to its

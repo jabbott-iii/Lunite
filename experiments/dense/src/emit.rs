@@ -112,7 +112,8 @@ pub(crate) fn script(script: &Block) -> Result<String, Error> {
     emitter.scopes.enter_function(BTreeSet::new(), script);
     emitter.prepare_try_names(script, &BTreeSet::new());
     emitter.body(script, &Sink::Return)?;
-    let mut code = String::new();
+    // The library's table of globals, which holds its versions of the standard library's names.
+    let mut code = "local _ENV = __globals; ".to_owned();
     if !emitter.helpers.is_empty() {
         let names: Vec<String> = emitter
             .helpers
@@ -120,7 +121,7 @@ pub(crate) fn script(script: &Block) -> Result<String, Error> {
             .map(|name| format!("__{name}"))
             .collect();
         let names = names.join(", ");
-        code = format!("local {names} = {names}; ");
+        code.push_str(&format!("local {names} = {names}; "));
     }
     if emitter.uses_args {
         code.push_str("local args = [...]; ");

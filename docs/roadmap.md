@@ -5030,10 +5030,29 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
       loop collection, for ADR-0018's thresholds.
   - Verify: `cargo xtask bench`
 
-- [ ] **M6.9 — vm: a standard library that no script can change**
+- [x] **M6.9 — vm: a standard library that no script can change**
   - Note: 2026-12-25, a search of `tests/` found writes only to fields of `package`, which stay
     writable, and none to a library function. `crates/lunite/tests/hostile_sandbox.rs` replaces
     `string.upper`, `math.pi`, and `table.insert` to show that states share nothing.
+  - Note: 2027-01-02, the library is more than the list under `Do`. A script can't change the
+    metatables that make `list`, `tuple`, and `set` functions, or a file handle's metatable and
+    methods. It also can't give the table of globals or `package.loaded` weak values, with which a
+    loop collection could free a library.
+    [`specs/stdlib.md`](specs/stdlib.md#a-library-that-no-script-changes-adr-0098) lists each write
+    and its error.
+  - Note: 2027-01-02, the host's own writes aren't checked. So a Rust function that stores with
+    `Table::raw_set` into a table that a script passes to it changes the library if the script
+    passes `string`. The docs of `raw_set` say so.
+  - Note: 2027-01-02, the search above missed the tests in Rust that changed the library from a
+    script. They now do it as the host, or with the `debug` library, which ADR-0098 leaves able to.
+    `experiments/dense/library.lit` changed it too. It now keeps its names in a table of its own,
+    and each translated program takes that table as its globals. Each of the 951 distinct answers
+    that are saved in the dense forms ends as it did before.
+  - Note: 2027-01-02, scripts run as fast as before. By geometric mean over the 18 programs of
+    `benches/lua/`, the processor's cycles rose by 0.2%, and its instructions fell by 0.02%. A state
+    with every library takes 82 µs to create and free, 3 µs more than before, and one with the
+    default libraries 56 µs, 2 µs more. The agent measured both on the benchmark machine, with
+    programs outside the repository.
   - Depends: M3.18
   - Do:
     - Build ADR-0098: refuse a write to a library's table, to the metatable of a type, and to a
@@ -6449,6 +6468,10 @@ reached its target without it (ADR-0114: build specialized instructions only wit
     `TAILCALL` leaves a `<close>` variable open. A verified chunk can break those rules, and the VM
     refuses such code with `InvalidCode` as it runs (ADR-0073), so the templates must guard them
     too.
+  - Note (from M6.9): no store of a script changes the standard library (ADR-0098). So a template
+    that stores in a table must check the marks that
+    [Read-only tables](specs/vm.md#read-only-tables) describes, as the quick loop does, and leave a
+    store that they refuse to the interpreter, which raises the error.
   - Depends: M17.3, M17.4
   - Do:
     - Emit templates with type guards for every instruction outside calls, as

@@ -10,8 +10,14 @@ global __at, __bind, __each, __gather, __get, __held, __hold, __in_range, __int,
 global __keep, __made_by, __map, __maybe_at, __method, __method_of, __miscounted, __new, __no_arm
 global __nth, __pcall, __peek, __put, __range, __repr, __select, __set, __slice, __spread, __str
 global __take, __take_each, __type, __type_of
-global getmetatable, json, map, max, min, next, pairs, print, range, rawget, rawlen, rawset, set
-global setmetatable, str, sum, type
+global getmetatable, json, list, map, max, min, next, pairs, print, range, rawget, rawlen, rawset
+global set, setmetatable, str, string, sum, table, tuple, type
+
+-- No script changes the standard library, so this file keeps each name that it defines in a table
+-- of its own, and reads the others from the state's globals. A translated script starts with
+-- `local _ENV = __globals`, so the table holds its globals too.
+local _ENV = setmetatable({}, {__index = _G})
+_G.__globals = _ENV
 
 local native_type, native_next, native_pairs = type, next, pairs
 local native_get, native_set, native_print = rawget, rawset, print
@@ -22,6 +28,15 @@ local native_tuple = native_getmetatable(tuple).__call
 local native_sort, native_reverse = list.sort, list.reverse
 local native_extend, native_join = list.extend, string.join
 local math_type, tointeger, getinfo = math.type, math.tointeger, debug and debug.getinfo
+
+-- A copy of a library, which this file changes.
+local function copy(library)
+  local own = {}
+  for name, f in native_pairs(library) do own[name] = f end
+  return own
+end
+
+list, string, table, tuple = copy(list), copy(string), copy(table), copy(tuple)
 
 local ORDER = {}        -- the key that holds the order of a map or a set
 local REMOVED = {}      -- what an order holds in place of a key that was removed

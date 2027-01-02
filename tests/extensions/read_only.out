@@ -1,0 +1,51 @@
+read_only.lit:13: cannot set 'string.upper': the standard library is read-only
+read_only.lit:14: cannot set 'table.insert': the standard library is read-only
+read_only.lit:15: cannot set 'list.append': the standard library is read-only
+read_only.lit:16: cannot set 'tuple.count': the standard library is read-only
+read_only.lit:17: cannot set 'set.add': the standard library is read-only
+read_only.lit:18: cannot set 'math.pi': the standard library is read-only
+read_only.lit:19: cannot set 'utf8.char': the standard library is read-only
+read_only.lit:20: cannot set 'coroutine.wrap': the standard library is read-only
+read_only.lit:21: cannot set 'os.time': the standard library is read-only
+read_only.lit:22: cannot set 'io.write': the standard library is read-only
+read_only.lit:23: cannot set 'package.loadlib': the standard library is read-only
+read_only.lit:24: cannot set 'debug.traceback': the standard library is read-only
+read_only.lit:27: cannot set 'string.trim': the standard library is read-only
+read_only.lit:28: cannot set 'math[0]': the standard library is read-only
+read_only.lit:29: cannot set 'math[-1.5]': the standard library is read-only
+read_only.lit:30: cannot set 'math[?]': the standard library is read-only
+read_only.lit:31: cannot set 'math[?]': the standard library is read-only
+read_only.lit:34: cannot set 'string': the standard library is read-only
+read_only.lit:35: cannot set 'print': the standard library is read-only
+read_only.lit:36: cannot set 'print': the standard library is read-only
+read_only.lit:37: cannot set '_G': the standard library is read-only
+read_only.lit:38: cannot set '_VERSION': the standard library is read-only
+read_only.lit:41: cannot set 'getmetatable("").__index': the standard library is read-only
+read_only.lit:42: cannot set 'getmetatable([]).__index': the standard library is read-only
+read_only.lit:43: cannot set 'getmetatable(()).__index': the standard library is read-only
+read_only.lit:44: cannot set 'getmetatable(set()).__len': the standard library is read-only
+read_only.lit:45: cannot set 'getmetatable(list).__call': the standard library is read-only
+read_only.lit:46: cannot set 'getmetatable(io.stdout).__index': the standard library is read-only
+read_only.lit:47: cannot set 'getmetatable(io.stdout).__index.write': the standard library is read-only
+read_only.lit:50: cannot set 'string.upper': the standard library is read-only
+read_only.lit:51: cannot set 'print': the standard library is read-only
+read_only.lit:52: cannot set the metatable of 'string': the standard library is read-only
+read_only.lit:53: cannot set the metatable of 'getmetatable("")': the standard library is read-only
+read_only.lit:54: cannot set a metatable with weak values for '_G': the standard library is read-only
+read_only.lit:57: cannot set 'string[0]': the standard library is read-only
+read_only.lit:58: cannot set 'math[5]': the standard library is read-only
+read_only.lit:59: cannot set 'string.upper': the standard library is read-only
+text:1: cannot set 'string.upper': the standard library is read-only
+binary:1: cannot set 'string.upper': the standard library is read-only
+A	A	nil	nil	1
+true	true	nil
+read_only.lit:70: cannot set 'package.loaded.string': the standard library is read-only
+read_only.lit:71: cannot set 'package.loaded._G': the standard library is read-only
+read_only.lit:72: cannot set a metatable with weak values for 'package.loaded': the standard library is read-only
+read_only.lit:73: cannot set 'package.config': the standard library is read-only
+loaded	planted!	true
+module 'missing' not found:
+	no file 'elsewhere/missing.lit'
+a local
+42	42	no missing
+another metatable	added	other globals	A

@@ -105,7 +105,7 @@ const COMMAND: usize = 249;
 ///
 /// [`sandbox.md`]: https://github.com/jabbott-iii/Lunite/blob/main/docs/specs/sandbox.md
 pub fn open_debug(vm: &mut Vm) -> Result<(), Error> {
-    open_library(vm, b"debug", &FUNCTIONS, FUNCTIONS.len(), |_, _| Ok(()))
+    open_library(vm, "debug", &[], &FUNCTIONS, FUNCTIONS.len(), |_, _| Ok(()))
 }
 
 /// Returns the thread that argument 1 is, if it is one, with the number of arguments it takes,

@@ -38,7 +38,7 @@ wrong type are found as the program runs.
 | Path | What it holds |
 | :- | :- |
 | `src/` | The translator: it reads tokens, builds a tree, finds what each name means, and writes today's syntax |
-| `library.lit` | What a translated program needs beside today's library: maps and sets that keep their order, types, the functions that the translated code calls, whose names start with `__`, and the denser library |
+| `library.lit` | What a translated program needs beside today's library: maps and sets that keep their order, types, the functions that the translated code calls, whose names start with `__`, and the denser library. All are in a table of its own, which a translated program uses as its globals, because no script changes the standard library (ADR-0098) |
 | `tests/translator/` | The tests, which build the workspace's `lunite` and run translated programs with it |
 | `tests/programs/` | The six programs of `experiments/programs/`, in the variants `indented` and `symbols` |
 | `tests/scripts/` | Programs that check their own results, and lists of mistakes, each with its error |

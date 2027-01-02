@@ -89,7 +89,7 @@ const CONTINUATION: &[u8] = b"initial position is a continuation byte";
 /// ```
 pub fn open_utf8(vm: &mut Vm) -> Result<(), Error> {
     let fields = FUNCTIONS.len() + OTHER_FIELDS;
-    open_library(vm, b"utf8", &FUNCTIONS, fields, |heap, library| {
+    open_library(vm, "utf8", &[], &FUNCTIONS, fields, |heap, library| {
         open_codes(heap, library).and_then(|()| {
             heap.create_string(CHAR_PATTERN).and_then(|pattern| {
                 let set = set(heap, library, b"charpattern", pattern);

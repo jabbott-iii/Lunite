@@ -164,6 +164,9 @@
 //!   flags). [`Libraries::DEBUG`] reads and changes every local and upvalue, and
 //!   [`Libraries::BINARY_CHUNKS`] runs code the compiler didn't make, so a host that runs scripts
 //!   it didn't write leaves both out.
+//! - No script changes the standard library, and a host does with [`Table::raw_set`] (ADR-0098: a
+//!   read-only standard library). [`Libraries::DEBUG`] gets a script around that, and so does a
+//!   Rust function of the host's that stores in a table that the script passes it.
 //! - A precompiled chunk is verified before any of it runs, and a host's [`Chunk`] reads one only
 //!   when [`Chunk::mode`] asks, whatever [`Libraries::BINARY_CHUNKS`] grants scripts (ADR-0073). A
 //!   verified chunk whose code breaks a rule about what a register holds, which the compiler never

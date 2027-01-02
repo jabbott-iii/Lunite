@@ -30,7 +30,7 @@ use std::ops::{ControlFlow, Range};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use lunite::{ChunkMode, Error, Lua, ModuleGraph, Options, PackageId, Value, Variadic};
+use lunite::{ChunkMode, Error, Function, Lua, ModuleGraph, Options, PackageId, Value, Variadic};
 use lunite_json::Json;
 use lunite_syntax::{
     Diagnostic, Limits, LineMap, Origin, SourceError, SourceId, lex, source_errors,
@@ -623,25 +623,26 @@ fn run_init(lua: &mut Lua, init: &OsStr, mode: ChunkMode) -> Result<(), Stop> {
     }
 }
 
-/// Runs `-l name` in `lua`, as `lua`'s `dolibrary` does: reads the global `require`, calls it from
-/// the host with the module's name, so that an error it raises names no place in the code, and
-/// stores its first result in the global that [`library_names`] names.
+/// Runs `-l name` in `lua`, as `lua`'s `dolibrary` does: calls the global `require`, which every
+/// state has and no script changes (ADR-0098), from the host with the module's name, so that an
+/// error it raises names no place in the code, and stores its first result in the global that
+/// [`library_names`] names. A global that holds the result already stays as it is, so that
+/// `-l string` runs, though no script may set `string`.
 ///
 /// # Errors
 ///
-/// Returns `attempt to call a nil value`, or the type of whatever else `require` holds, when it
-/// holds no function, and the errors of `require` and of the metamethods of the global table.
+/// Returns the errors of `require` and of the metamethods of the global table, and an error when
+/// the global names a part of the standard library and the module is another value.
 fn require(lua: &mut Lua, name: &[u8]) -> Result<(), Error> {
     let (global, module) = library_names(name);
-    let require = lua.load("return require").name("=(command line)").eval()?;
-    let Value::Function(require) = require else {
-        return Err(Error::runtime(format!(
-            "attempt to call a {} value",
-            require.type_name()
-        )));
-    };
-    let value: Value = require.call(lua, bytes(module))?;
     lua.globals().and_then(|globals| {
+        let value: Value = globals
+            .raw_get(lua, "require")
+            .and_then(|require: Function| require.call(lua, bytes(module)))?;
+        let held = globals.raw_get(lua, bytes(global));
+        if held.as_ref() == Ok(&value) {
+            return Ok(());
+        }
         lua.load(SET_GLOBAL)
             .name("=(command line)")
             .args([Value::Table(globals), bytes(global), value])

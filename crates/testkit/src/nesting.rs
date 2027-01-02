@@ -479,11 +479,12 @@ setmetatable(package.loaded, {__newindex = deep})",
     )
     .after("setmetatable(package.preload, {__index = deep})")
     .calls_each(2),
+    // Only the host, or a script with the `debug` library, gives `package` a metatable (ADR-0098).
     Nested::new("require, package.path", "''", "require('m') return ''")
         .after(
             "\
 package.path = nil
-setmetatable(package, {__index = deep})
+debug.setmetatable(package, {__index = deep})
 package.searchers[2] = function() return function() end end",
         )
         .calls_each(2),
@@ -492,7 +493,7 @@ package.searchers[2] = function() return function() end end",
         "{function() return function() end end}",
         "require('m') return {function() return function() end end}",
     )
-    .after("package.searchers = nil setmetatable(package, {__index = deep})"),
+    .after("package.searchers = nil debug.setmetatable(package, {__index = deep})"),
     Nested::new(
         "require, a searcher",
         "function() end",

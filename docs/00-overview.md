@@ -115,11 +115,12 @@ one's Lua 5.5 twin in `benches/lua/reference/` on PUC-Rio Lua 5.5.1.
 | Optimizing JIT run time, geometric mean over `benches/lua/` | At most 0.33 times PUC-Rio Lua 5.5.1's time | Not built yet |
 | Peak memory over `benches/lua/` | At most 1.25 times PUC-Rio Lua 5.5.1's peak resident memory | 1.95 times, by geometric mean |
 | Longest loop collection over `benches/lua/` | At most 2 ms | 13 ms in `sort`, 3 ms in `trees`, and less in the others |
-| Creating a state with the full standard library | At most 100 µs | 74 µs |
+| Creating a state with the full standard library | At most 100 µs | 82 µs, on 2027-01-02 |
 | `lunite check` and `lunite lint` on 100,000 lines of Lua | At most 2 s, from a cold start | Not built yet |
 | Language server completion on a 5,000-line file | At most 50 ms for 95% of requests | Not built yet |
 
-The notes on M6.8 in the [roadmap](roadmap.md) give the numbers of each script.
+The notes on M6.8 in the [roadmap](roadmap.md) give the numbers of each script, and those on M6.9
+what a new state takes.
 
 ## Assumptions
 

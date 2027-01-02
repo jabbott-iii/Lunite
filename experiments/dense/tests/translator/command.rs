@@ -22,7 +22,7 @@ fn script(name: &str, source: &str) -> String {
 fn writes_the_translation_to_standard_output() {
     let output = command(&["indented", &script("good.txt", "x = 1\nif x: print(x)\n")]);
     assert!(output.status.success());
-    let wanted = "x = 1; \nif x then do return (print(x)) end; end; \n";
+    let wanted = "local _ENV = __globals; x = 1; \nif x then do return (print(x)) end; end; \n";
     assert_eq!(str::from_utf8(&output.stdout).unwrap(), wanted);
     assert_eq!(str::from_utf8(&output.stderr).unwrap(), "");
 }

@@ -2,7 +2,8 @@
 //! test it on AI models before the parser changes. M7.5 deletes this package.
 //!
 //! The translated script needs `library.lit`, which holds the maps, the types, and the functions
-//! that today's Lunite lacks. `README.md` says how to run one.
+//! that today's Lunite lacks. The script starts by taking that file's table of globals as its own,
+//! because no script changes the standard library. `README.md` says how to run one.
 
 mod ast;
 mod emit;

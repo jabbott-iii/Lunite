@@ -117,6 +117,13 @@
 //!   for word, apart from the positions that count from 0, the arguments that convert nothing
 //!   between strings and numbers (ADR-0023), the floats that never stand in for integers
 //!   (ADR-0024), and the object IDs that stand in for addresses (ADR-0019).
+//! - No script changes a library that is open (ADR-0098: a read-only standard library). A write to
+//!   its table, to the metatable of a type, or to a global or an entry of `package.loaded` that
+//!   holds it raises an error such as
+//!   `main.lit:3: cannot set 'string.upper': the standard library is read-only`. A script may still
+//!   set `path`, `preload`, `searchers`, and `loaded` in `package`, and one with the `debug`
+//!   library gets around the rule. The host changes any of it, with
+//!   [`Heap::table_set`](lunite_vm::Heap::table_set).
 //! - An argument error is an error value: the string of PUC-Rio's message, such as
 //!   `main.lit:3: bad argument #1 to 'select' (number expected, got string)`.
 //! - `print` writes through the output sink the host sets with

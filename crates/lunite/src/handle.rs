@@ -238,6 +238,31 @@ impl Table {
     /// Sets the value of `key` in the table to `value`, without metamethods, as `rawset` does.
     /// Setting `nil` removes the entry.
     ///
+    /// Unlike `rawset`, it also sets what no script may: a field of the standard library, of a
+    /// metatable that the library gives a type, or a global that names the library (ADR-0098: a
+    /// read-only standard library). The new value is read-only for scripts too. So a Rust function
+    /// that untrusted scripts call shouldn't store in a table that they pass it, which could be
+    /// `string`.
+    ///
+    /// ```
+    /// use std::f64::consts::TAU;
+    ///
+    /// use lunite::{Error, Lua, Options, Table};
+    ///
+    /// # fn main() -> Result<(), Error> {
+    /// let mut lua = Lua::new(Options::default())?;
+    /// let math: Table = lua.globals()?.raw_get(&mut lua, "math")?;
+    /// math.raw_set(&mut lua, "tau", TAU)?;
+    /// assert_eq!(lua.load("return math.tau").eval::<f64>()?, TAU);
+    /// let refused = lua.load("math.tau = 3").name("=script").exec();
+    /// assert_eq!(
+    ///     refused.map_err(|error| error.to_string()),
+    ///     Err("script:1: cannot set 'math.tau': the standard library is read-only".to_owned())
+    /// );
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
     /// # Errors
     ///
     /// Returns [`Error::StateDropped`] or [`Error::WrongState`] when the table, the key, or the

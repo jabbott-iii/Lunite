@@ -276,23 +276,15 @@ impl Heap {
 
     /// Gives the table `table` the metatable `metatable`, whose counted reference the caller has
     /// made, with the weak mode its `__mode` gives, and marks the table for finalization when the
-    /// metatable has `__gc`. The search of the `__mode` string counts work units.
+    /// metatable has `__gc`.
     fn set_table_metatable(
         &mut self,
         table: Handle,
         metatable: Option<Handle>,
     ) -> Result<(), Error> {
         let fields = metatable.map_or(Ok((Mode::Strong, false)), |metatable| {
-            self.field(metatable, Event::Mode).and_then(|mode| {
-                let mode = match mode {
-                    Value::String(handle) => self
-                        .string_bytes(handle)
-                        .inspect(|bytes| self.work.add(byte_units(bytes.len())))
-                        .map(Mode::of),
-                    _ => Ok(Mode::Strong),
-                };
-                mode.and_then(|mode| self.has_gc(metatable).map(|gc| (mode, gc)))
-            })
+            self.weak_mode(metatable)
+                .and_then(|mode| self.has_gc(metatable).map(|gc| (mode, gc)))
         });
         fields.and_then(|(mode, gc)| {
             // The list of weak tables gains the table when its mode becomes weak, and loses it
@@ -361,6 +353,19 @@ impl Heap {
                 changed
                     .and(old.and_then(|old| self.release(old)))
                     .and(self.free_pending())
+            })
+    }
+
+    /// Returns the weak mode that the `__mode` of the metatable `metatable` gives a table. The
+    /// search of the string counts work units.
+    pub(crate) fn weak_mode(&mut self, metatable: Handle) -> Result<Mode, Error> {
+        self.field(metatable, Event::Mode)
+            .and_then(|mode| match mode {
+                Value::String(handle) => self
+                    .string_bytes(handle)
+                    .inspect(|bytes| self.work.add(byte_units(bytes.len())))
+                    .map(Mode::of),
+                _ => Ok(Mode::Strong),
             })
     }
 

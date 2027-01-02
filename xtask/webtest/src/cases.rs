@@ -347,7 +347,7 @@ mod tests {
                 .count()
         };
         assert_eq!(count("tests/conformance/"), 22);
-        assert_eq!(count("tests/extensions/"), 15);
+        assert_eq!(count("tests/extensions/"), 16);
         assert_eq!(count("fuzz/regressions/"), 2);
     }
 

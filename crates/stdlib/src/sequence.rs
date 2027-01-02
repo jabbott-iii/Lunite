@@ -14,7 +14,7 @@ use lunite_vm::{Arenas, Error, Handle, Heap, NativeCall, NativeFunction, Value, 
 use crate::arguments::{check_any, opt_integer, raise};
 use crate::base::push_copy;
 use crate::collection::{
-    built, check_list, check_tuple, constructor_values, length, list_of, open_collection,
+    Names, built, check_list, check_tuple, constructor_values, length, list_of, open_collection,
     values_buffer,
 };
 use crate::string::{clamp, integer};
@@ -26,6 +26,13 @@ const FUNCTIONS: [(&[u8], NativeFunction); 4] = [
     (b"slice", tuple_slice),
     (b"unpack", tuple_unpack),
 ];
+
+/// The names that errors give the library's tables.
+const NAMES: Names = Names {
+    library: "tuple",
+    callable: "getmetatable(tuple)",
+    shared: "getmetatable(())",
+};
 
 /// Puts the tuple library in `vm`: the table `tuple`, with `index`, `count`, `slice`, and
 /// `unpack`, in the table of globals and in the registry's `_LOADED`, which a call of builds a
@@ -55,7 +62,7 @@ const FUNCTIONS: [(&[u8], NativeFunction); 4] = [
 /// # }
 /// ```
 pub fn open_tuple(vm: &mut Vm) -> Result<(), Error> {
-    open_collection(vm, b"tuple", &FUNCTIONS, make_tuple, |heap| {
+    open_collection(vm, NAMES, &FUNCTIONS, make_tuple, |heap| {
         heap.create_tuple(&[])
     })
 }

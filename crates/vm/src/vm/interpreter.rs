@@ -805,7 +805,9 @@ impl Vm {
     }
 
     /// Runs `SETLIST`: stores the `count` values after the table in `table` at the positions from
-    /// the `EXTRA` word's operand on, first growing the table's array part to hold them all.
+    /// the `EXTRA` word's operand on, first growing the table's array part to hold them all. The
+    /// compiler emits it for a new table alone, but a precompiled chunk may name any, such as a
+    /// library's, which no script changes.
     fn set_list(&mut self, frame: &mut Frame, table: u8, count: u8) -> Result<(), Error> {
         let at = slot(frame, table);
         let count = match count {
@@ -818,7 +820,8 @@ impl Vm {
             .and_then(|start| match self.stack.get(at) {
                 Value::Table(handle) => self
                     .heap
-                    .table_grow_array(handle, start + count)
+                    .check_writable(handle, integer(start))
+                    .and_then(|()| self.heap.table_grow_array(handle, start + count))
                     .and_then(|()| {
                         (0..count).try_for_each(|index| {
                             self.heap.table_set(

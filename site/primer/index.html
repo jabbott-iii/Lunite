@@ -192,7 +192,9 @@ a	1st
 <p>Assigning to a name makes it a local of the whole function around it, or of the
 script outside every function, and so does <code>function name()</code>. To assign a
 variable of an enclosing function or of the script, declare it <code>nonlocal</code>, and
-to assign a global, <code>global</code>. <code>local</code> still makes a local of its block.</p>
+to assign a global, <code>global</code>. <code>local</code> still makes a local of its block. No
+script changes the library: <code>function string.trim(s)</code> raises an error, so write
+<code>function trim(s)</code>.</p>
 <pre class="code"><code>count = 0
 function bump()
   nonlocal count

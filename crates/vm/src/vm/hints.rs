@@ -325,7 +325,7 @@ fn closure_child(word: u32) -> Option<usize> {
 
 /// Returns whether `bytes` is a name a script can write: a letter or `_`, then letters, digits,
 /// and `_`, as Lunite's lexer reads one, at most [`MAX_NAME`] bytes long.
-fn is_name(bytes: &[u8]) -> bool {
+pub(crate) fn is_name(bytes: &[u8]) -> bool {
     bytes.len() <= MAX_NAME
         && bytes
             .first()

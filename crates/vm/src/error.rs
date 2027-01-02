@@ -175,6 +175,12 @@ pub enum Error {
     /// inside a tuple, since only a value that never changes hashes by value. Its message is
     /// Python's `unhashable type` (ADR-0050).
     Unhashable(&'static str),
+    /// A script's write that would change the standard library, which no script changes (ADR-0098).
+    /// The error holds what the script tried to set, as its message names it: `'string.upper'`, a
+    /// field of a library; `'print'`, a global that names the library; `the metatable of 'string'`;
+    /// or `a metatable with weak values for '_G'`, which would free what only that table holds. The
+    /// message is such as `cannot set 'string.upper': the standard library is read-only`.
+    ReadOnly(Box<str>),
     /// A Lua value raised as an error: by `error`, by a native function, or again by a script that
     /// caught it. The value is a counted reference that whoever gets the error owns and releases
     /// with [`Arenas::release`](crate::Arenas::release); cloning the error copies the reference
@@ -872,6 +878,9 @@ impl fmt::Display for Error {
             Self::FormatSpec(message) => Lossy(message).fmt(f),
             Self::IndexOutOfRange(name) => write!(f, "{name} index out of range"),
             Self::Unhashable(name) => write!(f, "unhashable type: '{name}'"),
+            Self::ReadOnly(refused) => {
+                write!(f, "cannot set {refused}: the standard library is read-only")
+            }
             Self::Value(value) => {
                 write!(f, "(error object is a {} value)", value.type_name())
             }
@@ -1138,6 +1147,14 @@ mod tests {
                 "'__call' chain too long",
                 "C stack overflow",
             ]
+        );
+    }
+
+    #[test]
+    fn a_write_to_the_library_names_what_it_would_have_changed() {
+        assert_eq!(
+            Error::ReadOnly("'string.upper'".into()).to_string(),
+            "cannot set 'string.upper': the standard library is read-only"
         );
     }
 

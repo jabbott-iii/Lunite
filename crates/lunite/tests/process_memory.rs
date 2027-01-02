@@ -26,7 +26,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Condvar, Mutex};
 use std::thread;
 
-use lunite::{Error, Limit, Limits, Lua, Options};
+use lunite::{Error, Function, Limit, Limits, Lua, Options};
 use operations::{
     FIXED_FUNCTIONS, FIXED_OPERATIONS, FIXED_OPERATORS, FUNCTIONS, HIDDEN_WORK, OPERATORS,
     OTHER_OPERATIONS, Operation, PASSING_CALL, Sizes, VARIADIC_FUNCTIONS, VARIADIC_OPERATIONS,
@@ -405,16 +405,24 @@ assert(#all == 100 and all[99][1]() == 99)
 return held
 ";
 
-/// Gives scripts a `load` that raises the system's refusal, which `load` returns, so that no data
-/// is missing after one.
+/// Returns a `load` that raises the system's refusal, which the library's `load` returns.
 const RAISING_LOAD: &str = "\
 local load_chunk = load
-function _G.load(...)
+return function(...)
   local chunk, why = load_chunk(...)
   if why == 'not enough memory' then error(why, 0) end
   return chunk, why
 end
 ";
+
+/// Gives the scripts of `lua` the function of [`RAISING_LOAD`] as `load`, so that no data is
+/// missing after a refusal. The host sets it, since no script may (ADR-0098).
+fn raise_from_load(lua: &mut Lua) {
+    let load: Function = lua.load(RAISING_LOAD).eval().expect("the chunk runs");
+    lua.globals()
+        .and_then(|globals| globals.raw_set(lua, "load", load))
+        .expect("the host sets a global");
+}
 
 /// Runs `script` inside `pcall`, and returns whether the system refused it memory. It must end in
 /// no other way, but by itself or by `os.exit`.
@@ -651,7 +659,7 @@ fn a_script_that_fills_its_process_s_memory_gets_an_error_that_pcall_catches() {
     in_a_thread(move || {
         let ballast = ballast(ROOM);
         let mut lua = Lua::new(Options::trusted().hash_seed(3)).expect("a state");
-        lua.load(RAISING_LOAD).exec().expect("the chunk runs");
+        raise_from_load(&mut lua);
         if job >= first {
             let ended = lua.load(&script).name("=checked").exec();
             ended.unwrap_or_else(|error| panic!("{name}: {error}"));
@@ -688,7 +696,7 @@ fn an_operation_that_the_system_refuses_memory_raises_an_error_that_pcall_catche
             for operation in operations().iter().skip(job).step_by(JOBS) {
                 let name = format!("{} on {} bytes", operation.name, sizes.bytes);
                 let mut lua = operations::state(Options::trusted().hash_seed(3), sizes, folder);
-                lua.load(RAISING_LOAD).exec().expect("the chunk runs");
+                raise_from_load(&mut lua);
                 refusals += usize::from(refused(&mut lua, &name, &source(operation)));
             }
         }

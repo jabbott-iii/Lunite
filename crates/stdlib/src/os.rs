@@ -155,7 +155,7 @@ pub fn open_os(vm: &mut Vm, os: Os, files: FileAccess) -> Result<(), Error> {
         Os::All => [clocked, &UNCLOCKED, &REST].concat(),
     };
     let files = Rc::new(files);
-    open_library(vm, b"os", &functions, 11, |heap, library| {
+    open_library(vm, "os", &[], &functions, 11, |heap, library| {
         if os == Os::Time {
             return Ok(());
         }

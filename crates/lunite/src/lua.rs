@@ -626,7 +626,9 @@ impl Lua {
     /// Installs what `api` describes, item by item in the order it lists them: each function as a
     /// global that runs it, each constant as a global with its value, each module as a global
     /// table that holds its items, and each userdata type's metatable, as [`Api`] describes. A
-    /// global of the same name that a script or the host set before is replaced.
+    /// global of the same name is replaced, whether a script, the host, or the standard library set
+    /// it. One that the library set stays read-only for scripts (ADR-0098: a read-only standard
+    /// library).
     ///
     /// # Errors
     ///

@@ -101,8 +101,9 @@ impl Lua {
     /// module raises `module 'name' not found`, whose [`RuntimeError`](crate::RuntimeError) has the
     /// hint of the host's closest module, or else one that says what to add to which `Cargo.toml`.
     ///
-    /// Every crate shares the state's table of globals, so a crate can still replace a global
-    /// function, such as `require` itself, for all of them.
+    /// Every crate shares the state's table of globals, so a crate can still change a global that
+    /// the host or another crate set, for all of them, but nothing of the standard library, such as
+    /// `string.upper` or `require` itself (ADR-0098: a read-only standard library).
     ///
     /// # Errors
     ///
