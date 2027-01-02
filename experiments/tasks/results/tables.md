@@ -336,19 +336,22 @@ each one but the last.
 
 The share of answers that passed every hidden check of their task: the first answer, and one of at
 most five. It is the mean of the seven models, each of which counts as much as another. The range
-holds 95% of 2,000 tests of eight tasks, drawn at random from the eight with repeats. The price is
-that of a session of all eight tasks against Python, the median of the models.
+holds 95% of 2,000 tests of eight tasks, drawn at random from the eight with repeats. The prices are
+those of a session of all eight tasks, against Python and against today's syntax of Lunite, each the
+median of the models. mlua runs Lua 5.5, so that row stands for it too.
 
-| Language | On the first try | Range | Within five tries | Range | Price of a session | Runs |
-| :- | -: | -: | -: | -: | -: | -: |
-| Python | 89% | 85–94% | 100% | 100–100% | 1.00 | 128 |
-| JavaScript | 94% | 87–100% | 99% | 98–100% | 1.15 | 128 |
-| Ruby | 87% | 80–94% | 99% | 98–100% | 1.06 | 128 |
-| Perl | 83% | 77–87% | 99% | 98–100% | 1.46 | 128 |
-| Lua 5.5 | 76% | 58–90% | 97% | 94–99% | 1.73 | 128 |
-| LuaJIT | 85% | 68–98% | 97% | 94–99% | 1.62 | 128 |
-| Today's syntax | 73% | 65–81% | 93% | 90–97% | 2.06 | 128 |
-| Dense | 70% | 55–81% | 96% | 92–99% | 1.77 | 128 |
+| Language | On the first try | Range | Within five tries | Range | Price of a session | Price against today's Lunite | Runs |
+| :- | -: | -: | -: | -: | -: | -: | -: |
+| Python | 89% | 85–94% | 100% | 100–100% | 1.00 | 0.49 | 128 |
+| JavaScript | 94% | 87–100% | 99% | 98–100% | 1.15 | 0.56 | 128 |
+| Ruby | 87% | 80–94% | 99% | 98–100% | 1.06 | 0.62 | 128 |
+| Perl | 83% | 77–87% | 99% | 98–100% | 1.46 | 0.79 | 128 |
+| Lua 5.5 | 76% | 58–90% | 97% | 94–99% | 1.73 | 0.87 | 128 |
+| LuaJIT | 85% | 68–98% | 97% | 94–99% | 1.62 | 0.88 | 128 |
+| Monty | 91% | 84–97% | 99% | 96–100% | 1.16 | 0.57 | 128 |
+| Rhai | 82% | 72–91% | 95% | 92–99% | 2.06 | 1.06 | 128 |
+| Today's syntax | 73% | 65–81% | 93% | 90–97% | 2.06 | 1.00 | 128 |
+| Dense | 70% | 55–81% | 96% | 92–99% | 1.77 | 1.04 | 128 |
 
 ## How often they were right in Lunite, against each other language
 
@@ -363,7 +366,23 @@ drawn in the same way. A range that holds 0 means that the test can't tell the t
 | Perl | -10 points | -16 to -4 | -5 points | -8 to -2 |
 | Lua 5.5 | -2 points | -11 to +9 | -4 points | -7 to -1 |
 | LuaJIT | -12 points | -22 to -1 | -4 points | -7 to +0 |
+| Monty | -18 points | -23 to -13 | -5 points | -9 to -2 |
+| Rhai | -9 points | -17 to -1 | -2 points | -6 to +1 |
 | Dense | +4 points | -7 to +14 | -2 points | -7 to +2 |
+
+## The four languages for a Rust program, pair by pair
+
+How many more or fewer answers were right in the first language of a pair than in the other, in
+points of a percentage, with a range drawn in the same way.
+
+| Language | Against | On the first try | Range | Within five tries | Range |
+| :- | -: | -: | -: | -: | -: |
+| Lunite today | Monty | -18 points | -23 to -13 | -5 points | -9 to -2 |
+| Lunite today | Rhai | -9 points | -17 to -1 | -2 points | -6 to +1 |
+| Lunite today | mlua (Lua 5.5) | -2 points | -11 to +9 | -4 points | -7 to -1 |
+| Monty | Rhai | +9 points | +1 to +16 | +4 points | +1 to +7 |
+| Monty | mlua (Lua 5.5) | +15 points | +4 to +29 | +2 points | +0 to +4 |
+| Rhai | mlua (Lua 5.5) | +6 points | -4 to +17 | -2 points | -5 to +1 |
 
 ## How sure the order of the languages is
 
@@ -372,11 +391,13 @@ first try comes first. The range is drawn in the same way.
 
 | Language | Against the next one | On the first try | Range |
 | :- | -: | -: | -: |
-| JavaScript | Python | +4 points | -4 to +12 |
+| JavaScript | Monty | +3 points | -1 to +9 |
+| Monty | Python | +1 points | -5 to +7 |
 | Python | Ruby | +2 points | -4 to +9 |
 | Ruby | LuaJIT | +1 points | -7 to +14 |
 | LuaJIT | Perl | +2 points | -10 to +12 |
-| Perl | Lua 5.5 | +7 points | -4 to +21 |
+| Perl | Rhai | +1 points | -6 to +8 |
+| Rhai | Lua 5.5 | +6 points | -4 to +17 |
 | Lua 5.5 | Today's syntax | +2 points | -9 to +11 |
 | Today's syntax | Dense | +4 points | -7 to +14 |
 
@@ -384,62 +405,62 @@ first try comes first. The range is drawn in the same way.
 
 How many runs had a right first answer.
 
-| Model | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Today's syntax | Dense |
-| :- | -: | -: | -: | -: | -: | -: | -: | -: |
-| Claude Opus 5.6 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 15 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
-| Claude Haiku 5.5 | 23 of 24 | 23 of 24 | 24 of 24 | 23 of 24 | 18 of 24 | 20 of 24 | 22 of 24 | 15 of 24 |
-| GPT-6.2 Sol | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 11 of 16 | 16 of 16 | 16 of 16 | 14 of 16 |
-| GPT-6 Luna | 13 of 24 | 19 of 24 | 11 of 24 | 4 of 24 | 16 of 24 | 14 of 24 | 2 of 24 | 0 of 24 |
-| Gemini 4 Hydrogen | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 14 of 16 | 14 of 16 | 15 of 16 | 13 of 16 |
-| Kimi K3.1 Pro | 14 of 16 | 15 of 16 | 15 of 16 | 14 of 16 | 13 of 16 | 14 of 16 | 9 of 16 | 13 of 16 |
-| MAI Code 2 | 14 of 16 | 14 of 16 | 11 of 16 | 13 of 16 | 9 of 16 | 13 of 16 | 10 of 16 | 12 of 16 |
+| Model | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Monty | Rhai | Today's syntax | Dense |
+| :- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+| Claude Opus 5.6 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 15 of 16 | 16 of 16 | 16 of 16 | 13 of 16 | 16 of 16 | 16 of 16 |
+| Claude Haiku 5.5 | 23 of 24 | 23 of 24 | 24 of 24 | 23 of 24 | 18 of 24 | 20 of 24 | 24 of 24 | 21 of 24 | 22 of 24 | 15 of 24 |
+| GPT-6.2 Sol | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 11 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 14 of 16 |
+| GPT-6 Luna | 13 of 24 | 19 of 24 | 11 of 24 | 4 of 24 | 16 of 24 | 14 of 24 | 13 of 24 | 10 of 24 | 2 of 24 | 0 of 24 |
+| Gemini 4 Hydrogen | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 14 of 16 | 14 of 16 | 16 of 16 | 15 of 16 | 15 of 16 | 13 of 16 |
+| Kimi K3.1 Pro | 14 of 16 | 15 of 16 | 15 of 16 | 14 of 16 | 13 of 16 | 14 of 16 | 14 of 16 | 13 of 16 | 9 of 16 | 13 of 16 |
+| MAI Code 2 | 14 of 16 | 14 of 16 | 11 of 16 | 13 of 16 | 9 of 16 | 13 of 16 | 15 of 16 | 14 of 16 | 10 of 16 | 12 of 16 |
 
 ## Right within five tries, by model
 
 How many runs ended with a right answer.
 
-| Model | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Today's syntax | Dense |
-| :- | -: | -: | -: | -: | -: | -: | -: | -: |
-| Claude Opus 5.6 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
-| Claude Haiku 5.5 | 24 of 24 | 24 of 24 | 24 of 24 | 24 of 24 | 23 of 24 | 24 of 24 | 24 of 24 | 24 of 24 |
-| GPT-6.2 Sol | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
-| GPT-6 Luna | 24 of 24 | 23 of 24 | 23 of 24 | 22 of 24 | 20 of 24 | 19 of 24 | 13 of 24 | 17 of 24 |
-| Gemini 4 Hydrogen | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
-| Kimi K3.1 Pro | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
-| MAI Code 2 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
+| Model | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Monty | Rhai | Today's syntax | Dense |
+| :- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+| Claude Opus 5.6 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
+| Claude Haiku 5.5 | 24 of 24 | 24 of 24 | 24 of 24 | 24 of 24 | 23 of 24 | 24 of 24 | 24 of 24 | 24 of 24 | 24 of 24 | 24 of 24 |
+| GPT-6.2 Sol | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
+| GPT-6 Luna | 24 of 24 | 23 of 24 | 23 of 24 | 22 of 24 | 20 of 24 | 19 of 24 | 22 of 24 | 16 of 24 | 13 of 24 | 17 of 24 |
+| Gemini 4 Hydrogen | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
+| Kimi K3.1 Pro | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
+| MAI Code 2 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
 
 ## Right on the first try, by task
 
 The same runs, by task.
 
-| Task | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Today's syntax | Dense |
-| :- | -: | -: | -: | -: | -: | -: | -: | -: |
-| `log_report` | 15 of 16 | 16 of 16 | 15 of 16 | 13 of 16 | 12 of 16 | 16 of 16 | 10 of 16 | 9 of 16 |
-| `free_slots` | 16 of 16 | 16 of 16 | 16 of 16 | 13 of 16 | 16 of 16 | 16 of 16 | 13 of 16 | 11 of 16 |
-| `stock` | 14 of 16 | 16 of 16 | 14 of 16 | 13 of 16 | 16 of 16 | 16 of 16 | 13 of 16 | 13 of 16 |
-| `interpreter` | 12 of 16 | 12 of 16 | 11 of 16 | 10 of 16 | 3 of 16 | 4 of 16 | 8 of 16 | 3 of 16 |
-| `table` | 15 of 16 | 11 of 16 | 12 of 16 | 12 of 16 | 8 of 16 | 11 of 16 | 10 of 16 | 12 of 16 |
-| `schedule` | 14 of 16 | 16 of 16 | 13 of 16 | 13 of 16 | 14 of 16 | 15 of 16 | 13 of 16 | 10 of 16 |
-| `paragraphs` | 13 of 16 | 16 of 16 | 16 of 16 | 14 of 16 | 14 of 16 | 16 of 16 | 13 of 16 | 13 of 16 |
-| `store` | 13 of 16 | 16 of 16 | 12 of 16 | 14 of 16 | 13 of 16 | 13 of 16 | 10 of 16 | 12 of 16 |
+| Task | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Monty | Rhai | Today's syntax | Dense |
+| :- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+| `log_report` | 15 of 16 | 16 of 16 | 15 of 16 | 13 of 16 | 12 of 16 | 16 of 16 | 16 of 16 | 15 of 16 | 10 of 16 | 9 of 16 |
+| `free_slots` | 16 of 16 | 16 of 16 | 16 of 16 | 13 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 13 of 16 | 13 of 16 | 11 of 16 |
+| `stock` | 14 of 16 | 16 of 16 | 14 of 16 | 13 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 | 13 of 16 | 13 of 16 |
+| `interpreter` | 12 of 16 | 12 of 16 | 11 of 16 | 10 of 16 | 3 of 16 | 4 of 16 | 12 of 16 | 8 of 16 | 8 of 16 | 3 of 16 |
+| `table` | 15 of 16 | 11 of 16 | 12 of 16 | 12 of 16 | 8 of 16 | 11 of 16 | 12 of 16 | 11 of 16 | 10 of 16 | 12 of 16 |
+| `schedule` | 14 of 16 | 16 of 16 | 13 of 16 | 13 of 16 | 14 of 16 | 15 of 16 | 16 of 16 | 14 of 16 | 13 of 16 | 10 of 16 |
+| `paragraphs` | 13 of 16 | 16 of 16 | 16 of 16 | 14 of 16 | 14 of 16 | 16 of 16 | 14 of 16 | 11 of 16 | 13 of 16 | 13 of 16 |
+| `store` | 13 of 16 | 16 of 16 | 12 of 16 | 14 of 16 | 13 of 16 | 13 of 16 | 12 of 16 | 14 of 16 | 10 of 16 | 12 of 16 |
 
 ## How the first tries failed
 
 What stopped the first answer, in each language.
 
-| First try | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Today's syntax | Dense |
-| :- | -: | -: | -: | -: | -: | -: | -: | -: |
-| Right | 112 | 119 | 109 | 102 | 96 | 107 | 90 | 83 |
-| The program doesn't start | 1 | 0 | 1 | 5 | 11 | 1 | 12 | 30 |
-| An error in a check | 6 | 2 | 9 | 5 | 4 | 3 | 14 | 8 |
-| A wrong result | 9 | 6 | 9 | 16 | 17 | 17 | 12 | 7 |
-| No end within 5 s | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 |
+| First try | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Monty | Rhai | Today's syntax | Dense |
+| :- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+| Right | 112 | 119 | 109 | 102 | 96 | 107 | 114 | 102 | 90 | 83 |
+| The program doesn't start | 1 | 0 | 1 | 5 | 11 | 1 | 0 | 9 | 12 | 30 |
+| An error in a check | 6 | 2 | 9 | 5 | 4 | 3 | 6 | 3 | 14 | 8 |
+| A wrong result | 9 | 6 | 9 | 16 | 17 | 17 | 8 | 14 | 12 | 7 |
+| No end within 5 s | 0 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ## The same runs on two days
 
-The models did Python, Lua, and both syntaxes of Lunite on December 27, 2026, and the other
-languages two days later. That day, they also did some of the first ones again. The columns compare
-the models that did a language on both days.
+The models did Python, Lua, and both syntaxes of Lunite on December 27, 2026, Monty and Rhai on
+January 1, 2027, and the other languages on December 29, 2026. That day, they also did some of the
+first ones again. The columns compare the models that did a language on both days.
 
 | Language | First try, December 27 | December 29 | Within five, December 27 | December 29 | Runs |
 | :- | -: | -: | -: | -: | -: |
@@ -447,33 +468,33 @@ the models that did a language on both days.
 | Lua 5.5 | 75% | 75% | 97% | 96% | 112 and 48 |
 | Today's syntax | 76% | 71% | 92% | 90% | 112 and 48 |
 
-## The price of a session of all eight tasks, against Python, in seven languages
+## The price of a session of all eight tasks, against Python, in each language
 
 A price of 1.50 is one and a half times that of the same session in Python.
 
-| Model | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Today's syntax | Dense |
-| :- | -: | -: | -: | -: | -: | -: | -: | -: |
-| Claude Opus 5.6 | 1.00 | 1.25 | 0.93 | 1.46 | 1.30 | 1.43 | 1.49 | 1.65 |
-| Claude Haiku 5.5 | 1.00 | 1.07 | 1.06 | 1.40 | 1.73 | 1.62 | 2.44 | 2.60 |
-| GPT-6.2 Sol | 1.00 | 1.17 | 1.00 | 1.28 | 1.73 | 1.39 | 1.31 | 1.45 |
-| GPT-6 Luna | 1.00 | 0.92 | 1.15 | 1.86 | 2.04 | 2.28 | 2.90 | 2.03 |
-| Gemini 4 Hydrogen | 1.00 | 1.05 | 1.03 | 1.23 | 1.32 | 1.34 | 1.55 | 1.50 |
-| Kimi K3.1 Pro | 1.00 | 1.16 | 1.37 | 1.66 | 1.90 | 1.85 | 2.10 | 2.19 |
-| MAI Code 2 | 1.00 | 1.15 | 1.28 | 1.56 | 2.17 | 2.04 | 2.06 | 1.77 |
-| Median | 1.00 | 1.15 | 1.06 | 1.46 | 1.73 | 1.62 | 2.06 | 1.77 |
+| Model | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Monty | Rhai | Today's syntax | Dense |
+| :- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+| Claude Opus 5.6 | 1.00 | 1.25 | 0.93 | 1.46 | 1.30 | 1.43 | 1.12 | 1.90 | 1.49 | 1.65 |
+| Claude Haiku 5.5 | 1.00 | 1.07 | 1.06 | 1.40 | 1.73 | 1.62 | 1.08 | 3.10 | 2.44 | 2.60 |
+| GPT-6.2 Sol | 1.00 | 1.17 | 1.00 | 1.28 | 1.73 | 1.39 | 1.16 | 1.79 | 1.31 | 1.45 |
+| GPT-6 Luna | 1.00 | 0.92 | 1.15 | 1.86 | 2.04 | 2.28 | 1.30 | 2.44 | 2.90 | 2.03 |
+| Gemini 4 Hydrogen | 1.00 | 1.05 | 1.03 | 1.23 | 1.32 | 1.34 | 1.18 | 1.64 | 1.55 | 1.50 |
+| Kimi K3.1 Pro | 1.00 | 1.16 | 1.37 | 1.66 | 1.90 | 1.85 | 1.20 | 2.07 | 2.10 | 2.19 |
+| MAI Code 2 | 1.00 | 1.15 | 1.28 | 1.56 | 2.17 | 2.04 | 1.14 | 2.06 | 2.06 | 1.77 |
+| Median | 1.00 | 1.15 | 1.06 | 1.46 | 1.73 | 1.62 | 1.16 | 2.06 | 2.06 | 1.77 |
 
-## The tokens for each finished task, and how many were finished, in seven languages
+## The tokens for each finished task, and how many were finished, in each language
 
 The count holds what a model read for the first time and what it wrote. The page of the form counts
 in each task, and a failed task adds its tokens to those of the finished ones.
 
-| Model | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Today's syntax | Dense |
-| :- | -: | -: | -: | -: | -: | -: | -: | -: |
-| Claude Opus 5.6 | 2,291 (16 of 16) | 2,773 (16 of 16) | 2,158 (16 of 16) | 3,200 (16 of 16) | 2,933 (16 of 16) | 3,135 (16 of 16) | 5,094 (16 of 16) | 5,301 (16 of 16) |
-| Claude Haiku 5.5 | 6,983 (24 of 24) | 7,450 (24 of 24) | 7,124 (24 of 24) | 9,760 (24 of 24) | 16,274 (23 of 24) | 14,263 (24 of 24) | 19,351 (24 of 24) | 22,921 (24 of 24) |
-| GPT-6.2 Sol | 1,380 (16 of 16) | 1,569 (16 of 16) | 1,378 (16 of 16) | 2,004 (16 of 16) | 2,537 (16 of 16) | 1,836 (16 of 16) | 3,141 (16 of 16) | 3,445 (16 of 16) |
-| GPT-6 Luna | 2,716 (24 of 24) | 2,543 (23 of 24) | 3,271 (23 of 24) | 5,436 (22 of 24) | 6,451 (20 of 24) | 7,705 (19 of 24) | 16,831 (13 of 24) | 9,675 (17 of 24) |
-| Gemini 4 Hydrogen | 9,608 (16 of 16) | 10,190 (16 of 16) | 9,867 (16 of 16) | 11,871 (16 of 16) | 12,792 (16 of 16) | 12,944 (16 of 16) | 16,389 (16 of 16) | 15,755 (16 of 16) |
-| Kimi K3.1 Pro | 3,112 (16 of 16) | 3,535 (16 of 16) | 4,295 (16 of 16) | 4,952 (16 of 16) | 6,464 (16 of 16) | 5,940 (16 of 16) | 8,198 (16 of 16) | 8,543 (16 of 16) |
-| MAI Code 2 | 2,853 (16 of 16) | 3,310 (16 of 16) | 3,623 (16 of 16) | 4,421 (16 of 16) | 6,592 (16 of 16) | 6,123 (16 of 16) | 7,208 (16 of 16) | 6,428 (16 of 16) |
+| Model | Python | JavaScript | Ruby | Perl | Lua 5.5 | LuaJIT | Monty | Rhai | Today's syntax | Dense |
+| :- | -: | -: | -: | -: | -: | -: | -: | -: | -: | -: |
+| Claude Opus 5.6 | 2,291 (16 of 16) | 2,773 (16 of 16) | 2,158 (16 of 16) | 3,200 (16 of 16) | 2,933 (16 of 16) | 3,135 (16 of 16) | 3,022 (16 of 16) | 5,992 (16 of 16) | 5,094 (16 of 16) | 5,301 (16 of 16) |
+| Claude Haiku 5.5 | 6,983 (24 of 24) | 7,450 (24 of 24) | 7,124 (24 of 24) | 9,760 (24 of 24) | 16,274 (23 of 24) | 14,263 (24 of 24) | 7,780 (24 of 24) | 25,006 (24 of 24) | 19,351 (24 of 24) | 22,921 (24 of 24) |
+| GPT-6.2 Sol | 1,380 (16 of 16) | 1,569 (16 of 16) | 1,378 (16 of 16) | 2,004 (16 of 16) | 2,537 (16 of 16) | 1,836 (16 of 16) | 1,904 (16 of 16) | 4,371 (16 of 16) | 3,141 (16 of 16) | 3,445 (16 of 16) |
+| GPT-6 Luna | 2,716 (24 of 24) | 2,543 (23 of 24) | 3,271 (23 of 24) | 5,436 (22 of 24) | 6,451 (20 of 24) | 7,705 (19 of 24) | 4,226 (22 of 24) | 11,740 (16 of 24) | 16,831 (13 of 24) | 9,675 (17 of 24) |
+| Gemini 4 Hydrogen | 9,608 (16 of 16) | 10,190 (16 of 16) | 9,867 (16 of 16) | 11,871 (16 of 16) | 12,792 (16 of 16) | 12,944 (16 of 16) | 11,817 (16 of 16) | 17,357 (16 of 16) | 16,389 (16 of 16) | 15,755 (16 of 16) |
+| Kimi K3.1 Pro | 3,112 (16 of 16) | 3,535 (16 of 16) | 4,295 (16 of 16) | 4,952 (16 of 16) | 6,464 (16 of 16) | 5,940 (16 of 16) | 4,033 (16 of 16) | 7,616 (16 of 16) | 8,198 (16 of 16) | 8,543 (16 of 16) |
+| MAI Code 2 | 2,853 (16 of 16) | 3,310 (16 of 16) | 3,623 (16 of 16) | 4,421 (16 of 16) | 6,592 (16 of 16) | 6,123 (16 of 16) | 3,509 (16 of 16) | 7,076 (16 of 16) | 7,208 (16 of 16) | 6,428 (16 of 16) |
 

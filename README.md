@@ -58,18 +58,19 @@ If you know Lua or Python, the [primer](crates/cli/pages/primer.md) shows on one
   scripts in today's syntax will then stop running.
 - **For scripts you don't trust: not yet.** The sandbox stops an endless loop or a growing table,
   but its security review is still to come.
-- **Where speed matters: not yet.** In January 2027, 15 small programs took about 2.4 times as long
-  as in PUC-Rio Lua 5.5.1, the standard Lua interpreter, and about 1.3 times as long as in Python
-  3.12, on an x86-64 Linux laptop. [The website](https://lunite-lang.org/#benchmarks) shows every
-  number in a graph.
-- **To save tokens: not yet.** In December 2026, those 15 programs took as many tokens in today's
-  syntax as in Python, counted as OpenAI's models split text, but eight tasks for agents took 36%
-  more. For those tasks in today's syntax, [seven AI models](experiments/tasks/README.md) cost 1.31
-  to 2.90 times as much as in Python. In the new syntax, they cost 1.45 to 2.60 times as much.
+- **Where speed matters: not yet.** In January 2027, 15 small programs took about 2.5 times as long
+  as in mlua, which runs Lua 5.5 inside Rust programs, on an x86-64 Linux laptop. Two other
+  languages for Rust programs were slower: Monty took about 1.9 times as long as Lunite, and Rhai
+  4.3 times. [The website](https://lunite-lang.org/#benchmarks) shows every number in a graph.
+- **To save tokens: not yet.** Those 15 programs take as many tokens in today's syntax as in the
+  Python that Monty runs, counted as OpenAI's models split text, but eight tasks for agents take
+  34% more. [Seven AI models](experiments/tasks/README.md) did those tasks in December 2026 and
+  January 2027, and each paid less in Monty: 0.44 to 0.88 times the price in today's Lunite. The
+  new syntax cost about as much as today's.
 - **For code that an agent gets right at once: not yet.** In the same test, the models' first answer
-  was right in 73% of the runs in today's syntax, and in 89% in Python. Within five tries, they
-  finished 93% in today's syntax, and all of them in Python. [The
-  website](https://lunite-lang.org/#accuracy) compares seven languages.
+  was right in 73% of the runs in today's syntax, 76% in Lua 5.5, 82% in Rhai, and 91% in Monty.
+  Within five tries, they finished 93% in today's syntax, and 95% to 99% in the others. [The
+  website](https://lunite-lang.org/#accuracy) shows both in graphs.
 
 ### What works
 
@@ -224,8 +225,11 @@ The [embedding spec](docs/specs/lunite.md) describes the rest of the API, and th
   match on every platform.
 - **It is all safe Rust.** The build refuses `unsafe` code in every crate. Only the JIT compiler
   will need some.
-- **It brings no other code.** Lunite uses only Rust's standard library, so adding it adds no
-  third-party crates to your project.
+- **It brings no other code.** Lunite uses only Rust's standard library, so a build with it takes in
+  no crate of another project. On Linux, one with Monty 1.7.0 takes in 160, one with Rhai 1.28.1
+  takes in 23, and one with mlua 0.12.3 takes in 19. [The
+  website](https://lunite-lang.org/#dependencies) also compares the lines of code, the time to build
+  them, and the size of the finished program.
 
 ## What comes next
 

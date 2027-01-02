@@ -35,9 +35,11 @@ party, and until **Approved exceptions** is filled in, treat it as "none".
   the `uses:` lines in `.github/workflows/`, and `.gitmodules`, which doesn't exist yet
 - **Tree commands:** `cargo tree --workspace --edges normal,build,dev --target all --prefix none`.
   It must list only Lunite's own crates
-- **Approved exceptions:** none. Lunite uses no third-party code, including test, lint, and
-  format tools. A proposed exception first needs an accepted architecture decision record (ADR) in
-  `docs/decisions.md`, and approved ones are listed in `docs/02-dependency-policy.md`
+- **Approved exceptions:** `monty` and `monty-types` 1.7.0, `rhai` 1.28.1, and `mlua` 0.12.3, with
+  the crates they bring in, only in `benches/hosts/`, to measure them for the website (ADR-0113).
+  Lunite itself uses no third-party code, including test, lint, and format tools. A proposed
+  exception first needs an accepted architecture decision record (ADR) in `docs/decisions.md`, and
+  approved ones are listed in `docs/02-dependency-policy.md`
 
 ## What counts as a dependency
 

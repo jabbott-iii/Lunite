@@ -1,0 +1,25 @@
+# A Rust program that embeds Lunite, for the website's benchmarks.
+#
+# It stays outside the workspace beside the programs that embed other languages, so that all four are
+# built and measured in the same way (ADR-0113: measure Lunite against Monty, Rhai, and mlua in
+# packages outside the workspace). The empty `[workspace]` table tells Cargo that the root
+# `Cargo.toml` doesn't hold it.
+[package]
+name = "host-lunite"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "host"
+path = "main.rs"
+
+[dependencies]
+lunite = { path = "../../../crates/lunite" }
+
+[lints.rust]
+unsafe_code = "forbid"

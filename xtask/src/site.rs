@@ -64,8 +64,8 @@ const PAGES: [Page; 2] = [
         folder: "faq",
         source: "site/faq/index.md",
         title: "Lunite FAQ: Speed, Safety, Lua, Python, and Rust",
-        description: "What Lunite is, how it differs from Lua and Python, how fast it runs, how \
-                      to embed it in Rust, and whether it’s ready to use.",
+        description: "What Lunite is, how it compares with Monty, Rhai, mlua, Lua, and Python, how \
+                      fast it runs, how to embed it in Rust, and whether it’s ready.",
         name: "FAQ",
         kind: "FAQPage",
     },
@@ -795,7 +795,7 @@ mod tests {
                 (super::shown(&format!("<h2 id={question}")), shown(answer))
             })
             .collect();
-        assert_eq!(shown.len(), 14);
+        assert_eq!(shown.len(), 16);
         assert_eq!(questions, shown);
     }
 

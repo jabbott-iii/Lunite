@@ -1,4 +1,4 @@
-"""Write the prompts of the eight tasks in this folder, and check the programs that answer them.
+r"""Write the prompts of the eight tasks in this folder, and check the programs that answer them.
 
 Run it from the repository's root:
 
@@ -19,6 +19,15 @@ needs two release builds, which LUNITE and LUNITE_DENSE can name:
 
     cargo build --release -p lunite-cli --locked
     cargo build --release --manifest-path experiments/dense/Cargo.toml --locked
+
+And it needs the programs that run a script in Monty and in Rhai, whose builds download these two
+languages from crates.io. It looks for them in `target/hosts/`, or in the folder that LUNITE_HOSTS
+names:
+
+    for name in monty rhai; do
+        cargo build --release --manifest-path "benches/hosts/$name/Cargo.toml" --locked \
+            --target-dir "target/hosts/$name"
+    done
 
 It runs programs that a model wrote, with limits on their time and memory only. Run it where such a
 program can reach neither the network nor your files.
@@ -48,6 +57,7 @@ TRANSLATOR = os.environ.get(
 LIBRARY = ROOT / "experiments/dense/library.lit"
 LUA = os.environ.get("LUNITE_PUC_LUA", "lua")
 LUAJIT = os.environ.get("LUNITE_LUAJIT", "luajit")
+HOSTS = Path(os.environ.get("LUNITE_HOSTS", ROOT / "target/hosts"))
 NODE = shutil.which("node") or "node"
 
 TASKS = [
@@ -56,13 +66,13 @@ TASKS = [
 ]
 
 # The forms, what the translator calls those that it reads, and what a task's text calls a few
-# things in each. `subset` is Python without the parts that `subset.py` names, `lua` is Lua 5.5, and
-# `today` is the syntax that Lunite had when the test ran.
+# things in each. `subset` is Python without the parts that `subset.py` names, `monty` is Python as
+# Monty runs it, `lua` is Lua 5.5, and `today` is the syntax that Lunite had when the test ran.
 FORMS = [
     *["python", "subset", "lua", "today", "dense", "compact", "indented", "symbols"],
-    *["luajit", "javascript", "ruby", "perl"],
+    *["luajit", "javascript", "ruby", "perl", "monty", "rhai"],
 ]
-PYTHONS = ("python", "subset")
+PYTHONS = ("python", "subset", "monty")
 LUAS = ("lua", "luajit")
 READERS = {"dense": "braces", "compact": "braces", "indented": "indented", "symbols": "symbols"}
 PYTHON_WORDS = {"map": "dictionary", "type": "class", "table": "table", "new": "Stock()"} | {
@@ -80,11 +90,14 @@ PERL_WORDS = RUBY_WORDS | {"new": "Stock->new", "nil": "`undef`"}
 PERL_WORDS |= {"true": "a true value", "false": "a false value"}
 JAVASCRIPT_WORDS = DENSE_WORDS | {"map": "object", "type": "class"}
 JAVASCRIPT_WORDS |= {"new": "new Stock()", "nil": "`null`"}
+RHAI_WORDS = DENSE_WORDS | {"map": "object map", "type": "class", "nil": "`()`"}
 WORDS = dict.fromkeys(FORMS, DENSE_WORDS) | dict.fromkeys(PYTHONS, PYTHON_WORDS)
 WORDS |= {"today": TODAY_WORDS} | dict.fromkeys(LUAS, LUA_WORDS)
 WORDS |= {"javascript": JAVASCRIPT_WORDS, "ruby": RUBY_WORDS, "perl": PERL_WORDS}
+WORDS |= {"rhai": RHAI_WORDS}
 
-# How a prompt starts for a language that models know. The others start with the form's page.
+# How a prompt starts for a language that models know. The others start with the form's page, after
+# one of the sentences in `TAUGHT`.
 KNOWN = {
     "python": "Write in Python 3.12, with nothing but its standard library.",
     "lua": "Write in Lua 5.5, with nothing but its standard library.",
@@ -94,6 +107,13 @@ KNOWN = {
     "perl": "Write in Perl 5.38, with nothing but its core modules. Functions take and return "
     "lists and hashes as references.",
 }
+
+TAUGHT = dict.fromkeys(FORMS, "Write in Lunite, a scripting language that this page describes:")
+TAUGHT["rhai"] = "Write in Rhai 1.28, a scripting language that this page describes:"
+TAUGHT["monty"] = (
+    "Write in Python, with nothing but its standard library. The program runs in Monty 1.7, "
+    "which differs from Python 3.12:"
+)
 
 SECONDS = 5
 BYTES = 2 * 1024**3
@@ -107,6 +127,8 @@ COMMANDS = {
     "javascript": [NODE, f"--max-old-space-size={BYTES >> 20}", "program.js"],
     "ruby": ["ruby", "program.rb"],
     "perl": ["perl", "program.pl"],
+    "monty": [HOSTS / "monty/release/host", "program.py"],
+    "rhai": [HOSTS / "rhai/release/host", "program.rhai"],
 }
 COMMANDS["subset"] = COMMANDS["python"]
 
@@ -130,7 +152,7 @@ def page(form):
 
 
 # Where a task has no program of its own for one of these forms, that of the other one serves.
-SHARED = {"subset": "python", "luajit": "lua"}
+SHARED = {"subset": "python", "luajit": "lua", "monty": "python"}
 
 
 def source(task, kind, form):
@@ -154,11 +176,7 @@ def prompt(task, form, position="first"):
     elif form in KNOWN:
         parts = [KNOWN[form]]
     else:
-        parts = [
-            "Write in Lunite, a scripting language that this page describes:",
-            read(page(form)).rstrip(),
-            "# The task",
-        ]
+        parts = [TAUGHT[form], read(page(form)).rstrip(), "# The task"]
     parts.append(text.rstrip())
     start = source(task, "start", form)
     if start.exists():
@@ -220,6 +238,11 @@ REWRITES = {
         (r"\bmy_\w+", r"$\g<0>"),
         (r"^(\$my_\w+ = )", r"my \1"),
         (r"attempt\(=> (.*)\)", r"eval { \1 }"),
+        (r"$", ";"),
+    ],
+    "rhai": [
+        (r"^(my_\w+ = )", r"let \1"),
+        (r"attempt\(=> (.*)\)", r"try { \1 } catch { }"),
         (r"$", ";"),
     ],
 }
@@ -318,6 +341,15 @@ sub json_ {
 """
 
 
+# In Rhai, which writes only an object map as JSON.
+JSON_OF_RHAI = r"""
+fn json_(value) {
+    let text = #{v: value}.to_json();
+    text.sub_string(5, text.len() - 6)
+}
+"""
+
+
 def with_check(program, check, form):
     """The program with the lines after it that make one check, and print what it gives."""
     lines = [in_form(line, form) for line in check.get("before", [])]
@@ -339,6 +371,10 @@ def with_check(program, check, form):
         # A program can end in the package of a class.
         lines.insert(0, "package main;")
         lines += [f"print \"\\n\", '{MARK}', json_({call(check, form)}), \"\\n\";", JSON_OF_PERL]
+    elif form == "rhai":
+        # A program can end with an expression, and nothing but this can follow one.
+        lines.insert(0, ";")
+        lines += [f'print("\\n{MARK}" + json_({call(check, form)}));', JSON_OF_RHAI]
     elif form in LUAS:
         # A program that declares its globals can use any other after this line, which LuaJIT lacks.
         lines.insert(0, ("\nglobal *" if form == "lua" else "") + JSON_OF_LUA)
@@ -356,10 +392,12 @@ def with_check(program, check, form):
 def call(check, form):
     if "call" in check:
         code = in_form(check["call"], form)
+        if form in ("perl", "rhai"):
+            code = code.rstrip(";")
         if form != "perl":
             return code
         # Where Perl expects a list, a call can give any number of values.
-        return re.sub(r"(\$my_\w+->)?\b\w+\([^()]*\)", r"scalar(\g<0>)", code).rstrip(";")
+        return re.sub(r"(\$my_\w+->)?\b\w+\([^()]*\)", r"scalar(\g<0>)", code)
     name = WORDS[form].get(check["function"], check["function"])
     code = f"{name}({', '.join(literal(value, form) for value in check['args'])})"
     if form in REWRITES:
@@ -372,14 +410,14 @@ def literal(value, form):
     if isinstance(value, dict):
         key = "[{}] = {}" if form in (*LUAS, "today") else "{}: {}"
         pairs = (key.format(literal(k, form), literal(v, form)) for k, v in value.items())
-        return "{" + ", ".join(pairs) + "}"
+        return ("#{" if form == "rhai" else "{") + ", ".join(pairs) + "}"
     if isinstance(value, list):
         items = ", ".join(literal(item, form) for item in value)
         return "{" + items + "}" if form in LUAS else "[" + items + "]"
     if form in PYTHONS:
         return repr(value) if value is None or isinstance(value, bool) else json.dumps(value)
     if value is None:
-        return "nil"
+        return "()" if form == "rhai" else "nil"
     # In a string of the dense syntax, `{` starts a field, and in one of Perl or Ruby, these do.
     fields = dict.fromkeys(READERS, r"\{") | {"perl": "[$@]", "ruby": "#"}
     text = json.dumps(value)
@@ -412,9 +450,13 @@ def as_wanted(value, want):
 
 
 def message_of(form, errors):
-    """The message of an error in JavaScript, Ruby, or Perl, without the calls that led to it, and
-    the part of the errors that names its line."""
+    """The message of an error in JavaScript, Ruby, Perl, or Rhai, without the calls that led to it,
+    and the part of the errors that names its line."""
     lines = errors.strip("\n").split("\n")
+    if form == "rhai":
+        text = re.split(r"\nin (?:call to function|closure call)\b", errors.strip("\n"))[0]
+        where = re.search(r"(?: @ '[^'\n]*')? \(line \d+, position \d+\)$", text)
+        return (text[: where.start()], where[0]) if where else (text, "")
     if form == "javascript":
         # Under the line at fault and a mark, before the calls.
         marks = (i + 1 for i, line in enumerate(lines) if re.fullmatch(r"\s*\^+\s*", line))
@@ -439,10 +481,12 @@ def error_of(form, errors, program):
     count = program.rstrip("\n").count("\n") + 1
     if form in REWRITES:
         message, where = message_of(form, errors)
-        numbers = map(int, re.findall(r"program\.(?:js:|rb:|pl line )(\d+)", where))
+        numbers = map(int, re.findall(r"(?:program\.(?:js:|rb:|pl line )|\(line )(\d+)", where))
         return message or "no message", next((n for n in numbers if n <= count), None)
     if form in PYTHONS:
-        numbers = [int(n) for n in re.findall(r'File "[^"]*program\.py", line (\d+)', errors)]
+        # Monty's host gives every script the name `main.py`.
+        place = r'File "[^"]*(?:program|main)\.py", line (\d+)'
+        numbers = [int(number) for number in re.findall(place, errors)]
         numbers = [n for n in numbers if n <= count]
         return (lines[-1] if lines else "no message"), (numbers[-1] if numbers else None)
     # Lua's messages start with the path that ran it.
@@ -475,13 +519,18 @@ def run_lunite(code, form, folder, name):
     return execute([LUNITE, "run", f"{name}.lit"], folder, {"LUNITE_INIT": f"@{LIBRARY}"})
 
 
+def alone(program, form):
+    """A program as it runs without a check: Rhai's host refuses a script that ends with a value."""
+    return program + "\n;\n()\n" if form == "rhai" else program
+
+
 def run(program, check, form):
     """Run one check, and return its status, its result, and its error."""
     if form == "subset" and (error := refusal(program)):
         return "error", None, error
     with tempfile.TemporaryDirectory() as folder:
         folder = Path(folder)
-        code = with_check(program, check, form) if check else program
+        code = with_check(program, check, form) if check else alone(program, form)
         if form in COMMANDS:
             command = COMMANDS[form]
             (folder / command[-1]).write_text(code, encoding="utf-8")
@@ -586,7 +635,11 @@ def page_problems(form):
         if not wanted:
             continue
         with tempfile.TemporaryDirectory() as folder:
-            status, output, errors = run_lunite(example, form, Path(folder), "demo")
+            if form in COMMANDS:
+                Path(folder, COMMANDS[form][-1]).write_text(alone(example, form), encoding="utf-8")
+                status, output, errors = execute(COMMANDS[form], folder, {})
+            else:
+                status, output, errors = run_lunite(example, form, Path(folder), "demo")
         printed = [line.rstrip() for line in output.rstrip("\n").replace("\t", "  ").split("\n")]
         if status != 0 or printed != wanted:
             yield f"An example of the page for {form} prints:\n{output}{errors}It says:\n{wanted}"
@@ -595,7 +648,7 @@ def page_problems(form):
 def verify():
     """Check each solution, each program that a task starts from, and each page's examples."""
     jobs = [(solution_problems, task, form) for task in TASKS for form in FORMS]
-    jobs += [(page_problems, form) for form in ("today", *READERS)]
+    jobs += [(page_problems, form) for form in ("today", *READERS, "rhai")]
     with ThreadPoolExecutor(4) as pool:
         found = list(pool.map(lambda job: list(job[0](*job[1:])), jobs))
     problems = [problem for part in found for problem in part]

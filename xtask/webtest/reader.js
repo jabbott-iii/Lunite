@@ -261,7 +261,7 @@ const checks = {
   "draws each bar as long as its number says": (width) =>
     read(width, async ({ page }) => {
       const graphs = [...page.document.querySelectorAll(".bars")];
-      same("the graphs", graphs.length, 28);
+      same("the graphs", graphs.length, 33);
       for (const graph of graphs) {
         const bars = [...graph.querySelectorAll("i")];
         const lengths = bars.map((bar) => bar.getBoundingClientRect().width);
@@ -392,7 +392,9 @@ const checks = {
         const shown = () => picture.contentDocument?.body?.innerHTML === saved;
         await until(`the picture ${picture.src}`, shown);
       }
-      same("the bars in the graphs", document.querySelectorAll(".bars i").length > 150, true);
+      // Each of the 33 graphs has one for each language, and four also have one for the syntax that
+      // is still to come.
+      same("the bars in the graphs", document.querySelectorAll(".bars i").length, 33 * 4 + 4);
       same("the page has texts", readable(page) > 400, true);
       fits(page);
     }),

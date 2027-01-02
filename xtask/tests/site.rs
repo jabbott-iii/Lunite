@@ -598,18 +598,19 @@ fn every_row_of_the_table_has_one_graph_and_compares_languages() {
     let mut rows = names("<tr data-row=\"");
     rows.retain(|name| name != "version");
     assert_eq!(names("<figure data-chart=\""), rows);
-    // The 15 programs, and the start, the average time, two of memory, four of embedding, and the
-    // tokens. The last four come from the test on AI models.
-    assert_eq!(rows.len(), 15 + 9 + 4);
+    // What a language adds to a project, in five rows, and the 15 programs, with the start, the
+    // average time, two of memory, four of embedding, and the tokens. The last four come from the
+    // test on AI models.
+    assert_eq!(rows.len(), 5 + 15 + 9 + 4);
 
     let graphs = graphs();
     assert_eq!(graphs.len(), rows.len());
     for Graph { title, bars, .. } in graphs {
-        let languages: BTreeSet<&str> = bars.iter().map(|[name, ..]| name.as_str()).collect();
-        assert_eq!(languages.len(), bars.len(), "{title}");
-        for language in ["Lunite", "Lua", "Python"] {
-            assert!(languages.contains(language), "{title}: {language}");
-        }
+        // The syntax that is still to come has a bar only in the graphs of that test.
+        let mut languages: Vec<&str> = bars.iter().map(|[name, ..]| name.as_str()).collect();
+        languages.retain(|name| *name != "Lunite, planned");
+        languages.sort_unstable();
+        assert_eq!(languages, ["Lunite", "Monty", "Rhai", "mlua"], "{title}");
     }
 }
 
@@ -655,17 +656,15 @@ fn the_graphs_of_the_test_on_ai_models_show_its_results() {
         ("first", right, 1, ""),
         ("five", right, 3, ""),
         ("solutions", forms, 3, ""),
-        ("price", right, 5, "×"),
+        ("price", right, 6, "×"),
     ];
+    // mlua runs Lua 5.5, whose results stand for it.
     let names = [
         ("Lunite", "Today's syntax"),
         ("Lunite, planned", "Dense"),
-        ("Lua", "Lua 5.5"),
-        ("Python", "Python"),
-        ("Ruby", "Ruby"),
-        ("Perl", "Perl"),
-        ("LuaJIT", "LuaJIT"),
-        ("JavaScript", "JavaScript"),
+        ("Monty", "Monty"),
+        ("Rhai", "Rhai"),
+        ("mlua", "Lua 5.5"),
     ];
     let graphs = graphs();
     for (row, part, column, unit) in sources {

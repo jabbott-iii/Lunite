@@ -1,0 +1,25 @@
+# A Rust program that embeds Monty, for the website's benchmarks.
+#
+# It stays outside the workspace, because it needs third-party code (ADR-0113: measure Lunite against
+# Monty, Rhai, and mlua in packages outside the workspace). No check, test, or release of Lunite
+# builds it. The empty `[workspace]` table tells Cargo that the root `Cargo.toml` doesn't hold it.
+[package]
+name = "host-monty"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "host"
+path = "main.rs"
+
+[dependencies]
+monty = "=1.7.0"
+monty-types = "=1.7.0"
+
+[lints.rust]
+unsafe_code = "forbid"

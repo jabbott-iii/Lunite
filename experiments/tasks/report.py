@@ -14,6 +14,7 @@ import json
 import random
 import re
 from collections import Counter, defaultdict
+from itertools import combinations
 from pathlib import Path
 from statistics import median
 from textwrap import fill
@@ -30,7 +31,7 @@ FORMS = {
     "symbols": "Symbols",
 }
 DENSE_FORMS = ("dense", "compact", "indented", "symbols")
-# The seven languages of the website's benchmarks, and the syntax that Lunite will have.
+# The languages that the models did the tasks in, with the syntax that Lunite will have.
 LANGUAGES = {
     "python": "Python",
     "javascript": "JavaScript",
@@ -38,9 +39,13 @@ LANGUAGES = {
     "perl": "Perl",
     "lua": "Lua 5.5",
     "luajit": "LuaJIT",
+    "monty": "Monty",
+    "rhai": "Rhai",
     "today": "Today's syntax",
     "dense": "Dense",
 }
+# Those that a Rust program can embed, which the website compares. mlua runs Lua 5.5.
+EMBEDDED = {"today": "Lunite today", "monty": "Monty", "rhai": "Rhai", "lua": "mlua (Lua 5.5)"}
 TASKS = 8
 RESAMPLES = 2000
 # With these prices, a session costs the tokens that it reads for the first time and writes.
@@ -161,11 +166,12 @@ def ratio_range(here, python, tasks):
     return ratios[int(0.025 * RESAMPLES)], ratios[int(0.975 * RESAMPLES) - 1]
 
 
-def session_ratio(runs, model, form, details):
-    """The price of a session of the tasks that a form shares with Python, or None without any."""
-    here, python = (costs(runs, model, f, details) for f in (form, "python"))
-    tasks = sorted(here[0].keys() & python[0].keys())
-    return ratio(here, python, tasks) if tasks else None
+def session_ratio(runs, model, form, details, base="python"):
+    """The price of a session of the tasks that a form shares with another one, such as Python,
+    against the price in that one, or None without any."""
+    here, there = (costs(runs, model, f, details) for f in (form, base))
+    tasks = sorted(here[0].keys() & there[0].keys())
+    return ratio(here, there, tasks) if tasks else None
 
 
 def price_tables(models, runs, forms, where=""):
@@ -239,10 +245,12 @@ def accuracy_table(models, runs):
             shares = right(runs, form, most)
             low, high = share_range(shares)
             row += [f"{100 * mean(shares.values()):.0f}%", f"{100 * low:.0f}–{100 * high:.0f}%"]
-        ratios = [session_ratio(runs, name, form, details) for name, details in models.items()]
-        rows.append([*row, f"{median(ratios):.2f}", str(sum(run["form"] == form for run in runs))])
+        for base in ("python", "today"):
+            ratios = (session_ratio(runs, name, form, each, base) for name, each in models.items())
+            row.append(f"{median(ratios):.2f}")
+        rows.append([*row, str(sum(run["form"] == form for run in runs))])
     head = ["Language", "On the first try", "Range", "Within five tries", "Range"]
-    table([*head, "Price of a session", "Runs"], rows)
+    table([*head, "Price of a session", "Price against today's Lunite", "Runs"], rows)
 
 
 def count_table(keys, runs, key, most):
@@ -276,6 +284,17 @@ def gap_table(runs):
         if form != "today"
     ]
     head = ["Lunite today, against", "On the first try", "Range", "Within five tries", "Range"]
+    table(head, rows)
+
+
+def pair_table(runs):
+    """Whether chance can explain how often the models were right in each of the languages that a
+    Rust program can embed, against each other one."""
+    rows = [
+        [title, against, *gap(runs, form, other, 1), *gap(runs, form, other, 5)]
+        for (form, title), (other, against) in combinations(EMBEDDED.items(), 2)
+    ]
+    head = ["Language", "Against", "On the first try", "Range", "Within five tries", "Range"]
     table(head, rows)
 
 
@@ -689,14 +708,15 @@ def failure_table(runs):
 
 
 def language_tables(models, runs, again):
-    """The tables behind the website's benchmarks of agents, in seven languages."""
+    """The tables of how often the models were right, which the website's benchmarks show."""
     section(
         "How often the models were right in each language",
         "The share of answers that passed every hidden check of their task: the first answer, and "
         "one of at most five. It is the mean of the seven models, each of which counts as much as "
         "another. The range holds 95% of 2,000 tests of eight tasks, drawn at random from the "
-        "eight with repeats. The price is that of a session of all eight tasks against Python, the "
-        "median of the models.",
+        "eight with repeats. The prices are those of a session of all eight tasks, against Python "
+        "and against today's syntax of Lunite, each the median of the models. mlua runs Lua 5.5, "
+        "so that row stands for it too.",
     )
     accuracy_table(models, runs)
     section(
@@ -706,6 +726,12 @@ def language_tables(models, runs, again):
         "the two apart.",
     )
     gap_table(runs)
+    section(
+        "The four languages for a Rust program, pair by pair",
+        "How many more or fewer answers were right in the first language of a pair than in the "
+        "other, in points of a percentage, with a range drawn in the same way.",
+    )
+    pair_table(runs)
     section(
         "How sure the order of the languages is",
         "Each language against the one that comes after it, when the one that was most often right "
@@ -724,12 +750,13 @@ def language_tables(models, runs, again):
     failure_table(runs)
     section(
         "The same runs on two days",
-        "The models did Python, Lua, and both syntaxes of Lunite on December 27, 2026, and the "
-        "other languages two days later. That day, they also did some of the first ones again. "
-        "The columns compare the models that did a language on both days.",
+        "The models did Python, Lua, and both syntaxes of Lunite on December 27, 2026, Monty and "
+        "Rhai on January 1, 2027, and the other languages on December 29, 2026. That day, they "
+        "also did some of the first ones again. The columns compare the models that did a language "
+        "on both days.",
     )
     again_table(runs, again)
-    price_tables(models, runs, LANGUAGES, ", in seven languages")
+    price_tables(models, runs, LANGUAGES, ", in each language")
 
 
 def main():

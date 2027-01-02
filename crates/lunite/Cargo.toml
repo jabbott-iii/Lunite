@@ -18,11 +18,6 @@ workspace = true
 [dev-dependencies]
 lunite-testkit.workspace = true
 
-# It times itself with the standard library, so it needs no benchmark harness.
-[[bench]]
-name = "embed"
-harness = false
-
 # The web apps of the example `web` inside a page, as WebAssembly.
 [[example]]
 name = "web-page"

@@ -25,7 +25,8 @@ that builds each crate of Lunite's own.
 - **One parser feeds everything.** The compiler and the tools read the same parse, so they agree
   on every program (ADR-0009).
 - **No third-party code** (ADR-0002). Lunite writes what it needs, in a crate of its own, with
-  tests.
+  tests. Only the website's benchmarks use some, to measure three other languages, and nothing that
+  Lunite ships, tests, or checks builds it (ADR-0113).
 
 ## Crate map
 
@@ -176,9 +177,10 @@ tests/conformance/    Lunite scripts for behavior kept from Lua 5.5
   reference/          their Lua 5.5 twins, each with the .out file PUC-Rio Lua 5.5.1 printed
 tests/extensions/     scripts for Lunite's own behavior, with .out files written from the specs
 benches/lua/          Lunite benchmark scripts, with their Lua 5.5 twins in reference/
-benches/python/       the same programs in Python, of which ADR-0097 timed five; no check runs them
-benches/ruby/         the same programs in Ruby, with others in perl/ and javascript/
-benches/embed/        C programs that embed other languages, to time a state and a call in each
+benches/monty/        15 of the same programs in Python, which Monty runs
+benches/rhai/         the same 15 in Rhai
+benches/hosts/        Rust programs that embed Lunite, Monty, Rhai, and mlua, each in a package
+                      outside the workspace; three need third-party crates (ADR-0113)
 benches/compare.py    measures them all, and writes the numbers that the website's graphs show
 experiments/          the reference and the programs for the test of the dense syntax (M6.1–M6.3)
   dense/              the translator that runs them, a package outside the workspace

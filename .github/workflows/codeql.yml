@@ -37,6 +37,12 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
+          # CodeQL loads each Rust package that it finds, with its dependencies and their build
+          # scripts. Those in `benches/hosts/` need third-party crates, which no job uses (ADR-0113
+          # in `docs/decisions.md`).
+          config: |
+            paths-ignore:
+              - benches/hosts
       - name: "Analyze"
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:

@@ -1,5 +1,6 @@
 # Version updates for what Lunite uses. Cargo has no entry, because the dependency rule
-# (`.claude/rules/dependencies.md`) allows no third-party crates.
+# (`.claude/rules/dependencies.md`) allows no third-party crates in Lunite. The website's benchmarks
+# use three, in `benches/hosts/`, whose versions change only by hand (ADR-0113).
 version: 2
 updates:
   # New Rust releases for `rust-toolchain.toml`. Review each one as a change of its own: update the

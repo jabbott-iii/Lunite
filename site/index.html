@@ -157,7 +157,7 @@
       <li><h3>A host in control</h3><p>The host picks each script’s libraries and files, and limits its memory and its work.</p></li>
       <li><h3>Runs that repeat</h3><p>With the same input and seed, a script does the same thing in the same order, on every platform.</p></li>
       <li><h3>Errors that help</h3><p>Most point at the code at fault, and many say what to write instead.</p></li>
-      <li><h3>A small, quick start</h3><p>An empty script runs in about 1 ms, and takes 4.7 MB of memory.</p></li>
+      <li><h3>Only its own code</h3><p>Lunite is safe Rust, and brings no other project’s code into your build.</p></li>
     </ul>
   </section>
 </header>
@@ -176,18 +176,18 @@
           <li><b>Your program stays in control.</b> A script gets no files and no shell until you grant them.</li>
           <li><b>Runaway scripts stop.</b> An endless loop ends in an error, not a hang.</li>
           <li><b>Runs repeat.</b> The same input and seed give the same result on every platform.</li>
-          <li><b>It starts fast.</b> An empty script takes about 1 ms, against 8.5 ms in Python.</li>
+          <li><b>It adds only its own code.</b> A build with Lunite takes in no other project’s packages. Three languages for the same job <a href="#dependencies">take in 19 to 160</a>.</li>
+          <li><b>It outruns two of those three.</b> The same <a href="#benchmarks">15 programs</a> take 1.9 times as long in Monty, and 4.3 times as long in Rhai.</li>
           <li><b>Errors help.</b> Most point at the code at fault, and many say what to write instead.</li>
-          <li><b>It brings no third-party code.</b> Lunite is safe Rust, and needs only Rust’s standard library.</li>
         </ul>
       </div>
       <div class="card">
         <h4>Weaknesses</h4>
         <ul>
-          <li><b>It is slower than Lua.</b> <a href="#benchmarks">15 programs</a> take about 2.4 times as long as in Lua, and 1.3 times as long as in Python.</li>
+          <li><b>It is slower than Lua.</b> The 15 programs take 2.5 times as long as in mlua, which runs Lua inside Rust programs.</li>
           <li><b>It isn’t finished.</b> The syntax will change before the first release, and today’s scripts will then stop running.</li>
           <li><b>It isn’t ready for hostile scripts yet.</b> Its limits stop a runaway script, but the security review is still to come.</li>
-          <li><b>AI models know other languages better.</b> In a test, seven models <a href="#accuracy">made fewer mistakes</a> in all of them, and each did its tasks <a href="#agents">for less in Python</a>.</li>
+          <li><b>AI models know other languages better.</b> In a test, seven models <a href="#accuracy">made fewer mistakes</a> in Monty and Rhai, and each did its tasks <a href="#agents">for less in Monty</a>.</li>
           <li><b>It has few libraries and tools.</b> There is no JSON or network library, and no type checker or debugger yet.</li>
         </ul>
       </div>
@@ -242,8 +242,9 @@
       <div class="card">
         <h4>Better with something else</h4>
         <ul>
-          <li><b>You need speed.</b> Lua takes less than half the time, and LuaJIT about a tenth.</li>
-          <li><b>You need many libraries.</b> Python and JavaScript have them.</li>
+          <li><b>You need speed.</b> Lua takes less than half the time with mlua, and LuaJIT about a tenth.</li>
+          <li><b>You want to write Python.</b> Monty runs a part of it, and sets limits too.</li>
+          <li><b>You need a language that is finished.</b> Rhai reached version 1.0 in 2021, and Lua is far older.</li>
           <li><b>Your program isn’t in Rust.</b> Lua and Python embed in C, and in many other languages.</li>
           <li><b>Strangers send you scripts.</b> Lunite’s security review is still to come.</li>
         </ul>
@@ -274,7 +275,7 @@
       </div>
       <div class="card">
         <h4>Quick command-line jobs</h4>
-        <p>A script starts in about 1 ms, so an editor can run one on each save.</p>
+        <p>A script starts in less than 1 ms, so an editor can run one on each save.</p>
       </div>
     </div>
   </div>
@@ -517,316 +518,331 @@ impl App {
 <section class="ice" aria-labelledby="benchmarks">
   <div class="wrap">
     <h2 id="benchmarks">Benchmarks</h2>
-    <p class="intro">The same 15 programs ran in seven scripting languages on one laptop, and seven AI models did the same tasks in each. In every graph, the best comes first, and Lunite’s bar is violet. A shorter bar is better, except in the two graphs of accuracy.</p>
+    <p class="intro">Monty, Rhai, and mlua do the same job as Lunite: each runs scripts inside a Rust program. One laptop ran the same 15 programs in all four, and seven AI models did the same tasks in each. In every graph, the best comes first, and Lunite’s bar is violet. A shorter bar is better, except in the two graphs of accuracy.</p>
+
+    <h3>The four languages</h3>
+    <ul>
+      <li><b>Lunite</b> has Lua’s statements, with Python’s operators and f-strings.</li>
+      <li><b><a href="https://github.com/pydantic/monty">Monty</a></b> runs a part of Python, and is made for code that AI models write.</li>
+      <li><b><a href="https://github.com/rhaiscript/rhai">Rhai</a></b> has a language of its own, close to JavaScript and Rust.</li>
+      <li><b><a href="https://github.com/mlua-rs/mlua">mlua</a></b> runs Lua, and builds it from Lua’s own source code in C.</li>
+    </ul>
 
     <h3>In short</h3>
     <div class="card">
       <ul class="columns">
-        <li><b>Starting is fast.</b> An empty script takes 1.02 ms. Python takes 8.49 ms, and JavaScript 18.2 ms.</li>
-        <li><b>Memory use is low.</b> Lunite takes less than Perl, Python, Ruby, and JavaScript, and more than Lua and LuaJIT.</li>
-        <li><b>Computing is slower than in Lua.</b> The 15 programs take 2.4 times as long as in Lua and 1.3 times as long as in Python, but less time than in Perl.</li>
-        <li><b>Built-in functions close the gap.</b> Calling closures takes 3.0 times as long as in Lua, but sorting takes about as long.</li>
-        <li><b>It is small inside a program.</b> Each copy of Lunite takes 47.8 KB, against 2,433 KB for Python. But a call into a script takes 354 ns, against 51.9 ns.</li>
-        <li><b>Code is short.</b> The 15 programs take 2,042 tokens in Lunite, 2,050 in Python, and 2,140 in Lua.</li>
-        <li><b>AI agents make more mistakes.</b> Seven models were right on the first try in 73% of their runs, against 76% to 94% in the other languages.</li>
-        <li><b>AI agents cost more.</b> For the median model, the same tasks cost about twice as much as in Python.</li>
+        <li><b>No third-party code.</b> A build with Lunite takes in no other project’s packages. mlua adds 19, Rhai 23, and Monty 160.</li>
+        <li><b>Faster than Monty and Rhai.</b> The 15 programs take 1.9 times as long in Monty as in Lunite, and 4.3 times as long in Rhai.</li>
+        <li><b>Slower than mlua.</b> The same programs take 2.5 times as long in Lunite as in mlua.</li>
+        <li><b>A quick start, like the others.</b> An empty script takes less than 1&nbsp;ms in each of the four.</li>
+        <li><b>Memory use in the middle.</b> Lunite takes less than Rhai and Monty, and more than mlua.</li>
+        <li><b>Calls are slow.</b> Calling a script’s function takes 329 ns in Lunite, 263 ns in Rhai, and 53.7 ns in mlua.</li>
+        <li><b>AI agents make more mistakes.</b> Seven models were right on the first try in 73% of their runs, against 76% in mlua, 82% in Rhai, and 91% in Monty.</li>
+        <li><b>AI agents cost more than in Monty.</b> For the median model, the same tasks cost 0.57 times as much in Monty as in Lunite, 0.87 times in mlua, and 1.06 times in Rhai.</li>
       </ul>
     </div>
 
+    <h3 id="dependencies">Dependencies</h3>
+    <p>A crate is a package of Rust code. Each one in a build is code that you trust, update, and wait for. These graphs show what a small Rust program takes in with each language.</p>
+    <ul>
+      <li><b>Lunite’s nine crates are all its own.</b> They use only Rust’s standard library.</li>
+      <li><b>mlua also compiles Lua,</b> so a build needs a C compiler.</li>
+      <li><b>Monty is the largest by far.</b> Its build holds 15 times as much code as Lunite’s, and its program is 5.2 times as large.</li>
+      <li><b>The other side:</b> many projects use the crates of the other three, and find their mistakes. Lunite’s code is new.</li>
+    </ul>
+    <div class="cards three">
+      <figure data-chart="crates">
+<figcaption><h4>Crates in the build</h4></figcaption>
+<ul class="bars">
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.055"></i> <span class="value">9</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.139"></i> <span class="value">23</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.152"></i> <span class="value">25</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">165</span></li>
+</ul>
+</figure>
+      <figure data-chart="others">
+<figcaption><h4>Crates from other projects</h4></figcaption>
+<ul class="bars">
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.000"></i> <span class="value">0</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.119"></i> <span class="value">19</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.144"></i> <span class="value">23</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">160</span></li>
+</ul>
+</figure>
+      <figure data-chart="lines">
+<figcaption><h4>Lines of code in those crates</h4></figcaption>
+<ul class="bars">
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.065"></i> <span class="value">48,597</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.118"></i> <span class="value">88,045</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.168"></i> <span class="value">125,849</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">748,635</span></li>
+</ul>
+</figure>
+    </div>
+    <div class="cards two">
+      <figure data-chart="build">
+<figcaption><h4>Build it all from nothing</h4></figcaption>
+<ul class="bars">
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.130"></i> <span class="value">10.1 s</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.133"></i> <span class="value">10.3 s</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.258"></i> <span class="value">20.0 s</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">77.6 s</span></li>
+</ul>
+</figure>
+      <figure data-chart="size">
+<figcaption><h4>Size of the program</h4></figcaption>
+<ul class="bars">
+<li><span class="name">mlua</span> <i style="--of:0.068"></i> <span class="value">1.14 MB</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.192"></i> <span class="value">3.22 MB</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.354"></i> <span class="value">5.95 MB</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">16.8 MB</span></li>
+</ul>
+</figure>
+    </div>
+
     <h3>Overall speed</h3>
-    <p>JavaScript and LuaJIT, a second program that runs Lua, compile a script to machine code as it runs. The other five interpret it.</p>
+    <p>The first graph shows how long a whole process takes for an empty script, and the second the average for the 15 programs.</p>
+    <ul>
+      <li><b>All four start in less than 1&nbsp;ms.</b></li>
+      <li><b>mlua is the fastest.</b> The programs take 2.5 times as long in Lunite.</li>
+      <li><b>Monty and Rhai are slower than Lunite.</b> The programs take 1.9 and 4.3 times as long in them.</li>
+      <li><b>mlua can be faster still.</b> A project can build it with LuaJIT, which compiles Lua to machine code as it runs. The average is then 21.9 ms, and not 87.3 ms.</li>
+    </ul>
     <div class="cards two">
       <figure data-chart="start">
 <figcaption><h4>Start an empty script</h4></figcaption>
 <ul class="bars">
-<li><span class="name">Lua</span> <i style="--of:0.015"></i> <span class="value">0.60 ms</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.017"></i> <span class="value">0.66 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.026"></i> <span class="value">1.02 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.034"></i> <span class="value">1.32 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.215"></i> <span class="value">8.49 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.462"></i> <span class="value">18.2 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:1.000"></i> <span class="value">39.4 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.667"></i> <span class="value">0.60 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.778"></i> <span class="value">0.70 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.922"></i> <span class="value">0.83 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">0.90 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="all">
 <figcaption><h4>Average time of all 15 programs</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.089"></i> <span class="value">20.3 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.268"></i> <span class="value">61.1 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.378"></i> <span class="value">86.1 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.697"></i> <span class="value">159 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.855"></i> <span class="value">195 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.912"></i> <span class="value">208 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">228 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.093"></i> <span class="value">87.3 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.230"></i> <span class="value">215 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.447"></i> <span class="value">418 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">935 ms</span></li>
 </ul>
 </figure>
     </div>
 
     <h3>Numbers and calls</h3>
-    <p>These programs add, multiply, call functions, and read lists. Lunite takes 1.5 to 3 times as long as Lua. It is faster than Python in three of the six, and at most 27% slower in the others.</p>
+    <p>These programs add, multiply, call functions, and read lists. Lunite takes 1.5 to 2.7 times as long as mlua. Monty takes 2.3 to 6.8 times as long as Lunite, and Rhai 7.8 to 17 times.</p>
     <div class="cards three">
       <figure data-chart="loop">
 <figcaption><h4>Add 10,000,000 times</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.038"></i> <span class="value">10.4 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.090"></i> <span class="value">24.7 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.207"></i> <span class="value">56.6 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.303"></i> <span class="value">82.9 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.456"></i> <span class="value">125 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.839"></i> <span class="value">230 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">274 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.038"></i> <span class="value">54.7 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.058"></i> <span class="value">84.3 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.316"></i> <span class="value">461 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">1,457 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="fib">
 <figcaption><h4>Recursive fib(30)</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.016"></i> <span class="value">5.9 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.078"></i> <span class="value">28.7 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.115"></i> <span class="value">42.0 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.266"></i> <span class="value">97.2 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.292"></i> <span class="value">107 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.301"></i> <span class="value">110 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">366 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.039"></i> <span class="value">47.8 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.094"></i> <span class="value">115 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.217"></i> <span class="value">265 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">1,222 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="closures">
 <figcaption><h4>Call 3,000,000 closures</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.018"></i> <span class="value">3.8 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.116"></i> <span class="value">24.2 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.308"></i> <span class="value">64.0 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.721"></i> <span class="value">150 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.731"></i> <span class="value">152 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.918"></i> <span class="value">191 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">208 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.047"></i> <span class="value">68.2 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.129"></i> <span class="value">185 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.421"></i> <span class="value">605 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">1,437 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="sieve">
 <figcaption><h4>Primes below 2,000,000</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.036"></i> <span class="value">17.3 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.129"></i> <span class="value">62.4 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.173"></i> <span class="value">83.5 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.282"></i> <span class="value">136 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.425"></i> <span class="value">205 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.481"></i> <span class="value">232 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">482 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.043"></i> <span class="value">76.5 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.078"></i> <span class="value">138 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.443"></i> <span class="value">787 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">1,777 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="matrix">
 <figcaption><h4>Multiply two 120 × 120 matrices</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.033"></i> <span class="value">3.2 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.227"></i> <span class="value">22.0 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.353"></i> <span class="value">34.2 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.469"></i> <span class="value">45.5 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.888"></i> <span class="value">86.1 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.996"></i> <span class="value">96.6 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">97.0 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.031"></i> <span class="value">22.1 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.067"></i> <span class="value">47.2 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.433"></i> <span class="value">307 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">709 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="planets">
 <figcaption><h4>Move five planets 30,000 steps</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.018"></i> <span class="value">5.6 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.096"></i> <span class="value">29.9 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.245"></i> <span class="value">76.3 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.450"></i> <span class="value">140 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.508"></i> <span class="value">158 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.772"></i> <span class="value">240 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">311 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.042"></i> <span class="value">73.7 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.093"></i> <span class="value">164 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.634"></i> <span class="value">1,122 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">1,769 ms</span></li>
 </ul>
 </figure>
     </div>
 
     <h3>Objects and sorting</h3>
-    <p>Making objects takes 2.4 to 3.4 times as long as in Lua. Sorting takes about as long, because a built-in function does the work.</p>
+    <p>Lunite takes 4 times as long as mlua to make objects, but about as long to sort, because a built-in function does the work. Monty sorts faster than both.</p>
     <div class="cards three">
       <figure data-chart="objects">
 <figcaption><h4>Make 1,000,000 objects</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.003"></i> <span class="value">2.0 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.043"></i> <span class="value">30.3 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.254"></i> <span class="value">177 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.321"></i> <span class="value">224 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.339"></i> <span class="value">236 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.862"></i> <span class="value">601 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">697 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.130"></i> <span class="value">179 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.523"></i> <span class="value">718 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.922"></i> <span class="value">1,267 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">1,374 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="trees">
 <figcaption><h4>Build and walk 20 trees</h4></figcaption>
 <ul class="bars">
-<li><span class="name">JavaScript</span> <i style="--of:0.124"></i> <span class="value">33.1 ms</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.152"></i> <span class="value">40.7 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.337"></i> <span class="value">90.0 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.682"></i> <span class="value">182 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.704"></i> <span class="value">188 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.805"></i> <span class="value">215 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">267 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.083"></i> <span class="value">86.7 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.216"></i> <span class="value">225 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.715"></i> <span class="value">744 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">1,041 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="sort">
 <figcaption><h4>Sort 200,000 records</h4></figcaption>
 <ul class="bars">
-<li><span class="name">JavaScript</span> <i style="--of:0.235"></i> <span class="value">126 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.265"></i> <span class="value">142 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.312"></i> <span class="value">167 ms</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.433"></i> <span class="value">232 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.472"></i> <span class="value">253 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.507"></i> <span class="value">272 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">536 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.080"></i> <span class="value">200 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.102"></i> <span class="value">256 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.104"></i> <span class="value">260 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">2,508 ms</span></li>
 </ul>
 </figure>
     </div>
 
     <h3>Text, files, and errors</h3>
-    <p>Here Lunite takes 2 to 4 times as long as Lua. It compiles code in half the time that Python takes, and catches errors in half the time that JavaScript takes.</p>
+    <p>Lunite takes 2.3 to 4.2 times as long as mlua. Monty is faster than Lunite in four of these six programs. It writes the CSV rows, and catches the errors, in about half the time.</p>
     <div class="cards three">
       <figure data-chart="words">
 <figcaption><h4>Count 500,000 words</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.056"></i> <span class="value">12.3 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.261"></i> <span class="value">57.2 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.305"></i> <span class="value">66.9 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.448"></i> <span class="value">98.2 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.475"></i> <span class="value">104 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.918"></i> <span class="value">201 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">219 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.104"></i> <span class="value">79.0 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.299"></i> <span class="value">228 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.311"></i> <span class="value">237 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">763 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="rows">
 <figcaption><h4>Write 200,000 CSV rows</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.132"></i> <span class="value">61.8 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.203"></i> <span class="value">95.1 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.241"></i> <span class="value">113 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.309"></i> <span class="value">145 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.335"></i> <span class="value">157 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.582"></i> <span class="value">273 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">469 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.191"></i> <span class="value">152 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.303"></i> <span class="value">241 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.582"></i> <span class="value">463 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">795 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="logs">
 <figcaption><h4>Match 150,000 log lines</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.217"></i> <span class="value">85.6 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.243"></i> <span class="value">95.8 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.425"></i> <span class="value">168 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.453"></i> <span class="value">179 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.514"></i> <span class="value">203 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.808"></i> <span class="value">319 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">395 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.249"></i> <span class="value">176 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.531"></i> <span class="value">375 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.574"></i> <span class="value">405 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">706 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="files">
 <figcaption><h4>Write and read 400,000 lines</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.119"></i> <span class="value">45.6 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.285"></i> <span class="value">109 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.292"></i> <span class="value">112 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.321"></i> <span class="value">123 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:0.399"></i> <span class="value">153 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.922"></i> <span class="value">353 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">383 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.139"></i> <span class="value">109 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.498"></i> <span class="value">392 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.649"></i> <span class="value">511 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">787 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="errors">
 <figcaption><h4>Catch 200,000 errors</h4></figcaption>
 <ul class="bars">
-<li><span class="name">Python</span> <i style="--of:0.178"></i> <span class="value">90.9 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.199"></i> <span class="value">102 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.338"></i> <span class="value">173 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.383"></i> <span class="value">196 ms</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.451"></i> <span class="value">231 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.516"></i> <span class="value">264 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:1.000"></i> <span class="value">512 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.333"></i> <span class="value">108 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.469"></i> <span class="value">152 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.889"></i> <span class="value">288 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">324 ms</span></li>
 </ul>
 </figure>
       <figure data-chart="compile">
 <figcaption><h4>Compile 30,000 functions</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.082"></i> <span class="value">42.7 ms</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.110"></i> <span class="value">57.2 ms</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.183"></i> <span class="value">95.3 ms</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.469"></i> <span class="value">244 ms</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.481"></i> <span class="value">250 ms</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.558"></i> <span class="value">290 ms</span></li>
-<li><span class="name">Python</span> <i style="--of:1.000"></i> <span class="value">520 ms</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.235"></i> <span class="value">59.6 ms</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.835"></i> <span class="value">212 ms</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.984"></i> <span class="value">250 ms</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">254 ms</span></li>
 </ul>
 </figure>
     </div>
 
     <h3>Memory</h3>
-    <p>Lunite takes about twice as much memory as Lua, and less than Perl, Python, Ruby, and JavaScript. That holds for an empty script, and for the most that each program takes.</p>
+    <p>The programs take 1.6 times as much memory in Lunite as in mlua, and an empty script takes 1.4 times as much. In Rhai and Monty, both take more than in Lunite.</p>
     <div class="cards two">
       <figure data-chart="rest">
 <figcaption><h4>Memory of an empty script</h4></figcaption>
 <ul class="bars">
-<li><span class="name">Lua</span> <i style="--of:0.052"></i> <span class="value">2.15 MB</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.060"></i> <span class="value">2.50 MB</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.114"></i> <span class="value">4.74 MB</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.127"></i> <span class="value">5.27 MB</span></li>
-<li><span class="name">Python</span> <i style="--of:0.240"></i> <span class="value">10.0 MB</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.582"></i> <span class="value">24.2 MB</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:1.000"></i> <span class="value">41.6 MB</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.390"></i> <span class="value">3.01 MB</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.554"></i> <span class="value">4.28 MB</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.745"></i> <span class="value">5.75 MB</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">7.72 MB</span></li>
 </ul>
 </figure>
       <figure data-chart="work">
 <figcaption><h4>Average peak memory of all 15 programs</h4></figcaption>
 <ul class="bars">
-<li><span class="name">Lua</span> <i style="--of:0.071"></i> <span class="value">4.99 MB</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.076"></i> <span class="value">5.32 MB</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.142"></i> <span class="value">9.94 MB</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.182"></i> <span class="value">12.7 MB</span></li>
-<li><span class="name">Python</span> <i style="--of:0.241"></i> <span class="value">16.8 MB</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.454"></i> <span class="value">31.7 MB</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:1.000"></i> <span class="value">69.8 MB</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.331"></i> <span class="value">5.90 MB</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.530"></i> <span class="value">9.43 MB</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.674"></i> <span class="value">12.0 MB</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">17.8 MB</span></li>
 </ul>
 </figure>
     </div>
 
     <h3>Embedding</h3>
-    <p>A program that embeds a language makes a state, the world that a script runs in, and then calls the script. These graphs show what a state and a call cost. Ruby and JavaScript have no bar, and the notes at the end say why.</p>
+    <p>A program that embeds a language makes a state, the world that a script runs in, and then calls the script. These graphs show what a state and a call cost.</p>
+    <ul>
+      <li><b>A state of Lunite takes 47.9 KB.</b> That is more than in Monty and mlua, but far less than in Rhai, where many scripts can share one.</li>
+      <li><b>Calls are slow.</b> A call of a script’s function takes 329 ns, against 53.7 ns in mlua. Only Monty takes longer.</li>
+    </ul>
     <div class="cards two">
       <figure data-chart="state">
 <figcaption><h4>Make a state and free it</h4></figcaption>
 <ul class="bars">
-<li><span class="name">Lua</span> <i style="--of:0.003"></i> <span class="value">24.3 µs</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.005"></i> <span class="value">44.8 µs</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.006"></i> <span class="value">53.1 µs</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.019"></i> <span class="value">160 µs</span></li>
-<li><span class="name">Python</span> <i style="--of:1.000"></i> <span class="value">8,488 µs</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.002"></i> <span class="value">0.43 µs</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.201"></i> <span class="value">46.0 µs</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.231"></i> <span class="value">52.9 µs</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">229 µs</span></li>
 </ul>
 </figure>
       <figure data-chart="memory">
 <figcaption><h4>Memory of each state</h4></figcaption>
 <ul class="bars">
-<li><span class="name">Lua</span> <i style="--of:0.010"></i> <span class="value">23.5 KB</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.020"></i> <span class="value">47.8 KB</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.020"></i> <span class="value">49.6 KB</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.110"></i> <span class="value">267 KB</span></li>
-<li><span class="name">Python</span> <i style="--of:1.000"></i> <span class="value">2,433 KB</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.052"></i> <span class="value">11.8 KB</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.118"></i> <span class="value">26.8 KB</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.210"></i> <span class="value">47.9 KB</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">228 KB</span></li>
 </ul>
 </figure>
       <figure data-chart="call">
 <figcaption><h4>The program calls a script’s function</h4></figcaption>
 <ul class="bars">
-<li><span class="name">LuaJIT</span> <i style="--of:0.067"></i> <span class="value">23.7 ns</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.107"></i> <span class="value">37.8 ns</span></li>
-<li><span class="name">Python</span> <i style="--of:0.147"></i> <span class="value">51.9 ns</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.316"></i> <span class="value">112 ns</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">354 ns</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.024"></i> <span class="value">53.7 ns</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.119"></i> <span class="value">263 ns</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.149"></i> <span class="value">329 ns</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">2,204 ns</span></li>
 </ul>
 </figure>
       <figure data-chart="callback">
 <figcaption><h4>A script calls the program’s function</h4></figcaption>
 <ul class="bars">
-<li><span class="name">Python</span> <i style="--of:0.064"></i> <span class="value">15.7 ns</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.078"></i> <span class="value">19.3 ns</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.133"></i> <span class="value">32.6 ns</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.159"></i> <span class="value">39.0 ns</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">246 ns</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.026"></i> <span class="value">33.4 ns</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.133"></i> <span class="value">169 ns</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.189"></i> <span class="value">241 ns</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">1,273 ns</span></li>
 </ul>
 </figure>
     </div>
@@ -834,37 +850,31 @@ impl App {
     <h3 id="accuracy">Accuracy of AI agents</h3>
     <p>Seven AI models did the same eight coding tasks in each language. Hidden checks tested every answer, and after a wrong one, the model saw what failed and tried again. In these two graphs, a longer bar is better.</p>
     <ul>
-      <li><b>Lunite comes last on the first try.</b> The models were right in 73% of the runs, against 76% in Lua, 89% in Python, and 94% in JavaScript.</li>
-      <li><b>More tries narrow the gap.</b> Within five, the models finished 93% in Lunite, and 97% to 100% in the others.</li>
-      <li><b>It depends on the model.</b> Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were right at once in 69 of 72 runs, against 71 of 72 in Python. The other three were right in 21 of 56, against 41 of 56.</li>
-      <li><b>Lunite was new to the models.</b> They read one page about it before each task. They already knew the other languages.</li>
+      <li><b>Lunite comes last on the first try.</b> The models were right in 73% of the runs, against 76% in mlua, 82% in Rhai, and 91% in Monty.</li>
+      <li><b>More tries narrow the gap.</b> Within five, the models finished 93% in Lunite, 95% in Rhai, 97% in mlua, and 99% in Monty.</li>
+      <li><b>It depends on the model.</b> Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were right at once in 69 of 72 runs in Lunite, 58 in mlua, 65 in Rhai, and all 72 in Monty. The other three were right in 21 of 56 in Lunite, and in 37 to 42 in the others.</li>
+      <li><b>Lunite was new to the models.</b> They read one page about it before each task, and one about Rhai. Monty runs Python, which they know, so they read only how it differs. For mlua, they wrote plain Lua.</li>
       <li><b>The striped bar</b> is a denser syntax, which will replace today’s before the first release.</li>
     </ul>
     <div class="cards two">
       <figure data-chart="first">
 <figcaption><h4>Agent tasks right on the first try</h4></figcaption>
 <ul class="bars">
-<li><span class="name">JavaScript</span> <i style="--of:1.000"></i> <span class="value">94%</span></li>
-<li><span class="name">Python</span> <i style="--of:0.947"></i> <span class="value">89%</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.926"></i> <span class="value">87%</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.904"></i> <span class="value">85%</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.883"></i> <span class="value">83%</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.809"></i> <span class="value">76%</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.777"></i> <span class="value">73%</span></li>
-<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.745"></i> <span class="value">70%</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">91%</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.901"></i> <span class="value">82%</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.835"></i> <span class="value">76%</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.802"></i> <span class="value">73%</span></li>
+<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.769"></i> <span class="value">70%</span></li>
 </ul>
 </figure>
       <figure data-chart="five">
 <figcaption><h4>Agent tasks right within five tries</h4></figcaption>
 <ul class="bars">
-<li><span class="name">Python</span> <i style="--of:1.000"></i> <span class="value">100%</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.990"></i> <span class="value">99%</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.990"></i> <span class="value">99%</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.990"></i> <span class="value">99%</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.970"></i> <span class="value">97%</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.970"></i> <span class="value">97%</span></li>
-<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.960"></i> <span class="value">96%</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.930"></i> <span class="value">93%</span></li>
+<li><span class="name">Monty</span> <i style="--of:1.000"></i> <span class="value">99%</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.980"></i> <span class="value">97%</span></li>
+<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.970"></i> <span class="value">96%</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.960"></i> <span class="value">95%</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.939"></i> <span class="value">93%</span></li>
 </ul>
 </figure>
     </div>
@@ -872,46 +882,38 @@ impl App {
     <h3 id="agents">Cost for AI agents</h3>
     <p>An AI model reads and writes tokens, which are short pieces of text, and each one costs money.</p>
     <ul>
-      <li><b>In the 15 programs,</b> which mostly compute, Lunite’s code is as short as Python’s.</li>
-      <li><b>In eight agent tasks,</b> which ask for a program, a change, or a fix, Python’s larger library saves code.</li>
-      <li><b>Every model did those tasks for less in Python than in Lunite.</b> The graph shows the median of the seven models.</li>
+      <li><b>In the 15 programs,</b> which mostly compute, code is about as long in all four.</li>
+      <li><b>In eight agent tasks,</b> which ask for a program, a change, or a fix, Python’s larger library saves code in Monty.</li>
+      <li><b>Every model did those tasks for less in Monty than in Lunite.</b> In Rhai, they cost about as much. The graph shows the median of the seven models.</li>
     </ul>
     <div class="cards three">
       <figure data-chart="tokens">
 <figcaption><h4>Tokens in the code of all 15 programs</h4></figcaption>
 <ul class="bars">
-<li class="ours"><span class="name">Lunite</span> <i style="--of:0.789"></i> <span class="value">2,042</span></li>
-<li><span class="name">Python</span> <i style="--of:0.792"></i> <span class="value">2,050</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.827"></i> <span class="value">2,140</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.900"></i> <span class="value">2,328</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.918"></i> <span class="value">2,374</span></li>
-<li><span class="name">Perl</span> <i style="--of:1.000"></i> <span class="value">2,587</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.954"></i> <span class="value">2,042</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.956"></i> <span class="value">2,045</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.999"></i> <span class="value">2,137</span></li>
+<li><span class="name">mlua</span> <i style="--of:1.000"></i> <span class="value">2,140</span></li>
 </ul>
 </figure>
       <figure data-chart="solutions">
 <figcaption><h4>Tokens in the code of eight agent tasks</h4></figcaption>
 <ul class="bars">
 <li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.625"></i> <span class="value">2,901</span></li>
-<li><span class="name">Python</span> <i style="--of:0.679"></i> <span class="value">3,152</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.680"></i> <span class="value">3,157</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.775"></i> <span class="value">3,594</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.689"></i> <span class="value">3,197</span></li>
 <li class="ours"><span class="name">Lunite</span> <i style="--of:0.926"></i> <span class="value">4,295</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.990"></i> <span class="value">4,595</span></li>
-<li><span class="name">Lua</span> <i style="--of:1.000"></i> <span class="value">4,638</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:1.000"></i> <span class="value">4,640</span></li>
+<li><span class="name">Rhai</span> <i style="--of:0.973"></i> <span class="value">4,513</span></li>
+<li><span class="name">mlua</span> <i style="--of:1.000"></i> <span class="value">4,638</span></li>
 </ul>
 </figure>
       <figure data-chart="price">
-<figcaption><h4>Price of eight agent tasks against Python’s</h4></figcaption>
+<figcaption><h4>Price of eight agent tasks against Lunite’s</h4></figcaption>
 <ul class="bars">
-<li><span class="name">Python</span> <i style="--of:0.485"></i> <span class="value">1.00×</span></li>
-<li><span class="name">Ruby</span> <i style="--of:0.515"></i> <span class="value">1.06×</span></li>
-<li><span class="name">JavaScript</span> <i style="--of:0.558"></i> <span class="value">1.15×</span></li>
-<li><span class="name">Perl</span> <i style="--of:0.709"></i> <span class="value">1.46×</span></li>
-<li><span class="name">LuaJIT</span> <i style="--of:0.786"></i> <span class="value">1.62×</span></li>
-<li><span class="name">Lua</span> <i style="--of:0.840"></i> <span class="value">1.73×</span></li>
-<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.859"></i> <span class="value">1.77×</span></li>
-<li class="ours"><span class="name">Lunite</span> <i style="--of:1.000"></i> <span class="value">2.06×</span></li>
+<li><span class="name">Monty</span> <i style="--of:0.538"></i> <span class="value">0.57×</span></li>
+<li><span class="name">mlua</span> <i style="--of:0.821"></i> <span class="value">0.87×</span></li>
+<li class="ours"><span class="name">Lunite</span> <i style="--of:0.943"></i> <span class="value">1.00×</span></li>
+<li class="planned"><span class="name">Lunite, planned</span> <i style="--of:0.981"></i> <span class="value">1.04×</span></li>
+<li><span class="name">Rhai</span> <i style="--of:1.000"></i> <span class="value">1.06×</span></li>
 </ul>
 </figure>
     </div>
@@ -919,51 +921,61 @@ impl App {
     <details>
       <summary>Every number, and how it was measured</summary>
       <ul>
-        <li><b>Times</b> are those of a whole process, its start included. Each is the median of 15 runs, or of 31 for an empty script. All seven languages print the same answers.</li>
+        <li><b>The programs</b> are the same 15 in each language, and print the same answers. A small Rust program runs each one. Cargo built it as a release with its usual settings, and with the language’s default features. The scripts ran without limits.</li>
+        <li><b>Times</b> are those of a whole process, its start included. Each is the median of 15 runs, or of 31 for an empty script.</li>
         <li><b>Averages</b> are geometric means, which give each program the same weight.</li>
         <li><b>The laptop</b> has an Intel Core i7-11800H, and ran Linux in January 2027. The languages took turns, and a run that other programs disturbed was done again.</li>
-        <li><b>Lunite</b> is commit 863e496 with the change after it, <a href="https://github.com/jabbott-iii/Lunite/blob/main/docs/roadmap.md">task M6.7 of the roadmap</a>, which made the interpreter about three times as fast.</li>
-        <li><b>Machine code:</b> LuaJIT and Node.js, which runs the JavaScript, compile just in time (JIT). Lunite will too, after its first release. Ruby ran without its optional JIT, and Lunite with <code>lunite run</code>, which sets no limits.</li>
-        <li><b>Embedding:</b> a Rust program held Lunite, and C programs held the others. A state’s memory is what one more adds to the process, and in Python a state is a subinterpreter. Ruby allows one state for each process, and the laptop lacks the files to embed its version of Node.js.</li>
-        <li><b>Tokens</b> are counted with OpenAI’s <code>o200k_base</code> vocabulary. LuaJIT runs Lua’s programs, so it has no count of its own for them.</li>
-        <li><b>AI models:</b> Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, GPT-6 Luna, Gemini 4 Hydrogen, Kimi K3.1 Pro, and MAI Code 2 did each task two or three times in each language, on December 27 and 29, 2026. That makes 128 runs for each language. Accuracy is the mean of the seven models, and the price is their median, failed tries included.</li>
-        <li><b>How sure the accuracy is:</b> with eight other tasks, Lunite’s 73% could be anywhere from 65% to 81%. On the first try, any two neighbors in the graph are too close to call, Lunite and Lua among them.</li>
+        <li><b>Versions:</b> Lunite is commit 8ddcb51, and the others were the newest releases on January 1, 2027. mlua ran Lua 5.5.1.</li>
+        <li><b>Crates</b> are those that a build for Linux takes in, without the small program itself. A crate is from another project when its code is in another account on GitHub.</li>
+        <li><b>Lines of code</b> are those of Rust and C in the files that the build reads, without comments, empty lines, and tests.</li>
+        <li><b>Build times</b> are the median of three builds on all 16 threads of the laptop, with everything downloaded before.</li>
+        <li><b>Rhai’s other engine,</b> <code>grain</code>, compiles a script to bytecode, and a project has to turn it on. It took 0.6 to 1.6 times as long as the usual one for 14 of the programs, and 34 times as long to compile 30,000 functions.</li>
+        <li><b>Embedding:</b> a state’s memory is what one more adds to the process. In Rhai, a state is an engine with a scope, which holds a script’s variables.</li>
+        <li><b>What two of them lack:</b> Rhai gives a script no files, no text patterns, and no way to compile a function, and Monty asks its host for each file. The small Rust program gave files to both, and compiled the functions for Rhai. Rhai’s scripts take each line apart without patterns.</li>
+        <li><b>Tokens</b> are counted with OpenAI’s <code>o200k_base</code> vocabulary.</li>
+        <li><b>AI models:</b> Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, GPT-6 Luna, Gemini 4 Hydrogen, Kimi K3.1 Pro, and MAI Code 2 did each task two or three times in each language, which makes 128 runs for each. They did Lunite and Lua 5.5 on December 27, 2026, and Monty and Rhai on January 1, 2027. mlua runs the same Lua, and each of the 371 programs that they wrote in it passed or failed in mlua as it had before. Accuracy is the mean of the seven models, and the price is their median, failed tries included.</li>
+        <li><b>How sure the accuracy is:</b> with eight other tasks, Lunite’s 73% could be anywhere from 65% to 81%. Lunite and mlua are too close to call on the first try, and so are Lunite and Rhai within five. The page on Rhai left out two words that it reserves. Without the mistakes that followed, Rhai would reach at most 86% on the first try.</li>
         <li><b>To run it yourself,</b> take the <a href="https://github.com/jabbott-iii/Lunite/tree/main/benches">programs, and the script that times them</a>, and the <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">agent tasks, with every answer</a>.</li>
       </ul>
       <div class="scroll" role="region" aria-label="Every number" tabindex="0"><table id="numbers">
-<thead><tr><th scope="col">Figure</th><th scope="col">Lunite</th><th scope="col">Lua</th><th scope="col">Python</th><th scope="col">Ruby</th><th scope="col">Perl</th><th scope="col">LuaJIT</th><th scope="col">JavaScript</th></tr></thead>
+<thead><tr><th scope="col">Figure</th><th scope="col">Lunite</th><th scope="col">Monty</th><th scope="col">Rhai</th><th scope="col">mlua</th></tr></thead>
 <tbody>
-<tr data-row="version"><th scope="row">Version</th><td>863e496 + M6.7</td><td>5.5.1</td><td>3.12.3</td><td>3.2.3</td><td>5.38.2</td><td>2.1.1795119671</td><td>Node.js 26.13.1</td></tr>
-<tr data-row="start"><th scope="row">Start an empty script, ms</th><td>1.02</td><td>0.60</td><td>8.49</td><td>39.4</td><td>1.32</td><td>0.66</td><td>18.2</td></tr>
-<tr data-row="all"><th scope="row">Average time of all 15 programs, ms</th><td>208</td><td>86.1</td><td>159</td><td>195</td><td>228</td><td>20.3</td><td>61.1</td></tr>
-<tr data-row="rest"><th scope="row">Memory of an empty script, MB</th><td>4.74</td><td>2.15</td><td>10.0</td><td>24.2</td><td>5.27</td><td>2.50</td><td>41.6</td></tr>
-<tr data-row="work"><th scope="row">Average peak memory of all 15 programs, MB</th><td>9.94</td><td>4.99</td><td>16.8</td><td>31.7</td><td>12.7</td><td>5.32</td><td>69.8</td></tr>
-<tr data-row="loop"><th scope="row">Add 10,000,000 times, ms</th><td>82.9</td><td>56.6</td><td>230</td><td>125</td><td>274</td><td>10.4</td><td>24.7</td></tr>
-<tr data-row="fib"><th scope="row">Recursive fib(30), ms</th><td>110</td><td>42.0</td><td>97.2</td><td>107</td><td>366</td><td>5.9</td><td>28.7</td></tr>
-<tr data-row="closures"><th scope="row">Call 3,000,000 closures, ms</th><td>191</td><td>64.0</td><td>150</td><td>152</td><td>208</td><td>3.8</td><td>24.2</td></tr>
-<tr data-row="sieve"><th scope="row">Primes below 2,000,000, ms</th><td>136</td><td>62.4</td><td>205</td><td>232</td><td>482</td><td>17.3</td><td>83.5</td></tr>
-<tr data-row="matrix"><th scope="row">Multiply two 120 × 120 matrices, ms</th><td>45.5</td><td>22.0</td><td>86.1</td><td>96.6</td><td>97.0</td><td>3.2</td><td>34.2</td></tr>
-<tr data-row="planets"><th scope="row">Move five planets 30,000 steps, ms</th><td>158</td><td>76.3</td><td>140</td><td>240</td><td>311</td><td>5.6</td><td>29.9</td></tr>
-<tr data-row="objects"><th scope="row">Make 1,000,000 objects, ms</th><td>601</td><td>177</td><td>236</td><td>224</td><td>697</td><td>2.0</td><td>30.3</td></tr>
-<tr data-row="trees"><th scope="row">Build and walk 20 trees, ms</th><td>215</td><td>90.0</td><td>182</td><td>188</td><td>267</td><td>40.7</td><td>33.1</td></tr>
-<tr data-row="sort"><th scope="row">Sort 200,000 records, ms</th><td>272</td><td>253</td><td>167</td><td>142</td><td>536</td><td>232</td><td>126</td></tr>
-<tr data-row="words"><th scope="row">Count 500,000 words, ms</th><td>219</td><td>98.2</td><td>104</td><td>201</td><td>57.2</td><td>12.3</td><td>66.9</td></tr>
-<tr data-row="rows"><th scope="row">Write 200,000 CSV rows, ms</th><td>469</td><td>157</td><td>113</td><td>273</td><td>145</td><td>61.8</td><td>95.1</td></tr>
-<tr data-row="logs"><th scope="row">Match 150,000 log lines, ms</th><td>395</td><td>168</td><td>203</td><td>319</td><td>179</td><td>85.6</td><td>95.8</td></tr>
-<tr data-row="files"><th scope="row">Write and read 400,000 lines, ms</th><td>383</td><td>109</td><td>153</td><td>353</td><td>123</td><td>45.6</td><td>112</td></tr>
-<tr data-row="errors"><th scope="row">Catch 200,000 errors, ms</th><td>264</td><td>102</td><td>90.9</td><td>196</td><td>173</td><td>231</td><td>512</td></tr>
-<tr data-row="compile"><th scope="row">Compile 30,000 functions, ms</th><td>250</td><td>57.2</td><td>520</td><td>290</td><td>244</td><td>42.7</td><td>95.3</td></tr>
-<tr data-row="state"><th scope="row">Make a state and free it, µs</th><td>53.1</td><td>24.3</td><td>8,488</td><td>—</td><td>160</td><td>44.8</td><td>—</td></tr>
-<tr data-row="memory"><th scope="row">Memory of each state, KB</th><td>47.8</td><td>23.5</td><td>2,433</td><td>—</td><td>267</td><td>49.6</td><td>—</td></tr>
-<tr data-row="call"><th scope="row">The program calls a script’s function, ns</th><td>354</td><td>37.8</td><td>51.9</td><td>—</td><td>112</td><td>23.7</td><td>—</td></tr>
-<tr data-row="callback"><th scope="row">A script calls the program’s function, ns</th><td>246</td><td>19.3</td><td>15.7</td><td>—</td><td>39.0</td><td>32.6</td><td>—</td></tr>
-<tr data-row="tokens"><th scope="row">Tokens in the code of all 15 programs</th><td>2,042</td><td>2,140</td><td>2,050</td><td>2,328</td><td>2,587</td><td>—</td><td>2,374</td></tr>
+<tr data-row="version"><th scope="row">Version</th><td>8ddcb51</td><td>1.7.0</td><td>1.28.1</td><td>0.12.3</td></tr>
+<tr data-row="crates"><th scope="row">Crates in the build</th><td>9</td><td>165</td><td>25</td><td>23</td></tr>
+<tr data-row="others"><th scope="row">Crates from other projects</th><td>0</td><td>160</td><td>23</td><td>19</td></tr>
+<tr data-row="lines"><th scope="row">Lines of code in those crates</th><td>48,597</td><td>748,635</td><td>125,849</td><td>88,045</td></tr>
+<tr data-row="build"><th scope="row">Build it all from nothing, s</th><td>10.1</td><td>77.6</td><td>20.0</td><td>10.3</td></tr>
+<tr data-row="size"><th scope="row">Size of the program, MB</th><td>3.22</td><td>16.8</td><td>5.95</td><td>1.14</td></tr>
+<tr data-row="start"><th scope="row">Start an empty script, ms</th><td>0.70</td><td>0.83</td><td>0.90</td><td>0.60</td></tr>
+<tr data-row="all"><th scope="row">Average time of all 15 programs, ms</th><td>215</td><td>418</td><td>935</td><td>87.3</td></tr>
+<tr data-row="rest"><th scope="row">Memory of an empty script, MB</th><td>4.28</td><td>7.72</td><td>5.75</td><td>3.01</td></tr>
+<tr data-row="work"><th scope="row">Average peak memory of all 15 programs, MB</th><td>9.43</td><td>17.8</td><td>12.0</td><td>5.90</td></tr>
+<tr data-row="loop"><th scope="row">Add 10,000,000 times, ms</th><td>84.3</td><td>461</td><td>1,457</td><td>54.7</td></tr>
+<tr data-row="fib"><th scope="row">Recursive fib(30), ms</th><td>115</td><td>265</td><td>1,222</td><td>47.8</td></tr>
+<tr data-row="closures"><th scope="row">Call 3,000,000 closures, ms</th><td>185</td><td>605</td><td>1,437</td><td>68.2</td></tr>
+<tr data-row="sieve"><th scope="row">Primes below 2,000,000, ms</th><td>138</td><td>787</td><td>1,777</td><td>76.5</td></tr>
+<tr data-row="matrix"><th scope="row">Multiply two 120 × 120 matrices, ms</th><td>47.2</td><td>307</td><td>709</td><td>22.1</td></tr>
+<tr data-row="planets"><th scope="row">Move five planets 30,000 steps, ms</th><td>164</td><td>1,122</td><td>1,769</td><td>73.7</td></tr>
+<tr data-row="objects"><th scope="row">Make 1,000,000 objects, ms</th><td>718</td><td>1,267</td><td>1,374</td><td>179</td></tr>
+<tr data-row="trees"><th scope="row">Build and walk 20 trees, ms</th><td>225</td><td>744</td><td>1,041</td><td>86.7</td></tr>
+<tr data-row="sort"><th scope="row">Sort 200,000 records, ms</th><td>260</td><td>200</td><td>2,508</td><td>256</td></tr>
+<tr data-row="words"><th scope="row">Count 500,000 words, ms</th><td>228</td><td>237</td><td>763</td><td>79.0</td></tr>
+<tr data-row="rows"><th scope="row">Write 200,000 CSV rows, ms</th><td>463</td><td>241</td><td>795</td><td>152</td></tr>
+<tr data-row="logs"><th scope="row">Match 150,000 log lines, ms</th><td>405</td><td>375</td><td>706</td><td>176</td></tr>
+<tr data-row="files"><th scope="row">Write and read 400,000 lines, ms</th><td>392</td><td>787</td><td>511</td><td>109</td></tr>
+<tr data-row="errors"><th scope="row">Catch 200,000 errors, ms</th><td>288</td><td>152</td><td>324</td><td>108</td></tr>
+<tr data-row="compile"><th scope="row">Compile 30,000 functions, ms</th><td>250</td><td>212</td><td>254</td><td>59.6</td></tr>
+<tr data-row="state"><th scope="row">Make a state and free it, µs</th><td>52.9</td><td>0.43</td><td>229</td><td>46.0</td></tr>
+<tr data-row="memory"><th scope="row">Memory of each state, KB</th><td>47.9</td><td>11.8</td><td>228</td><td>26.8</td></tr>
+<tr data-row="call"><th scope="row">The program calls a script’s function, ns</th><td>329</td><td>2,204</td><td>263</td><td>53.7</td></tr>
+<tr data-row="callback"><th scope="row">A script calls the program’s function, ns</th><td>241</td><td>1,273</td><td>169</td><td>33.4</td></tr>
+<tr data-row="tokens"><th scope="row">Tokens in the code of all 15 programs</th><td>2,042</td><td>2,045</td><td>2,137</td><td>2,140</td></tr>
 </tbody>
 <tbody id="agents">
-<tr data-row="first" data-best="most" data-planned="70"><th scope="row">Agent tasks right on the first try, %</th><td>73</td><td>76</td><td>89</td><td>87</td><td>83</td><td>85</td><td>94</td></tr>
-<tr data-row="five" data-best="most" data-planned="96"><th scope="row">Agent tasks right within five tries, %</th><td>93</td><td>97</td><td>100</td><td>99</td><td>99</td><td>97</td><td>99</td></tr>
-<tr data-row="solutions" data-planned="2,901"><th scope="row">Tokens in the code of eight agent tasks</th><td>4,295</td><td>4,638</td><td>3,152</td><td>3,157</td><td>4,595</td><td>4,640</td><td>3,594</td></tr>
-<tr data-row="price" data-planned="1.77"><th scope="row">Price of eight agent tasks against Python’s, ×</th><td>2.06</td><td>1.73</td><td>1.00</td><td>1.06</td><td>1.46</td><td>1.62</td><td>1.15</td></tr>
+<tr data-row="first" data-best="most" data-planned="70"><th scope="row">Agent tasks right on the first try, %</th><td>73</td><td>91</td><td>82</td><td>76</td></tr>
+<tr data-row="five" data-best="most" data-planned="96"><th scope="row">Agent tasks right within five tries, %</th><td>93</td><td>99</td><td>95</td><td>97</td></tr>
+<tr data-row="solutions" data-planned="2,901"><th scope="row">Tokens in the code of eight agent tasks</th><td>4,295</td><td>3,197</td><td>4,513</td><td>4,638</td></tr>
+<tr data-row="price" data-planned="1.04"><th scope="row">Price of eight agent tasks against Lunite’s, ×</th><td>1.00</td><td>0.57</td><td>1.06</td><td>0.87</td></tr>
 </tbody>
 </table></div>
     </details>
@@ -977,7 +989,7 @@ impl App {
       <div><dt>To try it out</dt><dd><b>Yes.</b> Run scripts, type at a prompt, or embed it in an experiment.</dd></div>
       <div><dt>For code you want to keep</dt><dd><b>Not yet.</b> The syntax will change before the first release, and scripts in today’s syntax will then stop running.</dd></div>
       <div><dt>For scripts you don’t trust</dt><dd><b>Not yet.</b> The limits stop a runaway script, but the security review is still to come.</dd></div>
-      <div><dt>Where speed matters</dt><dd><b>Not yet.</b> Programs take about 2.4 times as long as in Lua, and 1.3 times as long as in Python.</dd></div>
+      <div><dt>Where speed matters</dt><dd><b>Not yet.</b> Programs take about 2.5 times as long as in mlua, which runs Lua.</dd></div>
     </dl>
     <div class="lists">
       <div>

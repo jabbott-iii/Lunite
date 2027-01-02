@@ -364,9 +364,11 @@ crate map marks for crates.io when a tag `v<version>` is pushed, and
 the project (ADR-0080), so crates.io holds older code than this repository. `site/` holds the
 website, `lunite-lang.org`, which `.github/workflows/pages.yml` publishes on each push to `main`
 that changes it: a test runs its examples, the web apps in `crates/lunite/examples/web/` among them,
-`benches/compare.py` measures Lunite and six other languages for its benchmarks, `cargo xtask site`
-draws its graphs and writes its FAQ and primer pages and its text for AI models, and
-`cargo xtask apps` builds the WebAssembly module in which those apps run (ADR-0108).
+`benches/compare.py` measures Lunite against Monty, Rhai, and mlua for its benchmarks, each in a
+Rust program of `benches/hosts/`, whose packages are outside the workspace and hold the only
+third-party code that the repository uses (ADR-0113), `cargo xtask site` draws its graphs and writes
+its FAQ and primer pages and its text for AI models, and `cargo xtask apps` builds the WebAssembly
+module in which those apps run (ADR-0108).
 `skills/lunite/` holds an Agent Skill, instructions that coding agents
 install to write Lunite in other projects, with a page that lists the library and one on embedding,
 and `.claude-plugin/marketplace.json` lets Claude Code install it; the tests run its examples and
@@ -377,9 +379,10 @@ holds a translator from the denser syntax and its variants to today's, with the 
 script, a package outside the workspace whose tests CI doesn't run (M6.2). `experiments/tasks/`
 holds the test on AI models: eight tasks with hidden checks, every answer of seven models, and
 tables of how often each was right and what it cost. M6.3 ran it in both syntaxes, in Python, and
-in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs also
-show it in LuaJIT, JavaScript, Ruby, and Perl. The next task is M6.9, which specializes instructions
-in place, if the owner still wants it: M6.7 reached the target for both tasks without it.
+in Lua 5.5, and ADR-0106 settles the denser syntax from those results. The website's graphs show it
+in today's syntax, in the dense one, and in Monty, Rhai, and mlua, which runs Lua 5.5. The next task
+is M6.9, which specializes instructions in place, if the owner still wants it: M6.7 reached the
+target for both tasks without it.
 
 ## Read before working
 
@@ -418,7 +421,7 @@ in place, if the owner still wants it: M6.7 reached the target for both tasks wi
 | `crates/cli` | [`docs/specs/cli.md`](docs/specs/cli.md) |
 | `crates/testkit`, `fuzz/`, `xtask/` | [`docs/04-quality.md`](docs/04-quality.md#the-projects-own-test-tools) |
 | Lunite scripts and their Lua 5.5 twins in `tests/` and `benches/` | [`docs/04-quality.md`](docs/04-quality.md#conformance-scripts) |
-| The website, in `site/`, its web apps, in `crates/lunite/examples/web/`, `cargo xtask site`, `cargo xtask apps`, `benches/compare.py`, and `benches/embed/` | [`docs/04-quality.md`](docs/04-quality.md#the-website), and ADR-0108 in [`docs/decisions.md`](docs/decisions.md) |
+| The website, in `site/`, its web apps, in `crates/lunite/examples/web/`, `cargo xtask site`, `cargo xtask apps`, `benches/compare.py`, and `benches/hosts/` | [`docs/04-quality.md`](docs/04-quality.md#the-website), and ADR-0108 and ADR-0113 in [`docs/decisions.md`](docs/decisions.md) |
 | The skill for people who write Lunite, in `skills/lunite/`, and `.claude-plugin/` | [`docs/04-quality.md`](docs/04-quality.md#the-agent-skill), and ADR-0105 in [`docs/decisions.md`](docs/decisions.md) |
 | Documents, prose, commits | `.claude/rules/roadmap-and-docs.md`, `.claude/rules/writing.md`, and `.claude/rules/commits.md` |
 

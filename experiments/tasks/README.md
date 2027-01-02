@@ -4,48 +4,76 @@ This folder holds a test of how well AI models write Lunite and other languages,
 costs. Seven models did eight tasks. Hidden checks tested each answer, and a model got at most five
 tries. The test answers two questions:
 
-- [How often are the models right](#how-often-the-models-were-right) in Lunite, and in the six other
-  languages that [the website](https://lunite-lang.org/#accuracy) compares it with? They did the
-  tasks on December 27 and 29, 2026.
+- [How often are the models right](#how-often-the-models-were-right) in Lunite, and in the three
+  languages that [the website](https://lunite-lang.org/#accuracy) compares it with: Monty, Rhai, and
+  Lua 5.5, which mlua runs? They did the tasks in Monty and Rhai on January 1, 2027, and in Lunite,
+  Lua, and five other languages on December 27 and 29, 2026.
 - [Do they finish a task for less](#what-the-dense-syntax-costs) in the dense syntax of
   [`dense.md`](../../docs/specs/dense.md), which will replace today's, than in Python? This is the
   [roadmap](../../docs/roadmap.md)'s M6.3, from December 27, 2026.
 
 ## How often the models were right
 
-On the first try, the models were right in 73% of the runs in Lunite's syntax of today, and in 76%
-to 94% in the six other languages. Within five tries, they finished 93% in Lunite, and 97% to 100%
-in the others.
+On the first try, the models were right in 73% of the runs in Lunite's syntax of today, 91% in
+Monty, 82% in Rhai, and 76% in Lua 5.5, which mlua runs. Within five tries, they finished 93% in
+Lunite, 99% in Monty, 95% in Rhai, and 97% in Lua 5.5.
 
-| Language | On the first try | Range | Within five tries | Range | Price of a session |
-| :- | -: | -: | -: | -: | -: |
-| Python | 89% | 85–94% | 100% | 100–100% | 1.00 |
-| JavaScript | 94% | 87–100% | 99% | 98–100% | 1.15 |
-| Ruby | 87% | 80–94% | 99% | 98–100% | 1.06 |
-| Perl | 83% | 77–87% | 99% | 98–100% | 1.46 |
-| Lua 5.5 | 76% | 58–90% | 97% | 94–99% | 1.73 |
-| LuaJIT | 85% | 68–98% | 97% | 94–99% | 1.62 |
-| Today's syntax | 73% | 65–81% | 93% | 90–97% | 2.06 |
-| Dense | 70% | 55–81% | 96% | 92–99% | 1.77 |
+| Language | On the first try | Range | Within five tries | Range | Price of a session | Price against today's Lunite |
+| :- | -: | -: | -: | -: | -: | -: |
+| Python | 89% | 85–94% | 100% | 100–100% | 1.00 | 0.49 |
+| JavaScript | 94% | 87–100% | 99% | 98–100% | 1.15 | 0.56 |
+| Ruby | 87% | 80–94% | 99% | 98–100% | 1.06 | 0.62 |
+| Perl | 83% | 77–87% | 99% | 98–100% | 1.46 | 0.79 |
+| Lua 5.5 | 76% | 58–90% | 97% | 94–99% | 1.73 | 0.87 |
+| LuaJIT | 85% | 68–98% | 97% | 94–99% | 1.62 | 0.88 |
+| Monty | 91% | 84–97% | 99% | 96–100% | 1.16 | 0.57 |
+| Rhai | 82% | 72–91% | 95% | 92–99% | 2.06 | 1.06 |
+| Today's syntax | 73% | 65–81% | 93% | 90–97% | 2.06 | 1.00 |
+| Dense | 70% | 55–81% | 96% | 92–99% | 1.77 | 1.04 |
 
 A share is the mean of the seven models, so each of them counts as much as another. Every language
 has 128 runs. The range shows how much a share depends on which tasks these are, as [the
-count](#the-count) explains. The price is that of a session of all eight tasks against the same
-session in Python, for the median model. [`results/tables.md`](results/tables.md) gives the results
-of each model and of each task.
+count](#the-count) explains. Both prices are those of a session of all eight tasks, for the median
+model: against the same session in Python, and against the same session in Lunite's syntax of today.
+Each is a median of its own, so one doesn't follow from the other.
+[`results/tables.md`](results/tables.md) gives the results of each model and of each task.
 
-- **Lunite was new to the models.** They read one page about it before each task. The other
-  languages they know from their training, so they got one line that names the language.
+- **mlua shares the row of Lua 5.5.** It embeds the same Lua 5.5.1 from PUC-Rio. All 371 programs
+  that the models wrote in Lua 5.5 also ran through mlua 0.12.3, and each one passed or failed as it
+  had before.
+- **What the models read first differs.** Lunite was new to them, so they read one page about it
+  before each task. They read a page of about the same length on Rhai, so that both small languages
+  had the same chance. Monty runs Python, so a few paragraphs say only what it lacks or does in
+  another way. The other languages they know from their training, so they got one line that names
+  the language.
+- **Monty and Rhai came out ahead of Lunite.** On the first try, Monty was 18 points ahead of
+  today's syntax, with a range of 13 to 23, and Rhai was 9 points ahead, with a range of 1 to 17.
+  Within five tries, Monty was 5 points ahead, with a range of 2 to 9, and Lua 5.5 was 4, with a
+  range of 1 to 7. Two differences could be chance: Lua's lead of 2 points on the first try, and
+  Rhai's of 2 points within five.
 - **It depends on the model.** Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen
-  were right on the first try in 69 of 72 runs in today's syntax, 71 of 72 in Python, and 58 of 72
-  in Lua 5.5. For GPT-6 Luna, Kimi K3.1 Pro, and MAI Code 2, it was 21 of 56, 41 of 56, and 38 of
-  56. The models were split this way after the test, so the split only describes these runs.
-- **More tries help.** Six models finished every task in today's syntax within five tries, and Luna
-  13 of its 24 runs.
-- **Habits stop many first answers.** In today's syntax, 38 first answers were wrong: 12 didn't
-  start, 14 stopped with an error in a check, and 12 gave a wrong result. Luna wrote 22 of the 38.
-  It most often wrote Lua's `~=` and `..`, and called `append` on a table, though only a list has
-  it.
+  were right on the first try in 69 of 72 runs in today's syntax, 72 of 72 in Monty, 65 of 72 in
+  Rhai, and 58 of 72 in Lua 5.5. For GPT-6 Luna, Kimi K3.1 Pro, and MAI Code 2, it was 21 of 56, 42
+  of 56, 37 of 56, and 38 of 56. In Python, the two groups were right in 71 of 72 and in 41 of 56.
+  The models were split this way after the test, so the split only describes these runs.
+- **More tries help.** Six models finished every task within five tries in today's syntax, in Monty,
+  and in Rhai. Luna finished 13 of its 24 runs in today's syntax, 22 in Monty, and 16 in Rhai.
+- **Rhai cost about as much as Lunite, and Monty less.** Against the same session in today's syntax,
+  one in Rhai cost the seven models 0.84 to 1.37 times as much, one in Monty 0.44 to 0.88 times, and
+  one in Lua 5.5 0.70 to 1.32 times.
+- **Habits stop many first answers in Lunite.** In today's syntax, 38 first answers were wrong: 12
+  didn't start, 14 stopped with an error in a check, and 12 gave a wrong result. Luna wrote 22 of
+  the 38. It most often wrote Lua's `~=` and `..`, and called `append` on a table, though only a
+  list has it.
+- **What Monty lacks stopped few answers.** In Monty, 14 first answers were wrong, 11 of them
+  Luna's. Four stopped at something that Monty lacks: a start position for a pattern's `match`, or
+  `__import__`. But 13 of the 14 are wrong in CPython as well.
+- **Rhai's own rules stopped more.** In Rhai, 26 first answers were wrong, 14 of them Luna's.
+  Reading those programs showed the causes. Five used `eval` or `until` as a name, which Rhai
+  reserves. Five relied on something that Rhai lacks, such as `let mut`, `catch (_)`, or an argument
+  that a call can leave out. Four used the result of `trim`, which changes a text in place and
+  returns nothing. Three missed that `split()` makes one empty word of an empty text, and one
+  changed a copy of an array. The other eight mistakes have nothing to do with Rhai.
 - **Lunite shares one trap with Lua 5.5, and avoids another.** In both, a loop can't assign to its
   own variable. That stopped 9 first answers in Lua 5.5, and 4 in Lunite. In Lua and LuaJIT,
   `out[#out + 1] = f()` works out the place before it calls `f`, so it writes over the first value
@@ -191,6 +219,8 @@ publishes. The models' own answers are longer, and `results/tables.md` gives the
 | JavaScript | JavaScript for Node.js 26 with its built-in modules | One line | 3,594 |
 | Ruby | Ruby 3.2 with its standard library | One line | 3,157 |
 | Perl | Perl 5.38 with its core modules | One line, which also asks for references | 4,595 |
+| Monty | Python 3.12, with what Monty 1.7 has of it | [A few paragraphs](reference/monty.md) | 3,197 |
+| Rhai | Rhai 1.28 with its standard library | [`reference/rhai.md`](reference/rhai.md) | 4,513 |
 | Today's syntax | Lua's statements with Python's operators, and today's library | [`reference/today.md`](reference/today.md) | 4,295 |
 | Dense | The syntax of `dense.md`, and its library | [`experiments/reference.md`](../reference.md) | 2,901 |
 | Compact | The same, with no optional spaces and no indentation | [`reference/compact.md`](reference/compact.md) | 2,570 |
@@ -201,14 +231,27 @@ publishes. The models' own answers are longer, and `results/tables.md` gives the
   part that the subset lacks.
 - PUC-Rio's Lua 5.5.1 ran those in Lua 5.5, and LuaJIT 2.1.1795119671, Node.js 26.13.1, Ruby 3.2.3,
   and Perl 5.38.2 ran those in their languages.
+- Monty 1.7.0 and Rhai 1.28.1 ran theirs, each in the Rust program of
+  [`benches/hosts/`](../../benches/hosts/) that embeds it, with its usual settings.
 - A release build of `lunite` ran the others, once [`experiments/dense/`](../dense/README.md) had
   translated those in a dense form to today's syntax. It was from commit `c382f2c` on December 27,
   and from `c499bc9` two days later.
 - The last column holds the sum over the eight tasks, in tokens of `o200k_base`. In the same
-  vocabulary, the pages of the last five forms are about equally long: 1,444 to 1,600 tokens.
+  vocabulary, the pages of Rhai and of the last five forms are about equally long: 1,444 to 1,600
+  tokens. Monty's paragraphs take 359.
 - Two tasks differ a little between the forms. `table` is a library in Lua, in LuaJIT, and in
   today's Lunite, so the function has the name `make_table` there. A list in Lua can't hold `nil`,
   so `store` asks for `false` in both kinds of Lua.
+- Monty shares Python's programs, but for the solutions of `interpreter` and `table` and both
+  programs of `store`. Its `interpreter` does without the module `operator`. Its `table` avoids a
+  regular expression that can match nothing, because Monty then misses the match after it. Its
+  `store` marks a removed value with an instance of a class, because Monty can't make a plain
+  `object`.
+- Rhai has no classes, no regular expressions, and no function that joins strings. So its `Stock()`
+  is a function that returns an object map, whose methods use `this`, and its programs hold a `join`
+  of their own. An argument that can be left out is a second function with the same name.
+- Rhai lets at most 64 calls be in progress at once. So its solution for `interpreter` reads the
+  whole source into trees before it runs them, and the others run it line by line.
 - Each text calls a thing by the language's own word, such as a dictionary in Python, a hash in Ruby
   and Perl, and an object in JavaScript.
 - Perl has no truth values of its own, and a number and its text are the same there. So a check of a
@@ -246,9 +289,9 @@ publishes. The models' own answers are longer, and `results/tables.md` gives the
    gave, or the error with the line of its program. It then answers again, at most five times in
    all.
 
-Haiku and Luna did each task three times in each form, and the others twice. That was on December 29
-for LuaJIT, JavaScript, Ruby, and Perl, and on December 27 for the other eight forms. Four things
-differ from that:
+Haiku and Luna did each task three times in each form, and the others twice. That was on January 1,
+2027 for Monty and Rhai, on December 29, 2026 for LuaJIT, JavaScript, Ruby, and Perl, and on
+December 27 for the other eight forms. Four things differ from that:
 
 - **Whole sessions.** On December 27, the Claude and GPT models also did all eight tasks in one
   conversation, in every form of that day but the three variants. The page was in its first message
@@ -259,21 +302,22 @@ differ from that:
 - **The same runs, two days later.** On December 29, each model did each task once more in Python,
   and all but Kimi did in Lua 5.5 and in today's syntax. Those runs show that the results of the two
   days can be compared: the models were right about as often, within what chance explains, and each
-  tool added as many tokens as before. No other table counts them.
+  tool added as many tokens as before. No other table counts them. On January 1, no model did an
+  older form again.
 
 The models had no tools, so that nothing but the language differs between two runs. Gemini is the
 exception, because its maker allows scripts to use its tool only as it is. It worked as an agent: it
 wrote the program to a file, and ran the check itself, at most five times. A check of the program
 that it was given, before any change, isn't counted as a try.
 
-At the end, every saved program ran through the checks again, and each one passed or failed as it
-had before. A few errors read otherwise now. The first four of programs in Lua name a line without
-quoting it, and one in Perl says only that there are too many errors. One first answer, Kimi's for
-`interpreter` in Perl, held no program, and counts as wrong.
+At the end of each day, every saved program ran through the checks again. On January 1, those were
+3,364 programs. Each one passed or failed as it had before, but for 10 that failed in the dense
+forms and now pass. Since December 27, the translator also takes `max`, `min`, and `sum` as
+functions, which ADR-0106 made them. This page and its tables count those 10 as the test did.
 
-Since then, the translator also takes `max`, `min`, and `sum` as functions, which ADR-0106 made them.
-With it, 10 of the programs that failed in the dense forms pass. This page and its tables count them
-as the test did.
+A few errors read otherwise now. The first four of programs in Lua name a line without quoting it,
+and one in Perl says only that there are too many errors. One first answer, Kimi's for `interpreter`
+in Perl, held no program, and counts as wrong.
 
 ### The count
 
@@ -281,6 +325,8 @@ as the test did.
   cache in each later request of the conversation. What the cache did in a run is left out, because
   that depends on luck. So is what Anthropic and OpenAI charge for filling it.
 - **Hidden reasoning counts as written,** as the makers charge it.
+- **An answer counts as one request.** GPT-6.2 Sol made two for its first answer in two runs in Rhai
+  and in one in Perl. That makes its price 2% too low in Rhai, and 3% in Perl.
 - **A session reads the page once.** The price of one is that of its eight tasks, less what reading
   the page seven more times would have cost beyond the price of a cache.
 - **A range** comes from 2,000 sessions of eight tasks, drawn at random from the eight with repeats.
@@ -303,16 +349,18 @@ as the test did.
   dense syntax and of each variant lies above Python's price.
 - **How often the models were right is as uncertain.** On the first try, today's syntax is between
   11 points behind Lua 5.5 and 9 ahead of it, so the two are too close to call. Against each of the
-  other five languages, the whole range lies behind. The order of those five is as uncertain: each
-  is too close to call against the next one.
+  other seven languages, the whole range lies behind. The order of the languages is as uncertain:
+  each is too close to call against the next one.
+- **A page leaves something out.** Rhai's page lists 10 names that Rhai reserves, but neither `eval`
+  nor `until`, which stopped 5 of the 128 first answers in Rhai. Without those 5 mistakes, Rhai
+  would be right in up to 86% of the first answers, in place of 82%. The page also doesn't say what
+  `split()` makes of an empty text.
 
 ## Run it again
 
 The check needs Linux, Python 3.12, Node.js, Ruby, Perl, PUC-Rio's Lua 5.5, and LuaJIT.
 
-1. Build both programs, and check the solutions in this folder. Set `LUNITE_PUC_LUA` to the path of
-   Lua 5.5 if `lua` on your `PATH` is another version, and `LUNITE_LUAJIT` to that of LuaJIT if
-   `luajit` isn't there. The last command prints `every solution and every example passes`.
+1. Build `lunite` and the translator of the dense forms.
 
    ```bash
    cargo build --release -p lunite-cli --locked
@@ -322,17 +370,38 @@ The check needs Linux, Python 3.12, Node.js, Ruby, Perl, PUC-Rio's Lua 5.5, and 
    cargo build --release --manifest-path experiments/dense/Cargo.toml --locked
    ```
 
+2. Build the programs that run a script in Monty and in Rhai. Both commands download third-party
+   crates from crates.io, which Lunite itself never uses. ADR-0113 in the
+   [decision log](../../docs/decisions.md) allows them to measure these languages.
+
+   ```bash
+   cargo build --release --locked --manifest-path benches/hosts/monty/Cargo.toml \
+     --target-dir target/hosts/monty
+   ```
+
+   ```bash
+   cargo build --release --locked --manifest-path benches/hosts/rhai/Cargo.toml \
+     --target-dir target/hosts/rhai
+   ```
+
+   `tasks.py` looks for them in `target/hosts/`. If you build them elsewhere, set `LUNITE_HOSTS` to
+   the folder that holds `monty/release/host` and `rhai/release/host`.
+
+3. Check the solutions in this folder. Set `LUNITE_PUC_LUA` to the path of Lua 5.5 if `lua` on your
+   `PATH` is another version, and `LUNITE_LUAJIT` to that of LuaJIT if `luajit` isn't there. The
+   command prints `every solution and every example passes`.
+
    ```bash
    python3 experiments/tasks/tasks.py verify
    ```
 
-2. Write a prompt, and give it to a model.
+4. Write a prompt, and give it to a model.
 
    ```bash
    python3 experiments/tasks/tasks.py prompt log_report dense > target/prompt.txt
    ```
 
-3. Save the answer in a file, and check it. A failure prints the next message for the model.
+5. Save the answer in a file, and check it. A failure prints the next message for the model.
 
    ```bash
    python3 experiments/tasks/tasks.py check log_report dense target/answer.txt
@@ -358,7 +427,7 @@ python3 experiments/tasks/report.py > experiments/tasks/results/tables.md
 | `reference/` | The page of each form but the dense one |
 | `tasks.py` | Writes the prompts, and checks the answers |
 | `subset.py` | Finds what the Python subset lacks in a program |
-| `results/<model>.jsonl` | Every run, one on each line: its price in dollars, every program, why it failed, and the tokens of each request, as new, from a cache, written, and hidden |
+| `results/<model>.jsonl` | Every run, one on each line: every program, why it failed, and the tokens of each request, as new, from a cache, written, and hidden. Those of December 27 also hold their price in dollars |
 | `results/models.json` | The names, prices, and added tokens of the models |
 | `results/tables.md` | What `report.py` prints: every table |
 | `report.py` | Counts the tokens, prices, and mistakes of the runs |

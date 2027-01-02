@@ -667,29 +667,34 @@ The domain and the Pages source, "GitHub Actions", are in the repository's setti
   the `lunite` command that the page shows, and compares all of its output. To run an app's server,
   run `cargo run --release -p lunite --example web -- crates/lunite/examples/web/todo.lit`, and open
   `http://127.0.0.1:8080`.
-- **Benchmarks:** every benchmark on the front page has a bar graph that compares Lunite with other
-  scripting languages. A measurement of Lunite alone doesn't go there: measure the other languages
-  too, or leave it out. A table on the page holds every number, and `cargo xtask site` draws a graph
-  from each row, in the `<figure>` whose `data-chart` names it. The best language comes first. That
-  is the one with the least, or in a row with `data-best="most"`, the one with the most. The graphs
-  are HTML, so a reader without JavaScript sees them too.
+- **Benchmarks:** every benchmark on the front page has a bar graph that compares Lunite with Monty,
+  Rhai, and mlua, the scripting languages for Rust programs that the owner chose (ADR-0113). A
+  measurement of Lunite alone doesn't go there: measure the other three too, or leave it out. A
+  table on the page holds every number, and `cargo xtask site` draws a graph from each row, in the
+  `<figure>` whose `data-chart` names it. The best language comes first. That is the one with the
+  least, or in a row with `data-best="most"`, the one with the most. The graphs are HTML, so a
+  reader without JavaScript sees them too.
 - **What `compare.py` measures:** `benches/compare.py` writes the table's rows, but for those on AI
-  models. A run that other programs on the machine disturbed doesn't count, and is done again. The
-  script needs the other languages on the machine, so no check runs it. After a run, run
-  `cargo xtask site`, and compare each text that quotes the numbers with them: on the front page, in
-  `README.md`, in `site/faq/index.md`, and in `site/llms.txt`. The script measures:
+  models. It runs each language in a Rust program of its own, in `benches/hosts/`, which it builds
+  first. Three of those need crates from crates.io, so no check builds them or runs the script. A
+  run that other programs on the machine disturbed doesn't count, and is done again. After a run,
+  run `cargo xtask site`, and compare each text that quotes the numbers with them: on the front
+  page, in `README.md`, in `site/faq/index.md`, and in `site/llms.txt`. The script measures:
+  - what each language adds to a Rust project: the crates in the build of its program, those of
+    other projects among them, the lines of code in them, the time of a build from nothing, and the
+    size of the program;
   - the time and the memory of 15 of the programs of `benches/lua/`, those that `benches/` has in
-    the other languages too, and of an empty script, in Lunite and in six other languages. It stops
-    when two languages give different answers;
-  - what a host pays for a state and for a call. `cargo bench -p lunite --bench embed` measures
-    Lunite in a Rust program, and the C programs in `benches/embed/` measure Lua, LuaJIT, Python,
-    and Perl;
-  - the tokens in the code of the 15 programs.
+    each language, and of an empty script. It stops when two languages give different answers;
+  - what a program pays for a state and for a call;
+  - the tokens in the code of the 15 programs;
+  - the 15 programs on LuaJIT, which mlua can embed too, and on Rhai's optional bytecode engine. The
+    page's text gives these times, and no graph shows them.
 - **AI models:** the table's last four rows, in `<tbody id="agents">`, hold results of
   [the test on AI models](../experiments/tasks/README.md): how often the models were right in each
   language, on the first try and within five, the tokens in the tasks' solutions, and the price.
-  `data-planned` in a row holds the number of the syntax that M7 builds, whose bar is striped.
-  These rows are written by hand, and `xtask/tests/site.rs` compares their graphs with that page.
+  mlua runs Lua 5.5, so that language's results stand for it. `data-planned` in a row holds the
+  number of the syntax that M7 builds, whose bar is striped. These rows are written by hand, and
+  `xtask/tests/site.rs` compares their graphs with that page.
 - **Layout:** each part of a section is as wide as the section, an example's window and its code
   included. Every text has a contrast of at least 4.5 to 1 with what is behind it, and no page is
   wider than the screen. `xtask/webtest/reader.js` checks this in a browser, on the front page, the
@@ -804,9 +809,10 @@ twins in `reference/` folders.
 ## Continuous integration
 
 CodeQL scans the workflows and the Rust code on every push and pull request to `main`, and once a
-week (`.github/workflows/codeql.yml`). Dependabot proposes each new Rust release for
-`rust-toolchain.toml`, and each new release of an action that the workflows use, as a pull request
-(`.github/dependabot.yml`).
+week (`.github/workflows/codeql.yml`). It skips `benches/hosts/`, because it would load the
+third-party crates there and run their build scripts (ADR-0113). Dependabot proposes each new Rust
+release for `rust-toolchain.toml`, and each new release of an action that the workflows use, as a
+pull request (`.github/dependabot.yml`).
 
 The CI workflow, `.github/workflows/ci.yml` (M0.6), runs on the same pushes and pull requests. Each
 automated check above is a job of its own on `ubuntu-latest`, so a pull request shows which check

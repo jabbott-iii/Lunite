@@ -46,7 +46,10 @@ workspace. [`README.md`](README.md) says what works today,
    each script in `benches/lua/` takes, as [`04-quality.md`](docs/04-quality.md#xtask) describes.
 
 There is nothing else to install. Lunite uses no third-party code, including test, lint, and
-format tools, as [`dependencies.md`](.claude/rules/dependencies.md) describes.
+format tools, as [`dependencies.md`](.claude/rules/dependencies.md) describes. The website's
+benchmarks are the one exception. They compare Lunite with three languages from crates.io, in
+packages that none of these commands builds, as
+[`04-quality.md`](docs/04-quality.md#the-website) describes.
 
 ## Make a change
 

@@ -48,7 +48,7 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 ## ADR-0002 — Use no third-party code
 
 - **Status:** Accepted; ADR-0081 covers the crates a project's scripts depend on, which this rule
-  doesn't
+  doesn't, and ADR-0113 makes one exception, to measure other languages for the website
 - **Date:** 2026-11-24
 - **Context:** Lunite runs scripts its hosts didn't write, so every line of code in it is part
   of its attack surface. A dependency brings in code that its owners can change in any release,
@@ -7134,3 +7134,66 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
     than PUC-Rio Lua 5.5.1 does, and a script that passes a long name itself would still meet the
     fault.
 - **Revisit when:** prototypes share something else whose size a script decides.
+
+## ADR-0113 — Measure Lunite against Monty, Rhai, and mlua, in packages outside the workspace
+
+- **Status:** Accepted
+- **Date:** 2027-01-01
+- **Context:**
+  - The website compared Lunite with PUC-Rio Lua, LuaJIT, Python, Ruby, Perl, and JavaScript, each
+    run by its own command. But someone who picks a scripting language for a Rust program looks for
+    a crate. The owner named three that target the same niche as Lunite: Monty, an interpreter for a
+    part of Python, made to run code that AI models write; Rhai, a language of its own; and mlua,
+    which embeds Lua. The owner also asked to compare the dependencies that each one adds to a
+    project.
+  - All three come from crates.io. ADR-0002 (no third-party code) rules them out, and there is no
+    way around them: what the benchmarks measure is that code itself.
+
+    | Crate | License | Owners on crates.io | Crates in an x86-64 Linux build, itself included |
+    | :- | :- | :- | -: |
+    | `monty` 1.7.0 | MIT AND Python-2.0.1 | `samuelcolvin` | 165 |
+    | `rhai` 1.28.1 | MIT OR Apache-2.0 | `sophiajt`, `luciusmagn`, `schungx` | 25 |
+    | `mlua` 0.12.3 | MIT | `khvzak` | 23 |
+
+- **Decision** (on 2027-01-01 the owner chose the four languages, the exception, and the test on AI
+  models, as the agent recommended):
+  - **The website compares four languages:** Lunite, Monty, Rhai, and mlua. The other six leave its
+    graphs, and so do the texts that quote their numbers. `cargo xtask bench` still measures Lunite
+    against PUC-Rio Lua.
+  - **These three crates are an exception to ADR-0002,** at the versions above, with the crates they
+    bring in, and only to be measured. Each has a small Rust program in a package of its own, in
+    `benches/hosts/`. The packages stay outside the workspace, name exact versions, and keep their
+    `Cargo.lock` in Git. Nothing that Lunite ships, tests, or checks builds them, and CodeQL skips
+    their folder.
+  - **Every language runs in such a program, Lunite too,** built as Cargo builds a release by
+    default, with the crate's default features. mlua has no default language, so its program embeds
+    Lua 5.5, compiled from the source that mlua brings. Two of them have another engine that a
+    project can choose: LuaJIT in mlua, and in Rhai `grain`, which compiles a script to bytecode.
+    The page's text gives the times of both.
+  - **What a language adds to a project is measured too,** from real builds: its crates, those of
+    other projects among them, the lines of code in them, the time of a build from nothing, and the
+    size of the program.
+  - **The test on AI models covers Rhai and Monty too,** through the same programs. mlua runs Lua
+    5.5, so the results of Lua 5.5 stand for it.
+- **Consequences:**
+  - Good: a reader sees the choice that they have, and can repeat every number with the same
+    versions.
+  - Good: the dependencies show what Lunite's own code is for. A build with Lunite takes in no crate
+    of another project.
+  - Bad: this repository names 212 third-party crates in its lock files. GitHub counts them among
+    its dependencies, and may report security problems in them. They change only by hand, so they
+    fall behind.
+  - Bad: whoever runs the comparison downloads and builds all of that code, and needs a C compiler
+    for mlua.
+  - Bad: the page no longer says how Lunite compares with the languages that most readers know.
+- **Alternatives considered:**
+  - **Keep the other six languages in the graphs.** Ten bars in each of more than 30 graphs hide the
+    choice that a reader has.
+  - **Keep the three programs out of the repository.** Nobody could then repeat the numbers, or
+    check that the programs treat each language fairly.
+  - **Make them dev-dependencies of `lunite`.** Each `cargo test` would then build 212 crates, and
+    the check that Lunite's own build holds no third-party crate would fail.
+  - **Time each language's own command.** mlua has none, and a command says nothing about what a
+    Rust project pays for the language: the crates in its build, and the time of each call.
+- **Revisit when:** one of the three has a new major version, or Lunite has its first release, after
+  which the numbers should come from released versions of all four.

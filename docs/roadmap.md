@@ -4536,6 +4536,13 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     often they were right. On the first try, that was in 73% of the runs in today's syntax, the
     fewest of the seven languages, and in 70% in the dense one. Within five tries, they finished 93%
     and 96%, and 97% to 100% in the other languages. No decision and no task changes.
+  - Note: 2027-01-01, because the website compares Lunite with Monty, Rhai, and mlua now (ADR-0113),
+    the seven models did the eight tasks in Monty and in Rhai too, 128 runs in each. mlua runs Lua
+    5.5, so its results are those of that language. On the first try, the models were right in 91%
+    of the runs in Monty and 82% in Rhai, against 73% in today's syntax and 76% in Lua 5.5. Within
+    five tries, they finished 99% and 95%, against 93% and 97%. A session of the tasks cost 0.57
+    times as much in Monty as in today's syntax, and 1.06 times as much in Rhai. No decision and no
+    task changes.
   - Note (from M6.1): each prompt in the dense syntax holds `experiments/reference.md` whole. A
     variant needs a copy of it with its examples in that variant's form.
   - Note (from M6.2): run each answer as `experiments/dense/README.md` says, with a release build
@@ -4999,6 +5006,15 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
   - Note: 2027-01-01, a state with every library, made with `Options::trusted()`, took 74 µs to
     create and free, and one with the default libraries 50 µs. The proposed budget is 100 µs. The
     agent timed them in a program outside the repository.
+  - Note: 2027-01-01, the website compares Lunite with Monty, Rhai, and mlua now, three languages
+    that run scripts inside Rust programs as it does, and no longer with the six others, the owner's
+    choice (ADR-0113). `benches/compare.py` runs each one in a Rust program of `benches/hosts/`, on
+    the machine above. By geometric mean over the 15 older programs, Lunite took 2.5 times as long
+    as mlua, which runs Lua 5.5.1. Monty took 1.9 times as long as Lunite, and Rhai 4.3 times. A
+    call from the host to a script's function took 329 ns in Lunite, 54 ns in mlua, 263 ns in Rhai,
+    and 2,204 ns in Monty. A build with Lunite holds 9 crates, all its own. One with mlua holds 23,
+    one with Rhai 25, and one with Monty 165. `cargo xtask bench` still measures against PUC-Rio, as
+    M11.1's budgets do.
   - Depends: M3.21
   - Do:
     - Add benchmark scripts to `benches/lua/` for what its five programs don't measure, such as loop
@@ -5288,6 +5304,8 @@ On 2026-12-26 the owner approved a new order, in three parts:
     `crates/lunite/benches/embed.rs` hold a few lines of today's syntax too, and `benches/lua/` has
     15 programs to convert.
   - Note: 2026-12-29, `xtask/webtest/reader.js` holds a small app in today's syntax too.
+  - Note: 2027-01-01, `crates/lunite/benches/embed.rs` is gone. `benches/hosts/lunite/main.rs`,
+    which is outside the workspace, holds those lines now.
   - Note (from M5.8): `skills/lunite/` holds today's syntax too, in its examples and its tables of
     habits. `crates/cli/tests/skill.rs` runs them, so it fails until they are converted.
   - Note (from M6.1): ADR-0106 keeps the maps of [`specs/dense.md`](specs/dense.md#maps), so a
@@ -5434,6 +5452,9 @@ On 2026-12-26 the owner approved a new order, in three parts:
     languages, and what the tasks cost them. Put this task's results in those graphs and in each
     text that quotes them, as [The website](04-quality.md#the-website) says. The striped bars of the
     planned syntax then go, because it is Lunite's syntax by then.
+  - Note (from M6.3): 2027-01-01, those graphs compare four languages now: Lunite, Monty, Rhai, and
+    mlua, whose results are those of Lua 5.5. `tasks.py` runs Monty and Rhai in the programs of
+    `benches/hosts/`, which the test's page says how to build.
   - Depends: M7.6, M7.7, M7.8, M7.9
   - Decide first: which models run it, and the most it may cost.
   - Do:

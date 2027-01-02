@@ -64,11 +64,23 @@ such as 0.4.2, that means within 0.4.
 
 ## Approved exceptions
 
-None.
+One, for the website's benchmarks (ADR-0113: measure Lunite against Monty, Rhai, and mlua, in
+packages outside the workspace). Lunite itself has none.
+
+| Crate | Version | Used by | Why |
+| :- | :- | :- | :- |
+| `monty`, with `monty-types`, which holds its types | 1.7.0 | `benches/hosts/monty/` | Only Monty's own code can show what Monty costs |
+| `rhai` | 1.28.1 | `benches/hosts/rhai/` | The same, for Rhai |
+| `mlua` | 0.12.3 | `benches/hosts/mlua/` | The same, for mlua |
+
+Each of the three packages keeps its `Cargo.lock` in Git, which pins the crates that it brings in.
+`benches/compare.py` builds them, and so does a run of
+[the test on AI models](../experiments/tasks/README.md). Nothing else may use them.
 
 ## Check
 
-This command must list only Lunite's own crates:
+This command must list only Lunite's own crates. The packages above aren't in the workspace, so it
+doesn't list them:
 
 ```bash
 cargo tree --workspace --edges normal,build,dev --target all --prefix none

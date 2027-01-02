@@ -1,0 +1,29 @@
+# A Rust program that embeds Rhai, for the website's benchmarks.
+#
+# It stays outside the workspace, because it needs third-party code (ADR-0113: measure Lunite against
+# Monty, Rhai, and mlua in packages outside the workspace). No check, test, or release of Lunite
+# builds it. The empty `[workspace]` table tells Cargo that the root `Cargo.toml` doesn't hold it.
+[package]
+name = "host-rhai"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "host"
+path = "main.rs"
+
+[features]
+# Rhai's bytecode engine in place of the one that walks the syntax tree, for the one figure that the
+# website's text gives of it: `--features grain`. Rhai leaves it out by default.
+grain = ["rhai/grain"]
+
+[dependencies]
+rhai = "=1.28.1"
+
+[lints.rust]
+unsafe_code = "forbid"

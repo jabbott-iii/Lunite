@@ -1,0 +1,31 @@
+# A Rust program that embeds Lua 5.5 through mlua, for the website's benchmarks.
+#
+# It stays outside the workspace, because it needs third-party code (ADR-0113: measure Lunite against
+# Monty, Rhai, and mlua in packages outside the workspace). No check, test, or release of Lunite
+# builds it. The empty `[workspace]` table tells Cargo that the root `Cargo.toml` doesn't hold it.
+[package]
+name = "host-mlua"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[[bin]]
+name = "host"
+path = "main.rs"
+
+[features]
+default = ["lua55"]
+lua55 = ["mlua/lua55"]
+# LuaJIT in place of Lua 5.5, for the one figure that the website's text gives of it:
+# `--no-default-features --features luajit`.
+luajit = ["mlua/luajit"]
+
+[dependencies]
+mlua = { version = "=0.12.3", features = ["vendored"] }
+
+[lints.rust]
+unsafe_code = "forbid"

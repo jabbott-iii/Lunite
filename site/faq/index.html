@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lunite FAQ: Speed, Safety, Lua, Python, and Rust</title>
-<meta name="description" content="What Lunite is, how it differs from Lua and Python, how fast it runs, how to embed it in Rust, and whether it’s ready to use.">
+<meta name="description" content="What Lunite is, how it compares with Monty, Rhai, mlua, Lua, and Python, how fast it runs, how to embed it in Rust, and whether it’s ready.">
 <link rel="canonical" href="https://lunite-lang.org/faq/">
 <meta name="author" content="Joseph Abbott III">
 <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1">
@@ -13,7 +13,7 @@
 <meta property="og:site_name" content="Lunite">
 <meta property="og:locale" content="en_US">
 <meta property="og:title" content="Lunite FAQ: Speed, Safety, Lua, Python, and Rust">
-<meta property="og:description" content="What Lunite is, how it differs from Lua and Python, how fast it runs, how to embed it in Rust, and whether it’s ready to use.">
+<meta property="og:description" content="What Lunite is, how it compares with Monty, Rhai, mlua, Lua, and Python, how fast it runs, how to embed it in Rust, and whether it’s ready.">
 <meta property="og:url" content="https://lunite-lang.org/faq/">
 <meta property="og:image" content="https://lunite-lang.org/social-card.png">
 <meta property="og:image:width" content="1200">
@@ -23,7 +23,7 @@
 <script type="application/ld+json">
 {"@context": "https://schema.org", "@graph": [
  {"@type": "FAQPage", "@id": "https://lunite-lang.org/faq/#webpage", "url": "https://lunite-lang.org/faq/", "name": "Lunite FAQ: Speed, Safety, Lua, Python, and Rust",
-  "headline": "Lunite FAQ: Speed, Safety, Lua, Python, and Rust", "description": "What Lunite is, how it differs from Lua and Python, how fast it runs, how to embed it in Rust, and whether it’s ready to use.", "inLanguage": "en",
+  "headline": "Lunite FAQ: Speed, Safety, Lua, Python, and Rust", "description": "What Lunite is, how it compares with Monty, Rhai, mlua, Lua, and Python, how fast it runs, how to embed it in Rust, and whether it’s ready.", "inLanguage": "en",
   "image": "https://lunite-lang.org/social-card.png", "isPartOf": {"@id": "https://lunite-lang.org/#website"},
   "about": {"@id": "https://lunite-lang.org/#language"}, "author": {"@id": "https://jabbott.dev/#person"},
   "mainEntity": [
@@ -35,16 +35,20 @@
     "acceptedAnswer": {"@type": "Answer", "text": "Lunite grew out of Lua 5.5, and keeps its statements, tables, metatables, coroutines, and most of its libraries. But positions count from 0, a range stops before its end, and operators and truth work as in Python. Assigning to a name makes a local variable, not a global one. Lists, tuples, sets, and f-strings are built in. Most Lua scripts need changes to run, and the primer lists what differs."}},
    {"@type": "Question", "name": "How is Lunite different from Python?",
     "acceptedAnswer": {"@type": "Answer", "text": "Lunite is made to be embedded in another program. An embedded script starts with no files and no shell, and with limits on its memory and its work. Its operators, ranges, collections, and f-strings follow Python, but end closes each block, and indentation means nothing. There is no class, and no import: a script calls require instead. The primer shows each difference."}},
+   {"@type": "Question", "name": "How does Lunite compare with Monty, Rhai, and mlua?",
+    "acceptedAnswer": {"@type": "Answer", "text": "All four run scripts inside a Rust program. The benchmarks compare them, with a graph for each measurement. Lunite adds only its own code to a build, all of it safe Rust. With the same input and seed, a script does the same thing on every platform. It is still in development. Monty runs a part of Python, and is made for code that AI models write. It sets limits too, and models know its language. It is slower than Lunite, and by far the largest of the four. Rhai has a language of its own, close to JavaScript and Rust. It sets limits too, and reached version 1.0 in 2021. It is the slowest of the four. mlua runs Lua, from Lua's own source code in C. It is the fastest of the four, and can also run LuaJIT, which is faster still. Its build needs a C compiler."}},
+   {"@type": "Question", "name": "How many dependencies does Lunite add?",
+    "acceptedAnswer": {"@type": "Answer", "text": "None from other projects. A Rust build with Lunite takes in nine crates, all of them Lunite's own, and they use only Rust's standard library. On Linux, a build with Monty 1.7.0 takes in 165 crates, 160 of them from other projects. One with Rhai 1.28.1 takes in 25, of which 23 are from other projects, and one with mlua 0.12.3 takes in 23, of which 19 are. The graphs also compare the lines of code in those crates, the time to build them, and the size of the finished program."}},
    {"@type": "Question", "name": "How do I embed Lunite in a Rust program?",
     "acceptedAnswer": {"@type": "Answer", "text": "Add it with cargo add lunite --git https://github.com/jabbott-iii/Lunite. It needs Rust 1.100 or later. Make a state, the world that a script runs in, with Lua::new(Options::default()). Run a script with lua.load(source).exec(), or get its result with eval(). The front page shows a program that runs web apps written in Lunite. The crates on crates.io only reserve their names, so take Lunite from its repository."}},
    {"@type": "Question", "name": "Can Lunite run code that I don't trust?",
     "acceptedAnswer": {"@type": "Answer", "text": "Not yet. An embedded script gets no files and no shell until its host grants them, and it has limits on its memory, its instructions, and its source. But the security review is still to come."}},
    {"@type": "Question", "name": "How fast is Lunite?",
-    "acceptedAnswer": {"@type": "Answer", "text": "It starts quickly, and then runs more slowly than Lua. An empty script takes about 1 ms, against 8.5 ms in Python and 18.2 ms in Node.js. Over 15 small programs, Lunite takes about 2.4 times as long as Lua 5.5, and 1.3 times as long as Python 3.12. It is furthest behind Lua at compiling code, at reading and writing files line by line, and at making objects. It is closest where built-in functions do the work, such as sorting. These times come from a laptop with an Intel Core i7-11800H, in January 2027. The benchmarks compare Lunite with six other languages, in a graph for each measurement. A just-in-time (JIT) compiler is planned after the first release."}},
+    "acceptedAnswer": {"@type": "Answer", "text": "It is slower than Lua, and faster than Monty and Rhai. Over 15 small programs, each run inside a Rust program, Lunite takes about 2.5 times as long as mlua, which runs Lua 5.5. Monty takes about 1.9 times as long as Lunite, and Rhai 4.3 times. All four start an empty script in less than 1 ms. Lunite is furthest behind mlua at compiling code, at making objects, and at reading and writing files line by line. It is closest where built-in functions do the work, such as sorting. These times come from a laptop with an Intel Core i7-11800H, in January 2027. The benchmarks show each one in a graph. A just-in-time (JIT) compiler is planned after the first release."}},
    {"@type": "Question", "name": "Does Lunite code take fewer tokens than Python?",
-    "acceptedAnswer": {"@type": "Answer", "text": "Not yet. Code that mostly computes is as short as in Python: 15 small programs take 2,042 tokens in Lunite and 2,050 in Python, counted with OpenAI's o200k_base vocabulary. But eight tasks for agents take 4,295 tokens in Lunite and 3,152 in Python, whose library does more of the work. In the denser syntax and library that will replace today's before the first release, those tasks take 2,901. Shorter code didn't make the tasks cheaper. In December 2026, seven AI models did them in the denser syntax and in Python, and each one cost less in Python, which it knows. The project's owner chose to go on with the denser syntax all the same. The test will run again on the finished lunite command."}},
+    "acceptedAnswer": {"@type": "Answer", "text": "Not yet. Code that mostly computes is as short as in Python: 15 small programs take 2,042 tokens in Lunite and 2,045 in the Python that Monty runs, counted with OpenAI's o200k_base vocabulary. But eight tasks for agents take 4,295 tokens in Lunite and 3,197 in Monty, where Python's library does more of the work. In the denser syntax and library that will replace today's before the first release, those tasks take 2,901. Shorter code didn't make the tasks cheaper. In December 2026, seven AI models did them in the denser syntax and in Python, and each one cost less in Python, which it knows. The project's owner chose to go on with the denser syntax all the same. The test will run again on the finished lunite command."}},
    {"@type": "Question", "name": "How accurately do AI agents write Lunite?",
-    "acceptedAnswer": {"@type": "Answer", "text": "Less accurately than the languages they know. In December 2026, seven AI models did eight coding tasks in Lunite, which was new to them, and in six other languages. Before each task in Lunite, they read one page about it. Their first answer was right in 73% of the runs in Lunite, 76% in Lua 5.5, 89% in Python, and 94% in JavaScript. A model that saw what was wrong could try again, up to five answers in all. That finished 93% of the runs in Lunite, and 97% to 100% in the other languages. It depends on the model. Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were right at once in 69 of 72 runs in Lunite, against 71 of 72 in Python. The other three were right in 21 of 56, against 41 of 56. The graphs compare all seven languages."}},
+    "acceptedAnswer": {"@type": "Answer", "text": "Less accurately than Monty or Rhai. Seven AI models did eight coding tasks in Lunite, which was new to them, and in Monty, Rhai, and Lua 5.5, which mlua runs. Before each task in Lunite or Rhai, they read one page about the language. For Monty, they read how it differs from Python. Their first answer was right in 73% of the runs in Lunite, 76% in Lua 5.5, 82% in Rhai, and 91% in Monty. A model that saw what was wrong could try again, up to five answers in all. That finished 93% of the runs in Lunite, 95% in Rhai, 97% in Lua 5.5, and 99% in Monty. It depends on the model. Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were right at once in 69 of 72 runs in Lunite, 65 in Rhai, and all 72 in Monty. The other three were right in 21 of 56, against 37 and 42. The graphs compare all four languages. The models did the tasks in December 2026 and January 2027."}},
    {"@type": "Question", "name": "How does an AI agent learn Lunite?",
     "acceptedAnswer": {"@type": "Answer", "text": "From the lunite command, without a network. lunite primer prints the language on one page, and lunite explain P0026 says what the error with that code means and how to fix it. lunite test runs each script directly in a project's tests/ folder, and shows what a script printed only when it failed. With --format json, lunite run and lunite test report each error as JSON. On this site, llms.txt lists the documents, and llms-full.txt holds the text of every page. There is also a skill, a folder of instructions that a coding agent reads when it works on Lunite. In Claude Code, run /plugin marketplace add jabbott-iii/Lunite, then /plugin install lunite@lunite. For another agent that reads Agent Skills, copy the folder to where that agent looks for skills."}},
    {"@type": "Question", "name": "Does Lunite have a garbage collector?",
@@ -97,6 +101,8 @@
 <li><a href="#what-is-lunite-for">What is Lunite for?</a></li>
 <li><a href="#how-is-lunite-different-from-lua">How is Lunite different from Lua?</a></li>
 <li><a href="#how-is-lunite-different-from-python">How is Lunite different from Python?</a></li>
+<li><a href="#how-does-lunite-compare-with-monty-rhai-and-mlua">How does Lunite compare with Monty, Rhai, and mlua?</a></li>
+<li><a href="#how-many-dependencies-does-lunite-add">How many dependencies does Lunite add?</a></li>
 <li><a href="#how-do-i-embed-lunite-in-a-rust-program">How do I embed Lunite in a Rust program?</a></li>
 <li><a href="#can-lunite-run-code-that-i-dont-trust">Can Lunite run code that I don't trust?</a></li>
 <li><a href="#how-fast-is-lunite">How fast is Lunite?</a></li>
@@ -110,7 +116,7 @@
 </ul>
 </nav>
 <article>
-<p>What Lunite is, how it compares with Lua and Python, and what you can do with it now.</p>
+<p>What Lunite is, how it compares with other languages, and what you can do with it now.</p>
 <h2 id="what-is-lunite">What is Lunite?</h2>
 <p>Lunite is a small scripting language that runs inside Rust programs, made for AI coding agents to
 write. It is a virtual machine written in safe Rust, with no third-party code. The program that
@@ -133,6 +139,26 @@ shell, and with limits on its memory and its work. Its operators, ranges, collec
 f-strings follow Python, but <code>end</code> closes each block, and indentation means nothing. There is no
 <code>class</code>, and no <code>import</code>: a script calls <code>require</code> instead. <a href="../primer/#if-you-know-python">The
 primer</a> shows each difference.</p>
+<h2 id="how-does-lunite-compare-with-monty-rhai-and-mlua">How does Lunite compare with Monty, Rhai, and mlua?</h2>
+<p>All four run scripts inside a Rust program. <a href="../#benchmarks">The benchmarks</a> compare them, with a
+graph for each measurement.</p>
+<ul>
+<li><strong>Lunite</strong> adds only its own code to a build, all of it safe Rust. With the same input and seed, a
+script does the same thing on every platform. It is still in development.</li>
+<li><strong>Monty</strong> runs a part of Python, and is made for code that AI models write. It sets limits too,
+and models know its language. It is slower than Lunite, and by far the largest of the four.</li>
+<li><strong>Rhai</strong> has a language of its own, close to JavaScript and Rust. It sets limits too, and reached
+version 1.0 in 2021. It is the slowest of the four.</li>
+<li><strong>mlua</strong> runs Lua, from Lua's own source code in C. It is the fastest of the four, and can also
+run LuaJIT, which is faster still. Its build needs a C compiler.</li>
+</ul>
+<h2 id="how-many-dependencies-does-lunite-add">How many dependencies does Lunite add?</h2>
+<p>None from other projects. A Rust build with Lunite takes in nine crates, all of them Lunite's own,
+and they use only Rust's standard library. On Linux, a build with Monty 1.7.0 takes in 165 crates,
+160 of them from other projects. One with Rhai 1.28.1 takes in 25, of which 23 are from other
+projects, and one with mlua 0.12.3 takes in 23, of which 19 are. <a href="../#dependencies">The graphs</a> also
+compare the lines of code in those crates, the time to build them, and the size of the finished
+program.</p>
 <h2 id="how-do-i-embed-lunite-in-a-rust-program">How do I embed Lunite in a Rust program?</h2>
 <ol>
 <li>Add it with <code>cargo add lunite --git https://github.com/jabbott-iii/Lunite</code>. It needs Rust 1.100
@@ -146,34 +172,37 @@ crates.io only reserve their names, so take Lunite from its repository.</p>
 <p>Not yet. An embedded script gets no files and no shell until its host grants them, and it has limits
 on its memory, its instructions, and its source. But the security review is still to come.</p>
 <h2 id="how-fast-is-lunite">How fast is Lunite?</h2>
-<p>It starts quickly, and then runs more slowly than Lua. An empty script takes about 1 ms, against
-8.5 ms in Python and 18.2 ms in Node.js. Over 15 small programs, Lunite takes about 2.4 times as
-long as Lua 5.5, and 1.3 times as long as Python 3.12. It is furthest behind Lua at compiling code,
-at reading and writing files line by line, and at making objects. It is closest where built-in
-functions do the work, such as sorting. These times come from a laptop with an Intel Core i7-11800H,
-in January 2027. <a href="../#benchmarks">The benchmarks</a> compare Lunite with six other languages, in a
-graph for each measurement. A just-in-time (JIT) compiler is planned after the first release.</p>
+<p>It is slower than Lua, and faster than Monty and Rhai. Over 15 small programs, each run inside a
+Rust program, Lunite takes about 2.5 times as long as mlua, which runs Lua 5.5. Monty takes about
+1.9 times as long as Lunite, and Rhai 4.3 times. All four start an empty script in less than 1 ms.</p>
+<p>Lunite is furthest behind mlua at compiling code, at making objects, and at reading and writing
+files line by line. It is closest where built-in functions do the work, such as sorting. These times
+come from a laptop with an Intel Core i7-11800H, in January 2027. <a href="../#benchmarks">The
+benchmarks</a> show each one in a graph. A just-in-time (JIT) compiler is planned after
+the first release.</p>
 <h2 id="does-lunite-code-take-fewer-tokens-than-python">Does Lunite code take fewer tokens than Python?</h2>
 <p>Not yet. Code that mostly computes is as short as in Python: <a href="../#agents">15 small programs</a> take
-2,042 tokens in Lunite and 2,050 in Python, counted with OpenAI's <code>o200k_base</code> vocabulary. But eight
-tasks for agents take 4,295 tokens in Lunite and 3,152 in Python, whose library does more of the
-work. In the denser syntax and library that will replace today's before the first release, those
-tasks take 2,901.</p>
+2,042 tokens in Lunite and 2,045 in the Python that Monty runs, counted with OpenAI's <code>o200k_base</code>
+vocabulary. But eight tasks for agents take 4,295 tokens in Lunite and 3,197 in Monty, where
+Python's library does more of the work. In the denser syntax and library that will replace today's
+before the first release, those tasks take 2,901.</p>
 <p>Shorter code didn't make the tasks cheaper. In December 2026, seven AI models did them in the denser
 syntax and in Python, and <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">each one cost less in
 Python</a>, which it knows. The
 project's owner chose to go on with the denser syntax all the same. The test will run again on the
 finished <code>lunite</code> command.</p>
 <h2 id="how-accurately-do-ai-agents-write-lunite">How accurately do AI agents write Lunite?</h2>
-<p>Less accurately than the languages they know. In December 2026, seven AI models did <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">eight coding
+<p>Less accurately than Monty or Rhai. Seven AI models did <a href="https://github.com/jabbott-iii/Lunite/tree/main/experiments/tasks">eight coding
 tasks</a> in Lunite, which was new
-to them, and in six other languages. Before each task in Lunite, they read one page about it. Their
-first answer was right in 73% of the runs in Lunite, 76% in Lua 5.5, 89% in Python, and 94% in
-JavaScript. A model that saw what was wrong could try again, up to five answers in all. That
-finished 93% of the runs in Lunite, and 97% to 100% in the other languages.</p>
+to them, and in Monty, Rhai, and Lua 5.5, which mlua runs. Before each task in Lunite or Rhai, they
+read one page about the language. For Monty, they read how it differs from Python. Their first
+answer was right in 73% of the runs in Lunite, 76% in Lua 5.5, 82% in Rhai, and 91% in Monty. A
+model that saw what was wrong could try again, up to five answers in all. That finished 93% of the
+runs in Lunite, 95% in Rhai, 97% in Lua 5.5, and 99% in Monty.</p>
 <p>It depends on the model. Claude Opus 5.6, Claude Haiku 5.5, GPT-6.2 Sol, and Gemini 4 Hydrogen were
-right at once in 69 of 72 runs in Lunite, against 71 of 72 in Python. The other three were right in
-21 of 56, against 41 of 56. <a href="../#accuracy">The graphs</a> compare all seven languages.</p>
+right at once in 69 of 72 runs in Lunite, 65 in Rhai, and all 72 in Monty. The other three were
+right in 21 of 56, against 37 and 42. <a href="../#accuracy">The graphs</a> compare all four languages. The
+models did the tasks in December 2026 and January 2027.</p>
 <h2 id="how-does-an-ai-agent-learn-lunite">How does an AI agent learn Lunite?</h2>
 <p>From the <code>lunite</code> command, without a network. <code>lunite primer</code> prints the language on one page, and
 <code>lunite explain P0026</code> says what the error with that code means and how to fix it. <code>lunite test</code>

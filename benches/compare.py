@@ -1,50 +1,59 @@
-"""Time the programs in benches/ in Lunite and in other languages, for the website.
+"""Measure Lunite, Monty, Rhai, and mlua for the website.
 
-Run it from the repository's root, after `cargo build --release -p lunite-cli --locked`:
+Run it from the repository's root:
 
     python3 benches/compare.py
 
 It prints what it measured as JSON, and writes the rows of the table in site/index.html. Then
 `cargo xtask site` draws the page's graphs from them.
 
-It measures three things:
+Each of the four is a language that Rust programs embed, so each runs inside a small Rust program of
+its own, in benches/hosts/. Three of those need crates from crates.io, which Cargo downloads on the
+first run. They stay out of Lunite's own workspace (ADR-0113: measure Lunite against Monty, Rhai,
+and mlua in packages outside the workspace).
 
-- 15 of the programs of benches/lua/, those that benches/ has in the other languages too, and an
-  empty script. Each time is that of a whole process, its start included.
-- What a program that embeds a language pays for it. `cargo bench -p lunite --bench embed` times
-  Lunite in a Rust program, and the programs in benches/embed/ time other languages in C.
+It measures four things:
+
+- What each language adds to a Rust project: how long a build of its program from nothing takes, the
+  crates and the lines of code in it, and the size of the program.
+- 15 of the programs of benches/lua/, those that benches/ has in each language, and an empty script.
+  Each time is that of a whole process, its start included.
+- What a program pays for a state and for a call, which each program measures by itself.
 - The tokens in the code of the 15 programs, in OpenAI's o200k_base vocabulary.
 
 The languages take turns, so that a hot machine slows them all alike, and each time is the median of
-the rounds. A run that other programs disturbed is done again, so the script takes about ten minutes
+the rounds. A run that other programs disturbed is done again, so the script takes about 25 minutes
 on a quiet machine, and longer on one that is busy now and then. This script only compares
 languages; `cargo xtask bench` measures what docs/00-overview.md sets budgets for.
 
-It needs Linux, GNU time at /usr/bin/time, a C compiler, python3, ruby, perl, and node on the PATH,
-and what a C program needs to embed Python and Perl. Three environment variables name the rest:
+It needs Linux, GNU time at /usr/bin/time, and a C compiler, since mlua compiles Lua. Two
+environment variables name the rest:
 
-- LUNITE_PUC_LUA: PUC-Rio Lua 5.5.1, in the folder where `make` built it, which also holds its
-  headers and its library.
-- LUNITE_LUAJIT: LuaJIT, in the same way.
 - LUNITE_O200K: the vocabulary, the file o200k_base.tiktoken that OpenAI publishes.
+- LUNITE_HOSTS: where the script makes the folder for its builds, which it removes at the end. It
+  is target/hosts without it, and needs about 1 GB.
 """
 
 import base64
+import glob
 import json
 import math
 import os
 import platform
 import re
+import shutil
 import statistics
 import subprocess
 import sys
 import tempfile
 import time
+import typing
 
-# How often each program runs, and how often an empty script does. With 5 rounds, two runs of this
-# script gave times up to 12% apart.
+# How often each program runs, how often an empty script does, and how often each language's program
+# is built. With 5 rounds of the programs, two runs of this script gave times up to 12% apart.
 ROUNDS = 15
 STARTS = 31
+BUILDS = 3
 
 # A run counts when other programs took at most this much of one processor meanwhile. The script
 # gives up after waiting this many seconds in a row for one that counts.
@@ -70,29 +79,40 @@ PROGRAMS = {
     "compile": "Compile 30,000 functions",
 }
 
-LUNITE = "target/release/lunite"
-LUA = os.environ["LUNITE_PUC_LUA"]
-LUAJIT = os.environ["LUNITE_LUAJIT"]
 
-# What makes `node` print its name with its version, since the page calls the language JavaScript.
-NODE = "`Node.js ${process.versions.node}`"
+class Language(typing.NamedTuple):
+    """A language, as a Rust program embeds it."""
 
-# For each language: the command, its folder and extension, and the command that prints its version,
-# which for Lunite is the commit, since `lunite` prints none.
+    # The folder of that program in benches/hosts/, which has the name of the language's crate.
+    host: str
+    # The folder of its scripts in benches/, and how their names end.
+    scripts: str
+    extension: str
+    # The account on GitHub whose crates are the language's own.
+    account: str
+    # The C code that its build compiles, in Cargo's folder of downloaded crates.
+    c_code: str = ""
+    # What its program is built with in place of Cargo's default features.
+    features: tuple = ()
+
+
 LANGUAGES = {
-    "Lunite": ([LUNITE, "run"], "lua", "lit", ["git", "rev-parse", "--short", "HEAD"]),
-    "Lua": ([LUA], "lua/reference", "lua", [LUA, "-v"]),
-    "Python": (["python3"], "python", "py", ["python3", "--version"]),
-    "Ruby": (["ruby"], "ruby", "rb", ["ruby", "--version"]),
-    "Perl": (["perl"], "perl", "pl", ["perl", "-e", "print $^V"]),
-    "LuaJIT": ([LUAJIT], "lua/reference", "lua", [LUAJIT, "-v"]),
-    "JavaScript": (["node"], "javascript", "js", ["node", "-p", NODE]),
+    "Lunite": Language("lunite", "lua", "lit", "jabbott-iii"),
+    "Monty": Language("monty", "monty", "py", "pydantic"),
+    "Rhai": Language("rhai", "rhai", "rhai", "rhaiscript"),
+    "mlua": Language("mlua", "lua/reference", "lua", "mlua-rs", "lua-src-*/lua-5.5.1/*.[ch]"),
 }
 
-# The benchmark of Lunite inside a Rust program.
-EMBED = ["cargo", "bench", "-p", "lunite", "--bench", "embed", "--locked", "--quiet"]
+# Two of them have another engine, which a project can choose. The page's text says how long the
+# programs take on it, and no graph shows it.
+ENGINES = {
+    "rhai-grain": LANGUAGES["Rhai"]._replace(features=("--features", "grain")),
+    "mlua-luajit": LANGUAGES["mlua"]._replace(
+        features=("--no-default-features", "--features", "luajit")
+    ),
+}
 
-# Each figure of `EMBED`, and of the programs in benches/embed/, and what the page calls it.
+# Each figure that the programs in benches/hosts/ measure, and what the page calls it.
 FIGURES = {
     "state": "Make a state and free it, µs",
     "memory": "Memory of each state, KB",
@@ -100,15 +120,27 @@ FIGURES = {
     "callback": "A script calls the program’s function, ns",
 }
 
+HOSTS = os.path.abspath(os.environ.get("LUNITE_HOSTS", "target/hosts"))
+
+# A comment in Rust or C, or a string or a character, which may hold what looks like a comment.
+COMMENT = re.compile(
+    r"(?P<comment>//[^\n]*|/\*.*?\*/)"
+    r'|[bc]?r(?P<hashes>#*)".*?"(?P=hashes)|[bc]?"(?:\\.|[^"\\])*"'
+    r"|b?'(?:\\.[^'\n]*|[^'\\\n])'",
+    re.DOTALL,
+)
+
+# The start of a module that only a build of the tests holds.
+TESTS = re.compile(
+    r"#\[cfg\(test\)\]\s*(?:#\[[^\]]*\]\s*)*(?:pub(?:\([a-z]+\))?\s+)?mod\s+\w+\s*\{"
+)
+
 # What o200k_base splits a text into before it looks for tokens, for a text in ASCII.
 SUFFIX = r"(?i:'s|'t|'re|'ve|'m|'ll|'d)?"
 PIECE = re.compile(
     rf"[^\r\nA-Za-z0-9]?[A-Z]*[a-z]+{SUFFIX}|[^\r\nA-Za-z0-9]?[A-Z]+[a-z]*{SUFFIX}|[0-9]{{1,3}}"
     r"| ?[^\sA-Za-z0-9]+[\r\n/]*|\s*[\r\n]+|\s+(?!\S)|\s+"
 )
-
-# The version in what a language prints, or the commit.
-VERSION = re.compile(r"(?:Node\.js )?\d+\.\d+[.\d]*|^[0-9a-f]{7,}$", re.MULTILINE)
 
 # The page, and the rows of its table, but for those of the test on AI models, which come last.
 PAGE = "site/index.html"
@@ -143,69 +175,122 @@ def undisturbed(measure):
     sys.exit("other programs keep this machine busy")
 
 
-def run(command):
-    """Run a command to its end, and return the time it took and the words it printed."""
+def run(command, folder="."):
+    """Run a command to its end in `folder`, and return the time it took and what it printed."""
     start = time.perf_counter()
-    ended = subprocess.run(command, capture_output=True, text=True, check=True)
-    return time.perf_counter() - start, ended.stdout.split()
+    ended = subprocess.run(command, cwd=folder, stdout=subprocess.PIPE, text=True, check=True)
+    return time.perf_counter() - start, ended.stdout
 
 
-def peak_kib(command):
-    """Return a command's peak resident memory in KiB.
+def peak_kib(command, folder):
+    """Return a command's peak resident memory in KiB, when it runs in `folder`.
 
     GNU time starts it, because Linux counts the memory of the process that starts a program
     toward that program's peak, and this script's own is larger than some of the results.
     """
     with tempfile.NamedTemporaryFile("r") as report:
-        timed = ["/usr/bin/time", "-f", "%M", "-o", report.name, *command]
-        subprocess.run(timed, stdout=subprocess.DEVNULL, check=True)
+        run(["/usr/bin/time", "-f", "%M", "-o", report.name, *command], folder)
         return int(report.read())
 
 
-def words(*command):
-    """Return the words that a command prints."""
-    return subprocess.run(command, capture_output=True, text=True, check=True).stdout.split()
+def cargo(command, language, *more):
+    """Run a command of Cargo on a language's program, and return the time it took and its text."""
+    manifest = f"benches/hosts/{language.host}/Cargo.toml"
+    return run(["cargo", command, "--locked", "--quiet", "--manifest-path", manifest, *more])
 
 
-def hosts(folder):
-    """Build the programs in benches/embed/ in `folder`, and return the command that runs each."""
+def build(language, folder):
+    """Build a language's program in `folder`, and return the time it took in seconds."""
+    chosen = ["--release", "--offline", "--target-dir", folder, *language.features]
+    return cargo("build", language, *chosen)[0]
 
-    def lua(program, library):
-        home = os.path.dirname(os.path.realpath(program))
-        return ["lua.c", f"-I{home}", f"{home}/{library}", "-lm", "-ldl"]
 
-    # `-lperl` needs a link that not every system has, so the linker gets the library's own name.
-    perl = words("perl", "-MExtUtils::Embed", "-e", "ccopts; ldopts")
-    [library] = words("perl", "-MConfig", "-e", "print $Config{libperl}")
-    sources = {
-        "Lua": lua(LUA, "liblua.a"),
-        "LuaJIT": lua(LUAJIT, "libluajit.a"),
-        "Python": [
-            "python.c",
-            *words("python3-config", "--includes"),
-            *words("python3-config", "--embed", "--ldflags"),
-        ],
-        "Perl": ["perl.c", *(f"-l:{library}" if flag == "-lperl" else flag for flag in perl)],
+def build_times(folders):
+    """Return the time in seconds that a build of each language's program from nothing takes. The
+    last of these builds stays in the language's folder of `folders`."""
+    seconds = {name: [] for name in LANGUAGES}
+    for number in range(BUILDS):
+        print(f"build {number + 1} of {BUILDS}", file=sys.stderr)
+        for name, language in LANGUAGES.items():
+
+            def from_nothing():
+                shutil.rmtree(folders[name], ignore_errors=True)
+                return build(language, folders[name])
+
+            seconds[name].append(undisturbed(from_nothing))
+    return {name: statistics.median(taken) for name, taken in seconds.items()}
+
+
+def crates(language):
+    """Return the crates that a language adds to a project: each one's name, with its version and
+    the address of its repository."""
+    shape = ["--prefix", "none", "--edges", "normal,build", "--format", "{p}|{r}"]
+    found = {}
+    for line in cargo("tree", language, *shape)[1].splitlines():
+        crate, repository = line.removesuffix(" (*)").split("|")
+        name, version = crate.split()[:2]
+        found[name, version] = repository
+    return {crate: where for crate, where in found.items() if crate[0] != f"host-{language.host}"}
+
+
+def lines(path):
+    """Return how many lines of a file in Rust or C hold code that isn't a test."""
+
+    def bare(found):
+        # A comment goes, and a string keeps its lines but not what they say.
+        quote = "" if found["comment"] else '"'
+        return quote + f"\n{quote}" * found[0].count("\n")
+
+    with open(path, encoding="utf-8", errors="replace") as file:
+        code = COMMENT.sub(bare, file.read())
+    while tests := TESTS.search(code):
+        end, depth = tests.end(), 1
+        while depth and end < len(code):
+            depth += {"{": 1, "}": -1}.get(code[end], 0)
+            end += 1
+        code = code[: tests.start()] + code[end:]
+    return sum(1 for line in code.split("\n") if line.strip())
+
+
+def code_read(language, folder):
+    """Return the lines of Rust and C that the build of a language's program in `folder` read, but
+    for those of that program and those that the build itself wrote."""
+    read = set()
+    for record in glob.glob(f"{folder}/release/**/*.d", recursive=True):
+        with open(record, encoding="utf-8") as file:
+            read.update(path for line in file for path in line.split(": ")[-1].split())
+    ours = os.path.abspath("crates") + "/"
+    downloaded = {path for path in read if "/registry/src/" in path}
+    code = {path for path in downloaded if path.endswith(".rs")}
+    code |= {path for path in read if path.endswith(".rs") and path.startswith(ours)}
+    if language.c_code:
+        home = re.match(r".*/registry/src/[^/]+/", min(downloaded))[0]
+        code.update(glob.glob(home + language.c_code))
+    return sum(map(lines, code))
+
+
+def burden(language, folder):
+    """Return what a language adds to a Rust project whose build is in `folder`, but for the time
+    that the build took."""
+    added = crates(language)
+    own = f"https://github.com/{language.account}/"
+    [version] = [version for crate, version in added if crate == language.host]
+    return {
+        "version": version.removeprefix("v"),
+        "crates": len(added),
+        "others": sum(not where.startswith(own) for where in added.values()),
+        "lines": code_read(language, folder),
+        "size": os.path.getsize(f"{folder}/release/host"),
     }
-    built = {}
-    for name, (source, *flags) in sources.items():
-        built[name] = [os.path.join(folder, name)]
-        command = ["cc", "-O2", "-D_GNU_SOURCE", f"benches/embed/{source}", *flags]
-        subprocess.run([*command, "-o", *built[name]], check=True)
-    return built
 
 
-def embedded():
-    """Return each figure of each language that a program can embed: the median of the rounds."""
-    # The builds come first, so that nothing else runs while the programs do.
-    subprocess.run([*EMBED, "--no-run"], check=True)
-    with tempfile.TemporaryDirectory() as folder:
-        commands = {"Lunite": EMBED, **hosts(folder)}
-        rounds = {name: [] for name in commands}
-        for _ in range(ROUNDS):
-            for name, command in commands.items():
-                said = undisturbed(lambda: words(*command))
-                rounds[name].append(dict(zip(said[::2], map(float, said[1::2]))))
+def embedded(hosts):
+    """Return what each language's program measures by itself: the median of the rounds."""
+    rounds = {name: [] for name in hosts}
+    for _ in range(ROUNDS):
+        for name, host in hosts.items():
+            said = undisturbed(lambda: run([host, "--embed"])[1]).split()
+            rounds[name].append(dict(zip(said[::2], map(float, said[1::2]))))
     return {
         name: {figure: statistics.median(said[figure] for said in ran) for figure in FIGURES}
         for name, ran in rounds.items()
@@ -233,6 +318,30 @@ def tokens(paths):
     return count
 
 
+def program_times(commands, folder):
+    """Return the times in seconds of each command, which runs in `folder`. Each key of `commands`
+    is a language's name and a program's, and the languages must agree on the program's answer."""
+    times, answers = {key: [] for key in commands}, {}
+    for number in range(ROUNDS):
+        print(f"round {number + 1} of {ROUNDS}", file=sys.stderr)
+        for (name, program), command in commands.items():
+            taken, answer = undisturbed(lambda: run(command, folder))
+            times[name, program].append(taken)
+            if answers.setdefault(program, answer.split()) != answer.split():
+                sys.exit(f"{name} gives another answer for {program}: {answer}")
+    return times
+
+
+def start_times(commands, folder):
+    """Return the median time in seconds of each language's command, which runs an empty script."""
+    starts = {name: [] for name in commands}
+    for _ in range(STARTS):
+        taken = undisturbed(lambda: [run(command, folder)[0] for command in commands.values()])
+        for name, seconds in zip(commands, taken):
+            starts[name].append(seconds)
+    return {name: statistics.median(seconds) for name, seconds in starts.items()}
+
+
 def table(languages):
     """Return the table in HTML: a row for each figure, with a column for each language.
 
@@ -255,6 +364,11 @@ def table(languages):
     names = "".join(f'<th scope="col">{name}</th>' for name in languages)
     html = f'<thead><tr><th scope="col">Figure</th>{names}</tr></thead>\n<tbody>\n'
     html += row("version", "Version", lambda data: data["version"])
+    html += row("crates", "Crates in the build", lambda data: f"{data['crates']:,}")
+    html += row("others", "Crates from other projects", lambda data: f"{data['others']:,}")
+    html += row("lines", "Lines of code in those crates", lambda data: f"{data['lines']:,}")
+    html += row("build", "Build it all from nothing, s", lambda data: number(data["build_s"], 1))
+    html += row("size", "Size of the program, MB", lambda data: number(data["size"] / 1e6))
     html += row("start", "Start an empty script, ms", lambda data: number(data["start_ms"]))
     html += row(
         "all",
@@ -270,75 +384,92 @@ def table(languages):
     for program, name in PROGRAMS.items():
         html += row(program, f"{name}, ms", lambda data: number(data["ms"][program], 1))
     for figure, name in FIGURES.items():
-        html += row(
-            figure,
-            name,
-            lambda data: number(data["embedded"][figure]) if data["embedded"] else "—",
-        )
+        html += row(figure, name, lambda data: number(data["embedded"][figure]))
     html += row(
         "tokens",
         f"Tokens in the code of all {count} programs",
-        lambda data: f"{data['tokens']:,}" if data["tokens"] else "—",
+        lambda data: f"{data['tokens']:,}",
     )
     return html + "</tbody>\n"
 
 
+def milliseconds(times, name):
+    """Return the median time in milliseconds of each program in a language."""
+    return {p: round(statistics.median(times[name, p]) * 1000, 1) for p in PROGRAMS}
+
+
+def script(language, program):
+    """Return the path of a program's script in a language."""
+    return os.path.abspath(f"benches/{language.scripts}/{program}.{language.extension}")
+
+
+def measure(builds, folder):
+    """Return what this script measures of each language, and the times of the other engines.
+
+    It builds their programs in `builds`, and runs them in `folder`. That one is in the system's
+    folder for temporary files, where two of the languages write theirs, so all four write to the
+    same disk.
+    """
+    folders = {name: os.path.join(builds, name) for name in {**LANGUAGES, **ENGINES}}
+    seconds = build_times(folders)
+    for name, language in ENGINES.items():
+        build(language, folders[name])
+    hosts = {name: f"{built}/release/host" for name, built in folders.items()}
+    commands = {
+        (name, program): [hosts[name], script(language, program)]
+        for name, language in {**LANGUAGES, **ENGINES}.items()
+        for program in PROGRAMS
+    }
+
+    figures = embedded({name: hosts[name] for name in LANGUAGES})
+    times = program_times(commands, folder)
+    empty = os.path.join(folder, "empty")
+    open(empty, "w").close()
+    idle = {name: [hosts[name], empty] for name in LANGUAGES}
+    starts = start_times(idle, folder)
+    languages = {
+        name: {
+            **burden(language, folders[name]),
+            "build_s": round(seconds[name], 1),
+            "start_ms": round(starts[name] * 1000, 2),
+            "start_kib": peak_kib(idle[name], folder),
+            "ms": milliseconds(times, name),
+            "fastest_ms": {p: round(min(times[name, p]) * 1000, 1) for p in PROGRAMS},
+            "peak_kib": {p: peak_kib(commands[name, p], folder) for p in PROGRAMS},
+            "embedded": figures[name],
+        }
+        for name, language in LANGUAGES.items()
+    }
+    return languages, {name: milliseconds(times, name) for name in ENGINES}
+
+
 def main():
-    versions = {}
-    for name, (_, _, _, version) in LANGUAGES.items():
-        said = subprocess.run(version, capture_output=True, text=True, check=True)
-        versions[name] = VERSION.search(said.stdout or said.stderr)[0]
+    # These two come first, since they end the script at once when something it needs is missing.
+    counts = {
+        name: tokens(script(language, program) for program in PROGRAMS)
+        for name, language in LANGUAGES.items()
+    }
+    for language in LANGUAGES.values():
+        cargo("fetch", language)
 
-    commands, answers = {}, {}
-    for name, (command, folder, extension, _) in LANGUAGES.items():
-        for program in PROGRAMS:
-            commands[name, program] = [*command, f"benches/{folder}/{program}.{extension}"]
-
-    figures = embedded()
-    times = {key: [] for key in commands}
-    for number in range(ROUNDS):
-        print(f"round {number + 1} of {ROUNDS}", file=sys.stderr)
-        for (name, program), command in commands.items():
-            taken, answer = undisturbed(lambda: run(command))
-            times[name, program].append(taken)
-            if answers.setdefault(program, answer) != answer:
-                sys.exit(f"{name} gives another answer for {program}: {answer}")
-
-    starts = {name: [] for name in LANGUAGES}
-    with tempfile.TemporaryDirectory() as folder:
-        empty = {}
-        for name, (command, _, extension, _) in LANGUAGES.items():
-            path = os.path.join(folder, f"empty.{extension}")
-            open(path, "w").close()
-            empty[name] = [*command, path]
-        for _ in range(STARTS):
-            taken = undisturbed(lambda: [run(command)[0] for command in empty.values()])
-            for name, seconds in zip(empty, taken):
-                starts[name].append(seconds)
-        idle = {name: peak_kib(command) for name, command in empty.items()}
-
+    os.makedirs(HOSTS, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=HOSTS) as builds, tempfile.TemporaryDirectory() as folder:
+        languages, engines = measure(builds, folder)
+    for name, count in counts.items():
+        languages[name]["tokens"] = count
+    # A version of Lunite's own says less than the commit, until it has releases that people use.
+    languages["Lunite"]["version"] = run(["git", "rev-parse", "--short", "HEAD"])[1].strip()
     result = {
         "date": time.strftime("%Y-%m-%d"),
         "system": f"{platform.system()} {platform.machine()}",
         "rounds": ROUNDS,
-        "languages": {},
+        "languages": languages,
+        "engines": engines,
     }
-    for name in LANGUAGES:
-        result["languages"][name] = {
-            "version": versions[name],
-            "start_ms": round(statistics.median(starts[name]) * 1000, 2),
-            "start_kib": idle[name],
-            "ms": {p: round(statistics.median(times[name, p]) * 1000, 1) for p in PROGRAMS},
-            "fastest_ms": {p: round(min(times[name, p]) * 1000, 1) for p in PROGRAMS},
-            "peak_kib": {p: peak_kib(commands[name, p]) for p in PROGRAMS},
-            "embedded": figures.get(name),
-            # LuaJIT runs Lua's programs.
-            "tokens": None if name == "LuaJIT" else tokens(commands[name, p][-1] for p in PROGRAMS),
-        }
     print(json.dumps(result, indent=2))
     with open(PAGE, encoding="utf-8") as file:
         page = file.read()
-    page = ROWS.sub(lambda _: table(result["languages"]), page)
+    page = ROWS.sub(lambda _: table(languages), page)
     with open(PAGE, "w", encoding="utf-8") as file:
         file.write(page)
 
