@@ -21,8 +21,11 @@ use std::iter;
 use std::num::NonZeroU32;
 use std::rc::Rc;
 use std::slice;
+use std::sync::Arc;
 
-use lunite_bytecode::{Constant, DebugInfo, Instruction, Prototype, UpvalueDesc};
+use lunite_bytecode::{
+    ByteRange, Constant, DebugInfo, Instruction, LocalVar, Prototype, UpvalueDesc,
+};
 
 use crate::meter::charge;
 use crate::string::{ENTRY_CHARGE, string_charge};
@@ -85,9 +88,107 @@ pub(crate) struct Proto {
     /// The number of registers the function's frame needs.
     pub(crate) max_registers: u8,
     /// The names, lines, and spans of the code.
-    pub(crate) debug: DebugInfo,
+    pub(crate) debug: ProtoDebug,
     /// Whom the function belongs to, if the host said.
     pub(crate) owner: Option<Owner>,
+}
+
+/// The debug information of a [`Proto`]: that of a [`DebugInfo`], with the chunk's name in an
+/// object of its own, which counts it once for all the prototypes that share it. A loaded prototype
+/// never grows, so its lists record no capacity.
+#[derive(Debug)]
+pub(crate) struct ProtoDebug {
+    /// The chunk's name.
+    pub(crate) name: Rc<ChunkName>,
+    /// The source line of each word of code.
+    pub(crate) lines: Box<[u32]>,
+    /// The bytes of the source that each word of code comes from.
+    pub(crate) spans: Box<[ByteRange]>,
+    /// The function's local variables.
+    pub(crate) locals: Box<[LocalVar]>,
+    /// The name of each upvalue.
+    pub(crate) upvalue_names: Box<[Box<str>]>,
+    /// The line the function starts on, or 0 for a main chunk.
+    pub(crate) line_defined: u32,
+    /// The line of the function's `end`, or 0 for a main chunk.
+    pub(crate) last_line_defined: u32,
+    /// The name of the running closure that `SELF` loads, if the code has a `SELF`.
+    pub(crate) running_name: Option<Box<str>>,
+}
+
+impl ProtoDebug {
+    /// Returns what `debug` holds, with `name` in place of its own copy of the chunk's name.
+    fn new(debug: DebugInfo, name: Rc<ChunkName>) -> Self {
+        Self {
+            name,
+            lines: debug.lines.into_boxed_slice(),
+            spans: debug.spans.into_boxed_slice(),
+            locals: debug.locals.into_boxed_slice(),
+            upvalue_names: debug.upvalue_names.into_boxed_slice(),
+            line_defined: debug.line_defined,
+            last_line_defined: debug.last_line_defined,
+            running_name: debug.running_name,
+        }
+    }
+
+    /// Returns a copy for a prototype outside the heap, which shares the chunk's name.
+    pub(crate) fn to_info(&self) -> DebugInfo {
+        let mut debug = DebugInfo::default();
+        debug.source = Arc::clone(&self.name.bytes);
+        debug.lines = self.lines.to_vec();
+        debug.spans = self.spans.to_vec();
+        debug.locals = self.locals.to_vec();
+        debug.upvalue_names = self.upvalue_names.to_vec();
+        debug.line_defined = self.line_defined;
+        debug.last_line_defined = self.last_line_defined;
+        debug.running_name.clone_from(&self.running_name);
+        debug
+    }
+}
+
+/// The name of a chunk, which the chunk's prototypes share. The heap counts its bytes once, from
+/// when it holds the first prototype that has the name until it frees the last (ADR-0112: a chunk's
+/// name counts once). Each of them may be the last, because a closure keeps its own prototype alive
+/// and not the one that its function is defined in.
+#[derive(Debug)]
+pub(crate) struct ChunkName {
+    /// The name, as `load` was given it, such as `@main.lit`. Errors and a host's prototypes share
+    /// these bytes too, so how many share them doesn't say how many prototypes have the name.
+    pub(crate) bytes: Arc<[u8]>,
+    /// The number of prototypes in the heap that have the name, at most `u32::MAX`, as many as an
+    /// arena holds.
+    holders: Place<u32>,
+}
+
+impl ChunkName {
+    /// Returns the name `bytes`, which no prototype in the heap has yet.
+    fn new(bytes: Arc<[u8]>) -> Rc<Self> {
+        Rc::new(Self {
+            bytes,
+            holders: Place::new(0),
+        })
+    }
+
+    /// Returns the bytes that the name counts for the next prototype in the heap that has it: 1 for
+    /// each of its bytes when that is the first, and else 0.
+    fn charge(&self) -> u64 {
+        match self.holders.get() {
+            0 => charge(self.bytes.len(), 1),
+            _ => 0,
+        }
+    }
+
+    /// Notes that the heap holds one more prototype that has the name.
+    fn join(&self) {
+        self.holders.set(self.holders.get().saturating_add(1));
+    }
+
+    /// Notes that the heap freed a prototype that had the name, and returns the bytes that the name
+    /// doesn't count any more: 1 for each of its bytes when that was the last, and else 0.
+    pub(crate) fn leave(&self) -> u64 {
+        self.holders.set(self.holders.get().saturating_sub(1));
+        self.charge()
+    }
 }
 
 /// What the interpreter reads of a prototype at each instruction: the words of its code, and its
@@ -120,18 +221,19 @@ impl Body {
 }
 
 impl Object for Proto {
-    /// The slot that holds a prototype and the box of its [`Body`] take 256 bytes together on a
-    /// 64-bit target, and fewer on a 32-bit one. Its code, constants, children, upvalue
-    /// descriptions, and debug information count on top of this.
+    /// The slot that holds a prototype, the box of its [`Body`], and the box of its [`ChunkName`]
+    /// take 256 bytes together on a 64-bit target, and fewer on a 32-bit one. Its code, constants,
+    /// children, upvalue descriptions, and debug information count on top of this.
     const CHARGE: u64 = 256;
 }
 
 impl Proto {
     /// Returns the bytes the prototype's parts count, by their lengths: 4 for each word of code, 16
     /// for each constant, 8 for each child, 2 for each upvalue description, and for its debug
-    /// information 1 for each byte of the chunk's name, 4 for each line, 8 for each span, 32 and
-    /// its name's bytes for each local, 16 and its bytes for each upvalue name, and the bytes of
-    /// the name of the running closure, whose box the object holds.
+    /// information 4 for each line, 8 for each span, 32 and its name's bytes for each local, 16 and
+    /// its bytes for each upvalue name, and the bytes of the name of the running closure, whose box
+    /// the object holds. The chunk's name counts apart, in [`ChunkName`], because other prototypes
+    /// share it.
     pub(crate) fn parts_charge(&self) -> u64 {
         let debug = &self.debug;
         let locals = debug.locals.iter().fold(0, |bytes: u64, local| {
@@ -149,7 +251,6 @@ impl Proto {
             charge(self.body.constants.len(), CONSTANT_CHARGE),
             charge(self.children.len(), CHILD_CHARGE),
             charge(self.upvalues.len(), UPVALUE_CHARGE),
-            charge(debug.source.len(), 1),
             charge(debug.lines.len(), LINE_CHARGE),
             charge(debug.spans.len(), SPAN_CHARGE),
             locals,
@@ -310,18 +411,25 @@ impl Object for Cell {
     const CHARGE: u64 = 40;
 }
 
-/// A prototype waiting for its children to load, with the handles of those loaded so far.
+/// A prototype waiting for its children to load, with the handles of those loaded so far, and the
+/// chunk's name that it will have.
 struct Pending {
     prototype: Prototype,
     children: std::vec::IntoIter<Prototype>,
     loaded: Vec<Handle>,
+    name: Rc<ChunkName>,
 }
 
 impl Pending {
-    /// Returns `prototype`, with its children taken out to load first.
-    fn new(mut prototype: Prototype) -> Self {
+    /// Returns `prototype`, with its children taken out to load first. It has `outer`, the name of
+    /// the prototype that it is a child of, when its debug information shares that name's bytes.
+    fn new(mut prototype: Prototype, outer: Option<&Rc<ChunkName>>) -> Self {
         let children = std::mem::take(&mut prototype.children).into_iter();
+        let bytes = &prototype.debug.source;
         Self {
+            name: outer
+                .filter(|outer| Arc::ptr_eq(&outer.bytes, bytes))
+                .map_or_else(|| ChunkName::new(Arc::clone(bytes)), Rc::clone),
             prototype,
             loaded: Vec::with_capacity(children.len()),
             children,
@@ -380,14 +488,15 @@ impl Heap {
     /// Nothing of `root` stays in the heap then.
     pub(crate) fn load(&mut self, root: Prototype) -> Result<Handle, Error> {
         let mut parents: Vec<Pending> = Vec::new();
-        let mut current = Pending::new(root);
+        let mut current = Pending::new(root, None);
         loop {
             if let Some(child) = current.children.next() {
-                parents.push(std::mem::replace(&mut current, Pending::new(child)));
+                let child = Pending::new(child, Some(&current.name));
+                parents.push(std::mem::replace(&mut current, child));
                 continue;
             }
             match (
-                self.insert_proto(current.prototype, current.loaded),
+                self.insert_proto(current.prototype, current.loaded, &current.name),
                 parents.pop(),
             ) {
                 (Ok(child), Some(parent)) => {
@@ -406,12 +515,14 @@ impl Heap {
         }
     }
 
-    /// Puts `prototype`, whose children are already in the heap as `children`, in the heap. When it
-    /// can't, it lets go of the children and of the constants that it made.
+    /// Puts `prototype`, whose children are already in the heap as `children`, in the heap, with
+    /// `name` as its chunk's name. When it can't, it lets go of the children and of the constants
+    /// that it made.
     fn insert_proto(
         &mut self,
         prototype: Prototype,
         children: Vec<Handle>,
+        name: &Rc<ChunkName>,
     ) -> Result<Handle, Error> {
         let Prototype {
             code,
@@ -435,15 +546,16 @@ impl Heap {
             params,
             is_vararg,
             max_registers,
-            debug,
+            debug: ProtoDebug::new(debug, Rc::clone(name)),
             owner: None,
         };
-        let charge = proto.parts_charge();
+        // A collection that makes room frees no prototype with the same name: the load holds them.
+        let charge = proto.parts_charge().saturating_add(name.charge());
         match filled.and_then(|()| self.make_room_for(|heap| &heap.prototypes, charge)) {
-            Ok(()) => self
-                .prototypes
-                .insert(proto, &mut self.meter)
-                .inspect(|_| self.meter.charge(charge)),
+            Ok(()) => self.prototypes.insert(proto, &mut self.meter).inspect(|_| {
+                self.meter.charge(charge);
+                name.join();
+            }),
             Err(error) => self
                 .let_go_of_code(
                     proto.body.constants.iter().copied(),
@@ -771,9 +883,6 @@ impl Heap {
 #[cfg(test)]
 mod tests {
     use std::mem::size_of;
-    use std::sync::Arc;
-
-    use lunite_bytecode::{ByteRange, LocalVar};
 
     use super::*;
 
@@ -795,13 +904,14 @@ mod tests {
 
     #[test]
     #[cfg(target_pointer_width = "64")]
-    fn a_prototype_s_charge_covers_its_slot_and_the_box_of_its_body() {
+    fn a_prototype_s_charge_covers_its_slot_and_the_boxes_of_its_body_and_its_chunk_s_name() {
         // A slot holds four numbers of 4 bytes beside its object, and a box that `Rc` shares two
         // counts of 8.
         let slot = 4 * 4 + size_of::<Option<Proto>>();
-        let shared = 2 * 8 + size_of::<Body>();
-        assert_eq!((slot, shared), (200, 56));
-        assert_eq!(Proto::CHARGE, 256);
+        let body = 2 * 8 + size_of::<Body>();
+        let name = 2 * 8 + size_of::<ChunkName>();
+        assert_eq!((slot, body, name), (160, 56, 40));
+        assert_eq!(Proto::CHARGE, 160 + 56 + 40);
     }
 
     #[test]
@@ -822,7 +932,6 @@ mod tests {
     #[test]
     fn a_prototype_counts_each_of_its_parts() {
         let mut debug = DebugInfo::default();
-        debug.source = Arc::from(&b"=test"[..]);
         debug.lines = vec![1, 1];
         debug.spans = vec![ByteRange::default()];
         debug.locals = vec![LocalVar {
@@ -839,14 +948,26 @@ mod tests {
             params: 0,
             is_vararg: false,
             max_registers: 1,
-            debug,
+            debug: ProtoDebug::new(debug, ChunkName::new(Arc::from(&b"=test"[..]))),
             owner: None,
         };
-        // 2 words, 3 constants, 1 upvalue description, then 5 bytes of name, 2 lines, 1 span,
-        // a local of 1 byte, and an upvalue name of 4.
+        // 2 words, 3 constants, 1 upvalue description, then 2 lines, 1 span, a local of 1 byte, and
+        // an upvalue name of 4. The chunk's name counts apart.
         assert_eq!(
             proto.parts_charge(),
-            2 * 4 + 3 * 16 + 2 + 5 + 2 * 4 + 8 + (32 + 1) + (16 + 4)
+            2 * 4 + 3 * 16 + 2 + 2 * 4 + 8 + (32 + 1) + (16 + 4)
         );
+    }
+
+    #[test]
+    fn a_chunk_s_name_counts_while_a_prototype_has_it() {
+        let name = ChunkName::new(Arc::from(&b"=test"[..]));
+        assert_eq!(name.charge(), 5, "for the first prototype");
+        name.join();
+        assert_eq!(name.charge(), 0, "for the second");
+        name.join();
+        assert_eq!(name.leave(), 0, "while one is left");
+        assert_eq!(name.leave(), 5, "after the last");
+        assert_eq!(name.charge(), 5, "for the next one");
     }
 }

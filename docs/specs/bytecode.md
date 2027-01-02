@@ -433,7 +433,7 @@ The code settled what the sketch left open:
   its place (M3.19). A chunk that `string.dump` strips keeps only `line_defined` and
   `last_line_defined`, as [Chunk format](#chunk-format) says. The chunk's name is an `Arc<[u8]>`,
   which every prototype of a chunk shares, so a chunk of many functions holds its name once
-  (ADR-0073).
+  (ADR-0073), and a state counts it once (ADR-0112: a chunk's name counts once).
 - A `TypeHint` gives a register a `HintType` over a range of code. M8.2, which has the compiler
   record hints, settles which annotations become hints.
 - A prototype holds its children, so cloning, comparing, and dropping one recurse once for each
@@ -476,6 +476,11 @@ little-endian on every platform.
 
 Since M6.5, `write_chunk` counts the bytes of a chunk before it writes them, so the buffer that it
 returns has no spare room.
+
+Since ADR-0112, `write_chunk` looks first whether a prototype and its parent hold the same copy of
+the name, and compares the bytes only when they hold two. A chunk's name can be as long as its
+source, so comparing it again for each function would take time that grows with the square of the
+source's length.
 
 A stripped chunk, which `string.dump(f, true)` writes, keeps what PUC-Rio Lua 5.5.1's stripped
 chunk keeps: its name is `=?`, and it holds no lines, spans, locals, upvalue names, or running
@@ -591,3 +596,6 @@ catches (ADR-0051, ADR-0073). The JIT must check them where the VM does.
   that encodes back to it or to the error its bytes call for. `crates/bytecode/tests/spec.rs` reads
   the tables above and checks that they list every opcode once, with its byte, its form, and the
   operands it uses, and that the words those operands allow are exactly the words that decode.
+- Writing a shared name: `crates/bytecode/tests/chunk.rs` writes 16 times as many functions that
+  share a name 16 times as long, and checks that they take less than 64 times as long. Comparing the
+  name for each function would take 256 times as long.

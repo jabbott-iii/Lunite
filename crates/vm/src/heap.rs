@@ -1858,6 +1858,7 @@ impl Arenas for Heap {
         let mut dropped = Ok(());
         if let Some(proto) = self.prototypes.take_dying(&mut self.meter) {
             self.meter.refund(proto.parts_charge());
+            self.meter.refund(proto.debug.name.leave());
             for &value in &proto.body.constants {
                 dropped = dropped.and(self.decrement(value));
             }

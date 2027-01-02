@@ -4680,7 +4680,8 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
 
 ## ADR-0073 — Grant precompiled chunks with `Options::binary_chunks`, read a host's chunk as text unless it asks, strip what PUC-Rio strips, share a chunk's name, and verify every chunk as it is read
 
-- **Status:** Accepted; ADR-0074 replaces `Options::binary_chunks` with `Libraries::BINARY_CHUNKS`
+- **Status:** Accepted; ADR-0074 replaces `Options::binary_chunks` with `Libraries::BINARY_CHUNKS`,
+  and ADR-0112 counts a chunk's name once, not once in each prototype
 - **Date:** 2026-12-10
 - **Context:**
   - M3.20 (bytecode: precompiled chunks and the verifier) builds the chunk format of
@@ -7070,3 +7071,66 @@ The records cite the milestones and tasks of the [roadmap](roadmap.md) by the nu
   - **The JIT sooner:** it does nothing for iOS and the web, as ADR-0097 says.
 - **Revisit when:** the two ways give different results in a program that isn't a test, or M6.9 or
   M17's JIT changes how an instruction runs.
+
+## ADR-0112 — Count a chunk's name once, however many functions share it
+
+- **Status:** Accepted
+- **Date:** 2027-01-01
+- **Context:**
+  - A state counts its memory by fixed charges (ADR-0021: bytes count alike on every target). The
+    memory limit and the loop collector's schedule both read that count. The compiler makes a
+    prototype, the compiled form of a function, for a chunk's main function and for each function
+    nested in it. Each prototype keeps the chunk's name, so that an error can say where it happened.
+  - Since ADR-0073 (precompiled chunks), the prototypes of a chunk share one copy of the name. The
+    count didn't follow. Each prototype still counted every byte of the name, so that no collection
+    log had to change.
+  - `load` names a text by the whole text when a script gives no name. So the count for a text grew
+    with its length times the number of its functions. M6.8 (the benchmarks) found it in
+    `benches/lua/compile.lit`, which loads a text of 1.5 MB with 30,001 functions. The state counted
+    45 GB, while the process took 92 MB.
+  - A harmless script reached the default memory limit, 256 MB, with a text of 87 KB that defines
+    3,091 small functions.
+- **Decision** (the owner chose it on 2027-01-01, as the agent recommended):
+  - **A chunk's name counts once.** Its bytes count from when the heap holds the first prototype
+    that has the name until it frees the last one. Any of them may be the last, because a function
+    keeps its own prototype alive, and not the one that it is defined in.
+  - **A prototype shares the name of the one it is nested in** when both hold the same copy of it.
+    They do in every chunk that `load` compiles, and in a precompiled chunk that holds its name
+    once. A name of its own counts on its own. Only a host or a precompiled chunk can give a nested
+    function one.
+  - **A prototype's fixed charge stays 256 bytes.** It now also covers the small object that holds
+    the name and the number of prototypes that have it. The room for that object comes from the
+    prototype's lists. A loaded prototype never grows, so its lists don't record a capacity any
+    more. A chunk of one function therefore counts what it did before.
+  - **`string.dump` follows the same rule.** It makes room for a shared name once. The writer of the
+    chunk also looks first whether two prototypes hold the same copy of the name. Before, it
+    compared the bytes of the name again for each function, and counted no work for it.
+- **Consequences:**
+  - Good: what a state counts for a text grows with the text's length, and not with its length times
+    its functions. The text of `compile.lit` counts 15 MB, and the program runs under the default
+    limits.
+  - Good: `string.dump` takes 7 ms instead of 393 ms for a text of 560 KB with 20,000 functions.
+    Each is the fastest of eight runs on the development machine, an Intel Core i7-11800H with
+    Linux.
+  - Bad: `collectgarbage("count")` gives less for every script with nested functions, and some loop
+    collections run at another instruction. 18 of the 22 stored collection logs changed. In each,
+    the first collection counts less than before by the name's length times the number of nested
+    functions, and every collection frees the same objects. Seven collections run 2 to 44
+    instructions earlier. A collection runs once the bytes allocated since the last one pass `pause`
+    percent of the bytes in use, which are fewer now.
+  - Bad: each chunk takes one more small piece of memory from the system, 40 bytes on a 64-bit
+    target.
+- **Alternatives considered:**
+  - **Leave the count as it was.** It counted too much and never too little, so the limit still
+    protected the process. But it stopped harmless scripts, with an error that blames their memory.
+  - **Count the name with the main function alone, or a share of it with each function.** A function
+    that outlives the rest of its chunk keeps the whole name. The state would count nothing for it,
+    or a small share, and a script could keep thousands of such names.
+  - **Ask the shared copy how many hold it,** with `Arc::strong_count`. Errors and the prototypes of
+    a host hold the copy too, so that number isn't the number of prototypes in the heap.
+  - **Keep a table of names in the heap.** It would need a search for each prototype, when it loads
+    and when it goes, for the same count.
+  - **Give a text without a name a short one.** `debug.getinfo` would then give another `source`
+    than PUC-Rio Lua 5.5.1 does, and a script that passes a long name itself would still meet the
+    fault.
+- **Revisit when:** prototypes share something else whose size a script decides.

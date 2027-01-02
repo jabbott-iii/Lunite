@@ -142,7 +142,8 @@ whole, on every target, a number of units that a script chooses (M6.5), and a lo
 none of whose large frames waits on the stack while a native function runs (M6.6), and two ways to
 run an instruction, the general code, with every check around it, and a quick loop,
 `Vm::run_quickly`, which finishes most of the usual instructions without those checks and gives the
-same results, errors, counts, and loop collections (M6.7); `lunite-stdlib`, which holds
+same results, errors, counts, and loop collections (M6.7), and a chunk's name whose bytes count once
+for all the functions that share it (ADR-0112); `lunite-stdlib`, which holds
 the base library: every base function of Lua 5.5 but `dofile`
 and `loadfile`, which M3.16 built with `io`, with PUC-Rio's results and argument errors, `select`
 and `ipairs` counting from 0, and no argument converted between strings and numbers (M2.17), and

@@ -4,6 +4,7 @@
 //! 3), within the memory its caller gives.
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use lunite_bytecode::{
     ByteRange, ChunkError, Constant, Detail, FORMAT_VERSION, HintType, Instruction, LocalVar,
@@ -193,6 +194,29 @@ fn a_name_is_written_once_for_a_parent_and_the_children_that_share_it() {
     // The signature and the version, the main prototype with its 1,000 bytes of name, and 23
     // bytes for each child, whose name is a single 0.
     assert_eq!(chunk.len(), 8 + 1024 + 50 * 23);
+}
+
+#[test]
+fn a_shared_name_is_written_in_time_in_proportion_to_its_length_and_the_functions_that_have_it() {
+    // 16 times as many functions that share a name 16 times as long take about 16 times as long to
+    // write. If the name's bytes were compared for each function, they would take about 256 times
+    // as long. The bound of 64 is four times the first and a quarter of the second, and holds on a
+    // machine of any speed. The shortest of five runs leaves out a run that other tests slowed.
+    let time = |functions: usize| {
+        let mut function = leaf(&vec![b'n'; functions * 1024]);
+        function.children = vec![function.clone(); functions];
+        (0..5)
+            .map(|_| {
+                let start = Instant::now();
+                let length = write_chunk(&function, Detail::Full).len();
+                assert!(length > functions * 1024, "the name is there");
+                start.elapsed()
+            })
+            .min()
+            .unwrap_or(Duration::MAX)
+    };
+    let (small, large) = (time(500), time(8_000));
+    assert!(large < small * 64, "{small:?}, and then {large:?}");
 }
 
 #[test]

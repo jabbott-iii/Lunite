@@ -513,8 +513,9 @@ fn frame_position(heap: &Heap, frame: &Frame) -> Option<Position> {
             .lines
             .get(frame.pc.saturating_sub(1))
             .map(|&line| {
-                heap.work.add(byte_units(proto.debug.source.len()));
-                Position::shared(&proto.debug.source, Some(line))
+                let chunk = &proto.debug.name.bytes;
+                heap.work.add(byte_units(chunk.len()));
+                Position::shared(chunk, Some(line))
             })
     })
 }

@@ -4,7 +4,9 @@
 //! message, and both stay within the state's limits. Native functions of the tests' own reach
 //! them through `NativeCall`, as the standard library does.
 
-use lunite_bytecode::{Constant, Instruction, Prototype, read_chunk};
+use std::sync::Arc;
+
+use lunite_bytecode::{Constant, Instruction, Prototype, read_chunk, write_chunk};
 use lunite_vm::{Arenas, Detail, Error, Heap, Limits, NativeCall, NativeFunction, Value, Vm};
 
 /// Returns the argument at `index`, `nil` past the last.
@@ -377,30 +379,33 @@ fn a_load_that_the_memory_limit_stops_leaves_nothing_in_the_heap() {
         end
         local function last() return 'a constant of more than forty bytes, for last' end
         return first, last, 'a constant of more than forty bytes, for the chunk'";
-    let chunk = dumped(&mut vm, source, b"=nested", Detail::Full);
-    let prototype = read_chunk(&chunk, u64::MAX).expect("a chunk of the dump");
-    vm.collect().expect("a collection");
-    let before = vm.heap().bytes();
-    let mut stopped = 0;
-    loop {
-        let limit = before + 8 * stopped;
-        vm.heap_mut().set_limits(Limits::default().memory(limit));
-        let loaded = vm.load(prototype.clone());
-        vm.heap_mut().set_limits(Limits::default());
-        match loaded {
-            Ok(function) => {
-                vm.heap_mut().release(function).expect("a release");
-                break;
+    for name in [&b"=nested"[..], &[b'n'; 1_000]] {
+        let chunk = dumped(&mut vm, source, name, Detail::Full);
+        let prototype = read_chunk(&chunk, u64::MAX).expect("a chunk of the dump");
+        vm.collect().expect("a collection");
+        let before = vm.heap().bytes();
+        let mut stopped = 0;
+        loop {
+            let limit = before + 8 * stopped;
+            vm.heap_mut().set_limits(Limits::default().memory(limit));
+            let loaded = vm.load(prototype.clone());
+            vm.heap_mut().set_limits(Limits::default());
+            match loaded {
+                Ok(function) => {
+                    vm.heap_mut().release(function).expect("a release");
+                    break;
+                }
+                Err(error) => assert_eq!(error, Error::MemoryLimit { limit }),
             }
-            Err(error) => assert_eq!(error, Error::MemoryLimit { limit }),
+            assert_eq!(vm.heap().bytes(), before, "under {limit} bytes");
+            stopped += 1;
         }
-        assert_eq!(vm.heap().bytes(), before, "under {limit} bytes");
-        stopped += 1;
+        vm.collect().expect("a collection");
+        assert_eq!(vm.heap().bytes(), before);
+        // Five functions and as many constants, each of more than 48 bytes, were refused one by
+        // one.
+        assert!(stopped > 2 * 5 * 48 / 8, "{stopped}");
     }
-    vm.collect().expect("a collection");
-    assert_eq!(vm.heap().bytes(), before);
-    // Five functions and as many constants, each of more than 48 bytes, were refused one by one.
-    assert!(stopped > 2 * 5 * 48 / 8, "{stopped}");
 }
 
 #[test]
@@ -461,4 +466,120 @@ fn a_chunk_shares_one_copy_of_its_name() {
             .count(),
         1
     );
+}
+
+/// A chunk of four functions: the main one, one that it returns with another one in it, and one
+/// more that it returns.
+const FOUR_FUNCTIONS: &str = "return function() return function() end end, function() end";
+
+/// Returns the bytes that a new state counts for the function that `load` makes in it, and checks
+/// that they all go once the function does.
+#[track_caller]
+fn counted(load: impl FnOnce(&mut Vm) -> Result<Value, Error>) -> u64 {
+    let mut vm = state();
+    let before = vm.heap().bytes();
+    let function = load(&mut vm).expect("the chunk loads");
+    let counted = vm.heap().bytes() - before;
+    vm.heap_mut().release(function).expect("a release");
+    assert_eq!(vm.heap().bytes(), before, "once the function is freed");
+    counted
+}
+
+#[test]
+fn a_chunk_s_name_counts_once_however_many_functions_share_it() {
+    for source in ["return 1", "return function() end", FOUR_FUNCTIONS] {
+        let counted = |name: &[u8]| counted(|vm| vm.load_text(source.as_bytes(), name, None));
+        assert_eq!(
+            counted(&[b'n'; 1_001]) - counted(b"n"),
+            1_000,
+            "what 1,000 more bytes of a name count for {source}"
+        );
+    }
+}
+
+#[test]
+fn a_chunk_s_name_counts_until_the_last_function_that_has_it_is_freed() {
+    // Returns what the state counts after it frees each function, in an order in which each one but
+    // the last lets go of the name before another that has it.
+    let counted = |name: &[u8]| {
+        let mut vm = state();
+        let main = vm
+            .load_text(FOUR_FUNCTIONS.as_bytes(), name, None)
+            .expect("the source compiles");
+        let outer = vm.call(main, &[]).expect("the main function runs");
+        let inner = vm.call(outer[0], &[]).expect("the first function runs");
+        [main, outer[1], outer[0], inner[0]].map(|function| {
+            vm.heap_mut().release(function).expect("a release");
+            vm.heap().bytes()
+        })
+    };
+    let (long, short) = (counted(&[b'n'; 1_001]), counted(b"n"));
+    assert_eq!(
+        [0, 1, 2, 3].map(|freed| long[freed] - short[freed]),
+        [1_000, 1_000, 1_000, 0]
+    );
+}
+
+/// Returns the main prototype of [`FOUR_FUNCTIONS`], with names of their own for the functions that
+/// it returns: one of `first` bytes, which the function in the first one shares, and one of
+/// `second` bytes.
+fn with_names_of_their_own(first: usize, second: usize) -> Prototype {
+    let chunk = dumped(&mut state(), FOUR_FUNCTIONS, b"=main", Detail::Full);
+    let mut main = read_chunk(&chunk, u64::MAX).expect("a chunk of the dump");
+    let shared: Arc<[u8]> = Arc::from(vec![b'a'; first]);
+    main.children[0].children[0].debug.source = Arc::clone(&shared);
+    main.children[0].debug.source = shared;
+    main.children[1].debug.source = Arc::from(vec![b'b'; second]);
+    main
+}
+
+#[test]
+fn a_chunk_whose_functions_have_names_of_their_own_counts_each_name_once() {
+    let (long, short) = (
+        with_names_of_their_own(1_001, 301),
+        with_names_of_their_own(1, 1),
+    );
+    // A host may load the prototypes themselves, or the binary chunk that holds them.
+    let host = |prototype: &Prototype| counted(|vm| vm.load(prototype.clone()));
+    let binary = |prototype: &Prototype| {
+        let chunk = write_chunk(prototype, Detail::Full);
+        counted(|vm| vm.load_binary(&chunk, b"=binary", None))
+    };
+    assert_eq!(host(&long) - host(&short), 1_300);
+    assert_eq!(binary(&long) - binary(&short), 1_300);
+}
+
+/// Returns the least room under the memory limit with which a new state dumps the function that
+/// `load` makes in it. A dump makes room for three times what it copies and writes.
+#[track_caller]
+fn dump_room(load: impl FnOnce(&mut Vm) -> Result<Value, Error>) -> u64 {
+    let mut vm = state();
+    let function = load(&mut vm).expect("the chunk loads");
+    let held = vm.heap().bytes();
+    let (mut least, mut enough) = (0, 1 << 20);
+    while enough - least > 1 {
+        let middle = u64::midpoint(least, enough);
+        let limit = held + middle;
+        vm.heap_mut().set_limits(Limits::default().memory(limit));
+        match vm.dump(function, Detail::Full) {
+            Ok(_) => enough = middle,
+            Err(error) => {
+                assert_eq!(error, Error::MemoryLimit { limit });
+                least = middle;
+            }
+        }
+    }
+    enough
+}
+
+#[test]
+fn a_dump_makes_room_for_a_shared_name_once() {
+    let room = |name: &[u8]| dump_room(|vm| vm.load_text(FOUR_FUNCTIONS.as_bytes(), name, None));
+    assert_eq!(room(&[b'n'; 3_000]) - room(&[b'n'; 2_000]), 3 * 1_000);
+}
+
+#[test]
+fn a_dump_makes_room_for_each_name_that_a_function_has_of_its_own() {
+    let room = |first, second| dump_room(|vm| vm.load(with_names_of_their_own(first, second)));
+    assert_eq!(room(3_000, 2_300) - room(2_000, 2_000), 3 * 1_300);
 }

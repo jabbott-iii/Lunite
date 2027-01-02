@@ -8,6 +8,7 @@
 //! writes precompiled chunks).
 
 use std::iter;
+use std::rc::Rc;
 use std::slice;
 use std::sync::Arc;
 
@@ -21,7 +22,7 @@ use lunite_syntax::{
 
 use super::Vm;
 use crate::error::chunk_id;
-use crate::function::{Cell, Proto, cells_charge, load_room};
+use crate::function::{Cell, ChunkName, Proto, cells_charge, load_room};
 use crate::meter::charge;
 use crate::{Error, Handle, Heap, Object, Value};
 
@@ -266,19 +267,26 @@ impl Heap {
     /// them and the chunk [`write_chunk`] writes of it take together. The copy takes at most 1.5
     /// times what a prototype counts, since a constant takes 24 bytes for the 16 it counts, and
     /// the chunk at most 1.25 times, since a line takes at most 5 bytes for the 4 it counts and a
-    /// span 10 for 8, each besides the bytes of the string constants.
+    /// span 10 for 8, each besides the bytes of the string constants. The name that a prototype
+    /// shares with the one it is nested in adds nothing, since the copy shares it and the chunk
+    /// doesn't repeat it.
     fn dump_room(&self, main: Handle) -> u64 {
         let mut room: u64 = 0;
-        // Each entry is the children of a prototype that are still to be counted, so the list is no
-        // longer than the prototypes nest deep.
-        let mut pending = vec![slice::from_ref(&main)];
-        while let Some(children) = pending.last_mut() {
+        // Each entry is the children of a prototype that are still to be counted, and the
+        // prototype's name, so the list is no longer than the prototypes nest deep.
+        let mut pending: Vec<(&[Handle], Option<&Rc<ChunkName>>)> =
+            vec![(slice::from_ref(&main), None)];
+        while let Some((children, outer)) = pending.last_mut() {
             let Some((&handle, rest)) = children.split_first() else {
                 pending.pop();
                 continue;
             };
             *children = rest;
             let proto = self.prototypes.get(handle).ok();
+            let name = proto.map(|proto| &proto.debug.name);
+            let own_name = name
+                .filter(|name| !outer.is_some_and(|outer| Rc::ptr_eq(outer, name)))
+                .map_or(0, |name| charge(name.bytes.len(), 1));
             let strings = proto.map_or(0, |proto| {
                 proto
                     .body
@@ -291,8 +299,9 @@ impl Heap {
             room = room
                 .saturating_add(Proto::CHARGE)
                 .saturating_add(proto.map_or(0, Proto::parts_charge))
+                .saturating_add(own_name)
                 .saturating_add(strings);
-            pending.push(proto.map_or(&[], |proto| &proto.children));
+            pending.push((proto.map_or(&[], |proto| &proto.children), name));
         }
         room.saturating_mul(3)
     }
@@ -351,7 +360,7 @@ impl Heap {
                 copy.params = proto.params;
                 copy.is_vararg = proto.is_vararg;
                 copy.max_registers = proto.max_registers;
-                copy.debug.clone_from(&proto.debug);
+                copy.debug = proto.debug.to_info();
                 (copy, &*proto.children)
             })
             .unwrap_or_default()

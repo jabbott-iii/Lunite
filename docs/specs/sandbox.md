@@ -608,5 +608,7 @@ allocation of scripts that make tables, closures, cells, strings, IDs, lists, tu
 frames stops at the memory limit under 1,024 limits in a row. It also checks the source size
 through `Lua::load` and `load`, a reader that never ends, the memory of reading a source, a
 finalizer that counts against the call it runs in, and the warning of a dropped state whose
-finalizers a limit stops. `crates/vm/tests/coroutines.rs` checks both limits one unit past a
+finalizers a limit stops. Since ADR-0112 (a chunk's name counts once), a default state loads a text
+of 10,001 functions that is its own name, and a script that keeps one function of each long text
+still stops at the memory limit. `crates/vm/tests/coroutines.rs` checks both limits one unit past a
 coroutine that the host resumes, and limits inside a coroutine inside protected calls.

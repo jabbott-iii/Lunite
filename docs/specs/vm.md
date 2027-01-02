@@ -436,10 +436,15 @@ settled what the design left open:
   or `=`, or `binary string` for a name that starts with the byte 27. `Vm::dump` writes a Lua
   function's prototypes as a chunk, with all their debug information or stripped, after making
   room under the memory limit for three times the bytes they take, and gives `None` for any other
-  value. Each prototype of a chunk shares one copy of its name. The host calls both, and
-  `Vm::set_binary_chunks` decides whether the standard library may: `NativeCall::binary_chunks`
-  reads the switch, and `NativeCall::load_binary` and `NativeCall::dump` call the two (ADR-0073).
-  A chunk keeps no type hints, which a state doesn't keep either.
+  value. The host calls both, and `Vm::set_binary_chunks` decides whether the standard library may:
+  `NativeCall::binary_chunks` reads the switch, and `NativeCall::load_binary` and `NativeCall::dump`
+  call the two (ADR-0073). A chunk keeps no type hints, which a state doesn't keep either.
+- **The name of a chunk.** The prototypes of a chunk share one copy of its name, and its bytes count
+  once for all of them (ADR-0112: a chunk's name counts once). `ChunkName` holds the name and the
+  number of prototypes in the heap that have it. `Heap::load` gives a prototype the `ChunkName` of
+  the one it is nested in when the two hold the same copy. Otherwise, the prototype gets one of its
+  own, which a host or a precompiled chunk can ask for. The first prototype with the name that joins
+  the heap adds the name's bytes to the count, and the last one that is freed takes them off.
 - **The owner of a function.** Since M4.4, `Heap::set_owner` gives a chunk's functions, nested ones
   included, an `Owner`, a number whose meaning is the host's, and `NativeCall::caller_owner` gives a
   native function the owner of the closest Lua function that called it. Native functions between the
@@ -1535,7 +1540,8 @@ calls `run` when a function has compiled code. `Exit` says where the interpreter
   `_ENV` given; that a full chunk keeps the chunk's name and lines in errors, and a stripped one
   gives `?:-1:`; that every kind of constant survives and type hints don't; each refusal's message
   for each form of name; a verifier refusal; the source length; the memory limit for loading and
-  for dumping; the switch; and that a chunk's prototypes share one name.
+  for dumping; the switch; that a chunk's prototypes share one name; and that the name's bytes count
+  once, for loading and for dumping, until the last function that has the name is freed.
 - The owner of a function, since M4.4: `crates/vm/tests/owners.rs` checks that every function in a
   chunk has the chunk's owner, wherever it is called from; that only a live Lua function takes one;
   whose owner a native function sees through other native functions, after a call that failed, and

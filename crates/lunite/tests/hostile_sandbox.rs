@@ -893,6 +893,49 @@ fn a_default_state_stops_an_endlessly_growing_table_at_the_memory_limit_and_name
 }
 
 #[test]
+fn a_default_state_loads_a_long_text_of_many_functions_that_is_its_own_name() {
+    // `load` names a text without a name by the whole text, 190 KB here. Counted for each of the
+    // 10,001 functions, that name would take 1.9 GB. Returns the bytes that a new state counts for
+    // the text's function, loaded with `name` after the text. No loop collection runs, since a
+    // longer name would bring it forward, and it changes what the state counts besides.
+    let counted = |name: &str| -> i64 {
+        Lua::new(Options::default())
+            .expect("a state")
+            .load(&format!(
+                "collectgarbage('stop')\n\
+                 local text = ('f = function() end '):rep(10000)\n\
+                 local before = collectgarbage('count')\n\
+                 local chunk = assert(load(text{name}))\n\
+                 return math.tointeger((collectgarbage('count') - before) * 1024)"
+            ))
+            .eval()
+            .expect("the text loads under the default limits")
+    };
+    // The name `=` counts the one byte that is missing.
+    assert_eq!(counted("") - counted(", '='"), 190_000 - 1);
+}
+
+#[test]
+fn functions_that_keep_the_long_names_of_their_chunks_stop_at_the_memory_limit() {
+    // Each text names itself, and is 1 MB long. The function that it returns outlives the text and
+    // its main function, and keeps the name.
+    let mut lua = Lua::new(Options::default()).expect("a state");
+    lua.set_limits(Limits::default().memory(16 << 20));
+    let stopped = lua
+        .load(
+            "global kept = []\n\
+             local comment = '--' + ('x'):rep((1 << 20) - 64)\n\
+             while true do kept:append(load(comment + '\\nreturn function() end')()) end",
+        )
+        .exec();
+    assert_eq!(stopped, Err(Error::Limit(Limit::Memory(16 << 20))));
+    // A load holds its text, a copy of it, and its name, 1 MB each. Beside the comment and the
+    // names of 12 functions, those of the 13th load leave no room for the rest of the state.
+    lua.set_limits(Limits::default());
+    assert_eq!(lua.load("return #kept").eval::<i64>(), Ok(12));
+}
+
+#[test]
 fn a_trusted_state_has_every_library_every_file_and_no_limits() {
     let options = Options::trusted();
     assert_eq!(options.libraries, Libraries::ALL);

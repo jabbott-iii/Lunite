@@ -602,8 +602,9 @@ impl Vm {
         let (position, hint) = Code::new(&self.heap, frame.proto).map_or((None, None), |code| {
             let debug = &code.proto.debug;
             // The chunk's name, which may be its whole source, counts its work (ADR-0107).
-            self.heap.work.add(byte_units(debug.source.len()));
-            let position = Position::shared(&debug.source, debug.lines.get(pc).copied())
+            let chunk = &debug.name.bytes;
+            self.heap.work.add(byte_units(chunk.len()));
+            let position = Position::shared(chunk, debug.lines.get(pc).copied())
                 .with_span(debug.spans.get(at).copied());
             let hint = leaves
                 .then(|| self.hint(frame, &code, pc, register, &error, variable.as_ref()))

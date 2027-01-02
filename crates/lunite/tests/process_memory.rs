@@ -194,6 +194,19 @@ const HOSTILE: &[(&str, &str)] = &[
         "a long string joined many times",
         "local s = text(0.4) return s:join([s] * 40)",
     ),
+    // Names of chunks, which a function keeps when it outlives the rest of its chunk.
+    (
+        "a function of each of many texts that name themselves",
+        "local comment, all = '--' + text(0.01), [] \
+         while true do all:append(load(comment + '\\nreturn function() end')()) end",
+    ),
+    (
+        "a text of many functions that names itself",
+        "local all = [] \
+         for i = 0, 1000 do \
+           all:append(load(('f = function() end '):rep(LIMIT // 1000) + '--' + text(0.01))) \
+         end",
+    ),
     // Collections of loops that fill the memory, whose own lists come on top.
     (
         "a loop of one list that holds one table many times",

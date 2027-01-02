@@ -1069,7 +1069,7 @@ impl Heap {
                 .get(handle)
                 .and_then(|closure| self.prototypes.get(closure.proto))
                 .ok()
-                .map(|proto| &*proto.debug.source),
+                .map(|proto| &*proto.debug.name.bytes),
             _ => None,
         };
         source.unwrap_or(b"=[C]")
@@ -1094,7 +1094,7 @@ impl Heap {
                     let debug = &proto.debug;
                     Info {
                         function,
-                        short_source: chunk_id(&debug.source),
+                        short_source: chunk_id(&debug.name.bytes),
                         line_defined: i64::from(debug.line_defined),
                         last_line_defined: i64::from(debug.last_line_defined),
                         what: if debug.line_defined == 0 {

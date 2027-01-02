@@ -36,6 +36,7 @@
 use std::fmt;
 use std::hint;
 use std::mem::size_of;
+use std::ptr;
 use std::sync::Arc;
 
 use crate::verify::verify;
@@ -227,7 +228,9 @@ fn write_function(
     name: &[u8],
     detail: Detail,
 ) {
-    if name == parent {
+    // A name that they share is as long as the whole source for a chunk that `load` names after
+    // itself, so its bytes aren't compared again for each of the chunk's functions.
+    if ptr::eq(name, parent) || name == parent {
         number(out, 0);
     } else {
         bytes_plus_one(out, name);

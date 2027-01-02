@@ -4992,6 +4992,10 @@ because their answer decided whether M7 goes on. On 2026-12-27 the owner decided
     unless the script gives it a name, and a file of 243 KB with 5,000 functions runs. The agent
     recommends counting the name once for each chunk. That needs a new decision record, because it
     changes what `collectgarbage("count")` gives.
+  - Note: 2027-01-01, the name counts once for each chunk now, as the owner chose (ADR-0112: count a
+    chunk's name once). The state counts 15 MB for the text of `compile`, so no benchmark reaches a
+    default limit any more. 18 of the 22 stored collection logs in `tests/conformance/logs/`
+    changed, because they hold the counted bytes.
   - Note: 2027-01-01, a state with every library, made with `Options::trusted()`, took 74 µs to
     create and free, and one with the default libraries 50 µs. The proposed budget is 100 µs. The
     agent timed them in a program outside the repository.

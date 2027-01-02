@@ -611,7 +611,8 @@ Each task that builds a kind of object or a buffer records its charges here:
 | A set | What a table with its members as keys counts: 104 bytes for its object, and its parts' slots and nodes | M2.13 |
 | The list of levels of the comparisons of collections in progress | 56 bytes for each entry of its capacity: the goal, the two values, the position, and the frame | M2.13 |
 | The list of comparisons that wait for a metamethod | 32 bytes for each entry of its capacity: the frame, the instruction, the first level, and the result | M2.13 |
-| A prototype | 256 bytes for its object, which since M6.7 are its slot and the box that holds its code and constants, 232 until M3.19 gave its debug information the first and last lines of its function and the name of its running closure; 4 for each word of code, 16 for each constant, 8 for each child, and 2 for each upvalue description; and for its debug information, 1 for each byte of the chunk's name, 4 for each line, 8 for each span, 32 and the bytes of its name for each local, 16 and its bytes for each upvalue's name, and 1 for each byte of its running closure's name | M2.9, M3.19 |
+| A prototype | 256 bytes for its object: its slot, and the boxes that hold its code with its constants, since M6.7, and the chunk's name, since ADR-0112; 232 until M3.19 gave its debug information the first and last lines of its function and the name of its running closure. Then 4 for each word of code, 16 for each constant, 8 for each child, and 2 for each upvalue description; and for its debug information, 4 for each line, 8 for each span, 32 and the bytes of its name for each local, 16 and its bytes for each upvalue's name, and 1 for each byte of its running closure's name | M2.9, M3.19 |
+| The name of a chunk | 1 for each of its bytes, once for all the prototypes that share it, as those of one chunk do, from when the heap holds the first of them until it frees the last. Until 2027-01-01, each prototype counted them (ADR-0112: a chunk's name counts once) | M2.9 |
 | A closure | 48 bytes for its object, and 8 for each of its cells | M2.9 |
 | A native function | 24 bytes for its object, and 16 for each of the values it holds, a number fixed when it is made; a Rust function's closure, which the object holds through an `Rc`, and what the closure captures aren't counted | M2.9, M3.1, M3.7 |
 | An upvalue cell | 40 bytes for its object; an open cell names its thread and a slot of 32 bits since M2.16, in the same slot | M2.9, M2.16 |
@@ -636,9 +637,15 @@ them, and never shrink. Like an arena's free slots, its empty buckets count noth
 entries' charges, except against the memory limit.
 
 A prototype's parts count by their lengths, as the compiler made them: a prototype never grows, so
-the same chunk counts the same bytes on every target. The register stack and the lists of frames,
-open cells, levels, waiting comparisons, and protected calls keep their capacity once they have
-grown, so a state's bytes show the deepest its calls and comparisons went.
+the same chunk counts the same bytes on every target. The chunk's name counts apart, because the
+prototypes of a chunk share it, and it can be long: `load` names a text by the whole text when a
+script gives no name. A prototype shares the name of the one it is nested in when its debug
+information holds the same copy. A function can outlive the rest of its chunk, and then it alone
+keeps the name, so the name counts until the last of them is freed, whichever that is.
+
+The register stack and the lists of frames, open cells, levels, waiting comparisons, and protected
+calls keep their capacity once they have grown, so a state's bytes show the deepest its calls and
+comparisons went.
 
 A table's parts don't follow the rule above: they take the sizes PUC-Rio Lua 5.5.1 gives them, so
 that `#` gives PUC-Rio's border ([`vm.md`](vm.md#sizes)). A constructor asks for the slots and the
